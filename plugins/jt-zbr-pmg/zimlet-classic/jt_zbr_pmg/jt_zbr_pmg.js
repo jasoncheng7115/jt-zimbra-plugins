@@ -155,7 +155,8 @@ JtZbrPmg.prototype._addToolbarButtons = function(app, connect) {
 
 	tb.addFiller();
 	var src = new DwtToolBarButton({ parent: tb });
-	src.setText(this.getMessage("sourceCode"));
+	src.setText(this.getMessage("projectSite"));
+	src.setImage("JtZbrPmg-project");
 	src.setToolTipContent(this.getMessage("sourceTooltip"), true);
 	src.addSelectionListener(new AjxListener(this, this._openSource));
 };

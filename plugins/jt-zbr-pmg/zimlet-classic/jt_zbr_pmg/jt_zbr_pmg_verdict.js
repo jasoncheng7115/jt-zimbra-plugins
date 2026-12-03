@@ -5,12 +5,15 @@
  *   spam score + level, SPF result, sending server, PMG subject tags,
  *   and (expandable) every SpamAssassin rule that fired.
  * Purely client side: data comes from headers PMG adds —
- *   X-SPAM-LEVEL  ("Spam detection results:  <score>" + one line per rule; PMG rule 5)
+ *   X-PMG-Spam-Info or X-SPAM-LEVEL  ("Spam detection results:  <score>" + one line per rule)
  *   Received-SPF  (result, client-ip, helo)
  *   Subject tags  ([SPAM]: / [疑似詐騙]: / [SPF FAIL]: / [帳戶確認]:)
  * Mail without X-SPAM-LEVEL (e.g. internal mail) gets no bar.
  */
 
+// PMG spam info. X-PMG-Spam-Info is preferred: a Zimbra server with antispam (amavis) strips X-Spam-*
+// headers, including PMG's default X-SPAM-LEVEL. Both carry PMG's __SPAM_INFO__ text.
+JtZbrPmg.HDR_INFO = "X-PMG-Spam-Info";
 JtZbrPmg.HDR_SPAM = "X-SPAM-LEVEL";
 JtZbrPmg.HDR_SPF = "Received-SPF";
 
@@ -33,6 +36,7 @@ JtZbrPmg.prototype._initVerdict = function() {
 	try {
 		AjxDispatcher.require("MailCore");
 		if (window.ZmMailMsg && ZmMailMsg.requestHeaders) {
+			ZmMailMsg.requestHeaders.jtZbrPmgInfo = JtZbrPmg.HDR_INFO;
 			ZmMailMsg.requestHeaders.jtZbrPmgSpam = JtZbrPmg.HDR_SPAM;
 			ZmMailMsg.requestHeaders.jtZbrPmgSpf = JtZbrPmg.HDR_SPF;
 		}
@@ -63,7 +67,7 @@ JtZbrPmg.prototype._showVerdict = function(msg, msgView) {
 	// Message was loaded before our headers were registered (e.g. at login): fetch just the headers.
 	var jsonObj = { GetMsgRequest: { _jsns: "urn:zimbraMail", m: {
 		id: msg.id, max: 1,
-		header: [{ n: JtZbrPmg.HDR_SPAM }, { n: JtZbrPmg.HDR_SPF }]
+		header: [{ n: JtZbrPmg.HDR_INFO }, { n: JtZbrPmg.HDR_SPAM }, { n: JtZbrPmg.HDR_SPF }]
 	} } };
 	appCtxt.getAppController().sendRequest({
 		jsonObj: jsonObj,
@@ -77,7 +81,7 @@ JtZbrPmg.prototype._showVerdict = function(msg, msgView) {
 				return;
 			}
 			var attrs = (m && m._attrs) || {};
-			var h = { spam: attrs[JtZbrPmg.HDR_SPAM] || null, spf: attrs[JtZbrPmg.HDR_SPF] || null };
+			var h = { spam: JtZbrPmg.pickInfo(attrs[JtZbrPmg.HDR_INFO], attrs[JtZbrPmg.HDR_SPAM]), spf: attrs[JtZbrPmg.HDR_SPF] || null };
 			this._verdictCache[msg.id] = h;
 			this._renderVerdict(msg, msgView, h);
 		}),
@@ -85,8 +89,17 @@ JtZbrPmg.prototype._showVerdict = function(msg, msgView) {
 	});
 };
 
+/* PMG's text, from X-PMG-Spam-Info or else X-SPAM-LEVEL — only if it really is PMG's format (amavis' X-Spam-Level is "***"). */
+JtZbrPmg.pickInfo = function(info, level) {
+	var re = /results:\s*-?\d/i;
+	return (info && re.test(info)) ? info : (level && re.test(level)) ? level : null;
+};
+
 JtZbrPmg.prototype._headersFromMsg = function(msg) {
-	var spam = msg.getMimeHeader ? msg.getMimeHeader(JtZbrPmg.HDR_SPAM) : null;
+	if (!msg.getMimeHeader) {
+		return null;
+	}
+	var spam = JtZbrPmg.pickInfo(msg.getMimeHeader(JtZbrPmg.HDR_INFO), msg.getMimeHeader(JtZbrPmg.HDR_SPAM));
 	if (!spam) {
 		return null;
 	}

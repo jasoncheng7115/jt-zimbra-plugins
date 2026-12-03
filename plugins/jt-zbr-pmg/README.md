@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.4.5
+# jt-zbr-pmg v0.4.7
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -28,13 +28,13 @@ without logging in to PMG a second time.
 
 ![The "Proxmox MG" tab: the user's own PMG quarantine, already signed in](docs/screenshots/quarantine-tab-en.png)
 
-**Verdict bar of a suspicious message, with the rule details expanded**
-
-![Verdict bar of a suspicious message, with the rule details expanded](docs/screenshots/verdict-details-en.png)
-
 **Verdict bar of a clean message, with Trust / Block / Block domain**
 
 ![Verdict bar of a clean message, with Trust / Block / Block domain](docs/screenshots/verdict-clean-en.png)
+
+**Verdict bar of a suspicious message, with the rule details expanded**
+
+![Verdict bar of a suspicious message, with the rule details expanded](docs/screenshots/verdict-details-en.png)
 
 **Message list context menu → Proxmox MG**
 
@@ -61,7 +61,6 @@ tickets, and all list and quarantine operations use the user's own ticket throug
 |---|---|
 | Zimbra Collaboration | 10.1 (Classic web client). Tested with 10.1.21 Open Source Edition. |
 | Proxmox Mail Gateway | 9.x. Tested with 9.1.4. |
-| Build host | JDK 17, `zip`, and the Zimbra jars listed under [Build](#build). |
 
 - PMG must have an **LDAP profile** pointing to the Zimbra LDAP server, and users must be in PMG's LDAP cache
   (the same requirement as PMG's own LDAP quarantine login).
@@ -78,87 +77,83 @@ tickets, and all list and quarantine operations use the user's own ticket throug
 | Browsers | PMG | 8007/tcp | one-time SSO redirect |
 | Browsers | PMG | 8006/tcp | PMG quarantine page |
 
-## Build
-
-1. Copy these jars from a Zimbra server (`/opt/zimbra/lib/jars/`) into `extension/lib-compile/`.
-   They are used for compiling only and are **not** part of this project:
-   `zimbrastore.jar`, `zimbracommon.jar`, `zimbrasoap.jar`, `zimbraclient.jar`, `javax.servlet-api-3.1.0.jar`, `json.jar`.
-2. Build:
-   ```
-   extension/build.sh     # → dist/jt-zbr-pmg.jar
-   zimlet-classic/build.sh   # → dist/jt_zbr_pmg.zip
-   ```
-
 ## Installation
 
-The examples use `mail.example.com` (Zimbra, 192.0.2.10) and `pmg.example.com` (PMG, 192.0.2.20).
+Two commands per host — download the installer, run it. The installer detects whether it runs on PMG or on Zimbra,
+downloads the pre-built package of the same version and checks its SHA-256 before installing anything.
+Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.example.com`.
 
-### 1. PMG
-
-Run as root on the PMG host:
+**1. On the PMG host**
 ```
-cd pmg && ./install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.7/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
-This installs exactly four files and changes nothing in PMG's own configuration:
+It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
+the exact command for step 2, including a one-time token (valid for one hour).
 
-| File | Purpose |
+**2. On the Zimbra server** — paste the command printed in step 1, for example:
+```
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.7/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --all-cos
+```
+It creates this server's key (the private key never leaves the server), registers it on PMG with the token, installs
+the extension and the zimlet, enables the zimlet for every COS (or only `--cos <name>`), and asks before restarting
+mailboxd (webmail, IMAP and ActiveSync stop for one to two minutes).
+
+**3. Users** see the **Proxmox MG** tab after reloading the web client with **F5 / Ctrl+R / Cmd+R** (or logging out
+and in). A forced reload (Ctrl+Shift+R) may show the old page.
+
+Options: `--clients <cidr,...>` (PMG: networks allowed to use the browser sign-in, default the private ranges),
+`--url <quarantine-url>` (PMG), `--cos <name>` (repeatable), `--yes` (restart without asking), `--no-restart`,
+`--package <file>` (install from a downloaded package, e.g. without internet access). `--help` shows all options.
+
+### Why the installer adds a header to PMG
+
+The verdict bar in Zimbra shows what PMG decided about a message. PMG can write that information into the message
+header (PMG's default rule **Modify Header** writes it as `X-SPAM-LEVEL`), and the zimlet reads it from there.
+
+Many Zimbra servers run their own antispam as well (amavis with SpamAssassin, enabled by default). Before amavis adds
+its own spam headers, it **removes every existing `X-Spam-*` header** of the message — including PMG's `X-SPAM-LEVEL`.
+On such a server the information is gone and no verdict bar can be shown.
+
+Therefore the installer adds one more action to PMG's **Modify Header** rule: it writes the same information again as
+`X-PMG-Spam-Info`, a name amavis does not touch. This only adds a header; it does not change how PMG filters,
+quarantines or delivers mail. Without that rule, PMG adds no spam information at all, so the installer then creates a
+small inbound rule that only adds this header. To do it yourself instead, run the installer with `--no-header`; you can
+add it later with `jt-zbr-pmg add-header` or remove the action in the PMG GUI (Mail Filter → Rules). Only mail received
+after the header was added shows the verdict bar.
+
+### Prerequisites on PMG
+
+`jt-zbr-pmg check` (run by the installer, and any time later) verifies them and tells you how to fix a problem:
+
+| Check | Why |
 |---|---|
-| `/usr/local/sbin/jt-zbr-pmg` | the program (started per connection) and the admin command `jt-zbr-pmg enroll / list / revoke` |
-| `/etc/systemd/system/jt-zbr-pmg.socket` | listens on 8007 and 8008 |
-| `/etc/systemd/system/jt-zbr-pmg@.service` | per-connection service with a strict systemd sandbox |
-| `/etc/jt-zbr-pmg/jt-zbr-pmg.conf` | settings (see [Configuration](#configuration)) |
+| An LDAP profile for the Zimbra LDAP server; users in PMG's LDAP cache | users are resolved like PMG's own LDAP quarantine login. New users appear after PMG's next LDAP sync (`pmgsh create /config/ldap/<profile>/sync`) |
+| Relay domains | only accounts of PMG relay domains can sign in |
+| An active inbound rule that adds the header `X-PMG-Spam-Info` — the installer adds it to PMG's default rule **Modify Header** (`jt-zbr-pmg add-header`; skip with `--no-header`) | the verdict bar is shown only for mail that carries PMG's spam info. PMG's default `X-SPAM-LEVEL` is not enough when the Zimbra server runs its own antispam (amavis): amavis removes all `X-Spam-*` headers |
+| SPF checks enabled | the verdict bar shows the `Received-SPF` result |
 
-Edit `/etc/jt-zbr-pmg/jt-zbr-pmg.conf`: set `api_allow` to the Zimbra server's address, `sso_allow` to your
-client networks, and `redirect_url` to your PMG quarantine URL. Nothing is allowed until these are set.
-
-### 2. Zimbra client key
-
-Run as root on the Zimbra mailbox server; the private key is created there and never leaves it:
-```
-extension/client-keygen.sh mail.example.com
-```
-Copy **only** the printed certificate `/opt/zimbra/conf/jt-zbr-pmg/client.pem` to the PMG host and enrol it:
-```
-jt-zbr-pmg enroll mail.example.com client.pem
-jt-zbr-pmg list
-```
-
-### 3. Zimbra extension
-
-```
-install -d -o zimbra -g zimbra /opt/zimbra/lib/ext/jt-zbr-pmg
-install -o zimbra -g zimbra -m 644 dist/jt-zbr-pmg.jar /opt/zimbra/lib/ext/jt-zbr-pmg/
-install -o zimbra -g zimbra -m 640 extension/config.properties /opt/zimbra/conf/jt-zbr-pmg/
-```
-Edit `/opt/zimbra/conf/jt-zbr-pmg/config.properties` (PMG URLs, `client.name`), then restart mailboxd:
-```
-su - zimbra -c "zmmailboxdctl restart"
-```
-
-### 4. Zimlet
-
-```
-su - zimbra -c "zmzimletctl deploy /path/to/jt_zbr_pmg.zip"
-```
-`zmzimletctl deploy` enables the zimlet in the `default` COS. To roll it out to selected users only:
-```
-su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +jt_zbr_pmg"
-su - zimbra -c "zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_pmg"
-su - zimbra -c "zmprov fc zimlet"
-```
-The extension refuses requests from accounts that do not have the zimlet enabled.
+The verdict bar appears for mail that **passed through PMG** after the header was added: mail from outside, and
+mail released from the quarantine. Internal mail and sent mail have no PMG header and show no bar.
 
 ## Upgrade
 
-- **PMG**: run `pmg/install.sh` again. Your configuration file and enrolled keys are kept.
-- **Extension**: replace the jar and restart mailboxd. Configuration changes are picked up without a restart.
-- **Zimlet**: deploy the new zip with `zmzimletctl deploy`, then repeat the COS commands above
-  (deploying enables the zimlet in the `default` COS again).
+Run the installer of the new version on both hosts — PMG first, then every Zimbra server. No token is needed:
+```
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<new-version>/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh
+```
+Configuration, keys and the COS selection are kept. mailboxd is restarted (after asking) only if the extension changed.
 
 ## Uninstall
 
-- Zimbra: `zmzimletctl undeploy jt_zbr_pmg`, remove `/opt/zimbra/lib/ext/jt-zbr-pmg/` and restart mailboxd.
-- PMG: `pmg/uninstall.sh`. `/etc/jt-zbr-pmg/` and `/var/lib/jt-zbr-pmg/` are kept; remove them if no longer needed.
+On every Zimbra server first, then on the PMG host:
+```
+bash jt-zbr-pmg-install.sh --uninstall           # add --purge to delete configuration and keys as well
+```
+On Zimbra this removes the zimlet (from every COS) and the extension, de-registers the server's key on PMG and asks
+before restarting mailboxd. On PMG it removes the program and its systemd units; PMG's own configuration is unchanged.
 
 ## Configuration
 
@@ -213,6 +208,14 @@ The extension refuses requests from accounts that do not have the zimlet enabled
 
 - Zimbra **Classic** web client only. Modern web client support is planned.
 - The Zimlets panel item, context menu and verdict bar are Classic UI features.
+
+## Building from source
+
+Only needed for development. `release.sh` builds the release assets into `dist/release/` (package, installer, SHA256SUMS).
+It needs JDK 17 and these jars from a Zimbra server (`/opt/zimbra/lib/jars/`) in `extension/lib-compile/` — or run it on a
+Zimbra server, where `extension/build.sh` and `zimlet-classic/build.sh` use Zimbra's own JDK and jars:
+`zimbrastore.jar`, `zimbracommon.jar`, `zimbrasoap.jar`, `zimbraclient.jar`, `javax.servlet-api-3.1.0.jar`, `json.jar`.
+The jars are used for compiling only and are not part of this project.
 
 ## License
 

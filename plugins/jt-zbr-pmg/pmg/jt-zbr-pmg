@@ -11,6 +11,9 @@
 #          POST /api/v1/ticket  {"email"}          → {"ticket","csrf","username"}  quser ticket, 2 h
 #          POST /api/v1/sso     {"email","lang"?}  → {"code"}  one-time browser code, 30 s
 #          POST /api/v1/rotate  {"cert"}           → {"ok"}    replace the caller's own key (yearly)
+#          POST /api/v1/unenroll {}                → {"ok"}    remove the caller's own keys (uninstall)
+#          POST /api/v1/enroll  {"token","name"}   → {"ok"}    pin the presented (not yet enrolled) client key,
+#                                                         authorised by a one-time token from `jt-zbr-pmg token`
 #
 # Privilege model: the API can only ever mint "<pmail>@quarantine" tickets (PMG role 'quser',
 # same as an LDAP quarantine login) for accounts in a PMG relay domain that exist in PMG's
@@ -18,8 +21,12 @@
 # API with that user's ticket, i.e. never with more rights than the user has.
 #
 # Admin CLI (root shell on PMG):
-#   jt-zbr-pmg enroll <name> <client-cert.pem>   pin a client certificate
+#   jt-zbr-pmg enroll <name> <client-cert.pem|->  pin a client certificate ("-" = read it from stdin)
+#   jt-zbr-pmg token [--ttl=3600]                one-time enrolment token for jt-zbr-pmg-install.sh
 #   jt-zbr-pmg list                              show pinned clients
+#   jt-zbr-pmg check                             verify prerequisites (service, config, LDAP, header rule, SPF)
+#   jt-zbr-pmg version                           print the installed version
+#   jt-zbr-pmg add-header                        add X-PMG-Spam-Info to PMG's header rule (needed with Zimbra antispam)
 #   jt-zbr-pmg revoke <fingerprint|name>         remove a client
 #
 # Audit: syslog facility auth, tag jt-zbr-pmg.
@@ -39,6 +46,7 @@ use Sys::Syslog qw(openlog syslog);
 use Time::Local qw(timegm);
 use Encode qw(encode);
 
+my $VERSION   = '0.4.7';   # set by release.sh
 my $CONF_FILE = $ENV{JT_ZBR_PMG_CONF} // '/etc/jt-zbr-pmg/jt-zbr-pmg.conf';
 my $STATE_DIR = '/var/lib/jt-zbr-pmg';
 my $RUN_DIR   = '/run/jt-zbr-pmg';
@@ -208,9 +216,17 @@ if (@ARGV && $ARGV[0] ne 'serve') {
     my $cmd = shift @ARGV;
     if ($cmd eq 'enroll') {
         my ($name, $file) = @ARGV;
-        die "usage: jt-zbr-pmg enroll <name> <cert.pem>\n" if !$name || !$file || $name !~ /^[a-z0-9.\-]{1,64}$/;
-        open(my $fh, '<', $file) or die "$file: $!\n";
-        my $ci = cert_info(do { local $/; <$fh> });
+        die "usage: jt-zbr-pmg enroll <name> <cert.pem | - (read from stdin)>\n"
+            if !$name || !$file || $name !~ /^[a-z0-9.\-]{1,64}$/;
+        my $pem;
+        if ($file eq '-') {
+            local $/;
+            $pem = <STDIN>;
+        } else {
+            open(my $fh, '<', $file) or die "$file: $!\n";
+            $pem = do { local $/; <$fh> };
+        }
+        my $ci = cert_info($pem // '');
         die "weak key (need EC P-256 or RSA >= 3072)\n" if !$ci->{strong};
         die "certificate expired\n" if $ci->{not_after} <= time();
         clients_locked(sub {
@@ -220,6 +236,158 @@ if (@ARGV && $ARGV[0] ne 'serve') {
         });
         syslog('notice', 'enroll: client %s key %s (valid until %s) by admin CLI', $name, $ci->{fp}, scalar gmtime($ci->{not_after}));
         printf "enrolled %s  sha256:%s  valid until %s UTC\n", $name, $ci->{fp}, scalar gmtime($ci->{not_after});
+    } elsif ($cmd eq 'add-header') {
+        # Add "X-PMG-Spam-Info: __SPAM_INFO__" to PMG's header rule (or create a rule) — additive only.
+        # Needed because a Zimbra server with antispam (amavis) strips X-Spam-* headers such as X-SPAM-LEVEL.
+        binmode(STDOUT, ':encoding(UTF-8)');
+        my $sh = sub {
+            my ($verb, $path, @a) = @_;
+            my $out = `pmgsh $verb $path @{[ map { "'$_'" } @a ]} 2>&1`;
+            die "pmgsh $verb $path failed: $out" if $?;
+            return $out;
+        };
+        my $getj = sub { my $o = `pmgsh get $_[0] 2>/dev/null`; eval { decode_json($o) } // [] };
+        my ($og);
+        for my $o (@{ $getj->('/config/ruledb/action/objects') }) {
+            ($og) = ($o->{id} // '') =~ /^(\d+)_/ if lc($o->{field} // '') eq 'x-pmg-spam-info';
+            last if $og;
+        }
+        if (!$og) {
+            $sh->('create', '/config/ruledb/action/field', '--name', 'jt-zbr-pmg Spam Info', '--field', 'X-PMG-Spam-Info',
+                '--value', '__SPAM_INFO__', '--info', 'jt-zbr-pmg: spam info for the Zimbra verdict bar');
+            for my $o (@{ $getj->('/config/ruledb/action/objects') }) {
+                ($og) = ($o->{id} // '') =~ /^(\d+)_/ if lc($o->{field} // '') eq 'x-pmg-spam-info';
+                last if $og;
+            }
+            die "could not create the X-PMG-Spam-Info action\n" if !$og;
+            print "created action \"jt-zbr-pmg Spam Info\" (X-PMG-Spam-Info: __SPAM_INFO__)\n";
+        }
+        # rule: the active inbound rule that already sets X-SPAM-LEVEL, else a new rule
+        my %fields;
+        for my $o (@{ $getj->('/config/ruledb/action/objects') }) {
+            my ($g) = ($o->{id} // '') =~ /^(\d+)_/;
+            push @{ $fields{$g} }, lc($o->{field}) if defined($g) && $o->{field};
+        }
+        my ($rule, $has);
+        for my $r (@{ $getj->('/config/ruledb/rules') }) {
+            next if !$r->{active} || !defined($r->{direction}) || $r->{direction} == 1;
+            my @acts = map { $_->{id} } @{ $getj->("/config/ruledb/rules/$r->{id}/action") };
+            if (grep { $_ == $og } @acts) { $rule = $r; $has = 1; last }
+            $rule //= $r if grep { grep { $_ eq 'x-spam-level' } @{ $fields{$_} // [] } } @acts;
+        }
+        if (!$rule) {
+            $sh->('create', '/config/ruledb/rules', '--name', 'jt-zbr-pmg Spam Info', '--priority', '90',
+                '--direction', '0', '--active', '1');
+            ($rule) = grep { $_->{name} eq 'jt-zbr-pmg Spam Info' } @{ $getj->('/config/ruledb/rules') };
+            die "could not create the rule\n" if !$rule;
+            print "created inbound rule \"jt-zbr-pmg Spam Info\" (priority 90)\n";
+        }
+        if ($has) {
+            print "rule \"$rule->{name}\" already adds X-PMG-Spam-Info — nothing to do\n";
+        } else {
+            $sh->('create', "/config/ruledb/rules/$rule->{id}/action", '--ogroup', $og);
+            syslog('notice', 'add-header: X-PMG-Spam-Info added to rule "%s" by admin CLI', $rule->{name});
+            print "added X-PMG-Spam-Info to rule \"$rule->{name}\" — applies to mail received from now on\n";
+        }
+    } elsif ($cmd eq 'version') {
+        print "$VERSION\n";
+    } elsif ($cmd eq 'check') {
+        # Prerequisites for a working installation; exit 1 if something essential is missing.
+        binmode(STDOUT, ':encoding(UTF-8)');
+        my ($bad, $warn) = (0, 0);
+        my $ok   = sub { print "  [ OK ] $_[0]\n" };
+        my $fail = sub { print "  [FAIL] $_[0]\n         → $_[1]\n"; $bad++ };
+        my $note = sub { print "  [WARN] $_[0]\n         → $_[1]\n"; $warn++ };
+        my $pmgsh = sub {
+            my $out = `pmgsh get $_[0] 2>/dev/null`;
+            return eval { decode_json($out) } // [];
+        };
+        print "jt-zbr-pmg $VERSION check\n";
+
+        # 1. service + configuration
+        chomp(my $active = `systemctl is-active jt-zbr-pmg.socket 2>/dev/null`);
+        $active eq 'active' ? $ok->("jt-zbr-pmg.socket is active (ports $C{sso_port}/$C{api_port})")
+            : $fail->("jt-zbr-pmg.socket is not active", "systemctl enable --now jt-zbr-pmg.socket");
+        for my $k (qw(api_allow sso_allow redirect_url)) {
+            ($C{$k} // '') ne '' ? $ok->("$k = $C{$k}")
+                : $fail->("$k is not set", "edit $CONF_FILE (nothing is allowed until it is set)");
+        }
+
+        # 2. enrolled Zimbra servers
+        my $rows = clients_locked(sub { [ map { {%$_} } @{ $_[0] } ] });
+        my @live = grep { !$_->{retire} } @$rows;
+        for my $r (grep { $_->{retire} && $_->{retire} > time() } @$rows) {
+            $ok->(sprintf("Zimbra server %s: previous key (after rotation) stops working on %s UTC", $r->{name}, scalar gmtime($r->{retire})));
+        }
+        if (@live) {
+            for my $r (@live) {
+                my $days = int(($r->{not_after} - time()) / 86400);
+                $days > 30 ? $ok->("Zimbra server $r->{name} enrolled (key valid $days more days, rotated automatically)")
+                    : $note->("Zimbra server $r->{name}: key expires in $days days", "check mailbox.log on that server for rotation errors");
+            }
+        } else {
+            $note->("no Zimbra server enrolled yet", "run jt-zbr-pmg-install.sh on the Zimbra server with the --token printed by this installer");
+        }
+
+        # 3. relay domains + LDAP (quarantine users are resolved like PMG's own LDAP login)
+        my $doms = relay_domains();
+        %$doms ? $ok->("relay domains: " . join(', ', sort keys %$doms))
+            : $fail->("no relay domains", "PMG GUI → Mail Proxy → Relay Domains");
+        my $ldap = eval { require PMG::LDAPConfig; PMG::LDAPConfig->new() };
+        my @prof = $ldap ? grep { $_ ne 'digest' && ref($ldap->{ids}{$_}) } keys %{ $ldap->{ids} // {} } : ();
+        @prof ? $ok->("LDAP profiles: " . join(', ', sort @prof))
+            : $fail->("no LDAP profile", "PMG GUI → Configuration → LDAP: add a profile for the Zimbra LDAP server (users must be in PMG's LDAP cache)");
+
+        # 4. header rule for the Zimbra verdict bar: an active inbound rule that sets X-SPAM-LEVEL
+        my %fields;   # action ogroup id → [field names]
+        for my $o (@{ $pmgsh->('/config/ruledb/action/objects') }) {
+            my ($og) = ($o->{id} // '') =~ /^(\d+)_/;
+            push @{ $fields{$og} }, lc($o->{field}) if defined($og) && $o->{field};
+        }
+        my (%hdr, @hdr_rules);
+        for my $r (@{ $pmgsh->('/config/ruledb/rules') }) {
+            next if !$r->{active} || !defined($r->{direction}) || $r->{direction} == 1;   # 0 = in, 2 = both
+            for my $a (@{ $pmgsh->("/config/ruledb/rules/$r->{id}/action") }) {
+                for my $f (@{ $fields{ $a->{id} } // [] }) {
+                    next if $f ne 'x-pmg-spam-info' && $f ne 'x-spam-level';
+                    $hdr{$f} = 1;
+                    push @hdr_rules, "$r->{name} (priority $r->{priority}): $f";
+                }
+            }
+        }
+        if ($hdr{'x-pmg-spam-info'}) {
+            $ok->("spam info header for the Zimbra verdict bar: " . join('; ', @hdr_rules));
+        } elsif ($hdr{'x-spam-level'}) {
+            $note->("only X-SPAM-LEVEL is set — a Zimbra server with antispam enabled (amavis) removes X-Spam-* headers, so its users see no verdict bar",
+                "run: jt-zbr-pmg add-header   (adds X-PMG-Spam-Info to the same rule; nothing else changes)");
+        } else {
+            $note->("no active inbound rule adds the spam info header — the Zimbra verdict bar needs it",
+                "run: jt-zbr-pmg add-header   (or PMG GUI → Mail Filter → Rules: activate \"Modify Header\")");
+        }
+
+        # 5. SPF (verdict bar shows Received-SPF)
+        my $spf = eval { require PMG::Config; PMG::Config->new()->get('mail', 'spf') } // 1;
+        $spf ? $ok->("SPF checks enabled (Received-SPF header)")
+            : $note->("SPF checks disabled — the verdict bar will show no SPF result", "PMG GUI → Mail Proxy → Options → Use SPF");
+
+        print $bad ? "\n$bad problem(s) must be fixed.\n" : $warn ? "\nOK, with $warn warning(s).\n" : "\nAll checks passed.\n";
+        exit($bad ? 1 : 0);
+    } elsif ($cmd eq 'token') {
+        # One-time enrolment token for a new Zimbra server (used by jt-zbr-pmg-install.sh --token).
+        my $ttl = 3600;
+        $ttl = $1 if @ARGV && $ARGV[0] =~ /^--ttl=(\d{2,5})$/;
+        open(my $rnd, '<:raw', '/dev/urandom') or die "urandom: $!\n";
+        read($rnd, my $bytes, 20) == 20 or die "urandom\n";
+        close($rnd);
+        my $token = unpack('H*', $bytes);
+        -d $STATE_DIR or mkdir($STATE_DIR, 0700) or die "state dir: $!\n";
+        my $dir = "$STATE_DIR/tokens";
+        -d $dir or mkdir($dir, 0700) or die "token dir: $!\n";
+        sysopen(my $fh, "$dir/" . sha256_hex($token), O_WRONLY | O_CREAT | O_EXCL, 0600) or die "token: $!\n";
+        print $fh time() + $ttl, "\n";
+        close($fh);
+        syslog('notice', 'token: enrolment token created by admin CLI (valid %d s)', $ttl);
+        print "$token\n";
     } elsif ($cmd eq 'list') {
         clients_locked(sub {
             my ($rows) = @_;
@@ -239,7 +407,7 @@ if (@ARGV && $ARGV[0] ne 'serve') {
         syslog('notice', 'revoke: %s (%d key(s) removed) by admin CLI', $what, $n);
         print "removed $n key(s)\n";
     } else {
-        die "usage: jt-zbr-pmg enroll <name> <cert.pem> | list | revoke <fingerprint|name>\n";
+        die "usage: jt-zbr-pmg enroll <name> <cert.pem|-> | token [--ttl=SECONDS] | list | revoke <fingerprint|name> | check | version | add-header\n";
     }
     exit 0;
 }
@@ -372,6 +540,60 @@ my $fp = lc($sock->get_fingerprint('sha256') // '');
 $fp =~ s/^sha256\$//;
 $fp =~ s/://g;
 my $client = $fp =~ /^[0-9a-f]{64}$/ ? client_by_fp($fp) : undef;
+
+# Enrolment of a NEW client: the TLS handshake proves possession of the presented key; a one-time
+# token from `jt-zbr-pmg token` (admin on this host) authorises pinning it. Same IP allow list.
+if (!$client && $target eq '/api/v1/enroll' && $method eq 'POST' && $fp =~ /^[0-9a-f]{64}$/) {
+    my ($len) = $head =~ /^Content-Length:\s*(\d+)\s*$/mi;
+    if (defined($len) && $len <= 1024) {
+        while (length($body) < $len) {
+            my $n = sysread($sock, my $chunk, $len - length($body));
+            last if !$n;
+            $body .= $chunk;
+        }
+    }
+    alarm(0);
+    my $req = eval { decode_json($body) } // {};
+    my $token = ref($req) eq 'HASH' ? ($req->{token} // '') : '';
+    my $name = ref($req) eq 'HASH' ? lc($req->{name} // '') : '';
+    if (!rate_ok('enroll', $peer, 10, 3600)) {
+        syslog('warning', 'api enroll: refused key sha256:%s from %s (rate limit: 10 attempts per hour)', $fp, $peer);
+        json_out(429, { ok => JSON::PP::false, error => 'rate' });
+        exit 0;
+    }
+    my $tf = "$STATE_DIR/tokens/" . sha256_hex($token);
+    my $claimed = "$tf.used.$$";
+    my $exp = 0;
+    if ($token =~ /^[0-9a-f]{40}$/ && $name =~ /^[a-z0-9.\-]{1,64}$/ && rename($tf, $claimed)) {
+        if (open(my $fh, '<', $claimed)) { $exp = <$fh> // 0; close($fh) }
+        unlink($claimed);
+    }
+    chomp($exp);
+    if (!$exp || $exp !~ /^\d+$/ || time() > $exp) {
+        syslog('warning', 'api enroll: refused key sha256:%s name=%s from %s (invalid, used or expired token)', $fp, $name || '?', $peer);
+        json_out(403, { ok => JSON::PP::false, error => 'invalid or expired token' });
+        exit 0;
+    }
+    my $x = $sock->peer_certificate;
+    my $na = $x ? iso2epoch(Net::SSLeay::P_ASN1_TIME_get_isotime(Net::SSLeay::X509_get_notAfter($x))) : 0;
+    my $pem = $x ? Net::SSLeay::PEM_get_string_X509($x) : '';
+    my $ci = eval { cert_info($pem) };
+    if (!$ci || !$ci->{strong} || $na <= time() || $na > time() + $C{max_cert_days} * 86400) {
+        syslog('warning', 'api enroll: refused key sha256:%s name=%s from %s (weak key or bad validity)', $fp, $name, $peer);
+        json_out(400, { ok => JSON::PP::false, error => 'unacceptable certificate' });
+        exit 0;
+    }
+    clients_locked(sub {
+        my ($rows) = @_;
+        @$rows = grep { $_->{fp} ne $fp } @$rows;
+        push @$rows, { fp => $fp, name => $name, not_after => $na, added => time(), retire => 0 };
+    });
+    syslog('notice', 'api enroll: client %s key sha256:%s from %s enrolled with a one-time token (valid until %s UTC)',
+        $name, $fp, $peer, scalar gmtime($na));
+    json_out(200, { ok => JSON::PP::true });
+    exit 0;
+}
+
 if (!$client) {
     syslog('warning', 'api: client key sha256:%s from %s is not enrolled (or expired/retired)', $fp || '?', $peer);
     json_out(403, { ok => JSON::PP::false, error => 'client not enrolled' });
@@ -432,6 +654,16 @@ my $res = eval {
         close($fh) or die "internal\n";
         syslog('info', 'api sso: %s account=%s pmail=%s code issued (ttl %ds)', $who, $email, $pmail, $ttl);
         { ok => JSON::PP::true, code => $code };
+    } elsif ($target eq '/api/v1/unenroll') {
+        # A Zimbra server removing ITS OWN keys (all keys with its name) when jt-zbr-pmg is uninstalled.
+        my $n = clients_locked(sub {
+            my ($rows) = @_;
+            my $c = @$rows;
+            @$rows = grep { $_->{name} ne $client->{name} } @$rows;
+            return $c - @$rows;
+        });
+        syslog('notice', 'api unenroll: %s removed its own %d key(s)', $who, $n);
+        { ok => JSON::PP::true, removed => $n };
     } elsif ($target eq '/api/v1/rotate') {
         die "rate\n" if !rate_ok('rotate', $client->{name}, $C{rate_rotate}, 86400);
         my $ci = cert_info($req->{cert} // '');

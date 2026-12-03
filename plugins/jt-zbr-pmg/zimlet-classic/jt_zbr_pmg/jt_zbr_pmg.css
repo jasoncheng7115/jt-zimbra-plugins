@@ -203,7 +203,7 @@
 .JtZbrPmgV-neg { color: #2e7d32; }
 
 /* --- menu icons (context menu "Proxmox MG ▸") --- */
-.ImgJtZbrPmg-trust, .ImgJtZbrPmg-trustDomain, .ImgJtZbrPmg-block, .ImgJtZbrPmg-blockDomain {
+.ImgJtZbrPmg-trust, .ImgJtZbrPmg-trustDomain, .ImgJtZbrPmg-block, .ImgJtZbrPmg-blockDomain, .ImgJtZbrPmg-project {
 	width: 16px;
 	height: 16px;
 	background-repeat: no-repeat;
@@ -221,4 +221,7 @@
 }
 .ImgJtZbrPmg-blockDomain {
 	background-image: url("img/block-domain.svg");
+}
+.ImgJtZbrPmg-project {
+	background-image: url("img/project.svg");
 }

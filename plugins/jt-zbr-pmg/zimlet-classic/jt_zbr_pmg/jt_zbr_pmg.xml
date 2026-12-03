@@ -1,4 +1,4 @@
-<zimlet name="jt_zbr_pmg" version="0.4.5" label="${msg.label}" description="${msg.description}">
+<zimlet name="jt_zbr_pmg" version="0.4.7" label="${msg.label}" description="${msg.description}">
     <include>jt_zbr_pmg.js</include>
     <include>jt_zbr_pmg_verdict.js</include>
     <include>jt_zbr_pmg_actions.js</include>
@@ -12,7 +12,7 @@
         <contextMenu>
             <menuItem label="${msg.openQuarantine}" id="JTZBRPMG_OPEN" icon="JtZbrPmg-tabIcon"/>
             <menuItem label="${msg.reload}" id="JTZBRPMG_RELOAD" icon="Refresh"/>
-            <menuItem label="${msg.sourceCode}" id="JTZBRPMG_SOURCE"/>
+            <menuItem label="${msg.projectSite}" id="JTZBRPMG_SOURCE" icon="JtZbrPmg-project"/>
         </contextMenu>
     </zimletPanelItem>
 </zimlet>

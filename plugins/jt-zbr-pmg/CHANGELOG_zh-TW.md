@@ -2,6 +2,22 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 0.4.7
+
+### 安裝
+- 兩台主機共用的**一行安裝程式** `jt-zbr-pmg-install.sh`：下載預先建置的安裝包並核對 SHA-256，不需要自行建置。
+- 新的 Zimbra 伺服器以 **一次性 token**（1 小時內有效）向 PMG 登記；PMG 端安裝程式會直接印出 Zimbra 上要執行的完整指令。
+- 升級使用同一個指令；設定、金鑰與 COS 啟用狀態都會保留。只有 extension 本身有變更時才會重新啟動 mailboxd（extension 改為獨立版本號）。
+- 新增 `--uninstall`（Zimbra 伺服器會自行在 PMG 註銷金鑰）與 `--purge`。
+- PMG：`jt-zbr-pmg check` 檢查前提條件並說明修正方式；`jt-zbr-pmg version`。
+
+### 啟用 antispam 的 Zimbra 伺服器上的判定資訊列
+- Zimbra 本身的 antispam（amavis）會刪除所有 `X-Spam-*` 標頭，包括 PMG 的 `X-SPAM-LEVEL`，導致這類伺服器無法顯示判定資訊列。安裝程式現在會在 PMG 的 **Modify Header** 規則加上 `X-PMG-Spam-Info` 標頭（`jt-zbr-pmg add-header`，可用 `--no-header` 略過），zimlet 會優先讀取它。只有修改之後收到的郵件才會顯示資訊列。
+
+### 其他
+- 工具列按鈕改為「**外掛專案網站**」（含圖示），取代「原始碼」。
+- 觸發頻率限制的登記嘗試也會寫入稽核紀錄。
+
 ## 0.4.5 — 首次公開版本
 
 ### Proxmox MG 頁籤（Classic 網頁版）

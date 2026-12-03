@@ -2,6 +2,28 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.4.7
+
+### Installation
+- **One-line installer** `jt-zbr-pmg-install.sh` for both hosts: downloads the pre-built release package and verifies
+  its SHA-256; nothing has to be built.
+- New Zimbra servers are registered on PMG with a **one-time token** (valid one hour) — the PMG installer prints the exact
+  command for the Zimbra server.
+- Upgrade with the same command; configuration, keys and the COS selection are kept. mailboxd is restarted only when the
+  extension itself changed (the extension now has its own version number).
+- `--uninstall` (Zimbra servers de-register their own key on PMG) and `--purge`.
+- PMG: `jt-zbr-pmg check` verifies the prerequisites and explains how to fix them; `jt-zbr-pmg version`.
+
+### Verdict bar on Zimbra servers with antispam
+- Zimbra's own antispam (amavis) removes all `X-Spam-*` headers, including PMG's `X-SPAM-LEVEL`, so the verdict bar
+  could not appear on such servers. The installer now adds the header `X-PMG-Spam-Info` to PMG's **Modify Header**
+  rule (`jt-zbr-pmg add-header`, skip with `--no-header`); the zimlet reads it first. Only mail received after the
+  change shows the bar.
+
+### Other
+- Toolbar button **Project website** (with icon) instead of "Source code".
+- Rate-limited enrolment attempts are written to the audit log.
+
 ## 0.4.5 — first public release
 
 ### Proxmox MG tab (Classic web client)

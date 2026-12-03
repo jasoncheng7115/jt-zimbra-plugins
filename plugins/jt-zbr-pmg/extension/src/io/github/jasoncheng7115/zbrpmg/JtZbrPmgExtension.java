@@ -24,7 +24,13 @@ public class JtZbrPmgExtension implements ZimbraExtension {
     @Override
     public void init() throws ExtensionException, ServiceException {
         ExtensionDispatcherServlet.register(this, new SsoHandler());
-        ZimbraLog.extensions.info("%s: loaded (config %s)", NAME, Config.PATH);
+        ZimbraLog.extensions.info("%s %s: loaded (config %s)", NAME, version(), Config.PATH);
+    }
+
+    /** Implementation-Version from the jar manifest (set by release.sh). */
+    static String version() {
+        String v = JtZbrPmgExtension.class.getPackage().getImplementationVersion();
+        return v == null ? "dev" : v;
     }
 
     @Override

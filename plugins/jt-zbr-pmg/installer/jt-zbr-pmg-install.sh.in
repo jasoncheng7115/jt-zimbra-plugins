@@ -1,0 +1,271 @@
+#!/bin/bash
+# jt-zbr-pmg installer @VERSION@ — https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-pmg
+#
+# One script for both hosts; it detects whether it runs on Proxmox Mail Gateway or on a Zimbra server,
+# downloads the matching release package and verifies its SHA-256 before installing anything.
+#
+#   On the PMG host (first):
+#     bash jt-zbr-pmg-install.sh --zimbra <zimbra-ip>[,<ip>...] [--clients <cidr,...>] [--url <quarantine-url>] [--no-header]
+#     (adds the header X-PMG-Spam-Info to PMG's "Modify Header" rule for the verdict bar unless --no-header)
+#     → installs, then prints the exact command to run on the Zimbra server (with a one-time token)
+#
+#   On the Zimbra server:
+#     bash jt-zbr-pmg-install.sh --pmg <pmg-host> --token <token> [--all-cos | --cos <name> ...] [--yes]
+#
+#   Upgrade: run the same script of the new version on both hosts without --token.
+#
+#   Uninstall: bash jt-zbr-pmg-install.sh --uninstall [--purge]    (Zimbra servers first, then PMG)
+#     Zimbra: removes zimlet + extension and de-registers its key on PMG; PMG: removes the program.
+#     --purge also deletes configuration, keys and state (otherwise kept for a later re-install).
+#
+# Options (both):    --package <file>   use a local package instead of downloading
+#                    -h, --help
+# Options (Zimbra):  --yes              restart mailboxd without asking
+#                    --no-restart       do not restart mailboxd (do it later yourself)
+set -euo pipefail
+
+VERSION="@VERSION@"
+PKG_SHA256="@SHA256@"
+PKG_URL="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v${VERSION}/jt-zbr-pmg-${VERSION}.tar.gz"
+
+say()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[33mWARNING:\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+ZIMBRA_IPS=""; CLIENTS=""; QURL=""; PMG_HOST=""; TOKEN=""; COS_LIST=(); ALL_COS=0; YES=0; NO_RESTART=0; PACKAGE=""
+UNINSTALL=0; PURGE=0; NO_HEADER=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --zimbra)     ZIMBRA_IPS="${2:?}"; shift 2 ;;
+        --clients)    CLIENTS="${2:?}"; shift 2 ;;
+        --url)        QURL="${2:?}"; shift 2 ;;
+        --pmg)        PMG_HOST="${2:?}"; shift 2 ;;
+        --token)      TOKEN="${2:?}"; shift 2 ;;
+        --cos)        COS_LIST+=("${2:?}"); shift 2 ;;
+        --all-cos)    ALL_COS=1; shift ;;
+        --yes|-y)     YES=1; shift ;;
+        --no-restart) NO_RESTART=1; shift ;;
+        --package)    PACKAGE="${2:?}"; shift 2 ;;
+        --uninstall)  UNINSTALL=1; shift ;;
+        --purge)      PURGE=1; shift ;;
+        --no-header)  NO_HEADER=1; shift ;;
+        -h|--help)    usage 0 ;;
+        *) die "unknown option: $1 (see --help)" ;;
+    esac
+done
+
+[ "$(id -u)" -eq 0 ] || die "run as root"
+if [ -d /etc/pmg ] && command -v pmgversion >/dev/null 2>&1; then MODE=pmg
+elif [ -x /opt/zimbra/bin/zmcontrol ]; then MODE=zimbra
+else die "this is neither a Proxmox Mail Gateway host nor a Zimbra server"; fi
+
+restart_mailboxd() {   # restart_mailboxd <reason>
+    if [ "$NO_RESTART" = 1 ]; then
+        warn "restart mailboxd later ($1):  su - zimbra -c 'zmmailboxdctl restart'"; return
+    fi
+    local ans=y
+    if [ "$YES" != 1 ]; then
+        read -r -p "Restart mailboxd now ($1)? Webmail, IMAP and ActiveSync stop for 1-2 minutes. [y/N] " ans </dev/tty || ans=n
+    fi
+    if [[ "$ans" =~ ^[Yy] ]]; then say "Restarting mailboxd"; su - zimbra -c "zmmailboxdctl restart" >/dev/null
+    else warn "restart mailboxd later ($1):  su - zimbra -c 'zmmailboxdctl restart'"; fi
+}
+
+# ---------------------------------------------------------------- uninstall
+if [ "$UNINSTALL" = 1 ]; then
+    if [ "$MODE" = pmg ]; then
+        say "Removing jt-zbr-pmg from $(hostname -f)"
+        systemctl disable --now jt-zbr-pmg.socket >/dev/null 2>&1 || true
+        rm -f /usr/local/sbin/jt-zbr-pmg /etc/systemd/system/jt-zbr-pmg.socket /etc/systemd/system/jt-zbr-pmg@.service
+        systemctl daemon-reload
+        rm -rf /run/jt-zbr-pmg
+        if [ "$PURGE" = 1 ]; then rm -rf /etc/jt-zbr-pmg /var/lib/jt-zbr-pmg; say "Configuration and enrolled keys deleted"
+        else say "Kept /etc/jt-zbr-pmg and /var/lib/jt-zbr-pmg (use --purge to delete them)"; fi
+        say "Done. PMG itself is unchanged; open PMG sessions in browsers simply expire."
+    else
+        D=/opt/zimbra/conf/jt-zbr-pmg
+        say "Removing jt-zbr-pmg from $(su - zimbra -c zmhostname)"
+        if [ -f "$D/client.p12" ] && [ -f "$D/config.properties" ]; then
+            API=$(sed -n 's#^pmg\.api\.url=##p' "$D/config.properties")
+            R=$(curl -s -m 15 --cert-type P12 --cert "$D/client.p12:$(cat "$D/client.p12.pass")" \
+                     -H 'Content-Type: application/json' -d '{}' "$API/unenroll" || true)
+            case "$R" in *'"ok":true'*) say "De-registered this server's key on PMG" ;;
+                *) warn "could not de-register on PMG ($R) — on the PMG host run: jt-zbr-pmg revoke $(sed -n 's#^client\.name=##p' "$D/config.properties")" ;; esac
+        fi
+        su - zimbra -c "zmzimletctl undeploy jt_zbr_pmg" >/dev/null 2>&1 && say "Zimlet removed (from every COS)" || true
+        su - zimbra -c "zmprov fc zimlet" >/dev/null 2>&1 || true
+        if [ -d /opt/zimbra/lib/ext/jt-zbr-pmg ]; then
+            rm -rf /opt/zimbra/lib/ext/jt-zbr-pmg
+            say "Extension removed"
+            restart_mailboxd "to unload the extension"
+        fi
+        if [ "$PURGE" = 1 ]; then rm -rf "$D"; say "Configuration and client key deleted"
+        else say "Kept $D (use --purge to delete it)"; fi
+        say "Done. Users no longer see the \"Proxmox MG\" tab after reloading the web client."
+    fi
+    exit 0
+fi
+
+# ---------------------------------------------------------------- package
+WORK=$(mktemp -d /tmp/jt-zbr-pmg-install.XXXXXX)
+trap 'rm -rf "$WORK"' EXIT
+chmod 755 "$WORK"
+if [ -z "$PACKAGE" ]; then
+    say "Downloading jt-zbr-pmg $VERSION"
+    curl -fsSL -o "$WORK/pkg.tar.gz" "$PKG_URL" || die "download failed: $PKG_URL"
+    PACKAGE="$WORK/pkg.tar.gz"
+fi
+echo "$PKG_SHA256  $PACKAGE" | sha256sum -c --quiet - 2>/dev/null || die "SHA-256 mismatch for $PACKAGE — not installing"
+tar xzf "$PACKAGE" -C "$WORK"
+PKG="$WORK/jt-zbr-pmg-$VERSION"
+[ -f "$PKG/VERSION" ] || die "unexpected package layout"
+chmod -R a+rX "$PKG"
+
+# ================================================================ PMG host
+if [ "$MODE" = pmg ]; then
+    say "Proxmox Mail Gateway: $(hostname -f)"
+    install -m 0755 -o root -g root "$PKG/pmg/jt-zbr-pmg" /usr/local/sbin/jt-zbr-pmg
+    install -m 0644 "$PKG/pmg/jt-zbr-pmg.socket" "$PKG/pmg/jt-zbr-pmg@.service" /etc/systemd/system/
+    install -d -m 0755 /etc/jt-zbr-pmg
+    install -d -m 0700 /var/lib/jt-zbr-pmg
+    CONF=/etc/jt-zbr-pmg/jt-zbr-pmg.conf
+    setkey() {  # setkey <key> <value>
+        if grep -qE "^$1[[:space:]]*=" "$CONF"; then sed -i -E "s#^$1[[:space:]]*=.*#$1 = $2#" "$CONF"; else echo "$1 = $2" >> "$CONF"; fi
+    }
+    getkey() { sed -n -E "s#^$1[[:space:]]*=[[:space:]]*(.*)#\1#p" "$CONF" | head -1; }
+    if [ ! -f "$CONF" ]; then
+        [ -n "$ZIMBRA_IPS" ] || die "first installation: --zimbra <zimbra-server-ip> is required"
+        install -m 0644 "$PKG/pmg/jt-zbr-pmg.conf" "$CONF"
+        setkey sso_allow "${CLIENTS:-10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16}"
+        setkey api_allow ""
+        setkey redirect_url "${QURL:-https://$(hostname -f):8006/quarantine}"
+    else
+        cp -a "$CONF" "$CONF.bak-$(date +%Y%m%d-%H%M%S)"
+        [ -n "$CLIENTS" ] && setkey sso_allow "$CLIENTS"
+        [ -n "$QURL" ] && setkey redirect_url "$QURL"
+    fi
+    if [ -n "$ZIMBRA_IPS" ]; then   # add Zimbra servers to api_allow (keep existing ones)
+        cur=$(getkey api_allow)
+        for ip in ${ZIMBRA_IPS//,/ }; do
+            [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?$ ]] || die "bad --zimbra address: $ip"
+            [[ "$ip" == */* ]] || ip="$ip/32"
+            [[ ",${cur// /}," == *",$ip,"* ]] || cur="${cur:+$cur, }$ip"
+        done
+        setkey api_allow "$cur"
+    fi
+    systemctl daemon-reload
+    systemctl enable --now jt-zbr-pmg.socket >/dev/null 2>&1
+    systemctl restart jt-zbr-pmg.socket
+    say "Installed jt-zbr-pmg $VERSION ($(systemctl is-active jt-zbr-pmg.socket), ports 8007/8008)"
+    echo "    api_allow    = $(getkey api_allow)"
+    echo "    sso_allow    = $(getkey sso_allow)"
+    echo "    redirect_url = $(getkey redirect_url)"
+    if [ "$NO_HEADER" != 1 ]; then
+        echo
+        say "Spam info header for the Zimbra verdict bar (adds X-PMG-Spam-Info; use --no-header to skip)"
+        /usr/local/sbin/jt-zbr-pmg add-header | sed 's/^/    /' || warn "could not add the header rule — see: jt-zbr-pmg check"
+    fi
+    echo
+    /usr/local/sbin/jt-zbr-pmg check || warn "fix the problems above, then run: jt-zbr-pmg check"
+    if [ -n "$ZIMBRA_IPS" ]; then
+        T=$(/usr/local/sbin/jt-zbr-pmg token)
+        echo
+        say "Next, on the Zimbra server (token valid for 1 hour, single use):"
+        echo
+        echo "    curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v${VERSION}/jt-zbr-pmg-install.sh"
+        echo "    bash jt-zbr-pmg-install.sh --pmg $(hostname -f) --token $T --all-cos"
+        echo
+        echo "    (use --cos <name> instead of --all-cos to start with selected users)"
+    fi
+    exit 0
+fi
+
+# ================================================================ Zimbra server
+ZB=/opt/zimbra
+D=$ZB/conf/jt-zbr-pmg
+EXT=$ZB/lib/ext/jt-zbr-pmg
+KT=$ZB/common/lib/jvm/java/bin/keytool
+zm() { su - zimbra -c "$*"; }
+say "Zimbra server: $(zm zmhostname)"
+install -d -o zimbra -g zimbra -m 0700 "$D"
+install -d -o zimbra -g zimbra -m 0755 "$EXT"
+
+# --- configuration
+CFG=$D/config.properties
+if [ ! -f "$CFG" ]; then
+    [ -n "$PMG_HOST" ] || die "first installation: --pmg <pmg-host> is required"
+    sed -e "s#pmg\.example\.com#$PMG_HOST#g" -e "s#^client\.name=.*#client.name=$(zm zmhostname)#" \
+        "$PKG/zimbra/config.properties" > "$CFG"
+    chown zimbra:zimbra "$CFG"; chmod 0640 "$CFG"
+elif [ -n "$PMG_HOST" ]; then
+    cp -a "$CFG" "$CFG.bak-$(date +%Y%m%d-%H%M%S)"
+    sed -i -E "s#^(pmg\.api\.url|pmg\.rest\.url|sso\.baseUrl)=https://[^:/]+#\1=https://$PMG_HOST#" "$CFG"
+fi
+API=$(sed -n 's#^pmg\.api\.url=##p' "$CFG")
+NAME=$(sed -n 's#^client\.name=##p' "$CFG")
+
+# --- client key (created here, never leaves this host; rotated automatically later)
+if [ ! -f "$D/client.p12" ]; then
+    say "Creating the client key for $NAME"
+    zm "umask 077; head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > $D/client.p12.pass
+        $KT -genkeypair -alias jt-zbr-pmg -keyalg EC -groupname secp256r1 -sigalg SHA256withECDSA \
+            -dname 'CN=$NAME, OU=jt-zbr-pmg' -validity 365 -storetype PKCS12 \
+            -keystore $D/client.p12 -storepass:file $D/client.p12.pass -keypass:file $D/client.p12.pass" >/dev/null 2>&1 \
+        || die "key generation failed"
+fi
+api() {  # api <path> <json> → prints the response body
+    curl -s -m 15 --cert-type P12 --cert "$D/client.p12:$(cat "$D/client.p12.pass")" \
+         -H 'Content-Type: application/json' -d "$2" "$API$1" || true
+}
+
+# --- enrolment on PMG
+R=$(api /ticket '{"email":"probe@jt-zbr-pmg.invalid"}')
+case "$R" in
+    *"client not enrolled"*)
+        [ -n "$TOKEN" ] || die "this server is not enrolled on PMG yet: on the PMG host run 'jt-zbr-pmg token' and re-run with --token <token>"
+        R=$(api /enroll "{\"token\":\"$TOKEN\",\"name\":\"$NAME\"}")
+        case "$R" in *'"ok":true'*) say "Enrolled $NAME on PMG" ;; *) die "enrolment refused: $R" ;; esac ;;
+    *"domain not allowed"*|*"unknown user"*|*"bad email"*) say "Already enrolled on PMG" ;;
+    "") die "cannot reach $API — is this server's address in api_allow on PMG, and port 8008 open?" ;;
+    *) die "unexpected answer from PMG: $R" ;;
+esac
+
+# --- extension (replaced — and mailboxd restarted — only when the extension version changes)
+jarver() {
+    [ -f "$1" ] || return 0
+    python3 -c 'import sys, zipfile
+m = zipfile.ZipFile(sys.argv[1]).read("META-INF/MANIFEST.MF").decode()
+print(next((l.split(":", 1)[1].strip() for l in m.splitlines() if l.startswith("Implementation-Version:")), ""))' "$1"
+}
+NEED_RESTART=0
+NEWV=$(jarver "$PKG/zimbra/jt-zbr-pmg.jar"); OLDV=$(jarver "$EXT/jt-zbr-pmg.jar")
+if [ "$NEWV" != "$OLDV" ]; then
+    install -o zimbra -g zimbra -m 0644 "$PKG/zimbra/jt-zbr-pmg.jar" "$EXT/jt-zbr-pmg.jar"
+    NEED_RESTART=1
+    say "Installed extension $NEWV${OLDV:+ (was $OLDV)}"
+else
+    say "Extension $OLDV is current — no mailboxd restart needed"
+fi
+
+# --- zimlet (deploy re-enables it in COS default, so restore/apply the COS selection afterwards)
+ALLCOS=$(zm "zmprov -l gac")
+had_cos() { zm "zmprov -l gc $1 zimbraZimletAvailableZimlets" | grep -q 'jt_zbr_pmg$'; }
+BEFORE=(); for c in $ALLCOS; do had_cos "$c" && BEFORE+=("$c"); done
+cp "$PKG/zimbra/jt_zbr_pmg.zip" "$WORK/jt_zbr_pmg.zip"; chmod 0644 "$WORK/jt_zbr_pmg.zip"
+zm "zmzimletctl deploy $WORK/jt_zbr_pmg.zip" >/dev/null 2>&1 || die "zimlet deployment failed"
+if [ "$ALL_COS" = 1 ]; then WANT=($ALLCOS)
+elif [ ${#COS_LIST[@]} -gt 0 ]; then WANT=("${COS_LIST[@]}")
+else WANT=("${BEFORE[@]}"); fi
+for c in $ALLCOS; do
+    on=0; for w in "${WANT[@]}"; do [ "$w" = "$c" ] && on=1; done
+    if [ $on = 1 ]; then had_cos "$c" || zm "zmprov mc $c +zimbraZimletAvailableZimlets +jt_zbr_pmg"
+    else had_cos "$c" && zm "zmprov mc $c -zimbraZimletAvailableZimlets +jt_zbr_pmg"; fi
+done
+zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+if [ ${#WANT[@]} -gt 0 ]; then say "Zimlet $VERSION enabled for COS: ${WANT[*]}"
+else warn "zimlet deployed but enabled for no COS — re-run with --all-cos or --cos <name>"; fi
+
+# --- mailboxd restart (only when the extension changed)
+[ "$NEED_RESTART" = 1 ] && restart_mailboxd "to load the new extension"
+say "Done. Users see the \"Proxmox MG\" tab after reloading the web client (F5 / Cmd+R, or log out and in)."

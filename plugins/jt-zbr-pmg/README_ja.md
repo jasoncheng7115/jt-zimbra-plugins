@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.4.5
+# jt-zbr-pmg v0.4.7
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -23,13 +23,13 @@
 
 ![「Proxmox MG」タブ：ログイン済みの自分の PMG 隔離エリア](docs/screenshots/quarantine-tab-ja.png)
 
-**疑わしいメールの判定バー（ルールの詳細を展開）**
-
-![疑わしいメールの判定バー（ルールの詳細を展開）](docs/screenshots/verdict-details-ja.png)
-
 **正常なメールの判定バーと「信頼／ブロック／ドメインをブロック」**
 
 ![正常なメールの判定バーと「信頼／ブロック／ドメインをブロック」](docs/screenshots/verdict-clean-ja.png)
+
+**疑わしいメールの判定バー（ルールの詳細を展開）**
+
+![疑わしいメールの判定バー（ルールの詳細を展開）](docs/screenshots/verdict-details-ja.png)
 
 **メール一覧の右クリックメニュー → Proxmox MG**
 
@@ -55,7 +55,6 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 |---|---|
 | Zimbra Collaboration | 10.1（Classic Web クライアント）。10.1.21 Open Source Edition で動作確認済み。 |
 | Proxmox Mail Gateway | 9.x。9.1.4 で動作確認済み。 |
-| ビルド環境 | JDK 17、`zip`、および[ビルド](#ビルド)に記載の Zimbra の jar。 |
 
 - PMG に Zimbra の LDAP サーバーを指す **LDAP プロファイル** が必要で、ユーザーが PMG の LDAP キャッシュに存在している必要があります（PMG 本来の LDAP 隔離エリアログインと同じ要件です）。
 - ドメインは PMG の **リレードメイン** である必要があります。
@@ -70,84 +69,66 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 | ブラウザ | PMG | 8007/tcp | ワンタイム SSO リダイレクト |
 | ブラウザ | PMG | 8006/tcp | PMG 隔離エリア画面 |
 
-## ビルド
-
-1. Zimbra サーバーの `/opt/zimbra/lib/jars/` から次の jar を `extension/lib-compile/` にコピーします。コンパイル専用であり、本プロジェクトには **含まれません**：
-   `zimbrastore.jar`、`zimbracommon.jar`、`zimbrasoap.jar`、`zimbraclient.jar`、`javax.servlet-api-3.1.0.jar`、`json.jar`。
-2. ビルド：
-   ```
-   extension/build.sh        # → dist/jt-zbr-pmg.jar
-   zimlet-classic/build.sh   # → dist/jt_zbr_pmg.zip
-   ```
-
 ## インストール
 
-例では `mail.example.com`（Zimbra、192.0.2.10）と `pmg.example.com`（PMG、192.0.2.20）を使います。
+各ホストで 2 行だけです：インストーラーをダウンロードして実行します。インストーラーは PMG と Zimbra のどちらで動いているかを自動判別し、同じバージョンのビルド済みパッケージをダウンロードして、インストール前に SHA-256 を検証します。
+**root** で実行してください。例：Zimbra `mail.example.com`（192.0.2.10）、PMG `pmg.example.com`。
 
-### 1. PMG
-
-PMG ホストで root として実行します：
+**1. PMG ホストで**
 ```
-cd pmg && ./install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.7/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
-インストールされるのは次の 4 ファイルだけで、PMG 自体の設定は一切変更しません：
+PMG 側コンポーネントをインストールし、`jt-zbr-pmg check`（[PMG の前提条件](#pmg-の前提条件)を参照）を実行して、手順 2 で実行するコマンド（1 時間有効なワンタイムトークン付き）を表示します。
 
-| ファイル | 用途 |
+**2. Zimbra サーバーで**：手順 1 で表示されたコマンドを貼り付けます。例：
+```
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.7/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --all-cos
+```
+このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンで PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。
+
+**3. ユーザー**は Web クライアントを **F5／Ctrl+R／Cmd+R** で再読み込み（またはログアウトして再ログイン）すると「**Proxmox MG**」タブが表示されます。強制再読み込み（Ctrl+Shift+R）では古いページのままになることがあります。
+
+オプション：`--clients <CIDR,...>`（PMG：ブラウザのサインインを許可するネットワーク。既定はプライベートアドレス）、`--url <隔離エリアの URL>`（PMG）、`--cos <名前>`（複数指定可）、`--yes`（確認せずに再起動）、`--no-restart`、`--package <ファイル>`（ダウンロード済みのパッケージを使用。インターネットに接続できない場合など）。すべてのオプションは `--help` で確認できます。
+
+### インストーラーが PMG にヘッダーを追加する理由
+
+Zimbra の判定バーは、PMG がそのメールをどう判定したかを表示します。PMG はこの情報をメールヘッダーに書き込むことができ（PMG の既定ルール **Modify Header** は `X-SPAM-LEVEL` として書き込みます）、zimlet はそこから読み取ります。
+
+しかし多くの Zimbra サーバーでは、サーバー自身のアンチスパム（amavis と SpamAssassin。既定で有効）も動いています。amavis は自分の迷惑メールヘッダーを付ける前に、**既存の `X-Spam-*` ヘッダーをすべて削除**します。PMG の `X-SPAM-LEVEL` も削除されるため、そのようなサーバーでは情報が失われ、判定バーを表示できません。
+
+そこでインストーラーは PMG の **Modify Header** ルールにアクションを 1 つ追加し、同じ情報を amavis が扱わない名前 `X-PMG-Spam-Info` でもう一度書き込みます。ヘッダーを 1 つ追加するだけで、PMG のフィルター、隔離、配信の動作は変わりません。そのルールがない場合、PMG はもともと迷惑メール情報を付けないため、インストーラーはこのヘッダーだけを付ける受信ルールを作成します。自分で行う場合はインストール時に `--no-header` を指定し、後から `jt-zbr-pmg add-header` で追加するか、PMG の管理画面（Mail Filter → Rules）でアクションを削除できます。判定バーが表示されるのは、ヘッダーを追加した後に受信したメールだけです。
+
+### PMG の前提条件
+
+`jt-zbr-pmg check`（インストーラーが実行し、後からいつでも実行可能）が次の項目を確認し、問題があれば修正方法を表示します：
+
+| 確認項目 | 理由 |
 |---|---|
-| `/usr/local/sbin/jt-zbr-pmg` | 本体（接続ごとに起動）と管理コマンド `jt-zbr-pmg enroll / list / revoke` |
-| `/etc/systemd/system/jt-zbr-pmg.socket` | 8007 と 8008 で待ち受け |
-| `/etc/systemd/system/jt-zbr-pmg@.service` | 接続ごとのサービス（厳格な systemd サンドボックス） |
-| `/etc/jt-zbr-pmg/jt-zbr-pmg.conf` | 設定（[設定](#設定)を参照） |
+| Zimbra の LDAP サーバーを指す LDAP プロファイルがあり、ユーザーが PMG の LDAP キャッシュにある | ユーザーは PMG 本来の LDAP 隔離エリアログインと同じ方法で解決されます。新しいユーザーは PMG の次回 LDAP 同期（`pmgsh create /config/ldap/<プロファイル>/sync`）後に利用できます |
+| リレードメイン | PMG のリレードメインのアカウントだけがサインインできます |
+| ヘッダー `X-PMG-Spam-Info` を付ける有効な受信ルール：インストーラーが PMG の既定ルール **Modify Header** に追加します（`jt-zbr-pmg add-header`。不要なら `--no-header`） | 判定バーは PMG の迷惑メール情報を持つメールにだけ表示されます。Zimbra サーバー自身でもアンチスパム（amavis）が有効な場合、PMG 既定の `X-SPAM-LEVEL` だけでは不十分です：amavis はすべての `X-Spam-*` ヘッダーを削除します |
+| SPF チェックが有効 | 判定バーに `Received-SPF` の結果を表示します |
 
-`/etc/jt-zbr-pmg/jt-zbr-pmg.conf` を編集し、`api_allow` に Zimbra サーバーのアドレス、`sso_allow` にクライアントのネットワーク、`redirect_url` に PMG 隔離エリアの URL を設定します。未設定の場合はすべて拒否されます。
-
-### 2. Zimbra のクライアント鍵
-
-Zimbra メールボックスサーバーで root として実行します。秘密鍵はこのホストで生成され、外に出ることはありません：
-```
-extension/client-keygen.sh mail.example.com
-```
-表示された証明書 `/opt/zimbra/conf/jt-zbr-pmg/client.pem` **だけ** を PMG ホストにコピーして登録します：
-```
-jt-zbr-pmg enroll mail.example.com client.pem
-jt-zbr-pmg list
-```
-
-### 3. Zimbra extension
-
-```
-install -d -o zimbra -g zimbra /opt/zimbra/lib/ext/jt-zbr-pmg
-install -o zimbra -g zimbra -m 644 dist/jt-zbr-pmg.jar /opt/zimbra/lib/ext/jt-zbr-pmg/
-install -o zimbra -g zimbra -m 640 extension/config.properties /opt/zimbra/conf/jt-zbr-pmg/
-```
-`/opt/zimbra/conf/jt-zbr-pmg/config.properties`（PMG の URL、`client.name`）を編集し、mailboxd を再起動します：
-```
-su - zimbra -c "zmmailboxdctl restart"
-```
-
-### 4. Zimlet
-
-```
-su - zimbra -c "zmzimletctl deploy /path/to/jt_zbr_pmg.zip"
-```
-`zmzimletctl deploy` は `default` COS で zimlet を有効にします。特定のユーザーだけに公開する場合：
-```
-su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +jt_zbr_pmg"
-su - zimbra -c "zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_pmg"
-su - zimbra -c "zmprov fc zimlet"
-```
-zimlet が有効になっていないアカウントからのリクエストは、extension が拒否します。
+判定バーが表示されるのは、ヘッダーを追加した後に **PMG を経由した** メール（外部からのメール、隔離エリアから配信したメール）です。内部メールや送信済みメールには PMG のヘッダーがないため表示されません。
 
 ## アップグレード
 
-- **PMG**：`pmg/install.sh` を再実行します。設定ファイルと登録済みの鍵は保持されます。
-- **Extension**：jar を置き換えて mailboxd を再起動します。設定ファイルの変更は再起動なしで反映されます。
-- **Zimlet**：新しい zip を `zmzimletctl deploy` でデプロイし、上記の COS コマンドを再実行します（デプロイすると `default` COS で再び有効になるため）。
+新しいバージョンのインストーラーを両方のホストで実行します。先に PMG、次に各 Zimbra サーバーです。トークンは不要です：
+```
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<新バージョン>/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh
+```
+設定、鍵、COS の有効化状態は保持されます。mailboxd は extension が変わった場合にだけ（確認のうえ）再起動します。
 
 ## アンインストール
 
-- Zimbra：`zmzimletctl undeploy jt_zbr_pmg` を実行し、`/opt/zimbra/lib/ext/jt-zbr-pmg/` を削除して mailboxd を再起動します。
-- PMG：`pmg/uninstall.sh`。`/etc/jt-zbr-pmg/` と `/var/lib/jt-zbr-pmg/` は残るので、不要なら削除してください。
+まず各 Zimbra サーバーで、最後に PMG ホストで実行します：
+```
+bash jt-zbr-pmg-install.sh --uninstall           # --purge を付けると設定と鍵も削除します
+```
+Zimbra では zimlet（すべての COS から）と extension を削除し、PMG 上のこのサーバーの鍵を登録解除して、mailboxd を再起動する前に確認します。PMG ではプログラムと systemd unit を削除します。PMG 自体の設定は変更しません。
 
 ## 設定
 
@@ -195,6 +176,13 @@ zimlet が有効になっていないアカウントからのリクエストは�
 
 - Zimbra **Classic** Web クライアントのみ対応しています。Modern Web クライアントへの対応を予定しています。
 - Zimlet パネル項目、右クリックメニュー、判定バーは Classic UI の機能です。
+
+## ソースからのビルド
+
+開発時にのみ必要です。`release.sh` はリリース用ファイル（パッケージ、インストーラー、SHA256SUMS）を `dist/release/` に作成します。
+JDK 17 と、Zimbra サーバー（`/opt/zimbra/lib/jars/`）から `extension/lib-compile/` にコピーした次の jar が必要です。Zimbra サーバー上で実行する場合は、`extension/build.sh` と `zimlet-classic/build.sh` が Zimbra 付属の JDK と jar を使います：
+`zimbrastore.jar`、`zimbracommon.jar`、`zimbrasoap.jar`、`zimbraclient.jar`、`javax.servlet-api-3.1.0.jar`、`json.jar`。
+これらの jar はコンパイル専用で、本プロジェクトには含まれません。
 
 ## ライセンス
 

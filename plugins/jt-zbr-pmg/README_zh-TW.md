@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.4.5
+# jt-zbr-pmg v0.4.7
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -23,13 +23,13 @@
 
 ![「Proxmox MG」頁籤：已登入狀態的個人 PMG 隔離區](docs/screenshots/quarantine-tab-zh_TW.png)
 
-**可疑郵件的判定資訊列，已展開詳細規則**
-
-![可疑郵件的判定資訊列，已展開詳細規則](docs/screenshots/verdict-details-zh_TW.png)
-
 **正常郵件的判定資訊列，右側為信任／封鎖／封鎖網域**
 
 ![正常郵件的判定資訊列，右側為信任／封鎖／封鎖網域](docs/screenshots/verdict-clean-zh_TW.png)
+
+**可疑郵件的判定資訊列，已展開詳細規則**
+
+![可疑郵件的判定資訊列，已展開詳細規則](docs/screenshots/verdict-details-zh_TW.png)
 
 **郵件清單右鍵選單 → Proxmox MG**
 
@@ -55,7 +55,6 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 |---|---|
 | Zimbra Collaboration | 10.1（Classic 網頁版）。已在 10.1.21 Open Source Edition 測試。 |
 | Proxmox Mail Gateway | 9.x。已在 9.1.4 測試。 |
-| 建置環境 | JDK 17、`zip`，以及[建置](#建置)一節列出的 Zimbra jar。 |
 
 - PMG 必須設定指向 Zimbra LDAP 的 **LDAP 設定檔**，使用者必須存在於 PMG 的 LDAP 快取中（與 PMG 本身的 LDAP 隔離區登入要求相同）。
 - 網域必須是 PMG 的**轉送網域（relay domain）**。
@@ -70,84 +69,66 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 | 瀏覽器 | PMG | 8007/tcp | 一次性 SSO 轉址 |
 | 瀏覽器 | PMG | 8006/tcp | PMG 隔離區頁面 |
 
-## 建置
-
-1. 從 Zimbra 伺服器的 `/opt/zimbra/lib/jars/` 複製下列 jar 到 `extension/lib-compile/`。這些檔案只用於編譯，**不屬於**本專案：
-   `zimbrastore.jar`、`zimbracommon.jar`、`zimbrasoap.jar`、`zimbraclient.jar`、`javax.servlet-api-3.1.0.jar`、`json.jar`。
-2. 建置：
-   ```
-   extension/build.sh        # → dist/jt-zbr-pmg.jar
-   zimlet-classic/build.sh   # → dist/jt_zbr_pmg.zip
-   ```
-
 ## 安裝
 
-範例使用 `mail.example.com`（Zimbra，192.0.2.10）與 `pmg.example.com`（PMG，192.0.2.20）。
+每台主機兩行指令：下載安裝程式、執行。安裝程式會自動判斷是在 PMG 還是 Zimbra 上執行，下載同版本的預先建置安裝包，並在安裝前核對 SHA-256。
+請以 **root** 執行。範例：Zimbra `mail.example.com`（192.0.2.10）、PMG `pmg.example.com`。
 
-### 1. PMG
-
-在 PMG 主機上以 root 執行：
+**1. 在 PMG 主機上**
 ```
-cd pmg && ./install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.7/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
-只會安裝下列四個檔案，不會修改 PMG 本身的任何設定：
+安裝 PMG 端元件、執行 `jt-zbr-pmg check`（見 [PMG 上的前提條件](#pmg-上的前提條件)），並印出第 2 步要執行的完整指令，其中含一次性 token（1 小時內有效）。
 
-| 檔案 | 用途 |
+**2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
+```
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.7/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --all-cos
+```
+會產生這台伺服器的金鑰（私鑰不會離開這台伺服器）、以 token 向 PMG 登記、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet（或只啟用 `--cos <名稱>`），並在重新啟動 mailboxd 前先詢問（webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘）。
+
+**3. 使用者**以 **F5／Ctrl+R／Cmd+R** 重新整理網頁版（或登出再登入）後，就會看到「**Proxmox MG**」頁籤。強制重新載入（Ctrl+Shift+R）可能仍顯示舊頁面。
+
+選項：`--clients <網段,...>`（PMG：允許使用瀏覽器登入的網段，預設為私有網段）、`--url <隔離區網址>`（PMG）、`--cos <名稱>`（可重複）、`--yes`（不詢問直接重新啟動）、`--no-restart`、`--package <檔案>`（使用已下載的安裝包，例如無法連上網際網路時）。`--help` 可查看所有選項。
+
+### 為什麼安裝程式要在 PMG 加一個標頭
+
+Zimbra 的判定資訊列顯示的是 PMG 對這封信的判定結果。PMG 可以把這些資訊寫進信件標頭（PMG 預設規則 **Modify Header** 寫成 `X-SPAM-LEVEL`），zimlet 再從標頭讀出來。
+
+但很多 Zimbra 伺服器本身也有啟用 antispam（amavis 搭配 SpamAssassin，預設就是開啟的）。amavis 在加上自己的垃圾郵件標頭之前，會**先刪除信件中所有既有的 `X-Spam-*` 標頭**，PMG 的 `X-SPAM-LEVEL` 也會一起被刪掉。在這種伺服器上，判定資訊就不見了，資訊列也無法顯示。
+
+因此安裝程式會在 PMG 的 **Modify Header** 規則多加一個動作：把同樣的資訊再寫一次，名稱改為 amavis 不會處理的 `X-PMG-Spam-Info`。這只是多加一個標頭，不會改變 PMG 的過濾、隔離或放行方式。如果沒有這條規則，PMG 原本就不會加任何垃圾郵件資訊，安裝程式會另外建立一條只加這個標頭的收信規則。若想自行處理，安裝時加上 `--no-header`；之後可以執行 `jt-zbr-pmg add-header` 補上，或在 PMG 管理介面（Mail Filter → Rules）刪除這個動作。只有加上標頭之後收到的郵件才會顯示資訊列。
+
+### PMG 上的前提條件
+
+`jt-zbr-pmg check`（安裝時會自動執行，之後也可隨時執行）會檢查下列項目，有問題時會說明如何修正：
+
+| 檢查項目 | 原因 |
 |---|---|
-| `/usr/local/sbin/jt-zbr-pmg` | 主程式（每個連線各自啟動），以及管理指令 `jt-zbr-pmg enroll / list / revoke` |
-| `/etc/systemd/system/jt-zbr-pmg.socket` | 監聽 8007 與 8008 |
-| `/etc/systemd/system/jt-zbr-pmg@.service` | 每個連線一個服務，套用嚴格的 systemd 隔離設定 |
-| `/etc/jt-zbr-pmg/jt-zbr-pmg.conf` | 設定（見[設定](#設定)） |
+| 有指向 Zimbra LDAP 的 LDAP 設定檔；使用者在 PMG 的 LDAP 快取中 | 使用者的對應方式與 PMG 本身的 LDAP 隔離區登入相同。新使用者要等 PMG 下次同步 LDAP（`pmgsh create /config/ldap/<設定檔>/sync`）後才會出現 |
+| 轉送網域 | 只有 PMG 轉送網域的帳號可以登入 |
+| 有啟用中、會加上 `X-PMG-Spam-Info` 標頭的收信規則：安裝程式會把它加到 PMG 預設規則 **Modify Header**（`jt-zbr-pmg add-header`；不要的話加 `--no-header`） | 判定資訊列只會出現在帶有 PMG 垃圾郵件資訊的郵件上。如果 Zimbra 伺服器本身也啟用了 antispam（amavis），只靠 PMG 預設的 `X-SPAM-LEVEL` 不夠：amavis 會刪除所有 `X-Spam-*` 標頭 |
+| 已啟用 SPF 檢查 | 判定資訊列會顯示 `Received-SPF` 的結果 |
 
-編輯 `/etc/jt-zbr-pmg/jt-zbr-pmg.conf`：`api_allow` 設為 Zimbra 伺服器的位址，`sso_allow` 設為使用者端的網段，`redirect_url` 設為 PMG 隔離區的網址。未設定時預設一律拒絕。
-
-### 2. Zimbra 用戶端金鑰
-
-在 Zimbra 郵件伺服器上以 root 執行。私鑰在這台主機上產生，而且永遠不會離開它：
-```
-extension/client-keygen.sh mail.example.com
-```
-**只把**顯示出來的憑證 `/opt/zimbra/conf/jt-zbr-pmg/client.pem` 複製到 PMG 主機並登記：
-```
-jt-zbr-pmg enroll mail.example.com client.pem
-jt-zbr-pmg list
-```
-
-### 3. Zimbra extension
-
-```
-install -d -o zimbra -g zimbra /opt/zimbra/lib/ext/jt-zbr-pmg
-install -o zimbra -g zimbra -m 644 dist/jt-zbr-pmg.jar /opt/zimbra/lib/ext/jt-zbr-pmg/
-install -o zimbra -g zimbra -m 640 extension/config.properties /opt/zimbra/conf/jt-zbr-pmg/
-```
-編輯 `/opt/zimbra/conf/jt-zbr-pmg/config.properties`（PMG 網址、`client.name`），然後重新啟動 mailboxd：
-```
-su - zimbra -c "zmmailboxdctl restart"
-```
-
-### 4. Zimlet
-
-```
-su - zimbra -c "zmzimletctl deploy /path/to/jt_zbr_pmg.zip"
-```
-`zmzimletctl deploy` 會自動在 `default` COS 啟用 zimlet。若只要開放給特定使用者：
-```
-su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +jt_zbr_pmg"
-su - zimbra -c "zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_pmg"
-su - zimbra -c "zmprov fc zimlet"
-```
-未啟用此 zimlet 的帳號，extension 會拒絕其請求。
+判定資訊列只會出現在加上標頭之後、**經過 PMG** 的郵件：外部寄來的信，以及從隔離區放行的信。內部信與寄件備份沒有 PMG 標頭，不會顯示。
 
 ## 升級
 
-- **PMG**：再執行一次 `pmg/install.sh`。設定檔與已登記的金鑰會保留。
-- **Extension**：替換 jar 後重新啟動 mailboxd。設定檔的修改不需要重新啟動即可生效。
-- **Zimlet**：以 `zmzimletctl deploy` 部署新的 zip，然後再執行一次上面的 COS 指令（部署時會再次於 `default` COS 啟用）。
+在兩台主機上執行新版本的安裝程式：先 PMG，再到每一台 Zimbra 伺服器。不需要 token：
+```
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<新版本>/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh
+```
+設定、金鑰與 COS 的啟用狀態都會保留。只有 extension 有變更時，才會（先詢問）重新啟動 mailboxd。
 
 ## 移除
 
-- Zimbra：`zmzimletctl undeploy jt_zbr_pmg`，刪除 `/opt/zimbra/lib/ext/jt-zbr-pmg/` 後重新啟動 mailboxd。
-- PMG：`pmg/uninstall.sh`。`/etc/jt-zbr-pmg/` 與 `/var/lib/jt-zbr-pmg/` 會保留，不需要時請自行刪除。
+先在每一台 Zimbra 伺服器上執行，最後在 PMG 主機上執行：
+```
+bash jt-zbr-pmg-install.sh --uninstall           # 加上 --purge 會一併刪除設定與金鑰
+```
+在 Zimbra 上會移除 zimlet（所有 COS）與 extension、在 PMG 註銷這台伺服器的金鑰，並在重新啟動 mailboxd 前詢問。在 PMG 上會移除程式與 systemd unit；PMG 本身的設定不受影響。
 
 ## 設定
 
@@ -195,6 +176,13 @@ su - zimbra -c "zmprov fc zimlet"
 
 - 僅支援 Zimbra **Classic** 網頁版。Modern 網頁版的支援已在規劃中。
 - Zimlet 面板項目、右鍵選單與判定資訊列都是 Classic 介面的功能。
+
+## 從原始碼建置
+
+只有開發時需要。`release.sh` 會把發行檔案建置到 `dist/release/`（安裝包、安裝程式、SHA256SUMS）。
+需要 JDK 17，以及從 Zimbra 伺服器（`/opt/zimbra/lib/jars/`）複製到 `extension/lib-compile/` 的下列 jar；或直接在 Zimbra 伺服器上執行，此時 `extension/build.sh` 與 `zimlet-classic/build.sh` 會使用 Zimbra 內建的 JDK 與 jar：
+`zimbrastore.jar`、`zimbracommon.jar`、`zimbrasoap.jar`、`zimbraclient.jar`、`javax.servlet-api-3.1.0.jar`、`json.jar`。
+這些 jar 只用於編譯，不屬於本專案。
 
 ## 授權
 

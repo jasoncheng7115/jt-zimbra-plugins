@@ -9,7 +9,7 @@ with other systems. Every plugin has its own folder, documentation, changelog an
 
 | Plugin | Description | Web client | Version |
 |---|---|---|---|
-| [jt-zbr-pmg](plugins/jt-zbr-pmg/README.md) | Proxmox Mail Gateway integration: the user's own spam quarantine inside Zimbra with single sign-on, a PMG verdict bar in the reading pane, trust / block senders | Classic | 0.4.5 |
+| [jt-zbr-pmg](plugins/jt-zbr-pmg/README.md) | Proxmox Mail Gateway integration: the user's own spam quarantine inside Zimbra with single sign-on, a PMG verdict bar in the reading pane, trust / block senders | Classic | 0.4.7 |
 
 ## Compatibility
 
@@ -28,7 +28,7 @@ plugins/<plugin>/
 ├─ extension/           Zimbra server extension (Java)
 └─ <system>/            component installed on the other system, e.g. pmg/
 ```
-Releases are tagged per plugin as `<plugin>-v<version>`, for example `jt-zbr-pmg-v0.4.5`.
+Releases are tagged per plugin as `<plugin>-v<version>`, for example `jt-zbr-pmg-v0.4.7`.
 
 ## Common notes
 
