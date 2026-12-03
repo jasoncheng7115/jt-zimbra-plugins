@@ -1,0 +1,469 @@
+#!/usr/bin/perl
+# jt-zbr-pmg — the ONLY program jt-zbr-pmg installs on the Proxmox Mail Gateway.
+#
+# Socket-activated (jt-zbr-pmg.socket, Accept=yes): one short-lived process per connection,
+# no resident daemon, no extra users. TLS uses PMG's own certificate (/etc/pmg/pmg-api.pem,
+# renewed by PMG itself).
+#
+#   :8007  browser SSO (LAN only, no client certificate)
+#          GET /sso?c=<code>[&l=<locale>][&t=<theme>] → 302 /quarantine + PMGAuthCookie
+#   :8008  server-to-server API (mutual TLS, client key pinned by SHA-256 fingerprint, IP allow list)
+#          POST /api/v1/ticket  {"email"}          → {"ticket","csrf","username"}  quser ticket, 2 h
+#          POST /api/v1/sso     {"email","lang"?}  → {"code"}  one-time browser code, 30 s
+#          POST /api/v1/rotate  {"cert"}           → {"ok"}    replace the caller's own key (yearly)
+#
+# Privilege model: the API can only ever mint "<pmail>@quarantine" tickets (PMG role 'quser',
+# same as an LDAP quarantine login) for accounts in a PMG relay domain that exist in PMG's
+# LDAP cache. Everything else (quarantine, lists) the Zimbra side does through PMG's own REST
+# API with that user's ticket, i.e. never with more rights than the user has.
+#
+# Admin CLI (root shell on PMG):
+#   jt-zbr-pmg enroll <name> <client-cert.pem>   pin a client certificate
+#   jt-zbr-pmg list                              show pinned clients
+#   jt-zbr-pmg revoke <fingerprint|name>         remove a client
+#
+# Audit: syslog facility auth, tag jt-zbr-pmg.
+
+use strict;
+use warnings;
+use utf8;
+
+use IO::Socket::IP;
+use IO::Socket::SSL;
+use Net::SSLeay;
+use Digest::SHA qw(sha256_hex);
+use Fcntl qw(:flock O_WRONLY O_CREAT O_EXCL O_RDWR);
+use JSON::PP qw(encode_json decode_json);
+use URI::Escape qw(uri_escape);
+use Sys::Syslog qw(openlog syslog);
+use Time::Local qw(timegm);
+use Encode qw(encode);
+
+my $CONF_FILE = $ENV{JT_ZBR_PMG_CONF} // '/etc/jt-zbr-pmg/jt-zbr-pmg.conf';
+my $STATE_DIR = '/var/lib/jt-zbr-pmg';
+my $RUN_DIR   = '/run/jt-zbr-pmg';
+my $CLIENTS   = "$STATE_DIR/clients";
+my $EMAIL_RE  = qr/^[a-z0-9._%+\-]{1,64}@[a-z0-9.\-]{1,190}$/;
+
+openlog('jt-zbr-pmg', 'pid', 'auth');
+
+my %C = (
+    sso_port       => 8007,
+    api_port       => 8008,
+    sso_allow      => '',     # must be configured: nothing is allowed by default
+    api_allow      => '',
+    redirect_url   => '',     # e.g. https://pmg.example.com:8006/quarantine
+    tls_pem        => '/etc/pmg/pmg-api.pem',
+    code_ttl       => 30,
+    rate_ticket    => 30,     # per account per minute
+    rate_sso       => 10,     # per account per minute
+    rate_rotate    => 5,      # per client per day
+    rotate_overlap => 7,      # days the old key keeps working after a rotation
+    max_cert_days  => 400,    # longest validity accepted for a rotated client cert
+    allowed_domains => '',    # empty = PMG relay domains (/etc/pmg/domains)
+);
+if (open(my $fh, '<', $CONF_FILE)) {
+    while (my $l = <$fh>) {
+        next if $l =~ /^\s*(#|$)/;
+        $C{$1} = $2 if $l =~ /^\s*([a-z_]+)\s*=\s*(.*?)\s*$/;
+    }
+    close($fh);
+}
+
+# ============================================================================ helpers
+
+sub ip2int { my @o = split(/\./, shift); return ($o[0] << 24) | ($o[1] << 16) | ($o[2] << 8) | $o[3] }
+
+sub ip_allowed {
+    my ($ip, $list) = @_;
+    $ip =~ s/^::ffff://i;
+    return 0 if $ip !~ /^\d+\.\d+\.\d+\.\d+$/;
+    my $n = ip2int($ip);
+    for my $cidr (split(/[\s,]+/, $list)) {
+        my ($net, $len) = $cidr =~ m{^(\d+\.\d+\.\d+\.\d+)(?:/(\d+))?$} or next;
+        $len //= 32;
+        my $mask = $len == 0 ? 0 : (0xFFFFFFFF << (32 - $len)) & 0xFFFFFFFF;
+        return 1 if ($n & $mask) == (ip2int($net) & $mask);
+    }
+    return 0;
+}
+
+sub relay_domains {
+    my %d;
+    if ($C{allowed_domains} ne '') {
+        $d{ lc $_ } = 1 for split(/[\s,]+/, $C{allowed_domains});
+        return \%d;
+    }
+    open(my $fh, '<', '/etc/pmg/domains') or return \%d;
+    while (my $l = <$fh>) {
+        next if $l =~ /^\s*(#|$)/;
+        my ($dom) = split(/\s+/, $l);
+        $d{ lc $dom } = 1 if $dom;
+    }
+    close($fh);
+    return \%d;
+}
+
+# Zimbra account → PMG quarantine address, exactly like PMG's LDAP quarantine login. Dies on refusal.
+sub resolve_pmail {
+    my ($email) = @_;
+    die "bad email\n" if $email !~ $EMAIL_RE;
+    my ($domain) = $email =~ /@(.+)$/;
+    die "domain not allowed\n" if !relay_domains()->{$domain};
+    require PMG::LDAPConfig;
+    require PMG::LDAPSet;
+    my $ldap = PMG::LDAPSet->new_from_ldap_cfg(PMG::LDAPConfig->new(), 1);
+    my $info = $ldap->account_info($email);
+    die "unknown user\n" if !$info || !$info->{pmail};
+    return lc($info->{pmail});
+}
+
+# Sliding-window rate limit in /run (per key, per window seconds). Returns 1 if allowed.
+sub rate_ok {
+    my ($kind, $key, $limit, $window) = @_;
+    my $dir = "$RUN_DIR/rate";
+    -d $dir or mkdir($dir, 0700);
+    my $f = "$dir/$kind-" . sha256_hex($key);
+    sysopen(my $fh, $f, O_RDWR | O_CREAT, 0600) or return 0;
+    flock($fh, LOCK_EX) or return 0;
+    my $now = time();
+    my @t = grep { $_ > $now - $window } split(/\s+/, join('', <$fh>));
+    my $ok = @t < $limit;
+    push @t, $now if $ok;
+    seek($fh, 0, 0); truncate($fh, 0);
+    print $fh join(' ', @t);
+    close($fh);
+    return $ok;
+}
+
+sub iso2epoch {
+    my ($iso) = @_;   # 2027-12-03T11:40:08Z
+    my ($Y, $M, $D, $h, $m, $s) = $iso =~ /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/ or return 0;
+    return timegm($s, $m, $h, $D, $M - 1, $Y);
+}
+
+# PEM → {fp, not_after, not_before, ec256}
+sub cert_info {
+    my ($pem) = @_;
+    my $bio = Net::SSLeay::BIO_new(Net::SSLeay::BIO_s_mem()) or die "bio\n";
+    Net::SSLeay::BIO_write($bio, $pem);
+    my $x = Net::SSLeay::PEM_read_bio_X509($bio);
+    Net::SSLeay::BIO_free($bio);
+    die "not a certificate\n" if !$x;
+    my $fp = lc(Net::SSLeay::X509_get_fingerprint($x, 'sha256') // '');
+    $fp =~ s/://g;
+    my $na = iso2epoch(Net::SSLeay::P_ASN1_TIME_get_isotime(Net::SSLeay::X509_get_notAfter($x)));
+    my $nb = iso2epoch(Net::SSLeay::P_ASN1_TIME_get_isotime(Net::SSLeay::X509_get_notBefore($x)));
+    my $pk = Net::SSLeay::X509_get_pubkey($x);
+    my $bits = $pk ? Net::SSLeay::EVP_PKEY_bits($pk) : 0;
+    my $id = $pk ? Net::SSLeay::EVP_PKEY_id($pk) : 0;
+    Net::SSLeay::EVP_PKEY_free($pk) if $pk;
+    Net::SSLeay::X509_free($x);
+    die "bad fingerprint\n" if $fp !~ /^[0-9a-f]{64}$/;
+    # EC P-256 (or stronger) or RSA >= 3072
+    my $strong = ($id == 408 && $bits >= 256) || ($id == 6 && $bits >= 3072);
+    return { fp => $fp, not_after => $na, not_before => $nb, strong => $strong };
+}
+
+# clients file: one line per pinned key: <fp> <name> <not_after> <added> <retire_after|0>
+sub clients_locked {
+    my ($code) = @_;   # $code->(\@rows) may modify rows; returns its result
+    -d $STATE_DIR or mkdir($STATE_DIR, 0700) or die "state dir: $!\n";
+    sysopen(my $fh, $CLIENTS, O_RDWR | O_CREAT, 0600) or die "clients: $!\n";
+    flock($fh, LOCK_EX) or die "lock: $!\n";
+    my @rows;
+    while (my $l = <$fh>) {
+        next if $l =~ /^\s*(#|$)/;
+        my ($fp, $name, $na, $added, $retire) = split(/\s+/, $l);
+        push @rows, { fp => $fp, name => $name, not_after => $na, added => $added, retire => $retire // 0 };
+    }
+    my $before = join("\n", map { "$_->{fp}$_->{retire}" } @rows);
+    my $res = $code->(\@rows);
+    my $after = join("\n", map { "$_->{fp}$_->{retire}" } @rows);
+    if ($after ne $before) {
+        seek($fh, 0, 0); truncate($fh, 0);
+        print $fh "# jt-zbr-pmg pinned client certificates: sha256 name not_after added retire_after\n";
+        print $fh join(' ', @$_{qw(fp name not_after added retire)}), "\n" for @rows;
+    }
+    close($fh);
+    return $res;
+}
+
+sub client_by_fp {
+    my ($fp) = @_;
+    my $now = time();
+    return clients_locked(sub {
+        my ($rows) = @_;
+        @$rows = grep { !($_->{retire} && $_->{retire} < $now) } @$rows;   # drop retired keys
+        for my $r (@$rows) {
+            return { %$r } if $r->{fp} eq $fp && $r->{not_after} > $now;
+        }
+        return undef;
+    });
+}
+
+# ============================================================================ CLI
+
+if (@ARGV && $ARGV[0] ne 'serve') {
+    my $cmd = shift @ARGV;
+    if ($cmd eq 'enroll') {
+        my ($name, $file) = @ARGV;
+        die "usage: jt-zbr-pmg enroll <name> <cert.pem>\n" if !$name || !$file || $name !~ /^[a-z0-9.\-]{1,64}$/;
+        open(my $fh, '<', $file) or die "$file: $!\n";
+        my $ci = cert_info(do { local $/; <$fh> });
+        die "weak key (need EC P-256 or RSA >= 3072)\n" if !$ci->{strong};
+        die "certificate expired\n" if $ci->{not_after} <= time();
+        clients_locked(sub {
+            my ($rows) = @_;
+            @$rows = grep { $_->{fp} ne $ci->{fp} } @$rows;
+            push @$rows, { fp => $ci->{fp}, name => $name, not_after => $ci->{not_after}, added => time(), retire => 0 };
+        });
+        syslog('notice', 'enroll: client %s key %s (valid until %s) by admin CLI', $name, $ci->{fp}, scalar gmtime($ci->{not_after}));
+        printf "enrolled %s  sha256:%s  valid until %s UTC\n", $name, $ci->{fp}, scalar gmtime($ci->{not_after});
+    } elsif ($cmd eq 'list') {
+        clients_locked(sub {
+            my ($rows) = @_;
+            printf "%-24s %-66s %-26s %s\n", 'NAME', 'SHA256', 'VALID UNTIL (UTC)', 'RETIRES';
+            printf "%-24s %-66s %-26s %s\n", $_->{name}, $_->{fp}, scalar gmtime($_->{not_after}),
+                $_->{retire} ? scalar gmtime($_->{retire}) : '-' for @$rows;
+        });
+    } elsif ($cmd eq 'revoke') {
+        my ($what) = @ARGV;
+        die "usage: jt-zbr-pmg revoke <fingerprint|name>\n" if !$what;
+        my $n = clients_locked(sub {
+            my ($rows) = @_;
+            my $c = @$rows;
+            @$rows = grep { $_->{fp} ne lc($what) && $_->{name} ne $what } @$rows;
+            return $c - @$rows;
+        });
+        syslog('notice', 'revoke: %s (%d key(s) removed) by admin CLI', $what, $n);
+        print "removed $n key(s)\n";
+    } else {
+        die "usage: jt-zbr-pmg enroll <name> <cert.pem> | list | revoke <fingerprint|name>\n";
+    }
+    exit 0;
+}
+
+# ============================================================================ connection
+
+my $peer = $ENV{REMOTE_ADDR} // '?';
+my $raw = IO::Socket::IP->new_from_fd(0, '+<') or exit 0;
+my $port = $raw->sockport // 0;
+my $is_api = $port == $C{api_port};
+
+if (!ip_allowed($peer, $is_api ? $C{api_allow} : $C{sso_allow})) {
+    syslog('warning', 'dropped %s connection from %s (not in allow list)', $is_api ? 'api' : 'sso', $peer);
+    exit 0;
+}
+
+my %tls = (
+    SSL_server    => 1,
+    SSL_cert_file => $C{tls_pem},
+    SSL_key_file  => $C{tls_pem},
+    SSL_version   => 'SSLv23:!SSLv2:!SSLv3:!TLSv1:!TLSv1_1',
+    Timeout       => 10,
+);
+if ($is_api) {
+    # Require a client certificate; trust is decided by the pinned fingerprint below, not by a CA.
+    $tls{SSL_verify_mode}     = SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT;
+    $tls{SSL_verify_callback} = sub { 1 };
+}
+my $sock = IO::Socket::SSL->start_SSL($raw, %tls);
+if (!$sock) {
+    syslog('warning', 'TLS handshake failed (%s) from %s: %s', $is_api ? 'api' : 'sso', $peer, $IO::Socket::SSL::SSL_ERROR // '');
+    exit 0;
+}
+
+my %REASON = (200 => 'OK', 302 => 'Found', 400 => 'Bad Request', 403 => 'Forbidden', 404 => 'Not Found',
+              405 => 'Method Not Allowed', 411 => 'Length Required', 413 => 'Payload Too Large',
+              429 => 'Too Many Requests', 502 => 'Bad Gateway');
+
+sub respond {
+    my ($status, $hdrs, $body) = @_;
+    $body //= '';
+    print $sock join("\r\n", "HTTP/1.1 $status $REASON{$status}", 'Cache-Control: no-store',
+        'Referrer-Policy: no-referrer', 'X-Content-Type-Options: nosniff', 'Connection: close',
+        'Content-Length: ' . length($body), @$hdrs), "\r\n\r\n", $body;
+}
+sub json_out { my ($status, $obj) = @_; respond($status, ['Content-Type: application/json'], encode_json($obj)) }
+
+# ---- read request
+local $SIG{ALRM} = sub { exit 0 };
+alarm(10);
+my $buf = '';
+while ($buf !~ /\r?\n\r?\n/) {
+    my $n = sysread($sock, my $chunk, 4096);
+    last if !$n;
+    $buf .= $chunk;
+    if (length($buf) > 8192) { respond(413, []); exit 0 }
+}
+my ($head, $body) = split(/\r?\n\r?\n/, $buf, 2);
+$body //= '';
+my ($method, $target) = ($head // '') =~ m{^([A-Z]+) (\S+) HTTP/1\.[01]} or do { respond(400, []); exit 0 };
+
+if ($method eq 'GET' && $target eq '/healthz') { respond(200, ['Content-Type: text/plain'], "ok\n"); exit 0 }
+
+# ============================================================================ :8007 browser SSO
+
+if (!$is_api) {
+    if ($method ne 'GET') { respond(405, ['Allow: GET']); exit 0 }
+    my ($code, $rest) = $target =~ m{^/sso\?c=([0-9a-f]{64})((?:&[lt]=[A-Za-z_\-]{1,24}){0,2})$} or do { respond(404, []); exit 0 };
+    my %opt = $rest =~ /&([lt])=([A-Za-z_\-]+)/g;
+
+    my $path = "$RUN_DIR/codes/" . sha256_hex($code);
+    my $claimed = "$path.claimed.$$";
+    my $rec;
+    if (rename($path, $claimed) && open(my $fh, '<', $claimed)) {   # single use
+        $rec = <$fh>;
+        close($fh);
+    }
+    unlink($claimed);
+    my ($pmail, $lang, $expires) = split(/\t/, ($rec // '') =~ s/\n//r);
+    if (!$expires || $expires !~ /^\d+$/ || time() > $expires || ($pmail // '') !~ $EMAIL_RE) {
+        syslog('warning', 'sso: invalid or expired code from %s', $peer);
+        my $page = "<!doctype html><meta charset=utf-8><title>Proxmox MG</title><body style='font:15px system-ui;margin:3em'>"
+            . "<p>此登入連結已失效或已使用過。請回到 Zimbra，重新點選「Proxmox MG」頁籤。</p>"
+            . "<p style='color:#888'>This sign-in link has expired. Please reopen the Proxmox MG tab in Zimbra.</p>";
+        utf8::encode($page);
+        respond(403, ['Content-Type: text/html; charset=utf-8'], $page);
+        exit 0;
+    }
+
+    if ($C{redirect_url} !~ m{^https://[^\s/]+/}) {
+        syslog('err', 'sso: redirect_url is not configured in %s', $CONF_FILE);
+        respond(502, []);
+        exit 0;
+    }
+
+    require PMG::Ticket;
+    my $ticket = PMG::Ticket::assemble_ticket("$pmail\@quarantine");
+    my @cookies = ('Set-Cookie: PMGAuthCookie=' . uri_escape($ticket) . '; Path=/; Secure; SameSite=Lax');
+
+    my $pmg_lang = sub {
+        my ($l) = @_;
+        return undef if !defined($l) || $l !~ /^([a-z]{2,3})(?:_([A-Z]{2,3}))?$/;
+        my ($b, $r) = ($1, $2);
+        return 'en' if $b eq 'en';
+        for my $c (defined($r) ? ("${b}_$r", $b) : ($b)) {
+            return $c if -f "/usr/share/pmg-i18n/pmg-lang-$c.js";
+        }
+        return undef;
+    };
+    my ($have_lang) = $head =~ /^Cookie:.*\bPMGLangCookie=/mi;
+    my $pl = $pmg_lang->($opt{l});
+    $pl //= $pmg_lang->($lang) if !$have_lang;
+    push @cookies, "Set-Cookie: PMGLangCookie=$pl; Path=/; Secure; SameSite=Lax" if $pl;
+
+    if (defined(my $t = $opt{t})) {
+        if ($t =~ /^[a-z]{1,10}(?:-[a-z]{1,10}){0,5}$/
+            && ($t eq 'crisp' || $t eq 'auto' || -f "/usr/share/javascript/proxmox-widget-toolkit/themes/theme-$t.css")) {
+            push @cookies, "Set-Cookie: PMGThemeCookie=$t; Path=/; Secure; SameSite=Lax";
+        }
+    }
+
+    syslog('info', 'sso: %s signed in from %s', $pmail, $peer);
+    respond(302, ["Location: $C{redirect_url}", @cookies]);
+    exit 0;
+}
+
+# ============================================================================ :8008 server API (mTLS)
+
+my $fp = lc($sock->get_fingerprint('sha256') // '');
+$fp =~ s/^sha256\$//;
+$fp =~ s/://g;
+my $client = $fp =~ /^[0-9a-f]{64}$/ ? client_by_fp($fp) : undef;
+if (!$client) {
+    syslog('warning', 'api: client key sha256:%s from %s is not enrolled (or expired/retired)', $fp || '?', $peer);
+    json_out(403, { ok => JSON::PP::false, error => 'client not enrolled' });
+    exit 0;
+}
+my $who = "client=$client->{name} key=" . substr($fp, 0, 16) . " ip=$peer";
+
+if ($method ne 'POST') { json_out(405, { ok => JSON::PP::false, error => 'method' }); exit 0 }
+my ($len) = $head =~ /^Content-Length:\s*(\d+)\s*$/mi;
+if (!defined($len)) { json_out(411, { ok => JSON::PP::false, error => 'length required' }); exit 0 }
+if ($len > 4096) { json_out(413, { ok => JSON::PP::false, error => 'too large' }); exit 0 }
+while (length($body) < $len) {
+    my $n = sysread($sock, my $chunk, $len - length($body));
+    last if !$n;
+    $body .= $chunk;
+}
+alarm(0);
+my $req = eval { decode_json($body) };
+if (ref($req) ne 'HASH') { json_out(400, { ok => JSON::PP::false, error => 'bad json' }); exit 0 }
+
+my $email = lc($req->{email} // '');
+my $acct = $email =~ $EMAIL_RE ? $email : '?';
+
+my $res = eval {
+    if ($target eq '/api/v1/ticket') {
+        die "rate\n" if !rate_ok('ticket', $email, $C{rate_ticket}, 60);
+        my $pmail = resolve_pmail($email);
+        require PMG::Ticket;
+        my $user = "$pmail\@quarantine";
+        my $out = { ok => JSON::PP::true, username => $user,
+            ticket => PMG::Ticket::assemble_ticket($user),
+            csrf   => PMG::Ticket::assemble_csrf_prevention_token($user) };
+        syslog('info', 'api ticket: %s account=%s pmail=%s ok', $who, $email, $pmail);
+        $out;
+    } elsif ($target eq '/api/v1/sso') {
+        die "rate\n" if !rate_ok('sso', $email, $C{rate_sso}, 60);
+        my $pmail = resolve_pmail($email);
+        my $lang = $req->{lang} // '';
+        $lang = '' if $lang !~ /^[a-z]{2,3}(?:_[A-Z]{2,3})?$/;
+        my $dir = "$RUN_DIR/codes";
+        -d $dir or mkdir($dir, 0700) or die "internal\n";
+        my $now = time();
+        if (opendir(my $dh, $dir)) {   # housekeeping
+            for my $f (readdir($dh)) {
+                next if $f !~ /^[0-9a-f]{64}/;
+                my @st = stat("$dir/$f") or next;
+                unlink("$dir/$f") if $st[9] < $now - 300;
+            }
+            closedir($dh);
+        }
+        open(my $rnd, '<:raw', '/dev/urandom') or die "internal\n";
+        read($rnd, my $bytes, 32) == 32 or die "internal\n";
+        close($rnd);
+        my $code = unpack('H*', $bytes);
+        my $ttl = ($C{code_ttl} =~ /^\d+$/ && $C{code_ttl} >= 5 && $C{code_ttl} <= 120) ? $C{code_ttl} : 30;
+        sysopen(my $fh, "$dir/" . sha256_hex($code), O_WRONLY | O_CREAT | O_EXCL, 0600) or die "internal\n";
+        print $fh join("\t", $pmail, $lang, $now + $ttl), "\n";
+        close($fh) or die "internal\n";
+        syslog('info', 'api sso: %s account=%s pmail=%s code issued (ttl %ds)', $who, $email, $pmail, $ttl);
+        { ok => JSON::PP::true, code => $code };
+    } elsif ($target eq '/api/v1/rotate') {
+        die "rate\n" if !rate_ok('rotate', $client->{name}, $C{rate_rotate}, 86400);
+        my $ci = cert_info($req->{cert} // '');
+        die "weak key\n" if !$ci->{strong};
+        my $now = time();
+        die "bad validity\n" if $ci->{not_before} > $now + 300 || $ci->{not_after} <= $now
+            || $ci->{not_after} > $now + $C{max_cert_days} * 86400;
+        die "same key\n" if $ci->{fp} eq $fp;
+        my $retire = $now + $C{rotate_overlap} * 86400;
+        clients_locked(sub {
+            my ($rows) = @_;
+            @$rows = grep { $_->{fp} ne $ci->{fp} } @$rows;
+            for my $r (@$rows) {
+                $r->{retire} = $retire if $r->{fp} eq $fp && (!$r->{retire} || $r->{retire} > $retire);
+            }
+            push @$rows, { fp => $ci->{fp}, name => $client->{name}, not_after => $ci->{not_after}, added => $now, retire => 0 };
+        });
+        syslog('notice', 'api rotate: %s new key sha256:%s (valid until %s UTC); old key retires %s UTC',
+            $who, $ci->{fp}, scalar gmtime($ci->{not_after}), scalar gmtime($retire));
+        { ok => JSON::PP::true };
+    } else {
+        die "not found\n";
+    }
+};
+if (!$res) {
+    my $e = ($@ // 'error') =~ s/\n//gr;
+    my $status = $e eq 'not found' ? 404 : $e eq 'rate' ? 429
+        : $e =~ /^(bad |unknown user|domain not allowed|weak key|same key|not a certificate)/ ? 400 : 502;
+    $e = 'internal' if $status == 502;
+    syslog('warning', 'api %s: %s account=%s refused: %s', $target =~ s{^/api/v1/}{}r, $who, $acct, ($@ // '') =~ s/\n//gr);
+    json_out($status, { ok => JSON::PP::false, error => $e });
+    exit 0;
+}
+json_out(200, $res);
+exit 0;

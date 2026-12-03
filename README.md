@@ -1,0 +1,59 @@
+# jt-zimbra-plugins
+
+**English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
+
+Plugins for **Zimbra Collaboration**: zimlets for the web client and server extensions that connect Zimbra
+with other systems. Every plugin has its own folder, documentation, changelog and version.
+
+## Plugins
+
+| Plugin | Description | Web client | Version |
+|---|---|---|---|
+| [jt-zbr-pmg](plugins/jt-zbr-pmg/README.md) | Proxmox Mail Gateway integration: the user's own spam quarantine inside Zimbra with single sign-on, a PMG verdict bar in the reading pane, trust / block senders | Classic | 0.4.5 |
+
+## Compatibility
+
+| Plugin | Zimbra | Other systems |
+|---|---|---|
+| jt-zbr-pmg | 10.1 (tested 10.1.21 OSE) | Proxmox Mail Gateway 9.x (tested 9.1.4) |
+
+## Repository layout
+
+```
+plugins/<plugin>/
+├─ README.md, README_zh-TW.md, README_ja.md   full documentation of the plugin
+├─ CHANGELOG.md, CHANGELOG_zh-TW.md, CHANGELOG_ja.md
+├─ zimlet-classic/      zimlet for the Zimbra Classic web client
+├─ zimlet-modern/       zimlet for the Zimbra Modern web client (when available)
+├─ extension/           Zimbra server extension (Java)
+└─ <system>/            component installed on the other system, e.g. pmg/
+```
+Releases are tagged per plugin as `<plugin>-v<version>`, for example `jt-zbr-pmg-v0.4.5`.
+
+## Common notes
+
+- **Building server extensions** needs JDK 17 and a few jars copied from a Zimbra server
+  (`/opt/zimbra/lib/jars/`). Those jars are only used for compiling and are not part of this repository;
+  each plugin's README lists them.
+- **Rolling out zimlets**: `zmzimletctl deploy` enables a zimlet in the `default` COS. To start with selected users,
+  remove it from `default` and enable it in another COS after every deploy:
+  ```
+  zmprov mc default -zimbraZimletAvailableZimlets +<zimlet>
+  zmprov mc <cos> +zimbraZimletAvailableZimlets +<zimlet>
+  zmprov fc zimlet
+  ```
+- Installing or upgrading a server extension requires restarting mailboxd (`zmmailboxdctl restart`).
+  Test in a non-production environment first.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for how to report a vulnerability.
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only), unless a plugin states otherwise.
+
+## Disclaimer
+
+This project is not affiliated with or endorsed by Synacor, Inc. (Zimbra) or the vendors of the systems the plugins
+connect to. All trademarks belong to their respective owners. Use at your own risk.

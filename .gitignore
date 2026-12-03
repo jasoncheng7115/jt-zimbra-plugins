@@ -1,0 +1,8 @@
+# build output and compile-only third-party jars (never committed)
+dist/
+build/
+**/lib-compile/
+*.class
+# local / editor files
+*.swp
+.DS_Store

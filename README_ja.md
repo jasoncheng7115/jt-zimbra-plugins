@@ -1,0 +1,53 @@
+# jt-zimbra-plugins
+
+[English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
+
+**Zimbra Collaboration** 用のプラグイン集です。Web クライアント用の zimlet と、Zimbra を他のシステムと連携させるサーバー extension を収録しています。プラグインごとにフォルダー、ドキュメント、変更履歴、バージョンがあります。
+
+## プラグイン一覧
+
+| プラグイン | 説明 | Web クライアント | バージョン |
+|---|---|---|---|
+| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_ja.md) | Proxmox Mail Gateway 連携：自分の迷惑メール隔離エリアをシングルサインオンで Zimbra 内に表示、閲覧ウィンドウに PMG の判定バーを表示、送信者の信頼／ブロック | Classic | 0.4.5 |
+
+## 互換性
+
+| プラグイン | Zimbra | 他のシステム |
+|---|---|---|
+| jt-zbr-pmg | 10.1（10.1.21 OSE で動作確認） | Proxmox Mail Gateway 9.x（9.1.4 で動作確認） |
+
+## リポジトリ構成
+
+```
+plugins/<プラグイン>/
+├─ README.md、README_zh-TW.md、README_ja.md   プラグインの詳細ドキュメント
+├─ CHANGELOG.md、CHANGELOG_zh-TW.md、CHANGELOG_ja.md
+├─ zimlet-classic/      Zimbra Classic Web クライアント用 zimlet
+├─ zimlet-modern/       Zimbra Modern Web クライアント用 zimlet（提供時）
+├─ extension/           Zimbra サーバー extension（Java）
+└─ <システム>/          連携先システムにインストールするコンポーネント（例：pmg/）
+```
+リリースはプラグインごとに `<プラグイン>-v<バージョン>` 形式でタグ付けします（例：`jt-zbr-pmg-v0.4.5`）。
+
+## 共通事項
+
+- **サーバー extension のビルド** には JDK 17 と、Zimbra サーバー（`/opt/zimbra/lib/jars/`）からコピーしたいくつかの jar が必要です。これらの jar はコンパイル専用で、本リポジトリには含まれません。必要な jar は各プラグインの README に記載しています。
+- **zimlet の公開範囲**：`zmzimletctl deploy` は `default` COS で zimlet を有効にします。特定のユーザーから始める場合は、デプロイのたびに `default` から外し、別の COS で有効にしてください：
+  ```
+  zmprov mc default -zimbraZimletAvailableZimlets +<zimlet>
+  zmprov mc <cos> +zimbraZimletAvailableZimlets +<zimlet>
+  zmprov fc zimlet
+  ```
+- サーバー extension のインストールやアップグレードには mailboxd の再起動（`zmmailboxdctl restart`）が必要です。まず本番以外の環境でテストしてください。
+
+## セキュリティ
+
+脆弱性の報告方法は [SECURITY_ja.md](SECURITY_ja.md) を参照してください。
+
+## ライセンス
+
+プラグインに別の記載がない限り、[GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0-only）です。
+
+## 免責事項
+
+本プロジェクトは Synacor, Inc.（Zimbra）および各プラグインの連携先システムのベンダーとは無関係であり、その承認を受けたものではありません。すべての商標は各所有者に帰属します。ご利用は自己責任でお願いします。

@@ -1,0 +1,14 @@
+# jt-zbr-pmg — /etc/systemd/system/jt-zbr-pmg.socket
+# :8007 browser SSO (LAN), :8008 server-to-server API (mutual TLS). One process per connection.
+[Unit]
+Description=jt-zbr-pmg (Zimbra integration) sockets
+
+[Socket]
+ListenStream=8007
+ListenStream=8008
+Accept=yes
+MaxConnections=64
+MaxConnectionsPerSource=16
+
+[Install]
+WantedBy=sockets.target

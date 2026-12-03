@@ -1,0 +1,18 @@
+<zimlet name="jt_zbr_pmg" version="0.4.5" label="${msg.label}" description="${msg.description}">
+    <include>jt_zbr_pmg.js</include>
+    <include>jt_zbr_pmg_verdict.js</include>
+    <include>jt_zbr_pmg_actions.js</include>
+    <includeCSS>jt_zbr_pmg.css</includeCSS>
+    <handlerObject>jt_zbr_pmg_HandlerObject</handlerObject>
+    <!-- Left "Zimlets" panel: click opens the Proxmox MG tab; drop mail here to block its sender. -->
+    <zimletPanelItem label="${msg.label}" icon="JtZbrPmg-tabIcon">
+        <toolTipText>${msg.panelTooltip}</toolTipText>
+        <dragSource type="ZmConv"/>
+        <dragSource type="ZmMailMsg"/>
+        <contextMenu>
+            <menuItem label="${msg.openQuarantine}" id="JTZBRPMG_OPEN" icon="JtZbrPmg-tabIcon"/>
+            <menuItem label="${msg.reload}" id="JTZBRPMG_RELOAD" icon="Refresh"/>
+            <menuItem label="${msg.sourceCode}" id="JTZBRPMG_SOURCE"/>
+        </contextMenu>
+    </zimletPanelItem>
+</zimlet>

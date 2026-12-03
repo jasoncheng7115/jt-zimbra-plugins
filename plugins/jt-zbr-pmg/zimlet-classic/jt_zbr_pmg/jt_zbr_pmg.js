@@ -1,0 +1,294 @@
+/*
+ * jt-zbr-pmg — Classic UI zimlet: "Proxmox MG" tab showing the user's own native
+ * Proxmox Mail Gateway quarantine, without a second login.
+ *
+ * Flow: tab opened → POST /service/extension/jt-zbr-pmg (Zimbra session + CSRF token)
+ *       → {url: "https://<pmg>:8007/sso?c=<one-time code>"} → iframe loads it
+ *       → PMG sets its own login cookie and shows /quarantine.
+ * No PMG credential or ticket ever passes through this script.
+ */
+
+function jt_zbr_pmg_HandlerObject() {
+}
+jt_zbr_pmg_HandlerObject.prototype = new ZmZimletBase();
+jt_zbr_pmg_HandlerObject.prototype.constructor = jt_zbr_pmg_HandlerObject;
+
+var JtZbrPmg = jt_zbr_pmg_HandlerObject;
+
+JtZbrPmg.ENDPOINT = "/service/extension/jt-zbr-pmg";
+// Source code (AGPL-3.0 section 13: users interacting over a network must be offered the source).
+JtZbrPmg.SOURCE_URL = "https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-pmg";
+JtZbrPmg.SSO_URL_RE = /^https:\/\/[A-Za-z0-9.\-]+(:\d+)?\/sso\?c=[0-9a-f]{64}$/;
+
+JtZbrPmg.prototype.init = function() {
+	this._appName = this.createApp(this.getMessage("tabLabel"), "JtZbrPmg-tabIcon", this.getMessage("tabTooltip"));
+	this._hideLeftNav();
+	this._initVerdict();   // PMG verdict bar in the reading pane (jt_zbr_pmg_verdict.js)
+	this._initBadge();     // quarantine count on the tab (jt_zbr_pmg_actions.js)
+
+	// Sign in to PMG in the background shortly after login, so the tab opens instantly.
+	if (JtZbrPmg.PRELOAD_DELAY_MS >= 0) {
+		window.setTimeout(AjxCallback.simpleClosure(this._preload, this), JtZbrPmg.PRELOAD_DELAY_MS);
+	}
+};
+
+// Delay after login before PMG is loaded in the background (ms); -1 disables preloading.
+JtZbrPmg.PRELOAD_DELAY_MS = 5000;
+
+/*
+ * Background preload: build the tab's (still hidden) view, run the SSO and load the PMG GUI
+ * into its iframe. Opening the tab later just shows the already signed-in page. The iframe is
+ * never moved in the DOM (that would reload it). PMG renews its own ticket while loaded.
+ */
+JtZbrPmg.prototype._preload = function() {
+	if (this._rendered) {
+		return;
+	}
+	try {
+		this._render();
+		this._connect();
+	} catch (e) {
+		this._rendered = false;   // fall back to loading on first open
+	}
+};
+
+/*
+ * PMG has its own navigation, so give it the full width: hide Zimbra's left column
+ * (new button, folder/zimlet tree, mini calendar, sash) for this tab only. The top toolbar
+ * row stays (the skin keeps its height even when hidden) and carries our Reload button — the same mechanism Zimbra uses for its own full-width views.
+ * The view is created lazily on first show, so hook the controller's getView().
+ */
+JtZbrPmg.HIDDEN_COMPONENTS = ZmAppViewMgr.LEFT_NAV;
+
+JtZbrPmg.prototype._hideLeftNav = function() {
+	var app = appCtxt.getApp(this._appName);
+	var ctlr = app && app.getController();
+	if (!ctlr || ctlr._jtZbrPmgHooked) {
+		return;
+	}
+	ctlr._jtZbrPmgHooked = true;
+	var origGetView = ctlr.getView;
+	ctlr.getView = function() {
+		var isNew = !this._view;
+		var view = origGetView.apply(this, arguments);
+		if (isNew) {
+			appCtxt.getAppViewMgr().setHiddenComponents(this.getDefaultViewType(), JtZbrPmg.HIDDEN_COMPONENTS, true);
+		}
+		return view;
+	};
+};
+
+/* First time the tab is opened. */
+JtZbrPmg.prototype.appLaunch = function(appName) {
+	if (appName !== this._appName) {
+		return;
+	}
+	if (!this._rendered) {   // not preloaded (yet)
+		this._render();
+		this._connect();
+	}
+	this._markSeen();
+};
+
+JtZbrPmg.prototype.appActive = function(appName, active) {
+	if (appName === this._appName && active) {
+		this._markSeen();
+	}
+	// The PMG GUI renews its own ticket while it is open, so nothing to do on re-activation.
+	// If it ever falls back to its login window, the "Reload" link starts a fresh SSO.
+};
+
+JtZbrPmg.prototype._render = function() {
+	var app = appCtxt.getApp(this._appName);
+	this._rendered = true;
+	var id = Dwt.getNextId("JtZbrPmg_");
+	this._frameId = id + "_frame";
+	this._overlayId = id + "_overlay";
+	this._retryId = id + "_retry";
+	var m = AjxCallback.simpleClosure(function(k) { return AjxStringUtil.htmlEncode(this.getMessage(k)); }, this);
+
+	app.setContent([
+		"<div class='JtZbrPmg-wrap'>",
+			"<div class='JtZbrPmg-stage'>",
+				"<iframe id='", this._frameId, "' class='JtZbrPmg-frame' src='about:blank' ",
+					"referrerpolicy='no-referrer' title='Proxmox Mail Gateway'></iframe>",
+				"<div id='", this._overlayId, "' class='JtZbrPmg-overlay' role='status' aria-live='polite'>",
+					"<div class='JtZbrPmg-spinner'></div>",
+					"<ul class='JtZbrPmg-steps'>",
+						"<li data-step='auth'>", m("stepAuth"), "</li>",
+						"<li data-step='load'>", m("stepLoad"), "</li>",
+					"</ul>",
+					"<div class='JtZbrPmg-errmsg'></div>",
+					"<button type='button' id='", this._retryId, "' class='JtZbrPmg-retry'>", m("retry"), "</button>",
+				"</div>",
+			"</div>",
+		"</div>"
+	].join(""));
+
+	var connect = AjxCallback.simpleClosure(this._connect, this);
+	document.getElementById(this._retryId).onclick = connect;
+	this._addToolbarButtons(app, connect);
+
+	var me = this;
+	document.getElementById(this._frameId).onload = function() {
+		// Fires for about:blank too; only the SSO navigation counts.
+		if (me._loadingSso) {
+			me._loadingSso = false;
+			window.clearTimeout(me._loadTimer);
+			me._setStep("done");
+		}
+	};
+};
+
+/* Native Zimbra toolbar button(s) in the tab's top toolbar row. */
+JtZbrPmg.prototype._addToolbarButtons = function(app, connect) {
+	var tb = app.getController().getToolbar && app.getController().getToolbar();
+	if (!tb || this._tbReload) {
+		return;
+	}
+	var b = new DwtToolBarButton({ parent: tb });
+	b.setText(this.getMessage("reload"));
+	b.setImage("Refresh");
+	b.setToolTipContent(this.getMessage("reloadTooltip"), true);
+	b.addSelectionListener(new AjxListener(this, function() { connect(); }));
+	this._tbReload = b;
+
+	tb.addFiller();
+	var src = new DwtToolBarButton({ parent: tb });
+	src.setText(this.getMessage("sourceCode"));
+	src.setToolTipContent(this.getMessage("sourceTooltip"), true);
+	src.addSelectionListener(new AjxListener(this, this._openSource));
+};
+
+JtZbrPmg.prototype._openSource = function() {
+	window.open(JtZbrPmg.SOURCE_URL, "_blank", "noopener");
+};
+
+/*
+ * Loading overlay state: "auth" (asking Zimbra/PMG for a sign-in), "load" (PMG page loading),
+ * "done" (fade out), or an error message (shown with a Retry button).
+ */
+JtZbrPmg.prototype._setStep = function(step, errorText) {
+	var ov = document.getElementById(this._overlayId);
+	if (!ov) {
+		return;
+	}
+	var order = ["auth", "load"];
+	var cur = AjxUtil.indexOf(order, step);
+	var items = ov.querySelectorAll(".JtZbrPmg-steps li");
+	for (var i = 0; i < items.length; i++) {
+		var idx = AjxUtil.indexOf(order, items[i].getAttribute("data-step"));
+		items[i].className = step === "done" || (cur >= 0 && idx < cur) ? "JtZbrPmg-done"
+			: idx === cur ? "JtZbrPmg-active" : "";
+	}
+	ov.querySelector(".JtZbrPmg-errmsg").innerHTML = errorText ? AjxStringUtil.htmlEncode(errorText) : "";
+	ov.className = "JtZbrPmg-overlay" + (step === "done" ? " JtZbrPmg-hidden" : "") + (step === "error" ? " JtZbrPmg-failed" : "");
+};
+
+/*
+ * Zimbra Classic skin → PMG theme ("crisp" = PMG light, "proxmox-dark" = PMG dark).
+ * Inventory of all 19 skins shipped with Zimbra 10.1: every skin has a light
+ * content background (AppC luminance 0.81–1.00) with dark text (#333), so all map to light.
+ * twilight / waves / lake / carbon only have a dark header bar; the reading area is light.
+ * Edit a value here to change the mapping; skins not listed fall back to measuring.
+ */
+JtZbrPmg.SKIN_THEME = {
+	bare: "crisp", beach: "crisp", bones: "crisp", carbon: "crisp", harmony: "crisp",
+	hotrod: "crisp", lake: "crisp", lavender: "crisp", lemongrass: "crisp", oasis: "crisp",
+	pebble: "crisp", sand: "crisp", serenity: "crisp", sky: "crisp", smoke: "crisp",
+	steel: "crisp", tree: "crisp", twilight: "crisp", waves: "crisp"
+};
+
+/*
+ * Light or dark PMG theme for the current Zimbra skin: the table above, or — for an
+ * unknown skin — the brightness actually rendered behind this tab.
+ */
+JtZbrPmg.prototype._pmgTheme = function() {
+	var skin = appCtxt.get(ZmSetting.SKIN_NAME) || window.appCurrentSkin || "";
+	if (JtZbrPmg.SKIN_THEME.hasOwnProperty(skin)) {
+		return JtZbrPmg.SKIN_THEME[skin];
+	}
+	var el = document.getElementById(this._frameId);
+	for (el = el && el.parentNode; el && el.nodeType === 1; el = el.parentNode) {
+		var bg = window.getComputedStyle(el).backgroundColor || "";
+		var m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+		if (m && (m[4] === undefined || parseFloat(m[4]) >= 0.5)) {
+			var luminance = (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255;
+			return luminance < 0.5 ? "proxmox-dark" : "crisp";
+		}
+	}
+	return "crisp";
+};
+
+/*
+ * POST an action to the Zimbra extension. callback(status, data) — data is the parsed JSON or null.
+ * Identity comes from the Zimbra session cookie; the CSRF token + marker header are required.
+ */
+JtZbrPmg.prototype._api = function(body, callback) {
+	var headers = {
+		"Content-Type": "application/json",
+		"X-Zimbra-Csrf-Token": window.csrfToken || "",
+		"X-JtZbrPmg": "1"
+	};
+	AjxRpc.invoke(JSON.stringify(body || {}), JtZbrPmg.ENDPOINT, headers, new AjxCallback(this, function(resp) {
+		var data = null;
+		if (resp && resp.text) {
+			try {
+				data = JSON.parse(resp.text);
+			} catch (e) {
+				data = null;
+			}
+		}
+		callback.call(this, resp && resp.success ? 200 : (resp ? resp.status : 0), data);
+	}), false, 20000);
+};
+
+JtZbrPmg.prototype._connect = function() {
+	if (this._busy) {
+		return;
+	}
+	this._busy = true;
+	this._loadingSso = false;
+	this._setStep("auth");
+	this._api({ action: "sso" }, this._handleConnect);
+};
+
+JtZbrPmg.LOAD_TIMEOUT_MS = 30000;
+
+JtZbrPmg.prototype._handleConnect = function(status, data) {
+	this._busy = false;
+
+	var url = data && data.url;
+	if (status !== 200 || !url || !JtZbrPmg.SSO_URL_RE.test(url)) {
+		var key = status === 401 ? "errSession"
+			: status === 403 ? "errDenied"
+			: status === 502 ? "errPmg"
+			: "errGeneric";
+		this._setStep("error", this.getMessage(key) + (status ? " (" + status + ")" : ""));
+		return;
+	}
+
+	// Open PMG in the same language as the Zimbra UI (zh_TW / ja / en ...); mapped on the PMG side.
+	var locale = appCtxt.get(ZmSetting.LOCALE_NAME) || window.appRequestLocaleId || "";
+	if (/^[a-z]{2,3}(_[A-Z]{2,3})?$/.test(locale)) {
+		url += "&l=" + locale;
+	}
+	// ...and in a light/dark theme matching the current Zimbra skin.
+	url += "&t=" + this._pmgTheme();
+
+	var frame = document.getElementById(this._frameId);
+	if (!frame) {
+		return;
+	}
+	this._setStep("load");
+	this._loadingSso = true;
+	var me = this;
+	window.clearTimeout(this._loadTimer);
+	this._loadTimer = window.setTimeout(function() {
+		if (me._loadingSso) {
+			me._loadingSso = false;
+			me._setStep("error", me.getMessage("errPmg"));
+		}
+	}, JtZbrPmg.LOAD_TIMEOUT_MS);
+	frame.src = url;
+};

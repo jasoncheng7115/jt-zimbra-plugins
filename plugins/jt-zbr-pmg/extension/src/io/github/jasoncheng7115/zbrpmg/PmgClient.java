@@ -1,0 +1,380 @@
+package io.github.jasoncheng7115.zbrpmg;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.KeyStore;
+import java.security.SecureRandom;
+import java.security.cert.Certificate;
+import java.security.cert.X509Certificate;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+
+import javax.net.ssl.HostnameVerifier;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSession;
+import javax.net.ssl.TrustManagerFactory;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import com.zimbra.common.util.ZimbraLog;
+
+/**
+ * Everything the Zimbra side does with the PMG host.
+ *
+ * 1. jt-zbr-pmg API (:8008), mutual TLS: this server presents its own client key (generated on
+ *    this host, pinned on PMG by fingerprint); PMG presents its normal public certificate, which
+ *    is verified against the JVM truststore + host name. Used only to obtain a quser ticket or a
+ *    one-time browser SSO code for the logged-in account, and to rotate our own key.
+ * 2. PMG's own REST API (:8006) with that user's quser ticket — quarantine count, welcome/block
+ *    lists — so the integration never has more rights than the user has in PMG.
+ * 3. Automatic yearly key rotation: {@code rotateDaysBefore} days before the client certificate
+ *    expires, a new key pair is generated here and registered through the current (still valid)
+ *    key; PMG keeps the old key for a short overlap. No CA, no manual renewal.
+ */
+final class PmgClient {
+
+    private static final String ALIAS = "jt-zbr-pmg";
+    private static final long TICKET_CACHE_MS = 60L * 60 * 1000;        // PMG tickets live 2 h
+    private static final long ROTATE_RETRY_MS = 6L * 60 * 60 * 1000;
+
+    private static volatile SSLContext ctx;
+    private static volatile String ctxStamp = "";
+    private static volatile long certNotAfter;
+    private static volatile long lastRotateAttempt;
+    private static final Map<String, Object[]> tickets = new ConcurrentHashMap<>();   // email → {ticket, csrf, until}
+
+    private PmgClient() {
+    }
+
+    // ------------------------------------------------------------------ high level
+
+    /** One-time code for the browser SSO URL. */
+    static String ssoCode(Config cfg, String email, String lang) throws Exception {
+        JSONObject req = new JSONObject().put("email", email);
+        if (!lang.isEmpty()) {
+            req.put("lang", lang);
+        }
+        String code = api(cfg, "/sso", req).optString("code", "");
+        if (!code.matches("[0-9a-f]{64}")) {
+            throw new IOException("bad code from PMG");
+        }
+        return code;
+    }
+
+    /** Spam-quarantine items for the user received since {@code since} (epoch seconds). */
+    static int quarantineCount(Config cfg, String email, long since) throws Exception {
+        long now = System.currentTimeMillis() / 1000;
+        JSONObject res = rest(cfg, email, "GET", "/quarantine/spam?starttime=" + since + "&endtime=" + (now + 60), null);
+        JSONArray data = res.optJSONArray("data");
+        return data == null ? 0 : data.length();
+    }
+
+    /** Adds a sender to the user's own PMG welcomelist ("welcome") or blocklist ("block"). */
+    static void addToList(Config cfg, String email, String verb, String sender) throws Exception {
+        String list = "block".equals(verb) ? "blocklist" : "welcomelist";
+        rest(cfg, email, "POST", "/quarantine/" + list, "address=" + URLEncoder.encode(sender, "UTF-8"));
+    }
+
+    // ------------------------------------------------------------------ jt-zbr-pmg API (mTLS)
+
+    private static JSONObject api(Config cfg, String path, JSONObject req) throws Exception {
+        maybeRotate(cfg);
+        return apiRaw(cfg, path, req);
+    }
+
+    private static JSONObject apiRaw(Config cfg, String path, JSONObject req) throws Exception {
+        byte[] body = req.toString().getBytes(StandardCharsets.UTF_8);
+        Object[] r = http(cfg, cfg.apiUrl + path, "POST", "application/json", body, null);
+        int status = (Integer) r[0];
+        JSONObject res = parse((String) r[1], status);
+        if (status != 200 || !res.optBoolean("ok", false)) {
+            throw new IOException("jt-zbr-pmg API " + path + " → HTTP " + status + ": " + res.optString("error", "?"));
+        }
+        return res;
+    }
+
+    // ------------------------------------------------------------------ PMG REST API (user ticket)
+
+    private static JSONObject rest(Config cfg, String email, String method, String path, String form) throws Exception {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Object[] t = ticket(cfg, email, attempt > 0);
+            Map<String, String> hdr = new ConcurrentHashMap<>();
+            hdr.put("Cookie", "PMGAuthCookie=" + URLEncoder.encode((String) t[0], "UTF-8"));
+            if (!"GET".equals(method)) {
+                hdr.put("CSRFPreventionToken", (String) t[1]);
+            }
+            byte[] body = form == null ? null : form.getBytes(StandardCharsets.UTF_8);
+            Object[] r = http(cfg, cfg.restUrl + path, method, "application/x-www-form-urlencoded", body, hdr);
+            int status = (Integer) r[0];
+            if (status == 401 && attempt == 0) {
+                continue;   // ticket no longer valid → mint a fresh one once
+            }
+            JSONObject res = parse((String) r[1], status);
+            if (status != 200) {
+                throw new IOException("PMG REST " + path + " → HTTP " + status + ": "
+                        + res.optString("message", res.optString("errors", "?")).trim());
+            }
+            return res;
+        }
+        throw new IOException("PMG REST " + path + " → unauthorized");
+    }
+
+    private static Object[] ticket(Config cfg, String email, boolean fresh) throws Exception {
+        Object[] t = tickets.get(email);
+        if (!fresh && t != null && System.currentTimeMillis() < (Long) t[2]) {
+            return t;
+        }
+        JSONObject res = api(cfg, "/ticket", new JSONObject().put("email", email));
+        String ticket = res.optString("ticket", "");
+        String csrf = res.optString("csrf", "");
+        if (!ticket.startsWith("PMG:") || csrf.isEmpty()) {
+            throw new IOException("bad ticket from PMG");
+        }
+        t = new Object[] { ticket, csrf, System.currentTimeMillis() + TICKET_CACHE_MS };
+        if (tickets.size() > 5000) {
+            tickets.clear();
+        }
+        tickets.put(email, t);
+        return t;
+    }
+
+    // ------------------------------------------------------------------ HTTP / TLS
+
+    /** @return {status, body} */
+    private static Object[] http(Config cfg, String u, String method, String ctype, byte[] body,
+            Map<String, String> headers) throws Exception {
+        URL url = new URL(u);
+        HttpsURLConnection conn = (HttpsURLConnection) url.openConnection();
+        conn.setSSLSocketFactory(context(cfg).getSocketFactory());
+        conn.setHostnameVerifier(new SanVerifier(url.getHost()));
+        conn.setConnectTimeout(Math.min(cfg.timeoutMs, 5000));
+        conn.setReadTimeout(cfg.timeoutMs);
+        conn.setUseCaches(false);
+        conn.setInstanceFollowRedirects(false);
+        conn.setRequestMethod(method);
+        if (headers != null) {
+            for (Map.Entry<String, String> h : headers.entrySet()) {
+                conn.setRequestProperty(h.getKey(), h.getValue());
+            }
+        }
+        if (body != null) {
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", ctype);
+            conn.setFixedLengthStreamingMode(body.length);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(body);
+            }
+        }
+        int status = conn.getResponseCode();
+        InputStream in = status < 400 ? conn.getInputStream() : conn.getErrorStream();
+        String text = in == null ? "" : new String(readLimited(in, 1 << 20), StandardCharsets.UTF_8);
+        conn.disconnect();
+        return new Object[] { status, text };
+    }
+
+    private static JSONObject parse(String text, int status) throws IOException {
+        try {
+            return new JSONObject(text);
+        } catch (Exception e) {
+            throw new IOException("HTTP " + status + ", non-JSON reply");
+        }
+    }
+
+    private static SSLContext context(Config cfg) throws Exception {
+        String stamp = cfg.clientKeystore + "@" + new File(cfg.clientKeystore).lastModified() + "|"
+                + new File(cfg.clientPasswordFile).lastModified();
+        SSLContext c = ctx;
+        if (c != null && stamp.equals(ctxStamp)) {
+            return c;
+        }
+        synchronized (PmgClient.class) {
+            if (ctx != null && stamp.equals(ctxStamp)) {
+                return ctx;
+            }
+            char[] pw = readPassword(cfg.clientPasswordFile);
+            KeyStore ks = KeyStore.getInstance("PKCS12");
+            try (InputStream in = new FileInputStream(cfg.clientKeystore)) {
+                ks.load(in, pw);
+            }
+            X509Certificate cert = (X509Certificate) ks.getCertificate(ALIAS);
+            if (cert == null) {
+                throw new IOException("no '" + ALIAS + "' entry in " + cfg.clientKeystore);
+            }
+            KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            kmf.init(ks, pw);
+            // Server certificate: the JVM truststore (PMG uses a public certificate) + our own host-name check.
+            TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            tmf.init((KeyStore) null);
+            SSLContext n = SSLContext.getInstance("TLS");
+            n.init(kmf.getKeyManagers(), tmf.getTrustManagers(), null);
+            ctx = n;
+            ctxStamp = stamp;
+            certNotAfter = cert.getNotAfter().getTime();
+            ZimbraLog.extensions.info("%s: client key loaded (%s, expires %s)", JtZbrPmgExtension.NAME,
+                    cfg.clientKeystore, cert.getNotAfter());
+            return n;
+        }
+    }
+
+    // ------------------------------------------------------------------ key rotation
+
+    private static void maybeRotate(Config cfg) throws Exception {
+        context(cfg);   // loads certNotAfter
+        long left = certNotAfter - System.currentTimeMillis();
+        if (left > TimeUnit.DAYS.toMillis(cfg.rotateDaysBefore)) {
+            return;
+        }
+        if (System.currentTimeMillis() - lastRotateAttempt < ROTATE_RETRY_MS) {
+            return;
+        }
+        synchronized (PmgClient.class) {
+            if (System.currentTimeMillis() - lastRotateAttempt < ROTATE_RETRY_MS) {
+                return;
+            }
+            lastRotateAttempt = System.currentTimeMillis();
+            try {
+                rotate(cfg);
+            } catch (Exception e) {
+                ZimbraLog.extensions.warn("%s: client key rotation failed (%d days left): %s", JtZbrPmgExtension.NAME,
+                        left / 86400000L, e.getMessage());
+            }
+        }
+    }
+
+    private static void rotate(Config cfg) throws Exception {
+        Path ks = new File(cfg.clientKeystore).toPath();
+        Path pass = new File(cfg.clientPasswordFile).toPath();
+        Path newKs = ks.resolveSibling(ks.getFileName() + ".new");
+        Path newPass = pass.resolveSibling(pass.getFileName() + ".new");
+        Files.deleteIfExists(newKs);
+        generateKeystore(cfg, newKs, newPass);
+
+        // Register the new public certificate using the CURRENT key.
+        KeyStore k = KeyStore.getInstance("PKCS12");
+        try (InputStream in = Files.newInputStream(newKs)) {
+            k.load(in, readPassword(newPass.toString()));
+        }
+        Certificate cert = k.getCertificate(ALIAS);
+        String pem = "-----BEGIN CERTIFICATE-----\n"
+                + Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(cert.getEncoded())
+                + "\n-----END CERTIFICATE-----\n";
+        apiRaw(cfg, "/rotate", new JSONObject().put("cert", pem));
+
+        Files.copy(ks, ks.resolveSibling(ks.getFileName() + ".prev"), StandardCopyOption.REPLACE_EXISTING);
+        Files.copy(pass, pass.resolveSibling(pass.getFileName() + ".prev"), StandardCopyOption.REPLACE_EXISTING);
+        Files.move(newPass, pass, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        Files.move(newKs, ks, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        ctxStamp = "";   // force reload
+        context(cfg);
+        ZimbraLog.extensions.info("%s: client key rotated; new certificate expires %s", JtZbrPmgExtension.NAME,
+                ((X509Certificate) cert).getNotAfter());
+    }
+
+    /** New EC P-256 key + self-signed certificate via the JDK's keytool; the password never appears on a command line. */
+    static void generateKeystore(Config cfg, Path keystore, Path passFile) throws Exception {
+        byte[] rnd = new byte[24];
+        new SecureRandom().nextBytes(rnd);
+        StringBuilder hex = new StringBuilder();
+        for (byte b : rnd) {
+            hex.append(String.format("%02x", b));
+        }
+        Files.deleteIfExists(passFile);
+        Files.createFile(passFile, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        Files.write(passFile, hex.toString().getBytes(StandardCharsets.US_ASCII));
+
+        List<String> cmd = new ArrayList<>();
+        cmd.add(System.getProperty("java.home") + "/bin/keytool");
+        for (String a : new String[] { "-genkeypair", "-alias", ALIAS, "-keyalg", "EC", "-groupname", "secp256r1",
+                "-sigalg", "SHA256withECDSA", "-dname", "CN=" + cfg.clientName + ", OU=jt-zbr-pmg",
+                "-validity", String.valueOf(cfg.clientValidityDays), "-storetype", "PKCS12",
+                "-keystore", keystore.toString(), "-storepass:file", passFile.toString(),
+                "-keypass:file", passFile.toString() }) {
+            cmd.add(a);
+        }
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        p.getOutputStream().close();
+        String out = new String(readLimited(p.getInputStream(), 4096), StandardCharsets.UTF_8);
+        if (!p.waitFor(60, TimeUnit.SECONDS) || p.exitValue() != 0) {
+            p.destroyForcibly();
+            throw new IOException("keytool failed: " + out.trim());
+        }
+        Files.setPosixFilePermissions(keystore, PosixFilePermissions.fromString("rw-------"));
+    }
+
+    // ------------------------------------------------------------------ utils
+
+    private static char[] readPassword(String file) throws IOException {
+        return new String(Files.readAllBytes(new File(file).toPath()), StandardCharsets.UTF_8).trim().toCharArray();
+    }
+
+    /** Server certificate must carry a DNS SAN matching the URL host (exact, or a single-label wildcard). */
+    private static final class SanVerifier implements HostnameVerifier {
+        private final String host;
+
+        SanVerifier(String host) {
+            this.host = host.toLowerCase(Locale.ROOT);
+        }
+
+        @Override
+        public boolean verify(String hostname, SSLSession session) {
+            try {
+                Certificate[] chain = session.getPeerCertificates();
+                if (chain.length == 0 || !(chain[0] instanceof X509Certificate)) {
+                    return false;
+                }
+                Collection<List<?>> sans = ((X509Certificate) chain[0]).getSubjectAlternativeNames();
+                if (sans == null) {
+                    return false;
+                }
+                for (List<?> san : sans) {
+                    if (san.size() < 2 || !Integer.valueOf(2).equals(san.get(0))) {
+                        continue;
+                    }
+                    String name = String.valueOf(san.get(1)).toLowerCase(Locale.ROOT);
+                    if (name.equals(host)) {
+                        return true;
+                    }
+                    if (name.startsWith("*.") && host.indexOf('.') > 0
+                            && host.substring(host.indexOf('.')).equals(name.substring(1))) {
+                        return true;
+                    }
+                }
+            } catch (Exception e) {
+                return false;
+            }
+            return false;
+        }
+    }
+
+    private static byte[] readLimited(InputStream in, int max) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            if (bos.size() < max) {
+                bos.write(buf, 0, Math.min(n, max - bos.size()));
+            }
+        }
+        return bos.toByteArray();
+    }
+}

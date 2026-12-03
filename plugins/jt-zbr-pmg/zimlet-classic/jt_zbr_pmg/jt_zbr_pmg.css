@@ -1,0 +1,224 @@
+/* jt-zbr-pmg — Classic UI zimlet styles */
+
+/* Classic UI prefixes image names with "Img" (AjxImg.getClassForImage), so define both.
+   Icons are separate files: Zimbra rewrites url() in zimlet CSS to /service/zimlet/<name>/..., which breaks data: URIs. */
+.JtZbrPmg-tabIcon, .ImgJtZbrPmg-tabIcon {
+	width: 16px;
+	height: 16px;
+	background: no-repeat center/16px 16px url("img/pmg.svg");
+}
+/* ===== "Proxmox MG" tab ===== */
+.JtZbrPmg-wrap {
+	position: absolute;
+	top: 0; right: 0; bottom: 0; left: 0;
+	display: flex;
+	flex-direction: column;
+	background: #fff;
+}
+.JtZbrPmg-stage { position: relative; flex: 1 1 auto; }
+.JtZbrPmg-frame {
+	position: absolute;
+	top: 0; left: 0;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	background: #fff;
+}
+
+/* loading / error overlay */
+.JtZbrPmg-overlay {
+	position: absolute;
+	top: 0; right: 0; bottom: 0; left: 0;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+	background: #fff;
+	color: #555;
+	font-size: 14px;
+	opacity: 1;
+	transition: opacity .25s ease;
+}
+.JtZbrPmg-overlay.JtZbrPmg-hidden { opacity: 0; pointer-events: none; }
+.JtZbrPmg-spinner {
+	width: 36px;
+	height: 36px;
+	border: 3px solid #e3e7ec;
+	border-top-color: #e57000;
+	border-radius: 50%;
+	animation: JtZbrPmg-spin .8s linear infinite;
+}
+@keyframes JtZbrPmg-spin { to { transform: rotate(360deg); } }
+.JtZbrPmg-steps { list-style: none; margin: 0; padding: 0; font-size: 13px; color: #999; }
+.JtZbrPmg-steps li { margin: 4px 0; padding-left: 20px; position: relative; }
+.JtZbrPmg-steps li::before {
+	content: ""; position: absolute; left: 4px; top: 6px;
+	width: 7px; height: 7px; border-radius: 50%; background: #d5dbe2;
+}
+.JtZbrPmg-steps li.JtZbrPmg-active { color: #333; font-weight: bold; }
+.JtZbrPmg-steps li.JtZbrPmg-active::before { background: #e57000; }
+.JtZbrPmg-steps li.JtZbrPmg-done { color: #2e7d32; }
+.JtZbrPmg-steps li.JtZbrPmg-done::before { background: #2e7d32; }
+.JtZbrPmg-overlay.JtZbrPmg-failed .JtZbrPmg-spinner { display: none; }
+.JtZbrPmg-errmsg { display: none; color: #c62828; font-weight: bold; max-width: 420px; text-align: center; }
+.JtZbrPmg-overlay.JtZbrPmg-failed .JtZbrPmg-errmsg { display: block; }
+.JtZbrPmg-retry {
+	display: none;
+	padding: 5px 16px;
+	border: 1px solid #0071bc;
+	border-radius: 4px;
+	background: #fff;
+	color: #0071bc;
+	font-size: 13px;
+	cursor: pointer;
+}
+.JtZbrPmg-retry:hover { background: #eef6fc; }
+.JtZbrPmg-overlay.JtZbrPmg-failed .JtZbrPmg-retry { display: inline-block; }
+
+/* ===== PMG verdict bar (reading pane) ===== */
+.JtZbrPmgV {
+	margin: 8px 0 10px;
+	border: 1px solid #dfe3e8;
+	border-left: 4px solid #2e7d32;
+	border-radius: 6px;
+	background: #f8fafb;
+	font-size: 12px;
+	line-height: 1.5;
+	color: #333;
+	overflow: hidden;
+}
+.JtZbrPmgV-bar-warn { border-left-color: #e08a00; background: #fffaf2; }
+.JtZbrPmgV-bar-bad  { border-left-color: #c62828; background: #fdf6f6; }
+.JtZbrPmgV-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; }
+.JtZbrPmgV-sub { padding-top: 0; color: #666; flex-wrap: nowrap; overflow: hidden; }
+.JtZbrPmgV-brand { display: inline-flex; align-items: center; gap: 4px; font-weight: bold; color: #e57000; margin-right: 2px; }
+.JtZbrPmgV-logo {
+	width: 14px; height: 14px; background: no-repeat center/14px 14px
+	url("img/pmg.svg");
+}
+.JtZbrPmgV-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 1px 9px;
+	border-radius: 11px;
+	border: 1px solid transparent;
+	white-space: nowrap;
+}
+.JtZbrPmgV-score { font-family: monospace; opacity: .85; }
+.JtZbrPmgV-ok      { background: #e8f5e9; border-color: #a5d6a7; color: #1b5e20; }
+.JtZbrPmgV-warn    { background: #fff4e0; border-color: #ffcc80; color: #8a4b00; }
+.JtZbrPmgV-bad     { background: #fdecea; border-color: #ef9a9a; color: #b71c1c; }
+.JtZbrPmgV-neutral { background: #eef1f4; border-color: #cfd6dd; color: #455a64; }
+
+/* action buttons */
+.JtZbrPmgV-actions { margin-left: auto; display: inline-flex; flex-wrap: nowrap; gap: 6px; }
+.JtZbrPmgV-compact .JtZbrPmgV-btnText { display: none; }
+.JtZbrPmgV-compact .JtZbrPmgV-btn { padding: 3px 5px; }
+.JtZbrPmgV-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 9px 2px 6px;
+	border: 1px solid #cfd6dd;
+	border-radius: 4px;
+	background: #fff;
+	color: #333;
+	font-size: 12px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.JtZbrPmgV-btnIcon { width: 14px; height: 14px; background-size: 14px 14px !important; }
+.JtZbrPmgV-btnOk:hover  { border-color: #66bb6a; background: #f1f8f1; color: #1b5e20; }
+.JtZbrPmgV-btnBad:hover { border-color: #e57373; background: #fdf0f0; color: #b71c1c; }
+
+/* buttons: reset Zimbra's global button skin */
+.JtZbrPmgV button.JtZbrPmgV-toggle, .JtZbrPmgV button.JtZbrPmgV-btn {
+	-webkit-appearance: none;
+	appearance: none;
+	box-shadow: none;
+	min-width: 0;
+	height: auto;
+	margin: 0;
+	line-height: 1.5;
+	font-family: inherit;
+	text-transform: none;
+}
+.JtZbrPmgV button.JtZbrPmgV-toggle { border: 0 !important; background: transparent !important; }
+.JtZbrPmgV button.JtZbrPmgV-toggle:hover { background: rgba(0, 113, 188, .08) !important; }
+.JtZbrPmgV button.JtZbrPmgV-btn { border: 1px solid #cfd6dd !important; background: #fff !important; }
+.JtZbrPmgV button.JtZbrPmgV-btnOk:hover  { border-color: #66bb6a !important; background: #f1f8f1 !important; }
+.JtZbrPmgV button.JtZbrPmgV-btnBad:hover { border-color: #e57373 !important; background: #fdf0f0 !important; }
+
+/* details toggle */
+.JtZbrPmgV-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-left: -4px;
+	padding: 2px 8px 2px 4px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: #0071bc;
+	font-size: 12px;
+	cursor: pointer;
+}
+.JtZbrPmgV-toggle:hover { background: rgba(0, 113, 188, .08); }
+.JtZbrPmgV-caret {
+	width: 0; height: 0;
+	border-left: 5px solid currentColor;
+	border-top: 4px solid transparent;
+	border-bottom: 4px solid transparent;
+	transition: transform .15s ease;
+}
+.JtZbrPmgV-open .JtZbrPmgV-caret { transform: rotate(90deg); }
+.JtZbrPmgV-server {
+	flex: 1 1 120px;
+	min-width: 0;
+	text-align: right;
+	color: #777;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.JtZbrPmgV-mono, .JtZbrPmgV-ip { font-family: monospace; color: #444; }
+.JtZbrPmgV-ip { color: #888; }
+
+/* details table */
+.JtZbrPmgV-details { border-top: 1px solid #e6e9ed; background: #fff; padding: 4px 10px 8px; }
+.JtZbrPmgV-details[hidden] { display: none; }
+.JtZbrPmgV-rules { border-collapse: collapse; width: 100%; }
+.JtZbrPmgV-rules th {
+	text-align: left; font-weight: normal; color: #888; font-size: 11px;
+	border-bottom: 1px solid #e6e9ed; padding: 4px 8px;
+}
+.JtZbrPmgV-rules td { padding: 3px 8px; vertical-align: top; }
+.JtZbrPmgV-rules tbody tr:nth-child(even) { background: #f7f9fa; }
+.JtZbrPmgV-name { font-family: monospace; white-space: nowrap; color: #333; }
+.JtZbrPmgV-pts { text-align: right; white-space: nowrap; font-family: monospace; width: 1%; }
+.JtZbrPmgV-pos { color: #b71c1c; font-weight: bold; }
+.JtZbrPmgV-neg { color: #2e7d32; }
+
+/* --- menu icons (context menu "Proxmox MG ▸") --- */
+.ImgJtZbrPmg-trust, .ImgJtZbrPmg-trustDomain, .ImgJtZbrPmg-block, .ImgJtZbrPmg-blockDomain {
+	width: 16px;
+	height: 16px;
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: 16px 16px;
+}
+.ImgJtZbrPmg-trust {
+	background-image: url("img/trust.svg");
+}
+.ImgJtZbrPmg-trustDomain {
+	background-image: url("img/trust-domain.svg");
+}
+.ImgJtZbrPmg-block {
+	background-image: url("img/block.svg");
+}
+.ImgJtZbrPmg-blockDomain {
+	background-image: url("img/block-domain.svg");
+}
