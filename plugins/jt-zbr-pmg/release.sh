@@ -17,19 +17,24 @@ sed -i "s/^Implementation-Version: .*/Implementation-Version: $EV/" extension/MA
 VLINE="my \$VERSION   = '$V';   # set by release.sh"
 sed -i "s|^my .VERSION   = .*|$VLINE|" pmg/jt-zbr-pmg
 grep -qF "$VLINE" pmg/jt-zbr-pmg || { echo "could not stamp version into pmg/jt-zbr-pmg" >&2; exit 1; }
+ZLINE="JtZbrPmg.VERSION = \"$V\";   // set by release.sh"
+sed -i "s|^JtZbrPmg.VERSION = .*|$ZLINE|" zimlet-classic/jt_zbr_pmg/jt_zbr_pmg.js
+grep -qF "$ZLINE" zimlet-classic/jt_zbr_pmg/jt_zbr_pmg.js || { echo "could not stamp version into the Classic zimlet" >&2; exit 1; }
 
 extension/build.sh >/dev/null
 zimlet-classic/build.sh >/dev/null
+grep -q "version=\"$V\"" zimlet-modern/jt_zbr_pmg_modern/jt_zbr_pmg_modern.xml || { echo "modern zimlet xml version != $V" >&2; exit 1; }
+python3 zimlet-modern/build.py >/dev/null
 
 OUT=dist/release; STAGE=$(mktemp -d); P="$STAGE/jt-zbr-pmg-$V"
 rm -rf "$OUT"; mkdir -p "$OUT" "$P/zimbra" "$P/pmg"
 echo "$V" > "$P/VERSION"
 cp ../../LICENSE "$P/" 2>/dev/null || cp LICENSE "$P/" 2>/dev/null || true
-cp dist/jt-zbr-pmg.jar dist/jt_zbr_pmg.zip extension/config.properties "$P/zimbra/"
+cp dist/jt-zbr-pmg.jar dist/jt_zbr_pmg.zip dist/jt_zbr_pmg_modern.zip extension/config.properties "$P/zimbra/"
 cp pmg/jt-zbr-pmg pmg/jt-zbr-pmg.socket 'pmg/jt-zbr-pmg@.service' pmg/jt-zbr-pmg.conf "$P/pmg/"
 chmod 755 "$P/pmg/jt-zbr-pmg"
 cat > "$P/README.txt" <<TXT
-jt-zbr-pmg $V — Zimbra Classic web client integration for Proxmox Mail Gateway.
+jt-zbr-pmg $V — Zimbra (Classic and Modern web client) integration for Proxmox Mail Gateway.
 Install with jt-zbr-pmg-install.sh (see the project page):
 https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-pmg
 TXT

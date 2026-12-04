@@ -2,6 +2,26 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.5.0
+
+- **Modern web client** (Zimbra Network Edition): the same features as in the Classic web client.
+  - "Proxmox MG" tab next to "Mail": the user's own PMG quarantine, signed in without a second login, with the count of
+    new quarantined mail.
+  - Verdict bar above the message body, and **Proxmox MG ▸** in the message "more" menu.
+  - PMG opens in the user's language, and in light or dark to match Zimbra — also when the user switches while the tab
+    is open.
+  - Written for the objects the Modern client gives every zimlet: no build tools, no npm packages.
+- **One installer for both web clients**: the Modern zimlet is installed only where the Modern web client exists, for
+  the same COS as the Classic one; on Open Source Edition the installer says so and installs the Classic part only. Any
+  problem with the Modern part is a warning and never stops the installation. New option `--no-modern`.
+- **Trust / block asks first**: every trust, block and block-domain action shows a confirmation dialog with "Cancel"
+  focused (before, trusting a single sender happened at once).
+- **List status**: the verdict bar shows whether the sender or its domain is already trusted or blocked, and the buttons
+  turn into **Untrust** / **Unblock** / **Unblock domain**. Trusting an address that is already trusted changes nothing
+  and says so; when an address moves from the blocklist to the welcomelist (or back) the dialog says that.
+- The plugin version is shown in the tab toolbar, next to "Project website".
+- Extension 0.5.0 (new actions: list status, remove from list) — upgrading restarts mailboxd once.
+
 ## 0.4.8
 
 - **PMG with a self-signed or company-CA certificate**: the Zimbra server no longer needs Java to trust PMG's

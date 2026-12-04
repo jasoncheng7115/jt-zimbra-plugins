@@ -100,6 +100,37 @@ final class PmgClient {
         rest(cfg, email, "POST", "/quarantine/" + list, "address=" + URLEncoder.encode(sender, "UTF-8"));
     }
 
+    /** Removes a sender from the user's own PMG welcomelist ("unwelcome") or blocklist ("unblock"). */
+    static void removeFromList(Config cfg, String email, String verb, String sender) throws Exception {
+        String list = "unblock".equals(verb) ? "blocklist" : "welcomelist";
+        rest(cfg, email, "DELETE", "/quarantine/" + list + "/" + URLEncoder.encode(sender, "UTF-8").replace("+", "%20"), null);
+    }
+
+    /**
+     * Where a sender and its domain ("*@domain") are in the user's own lists: "welcome", "block" or "none" each.
+     * Only the answer leaves this method, never the lists themselves. PMG keeps an address in one list at most.
+     */
+    static JSONObject listStatus(Config cfg, String email, String sender) throws Exception {
+        int at = sender.lastIndexOf('@');
+        String domain = at > 0 ? "*" + sender.substring(at) : null;
+        String s = "none", d = "none";
+        for (String list : new String[] { "welcomelist", "blocklist" }) {
+            JSONArray data = rest(cfg, email, "GET", "/quarantine/" + list, null).optJSONArray("data");
+            for (int i = 0; data != null && i < data.length(); i++) {
+                JSONObject o = data.optJSONObject(i);
+                String a = o == null ? "" : o.optString("address", "").toLowerCase(java.util.Locale.ROOT);
+                String which = "welcomelist".equals(list) ? "welcome" : "block";
+                if (a.equals(sender)) {
+                    s = which;
+                }
+                if (domain != null && a.equals(domain)) {
+                    d = which;
+                }
+            }
+        }
+        return new JSONObject().put("ok", true).put("sender", s).put("domain", d);
+    }
+
     // ------------------------------------------------------------------ jt-zbr-pmg API (mTLS)
 
     private static JSONObject api(Config cfg, String path, JSONObject req) throws Exception {

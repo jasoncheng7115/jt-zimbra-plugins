@@ -15,6 +15,7 @@ jt_zbr_pmg_HandlerObject.prototype.constructor = jt_zbr_pmg_HandlerObject;
 
 var JtZbrPmg = jt_zbr_pmg_HandlerObject;
 
+JtZbrPmg.VERSION = "0.5.0";   // set by release.sh
 JtZbrPmg.ENDPOINT = "/service/extension/jt-zbr-pmg";
 // Source code (AGPL-3.0 section 13: users interacting over a network must be offered the source).
 JtZbrPmg.SOURCE_URL = "https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-pmg";
@@ -154,6 +155,10 @@ JtZbrPmg.prototype._addToolbarButtons = function(app, connect) {
 	this._tbReload = b;
 
 	tb.addFiller();
+	// plugin version, left of the project website button
+	var ver = new DwtText({ parent: tb, className: "JtZbrPmg-version" });
+	ver.setText("v" + JtZbrPmg.VERSION);
+	ver.setToolTipContent("jt-zbr-pmg " + JtZbrPmg.VERSION);
 	var src = new DwtToolBarButton({ parent: tb });
 	src.setText(this.getMessage("projectSite"));
 	src.setImage("JtZbrPmg-project");

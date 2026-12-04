@@ -10,7 +10,7 @@
 
 | 外掛 | 說明 | 網頁版 | 版本 |
 |---|---|---|---|
-| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_zh-TW.md) | 整合 Proxmox Mail Gateway：在 Zimbra 內以單一登入開啟自己的垃圾郵件隔離區、讀信時顯示 PMG 判定資訊、信任/封鎖寄件者 | Classic | 0.4.8 |
+| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_zh-TW.md) | 整合 Proxmox Mail Gateway：在 Zimbra 內以單一登入開啟自己的垃圾郵件隔離區、讀信時顯示 PMG 判定資訊、信任/封鎖寄件者 | Classic、Modern | 0.5.0 |
 
 ## 相容性
 
@@ -25,7 +25,7 @@ plugins/<外掛>/
 ├─ README.md、README_zh-TW.md、README_ja.md   外掛的完整說明
 ├─ CHANGELOG.md、CHANGELOG_zh-TW.md、CHANGELOG_ja.md
 ├─ zimlet-classic/      Zimbra Classic 網頁版的 zimlet
-├─ zimlet-modern/       Zimbra Modern 網頁版的 zimlet（推出後才有）
+├─ zimlet-modern/       Zimbra Modern 網頁版的 zimlet
 ├─ extension/           Zimbra 伺服器 extension（Java）
 └─ <系統>/              安裝在其他系統上的元件，例如 pmg/
 ```

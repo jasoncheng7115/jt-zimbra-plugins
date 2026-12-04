@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>jt-zbr-pmg — Proxmox Mail Gateway in Zimbra</title>
-<meta name="description" content="Proxmox Mail Gateway in the Zimbra Classic web client: the user&#x27;s own spam quarantine with single sign-on, a verdict bar in the reading pane, and trust / block senders.">
+<meta name="description" content="Proxmox Mail Gateway in the Zimbra web client, Classic and Modern: the user&#x27;s own spam quarantine with single sign-on, a verdict bar in the reading pane, and trust / block senders.">
 <link rel="canonical" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/">
 <link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/">
 <link rel="alternate" hreflang="zh-TW" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/zh-TW.html">
@@ -12,7 +12,7 @@
 <link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/">
 <meta property="og:url" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/">
 <meta property="og:title" content="jt-zbr-pmg — Proxmox Mail Gateway in Zimbra">
-<meta property="og:description" content="Proxmox Mail Gateway in the Zimbra Classic web client: the user&#x27;s own spam quarantine with single sign-on, a verdict bar in the reading pane, and trust / block senders.">
+<meta property="og:description" content="Proxmox Mail Gateway in the Zimbra web client, Classic and Modern: the user&#x27;s own spam quarantine with single sign-on, a verdict bar in the reading pane, and trust / block senders.">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_TW">
 <meta property="og:locale:alternate" content="ja_JP">
@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-pmg <span class="ver">v0.4.8</span></h1>
+    <h1>jt-zbr-pmg <span class="ver">v0.5.0</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -88,6 +88,7 @@
     <div class="card"><h3><span class="ic">#</span><span data-t="f6_h"></span></h3><p data-t="f6"></p></div>
     <div class="card"><h3><span class="ic">⇄</span><span data-t="f7_h"></span></h3><p data-t="f7"></p></div>
     <div class="card"><h3><span class="ic">↓</span><span data-t="f8_h"></span></h3><p data-t="f8"></p></div>
+    <div class="card"><h3><span class="ic">⧉</span><span data-t="f9_h"></span></h3><p data-t="f9"></p></div>
   </div>
 </div></section>
 
@@ -235,22 +236,23 @@ bash jt-zbr-pmg-install.sh</pre></div>
 const T = {
  en: {
   title: 'jt-zbr-pmg — Proxmox Mail Gateway in Zimbra',
-  meta_desc: 'Proxmox Mail Gateway in the Zimbra Classic web client: the user\'s own spam quarantine with single sign-on, a verdict bar in the reading pane, and trust / block senders.',
+  meta_desc: 'Proxmox Mail Gateway in the Zimbra web client, Classic and Modern: the user\'s own spam quarantine with single sign-on, a verdict bar in the reading pane, and trust / block senders.',
   all_plugins: '← All plugins',
   nav_features: 'Features', nav_screens: 'Screenshots', nav_how: 'How it works', nav_auth: 'AD / LDAP', nav_req: 'Requirements', nav_install: 'Install', nav_security: 'Security',
-  lead: 'Integrates Proxmox Mail Gateway (PMG) into the Zimbra Classic web client. Users manage their own spam quarantine, see why a message was scored the way it was, and trust or block senders — without leaving Zimbra and without a second login.',
+  lead: 'Integrates Proxmox Mail Gateway (PMG) into the Zimbra web client, Classic and Modern. Users manage their own spam quarantine, see why a message was scored the way it was, and trust or block senders — without leaving Zimbra and without a second login.',
   get_started: 'Install', releases: 'Releases', changelog: 'Changelog',
-  chip_zimbra: 'Zimbra 10.1 OSE / NE', chip_ui: 'Classic web client', chip_auth: 'Internal, AD or LDAP sign-in',
+  chip_zimbra: 'Zimbra 10.1 OSE / NE', chip_ui: 'Classic and Modern web client', chip_auth: 'Internal, AD or LDAP sign-in',
   car_prev: 'Previous picture', car_next: 'Next picture',
   f_h: 'Features', f_sub: 'Everything happens in Zimbra, with the user\'s own rights in PMG.',
   f1_h: '"Proxmox MG" tab', f1: 'The native PMG quarantine page, embedded in Zimbra with single sign-on. It loads in the background right after the Zimbra login, so the tab opens instantly.',
   f2_h: 'No second login', f2: 'PMG\'s quarantine authentication can stay on <code>ldap</code>, so spam-report mails carry no login tickets.',
   f3_h: 'Verdict bar', f3: 'For mail that passed through PMG: spam score and level, SPF result, sending server, PMG subject tags, and an expandable list of every rule that fired.',
-  f4_h: 'Trust / block senders', f4: 'Add a sender or a whole domain to the user\'s own PMG welcomelist or blocklist — from the verdict bar, the message list context menu (<b>Proxmox MG ▸</b>) or by dragging mail onto the Zimlets panel item.',
-  f5_h: 'Follows Zimbra', f5: 'PMG follows the Zimbra UI language (English, Traditional Chinese, Japanese) and the light or dark appearance.',
+  f4_h: 'Trust / block senders', f4: 'Add a sender or a whole domain to the user\'s own PMG welcomelist or blocklist — from the verdict bar, the message list context menu (<b>Proxmox MG ▸</b>) or by dragging mail onto the Zimlets panel item. Every action asks first; the bar shows when a sender is already trusted or blocked.',
+  f5_h: 'Your language and theme, automatically', f5: 'PMG opens in the Zimbra UI language (English, Traditional Chinese, Japanese) and in light or dark to match Zimbra — in the Modern web client it also switches when the user does.',
   f6_h: 'New-mail count', f6: 'The tab shows how many new messages arrived in the quarantine since it was last opened.',
   f7_h: 'Works with AD / LDAP', f7: 'Zimbra may authenticate users itself or against Active Directory / LDAP; a PMG LDAP profile is optional. All combinations are tested.',
   f8_h: 'One-line installer', f8: 'One script for PMG and Zimbra: downloads the pre-built package, checks its SHA-256, enrols the Zimbra server with a one-time token. Upgrades keep the configuration.',
+  f9_h: 'Classic and Modern web client', f9: 'One installer for both. In the Modern web client the tab sits next to Mail, the verdict bar above the message, Proxmox MG ▸ in the more menu. Open Source Edition gets the Classic part only.',
   s_h: 'Screenshots', s_sub: 'Click a picture to see it large.',
   s_tab: 'The "Proxmox MG" tab: the user\'s own PMG quarantine, already signed in',
   s_clean: 'Verdict bar of a clean message, with Trust / Block / Block domain',
@@ -274,7 +276,7 @@ const T = {
   a_note: 'PMG\'s quarantine authentication mode (<code>ticket</code>, <code>ldap</code>, <code>ldapticket</code>) does not affect the plugin; all three were tested. The PMG LDAP profile is used to merge a user\'s aliases into one quarantine and to check the password when a user opens PMG\'s quarantine directly.',
   r6: 'After changing a profile: Sync in the PMG GUI, then <code>systemctl reload pmg-smtp-filter</code>.',
   a_more: 'Recommended LDAP profile settings for Zimbra LDAP and Active Directory: README →',
-  q_h: 'Requirements', q_sub: 'Zimbra 10.1 (Classic web client) and Proxmox Mail Gateway 9.x.',
+  q_h: 'Requirements', q_sub: 'Zimbra 10.1 (Classic web client; Modern web client on Network Edition) and Proxmox Mail Gateway 9.x.',
   q1_h: 'Before you install',
   q1a: 'Zimbra Collaboration 10.1 — tested with Open Source Edition 10.1.21 and Network Edition 10.1.21 and 10.1.22.',
   q1b: 'Proxmox Mail Gateway 9.x — tested with 9.1.4. The mail domains are relay domains in PMG.',
@@ -291,7 +293,7 @@ const T = {
   i2_h: 'On the Zimbra server', i2_d: 'Paste the command the PMG installer printed.',
   i2a: 'Checks PMG\'s certificate against the fingerprint (<code>--pmg-fp</code>).',
   i2b: 'Creates this server\'s key (it never leaves the server) and registers it on PMG with the token.',
-  i2c: 'Installs the extension and the zimlet, enabled for every COS (or only <code>--cos &lt;name&gt;</code>).',
+  i2c: 'Installs the extension and the zimlet — on Network Edition also the Modern web client zimlet — enabled for every COS (or only <code>--cos &lt;name&gt;</code>; <code>--no-modern</code> for Classic only).',
   i2d: 'Asks before restarting mailboxd (<code>--yes</code> to skip the question). Users then reload the web client (F5).',
   u_h: 'Upgrade', u_d: 'The same installer of the new version on both hosts — PMG first. No token needed.',
   u1: 'Configuration, keys and the COS selection are kept. mailboxd is restarted only if the extension changed.',
@@ -337,22 +339,23 @@ const T = {
  },
  'zh-TW': {
   title: 'jt-zbr-pmg — 把 Proxmox Mail Gateway 整合進 Zimbra',
-  meta_desc: '把 Proxmox Mail Gateway 整合進 Zimbra Classic 網頁版：單一登入的個人垃圾郵件隔離區、讀信時顯示 PMG 判定資訊列、信任/封鎖寄件者。',
+  meta_desc: '把 Proxmox Mail Gateway 整合進 Zimbra 網頁版 (Classic 與 Modern)：單一登入的個人垃圾郵件隔離區、讀信時顯示 PMG 判定資訊列、信任/封鎖寄件者。',
   all_plugins: '← 所有外掛',
   nav_features: '功能', nav_screens: '畫面', nav_how: '運作方式', nav_auth: 'AD/LDAP', nav_req: '需求', nav_install: '安裝', nav_security: '安全性',
-  lead: '把 Proxmox Mail Gateway (PMG) 整合進 Zimbra Classic 網頁版。使用者不必離開 Zimbra、也不必再登入一次 PMG，就能管理自己的垃圾郵件隔離區、查看郵件被判定的原因，並信任或封鎖寄件者。',
+  lead: '把 Proxmox Mail Gateway (PMG) 整合進 Zimbra 網頁版 (Classic 與 Modern)。使用者不必離開 Zimbra、也不必再登入一次 PMG，就能管理自己的垃圾郵件隔離區、查看郵件被判定的原因，並信任或封鎖寄件者。',
   get_started: '安裝', releases: '發行版本', changelog: '變更記錄',
-  chip_zimbra: 'Zimbra 10.1 OSE/NE', chip_ui: 'Classic 網頁版', chip_auth: '內建、AD 或 LDAP 認證',
+  chip_zimbra: 'Zimbra 10.1 OSE/NE', chip_ui: 'Classic 與 Modern 網頁版', chip_auth: '內建、AD 或 LDAP 認證',
   car_prev: '上一張', car_next: '下一張',
   f_h: '功能', f_sub: '全部在 Zimbra 內完成，在 PMG 的權限與使用者本人相同。',
   f1_h: '「Proxmox MG」頁籤', f1: '在 Zimbra 內嵌 PMG 原生的隔離區頁面，單一登入。登入 Zimbra 後即在背景載入，切換到頁籤時立即可用。',
   f2_h: '不必再登入', f2: 'PMG 隔離區的認證方式可以維持 <code>ldap</code>，垃圾郵件報告信中不含任何登入憑證。',
   f3_h: '判定資訊列', f3: '經過 PMG 的郵件會顯示垃圾郵件分數與等級、SPF 結果、寄件伺服器、PMG 加上的主旨標記，並可展開查看所有命中的規則。',
-  f4_h: '信任/封鎖寄件者', f4: '將寄件者或整個網域加入使用者自己在 PMG 的允許名單或封鎖清單：判定資訊列上的按鈕、郵件清單右鍵選單 (<b>Proxmox MG ▸</b>)，或把郵件拖曳到 Zimlet 面板。',
-  f5_h: '跟隨 Zimbra', f5: 'PMG 頁面跟隨 Zimbra 的介面語言 (英文、繁體中文、日文) 與淺色/深色外觀。',
+  f4_h: '信任/封鎖寄件者', f4: '將寄件者或整個網域加入使用者自己在 PMG 的允許名單或封鎖清單：判定資訊列上的按鈕、郵件清單右鍵選單 (<b>Proxmox MG ▸</b>)，或把郵件拖曳到 Zimlet 面板。每個動作都會先確認；寄件者已信任或已封鎖時，資訊列會直接顯示。',
+  f5_h: '自動帶入語言與主題', f5: 'PMG 以 Zimbra 的介面語言 (英文、繁體中文、日文) 開啟，淺色/深色也跟著 Zimbra；在 Modern 網頁版，使用者切換主題時 PMG 也會跟著切換。',
   f6_h: '新郵件數量', f6: '頁籤上會顯示自上次開啟後，隔離區新增的郵件數量。',
   f7_h: '支援 AD/LDAP', f7: 'Zimbra 可以用內建認證，或接 Active Directory/LDAP；PMG 的 LDAP 設定檔可有可無。所有組合都已測試。',
   f8_h: '一行安裝', f8: 'PMG 與 Zimbra 共用一支安裝程式：下載預先建置的安裝包並核對 SHA-256，以一次性 token 登記 Zimbra 伺服器。升級會保留設定。',
+  f9_h: 'Classic 與 Modern 網頁版', f9: '同一支安裝程式。在 Modern 網頁版，頁籤在「郵件」旁邊、判定資訊列在信件上方、「更多」選單裡有 Proxmox MG ▸。Open Source Edition 只裝 Classic 的部分。',
   s_h: '畫面截圖', s_sub: '點圖片可放大檢視。',
   s_tab: '「Proxmox MG」頁籤：已登入狀態的個人 PMG 隔離區',
   s_clean: '正常郵件的判定資訊列，右側為信任/封鎖/封鎖網域',
@@ -376,7 +379,7 @@ const T = {
   a_note: 'PMG 隔離區的認證模式 (<code>ticket</code>、<code>ldap</code>、<code>ldapticket</code>) 不影響外掛，三種都測試過。PMG 的 LDAP 設定檔用來把使用者的別名合併到同一個隔離區，以及在使用者直接開啟 PMG 隔離區時驗證密碼。',
   r6: '修改設定檔後：在 PMG 管理介面按 Sync，再執行 <code>systemctl reload pmg-smtp-filter</code>。',
   a_more: 'Zimbra LDAP 與 Active Directory 的建議 LDAP 設定檔：README →',
-  q_h: '需求', q_sub: 'Zimbra 10.1 (Classic 網頁版) 與 Proxmox Mail Gateway 9.x。',
+  q_h: '需求', q_sub: 'Zimbra 10.1 (Classic 網頁版；Network Edition 另有 Modern 網頁版) 與 Proxmox Mail Gateway 9.x。',
   q1_h: '安裝前',
   q1a: 'Zimbra Collaboration 10.1：已在開源版 (OSE) 10.1.21 與網路版 (NE) 10.1.21、10.1.22 測試。',
   q1b: 'Proxmox Mail Gateway 9.x：已在 9.1.4 測試。郵件網域需為 PMG 的轉送網域 (relay domain)。',
@@ -393,7 +396,7 @@ const T = {
   i2_h: '在 Zimbra 伺服器上', i2_d: '貼上 PMG 安裝程式印出的指令。',
   i2a: '以指紋 (<code>--pmg-fp</code>) 核對 PMG 的憑證。',
   i2b: '建立這台伺服器的金鑰 (私鑰不會離開伺服器)，並用 token 向 PMG 登記。',
-  i2c: '安裝擴充與 zimlet，對所有 COS 啟用 (或只對 <code>--cos &lt;名稱&gt;</code>)。',
+  i2c: '安裝擴充與 zimlet (Network Edition 另裝 Modern 網頁版的 zimlet)，對所有 COS 啟用 (或只對 <code>--cos &lt;名稱&gt;</code>；<code>--no-modern</code> 只裝 Classic)。',
   i2d: '重新啟動 mailboxd 前會先詢問 (<code>--yes</code> 不詢問)。之後使用者重新整理網頁 (F5) 即可。',
   u_h: '升級', u_d: '在兩台主機上執行新版本的同一支安裝程式：先 PMG。不需要 token。',
   u1: '設定、金鑰與 COS 的啟用狀態都會保留。只有擴充有變更時才重新啟動 mailboxd。',
@@ -439,22 +442,23 @@ const T = {
  },
  ja: {
   title: 'jt-zbr-pmg — Proxmox Mail Gateway を Zimbra に統合',
-  meta_desc: 'Proxmox Mail Gateway を Zimbra Classic Web クライアントに統合：シングルサインオンで自分の迷惑メール隔離エリア、閲覧ウィンドウの判定バー、送信者の信頼/ブロック。',
+  meta_desc: 'Proxmox Mail Gateway を Zimbra Web クライアント（Classic・Modern）に統合：シングルサインオンで自分の迷惑メール隔離エリア、閲覧ウィンドウの判定バー、送信者の信頼/ブロック。',
   all_plugins: '← すべてのプラグイン',
   nav_features: '機能', nav_screens: '画面', nav_how: '仕組み', nav_auth: 'AD/LDAP', nav_req: '要件', nav_install: 'インストール', nav_security: 'セキュリティ',
-  lead: 'Proxmox Mail Gateway（PMG）を Zimbra Classic Web クライアントに統合します。ユーザーは Zimbra から離れることなく、また PMG に改めてログインすることなく、自分の迷惑メール隔離エリアの管理、メールの判定理由の確認、送信者の信頼/ブロックができます。',
+  lead: 'Proxmox Mail Gateway（PMG）を Zimbra Web クライアント（Classic と Modern）に統合します。ユーザーは Zimbra から離れることなく、また PMG に改めてログインすることなく、自分の迷惑メール隔離エリアの管理、メールの判定理由の確認、送信者の信頼/ブロックができます。',
   get_started: 'インストール', releases: 'リリース', changelog: '変更履歴',
-  chip_zimbra: 'Zimbra 10.1 OSE/NE', chip_ui: 'Classic Web クライアント', chip_auth: '内部・AD・LDAP 認証',
+  chip_zimbra: 'Zimbra 10.1 OSE/NE', chip_ui: 'Classic・Modern Web クライアント', chip_auth: '内部・AD・LDAP 認証',
   car_prev: '前の画像', car_next: '次の画像',
   f_h: '機能', f_sub: 'すべて Zimbra の中で、PMG ではユーザー本人と同じ権限で動作します。',
   f1_h: '「Proxmox MG」タブ', f1: 'PMG 本来の隔離エリア画面をシングルサインオンで Zimbra 内に表示します。Zimbra へのログイン直後にバックグラウンドで読み込むため、タブはすぐに開きます。',
   f2_h: '再ログイン不要', f2: 'PMG の隔離エリア認証は <code>ldap</code> のままにできるため、迷惑メールレポートにログイン用チケットは含まれません。',
   f3_h: '判定バー', f3: 'PMG を経由したメールについて、迷惑メールスコアと判定、SPF の結果、送信サーバー、PMG が付けた件名タグを表示し、該当したすべてのルールを展開して確認できます。',
-  f4_h: '送信者の信頼/ブロック', f4: '送信者またはドメイン全体を、ユーザー自身の PMG 許可リスト/ブロックリストに追加：判定バーのボタン、メール一覧の右クリックメニュー（<b>Proxmox MG ▸</b>）、または Zimlet パネルへのドラッグ。',
-  f5_h: 'Zimbra に合わせる', f5: 'PMG の画面は Zimbra の表示言語（英語・繁体字中国語・日本語）とライト/ダークの外観に合わせます。',
+  f4_h: '送信者の信頼/ブロック', f4: '送信者またはドメイン全体を、ユーザー自身の PMG 許可リスト/ブロックリストに追加：判定バーのボタン、メール一覧の右クリックメニュー（<b>Proxmox MG ▸</b>）、または Zimlet パネルへのドラッグ。どの操作も先に確認し、信頼/ブロック済みの送信者は判定バーに表示します。',
+  f5_h: '言語とテーマを自動で引き継ぎ', f5: 'PMG は Zimbra の表示言語（英語・繁体字中国語・日本語）で開き、ライト/ダークも Zimbra に合わせます。Modern Web クライアントでは、ユーザーが切り替えると PMG も切り替わります。',
   f6_h: '新着件数', f6: '前回タブを開いて以降に隔離エリアへ届いたメール数をタブに表示します。',
   f7_h: 'AD/LDAP に対応', f7: 'Zimbra は内部認証でも Active Directory/LDAP 認証でもかまいません。PMG の LDAP プロファイルは任意です。すべての組み合わせを検証済みです。',
   f8_h: '1 行インストール', f8: 'PMG と Zimbra で共通のスクリプト：ビルド済みパッケージをダウンロードして SHA-256 を検証し、ワンタイムトークンで Zimbra サーバーを登録します。アップグレードでも設定を保持します。',
+  f9_h: 'Classic と Modern Web クライアント', f9: 'インストーラーは 1 つ。Modern Web クライアントではタブは「メール」の隣、判定バーはメールの上、「その他」メニューに Proxmox MG ▸。Open Source Edition には Classic の部分だけが入ります。',
   s_h: 'スクリーンショット', s_sub: '画像をクリックすると拡大表示します。',
   s_tab: '「Proxmox MG」タブ：ログイン済みの自分の PMG 隔離エリア',
   s_clean: '正常なメールの判定バーと「信頼/ブロック/ドメインをブロック」',
@@ -478,7 +482,7 @@ const T = {
   a_note: 'PMG の隔離エリア認証モード（<code>ticket</code>、<code>ldap</code>、<code>ldapticket</code>）はプラグインに影響しません。3 つとも検証済みです。PMG の LDAP プロファイルは、ユーザーのエイリアスを 1 つの隔離エリアにまとめることと、ユーザーが PMG の隔離エリアを直接開くときのパスワード確認に使われます。',
   r6: 'プロファイル変更後：PMG 管理画面で Sync し、<code>systemctl reload pmg-smtp-filter</code> を実行します。',
   a_more: 'Zimbra LDAP と Active Directory の推奨 LDAP プロファイル設定：README →',
-  q_h: '要件', q_sub: 'Zimbra 10.1（Classic Web クライアント）と Proxmox Mail Gateway 9.x。',
+  q_h: '要件', q_sub: 'Zimbra 10.1（Classic Web クライアント。Network Edition では Modern も）と Proxmox Mail Gateway 9.x。',
   q1_h: 'インストール前に',
   q1a: 'Zimbra Collaboration 10.1：Open Source Edition 10.1.21 と Network Edition 10.1.21・10.1.22 で検証済み。',
   q1b: 'Proxmox Mail Gateway 9.x：9.1.4 で検証済み。メールドメインは PMG のリレードメインであること。',
@@ -495,7 +499,7 @@ const T = {
   i2_h: 'Zimbra サーバーで', i2_d: 'PMG のインストーラーが表示したコマンドを貼り付けます。',
   i2a: 'PMG の証明書をフィンガープリント（<code>--pmg-fp</code>）で確認します。',
   i2b: 'このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンで PMG に登録します。',
-  i2c: '拡張と zimlet をインストールし、すべての COS（または <code>--cos &lt;名前&gt;</code> だけ）で有効にします。',
+  i2c: '拡張と zimlet（Network Edition では Modern Web クライアント用 zimlet も）をインストールし、すべての COS（または <code>--cos &lt;名前&gt;</code> だけ。<code>--no-modern</code> で Classic のみ）で有効にします。',
   i2d: 'mailboxd の再起動前に確認します（<code>--yes</code> で確認なし）。その後ユーザーは Web クライアントを再読み込み（F5）します。',
   u_h: 'アップグレード', u_d: '新しいバージョンの同じインストーラーを両方のホストで実行します。先に PMG。トークンは不要です。',
   u1: '設定、鍵、COS の有効化状態は保持されます。mailboxd は拡張が変わった場合だけ再起動します。',

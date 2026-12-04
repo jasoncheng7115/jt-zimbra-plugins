@@ -1,10 +1,10 @@
-# jt-zbr-pmg v0.4.8
+# jt-zbr-pmg v0.5.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
 Part of [jt-zimbra-plugins](../../README.md).
 
-Integrates **Proxmox Mail Gateway (PMG)** into the **Zimbra Classic web client**. Users manage their own spam
+Integrates **Proxmox Mail Gateway (PMG)** into the **Zimbra web client, Classic and Modern**. Users manage their own spam
 quarantine, see why a message was scored the way it was, and trust or block senders — without leaving Zimbra and
 without logging in to PMG a second time.
 
@@ -13,13 +13,21 @@ without logging in to PMG a second time.
 - **"Proxmox MG" tab** — the native PMG quarantine page, embedded in Zimbra with single sign-on.
   - No second login. PMG's quarantine authentication can stay on `ldap`, so spam-report mails carry no login tickets.
   - Loads in the background right after Zimbra login, so the tab opens instantly; a progress screen is shown while signing in.
-  - PMG follows the Zimbra UI language (English, Traditional Chinese, Japanese) and light/dark appearance.
+  - **PMG opens in the user's language and theme automatically**: the Zimbra UI language (English, Traditional Chinese,
+    Japanese) and the light or dark appearance are passed to PMG; in the Modern web client PMG also switches when the user
+    changes light / dark.
   - The tab shows how many new messages arrived in the quarantine since it was last opened.
 - **Verdict bar in the reading pane** — for mail that passed through PMG: spam score and level, SPF result,
   sending server, PMG subject tags, and an expandable list of every rule that fired.
 - **Trust / block senders** — add a sender or a whole domain to the user's own PMG welcomelist or blocklist from
   the verdict bar, from the message list context menu (**Proxmox MG ▸**), or by dragging mail onto the
   "Proxmox MG" item in the Zimlets panel.
+  - Every action asks for confirmation first, with "Cancel" focused, so a misclick changes nothing.
+  - The verdict bar shows whether the sender or its domain is already trusted or blocked, and the buttons turn into
+    **Untrust** / **Unblock**. The dialog says when an address moves from one list to the other.
+- **Classic and Modern web client** — one installer for both. In the Modern web client the "Proxmox MG" tab sits next to
+  "Mail", the verdict bar is above the message body, and **Proxmox MG ▸** is in the message "more" menu. The Modern part
+  is installed only where the Modern web client exists (Network Edition); Open Source Edition gets the Classic part.
 - **User interface in three languages**: English, 繁體中文, 日本語.
 
 ## Screenshots
@@ -59,7 +67,7 @@ tickets, and all list and quarantine operations use the user's own ticket throug
 
 | Component | Version |
 |---|---|
-| Zimbra Collaboration | 10.1 (Classic web client). Tested with Open Source Edition (OSE) 10.1.21 and Network Edition (NE) 10.1.21 and 10.1.22. |
+| Zimbra Collaboration | 10.1 (Classic web client; Modern web client on Network Edition). Tested with Open Source Edition (OSE) 10.1.21 and Network Edition (NE) 10.1.21 and 10.1.22. |
 | Proxmox Mail Gateway | 9.x. Tested with 9.1.4. |
 
 - Zimbra may authenticate users itself or against an external **Active Directory / LDAP** server; an LDAP profile in
@@ -89,7 +97,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.8/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.0/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -97,7 +105,7 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.8/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.0/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <fingerprint> --all-cos
 ```
 It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key never
@@ -110,7 +118,8 @@ and in). A forced reload (Ctrl+Shift+R) may show the old page.
 
 Options: `--clients <cidr,...>` (PMG: networks allowed to use the browser sign-in, default the private ranges),
 `--url <quarantine-url>` (PMG), `--pmg-fp <sha256>` (Zimbra: PMG certificate fingerprint), `--cos <name>` (repeatable), `--yes` (restart without asking), `--no-restart`,
-`--package <file>` (install from a downloaded package, e.g. without internet access). `--help` shows all options.
+`--package <file>` (install from a downloaded package, e.g. without internet access), `--no-modern` (Zimbra: Classic web
+client only). `--help` shows all options.
 
 ### Why the installer adds a header to PMG
 
@@ -281,8 +290,8 @@ before restarting mailboxd. On PMG it removes the program and its systemd units;
 
 ## Limitations
 
-- Zimbra **Classic** web client only. Modern web client support is planned.
-- The Zimlets panel item, context menu and verdict bar are Classic UI features.
+- The Modern web client is part of Zimbra Network Edition; on Open Source Edition only the Classic web client is used.
+- The Modern web client has no Zimlets panel, so dragging mail onto "Proxmox MG" is a Classic feature.
 
 ## Building from source
 

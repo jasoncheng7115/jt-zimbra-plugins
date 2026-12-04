@@ -1,4 +1,4 @@
 Manifest-Version: 1.0
 Zimbra-Extension-Class: io.github.jasoncheng7115.zbrpmg.JtZbrPmgExtension
 Implementation-Title: jt-zbr-pmg
-Implementation-Version: 0.4.8
+Implementation-Version: 0.5.0

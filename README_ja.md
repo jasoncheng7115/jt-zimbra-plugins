@@ -10,7 +10,7 @@
 
 | プラグイン | 説明 | Web クライアント | バージョン |
 |---|---|---|---|
-| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_ja.md) | Proxmox Mail Gateway 連携：自分の迷惑メール隔離エリアをシングルサインオンで Zimbra 内に表示、閲覧ウィンドウに PMG の判定バーを表示、送信者の信頼/ブロック | Classic | 0.4.8 |
+| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_ja.md) | Proxmox Mail Gateway 連携：自分の迷惑メール隔離エリアをシングルサインオンで Zimbra 内に表示、閲覧ウィンドウに PMG の判定バーを表示、送信者の信頼/ブロック | Classic・Modern | 0.5.0 |
 
 ## 互換性
 
@@ -25,7 +25,7 @@ plugins/<プラグイン>/
 ├─ README.md、README_zh-TW.md、README_ja.md   プラグインの詳細ドキュメント
 ├─ CHANGELOG.md、CHANGELOG_zh-TW.md、CHANGELOG_ja.md
 ├─ zimlet-classic/      Zimbra Classic Web クライアント用 zimlet
-├─ zimlet-modern/       Zimbra Modern Web クライアント用 zimlet（提供時）
+├─ zimlet-modern/       Zimbra Modern Web クライアント用 zimlet
 ├─ extension/           Zimbra サーバー extension（Java）
 └─ <システム>/          連携先システムにインストールするコンポーネント（例：pmg/）
 ```

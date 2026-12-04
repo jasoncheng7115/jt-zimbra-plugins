@@ -1,4 +1,4 @@
-<zimlet name="jt_zbr_pmg" version="0.4.8" label="${msg.label}" description="${msg.description}">
+<zimlet name="jt_zbr_pmg" version="0.5.0" label="${msg.label}" description="${msg.description}">
     <include>jt_zbr_pmg.js</include>
     <include>jt_zbr_pmg_verdict.js</include>
     <include>jt_zbr_pmg_actions.js</include>

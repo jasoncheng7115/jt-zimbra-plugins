@@ -1,20 +1,23 @@
-# jt-zbr-pmg v0.4.8
+# jt-zbr-pmg v0.5.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
 [jt-zimbra-plugins](../../README_zh-TW.md) 的外掛之一。
 
-把 **Proxmox Mail Gateway (PMG)** 整合進 **Zimbra Classic 網頁版**。使用者不必離開 Zimbra、也不必再登入一次 PMG，就能管理自己的垃圾郵件隔離區、查看郵件被判定的原因，並信任或封鎖寄件者。
+把 **Proxmox Mail Gateway (PMG)** 整合進 **Zimbra 網頁版 (Classic 與 Modern)**。使用者不必離開 Zimbra、也不必再登入一次 PMG，就能管理自己的垃圾郵件隔離區、查看郵件被判定的原因，並信任或封鎖寄件者。
 
 ## 功能
 
 - **「Proxmox MG」頁籤**：在 Zimbra 內嵌 PMG 原生的隔離區頁面，單一登入。
   - 不必再登入一次。PMG 隔離區的認證方式可以維持 `ldap`，垃圾郵件報告信中不含任何登入憑證。
   - 登入 Zimbra 後即在背景載入，切換到頁籤時立即可用；認證期間會顯示進度畫面。
-  - PMG 頁面跟隨 Zimbra 的介面語言 (英文、繁體中文、日文) 與淺色/深色外觀。
+  - **PMG 自動帶入使用者的語言與主題**：Zimbra 的介面語言 (英文、繁體中文、日文) 與淺色/深色外觀會傳給 PMG；在 Modern 網頁版切換淺色/深色時，PMG 也會跟著切換。
   - 頁籤上會顯示自上次開啟後，隔離區新增的郵件數量。
 - **讀信時顯示判定資訊列**：經過 PMG 的郵件會顯示垃圾郵件分數與等級、SPF 結果、寄件伺服器、PMG 加上的主旨標記，並可展開查看所有命中的規則。
 - **信任/封鎖寄件者**：可將寄件者或整個網域加入使用者自己在 PMG 的允許名單或封鎖清單。操作方式有三種：判定資訊列上的按鈕、郵件清單右鍵選單 (**Proxmox MG ▸**)，或把郵件拖曳到 Zimlet 面板的「Proxmox MG」。
+  - 每個動作都會先確認，預設停在「取消」，誤按也不會變更。
+  - 判定資訊列會顯示寄件者或其網域是否已信任或已封鎖，按鈕也會變成「**取消信任**」、「**解除封鎖**」。地址要從一份清單移到另一份時，確認視窗會說明。
+- **Classic 與 Modern 網頁版**：同一支安裝程式。在 Modern 網頁版，「Proxmox MG」頁籤在「郵件」旁邊，判定資訊列在信件內文上方，信件「更多」選單裡有 **Proxmox MG ▸**。Modern 的部分只會安裝在有 Modern 網頁版的伺服器 (Network Edition)；Open Source Edition 只裝 Classic 的部分。
 - **介面支援三種語言**：English、繁體中文、日本語。
 
 ## 畫面截圖
@@ -53,7 +56,7 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 | 元件 | 版本 |
 |---|---|
-| Zimbra Collaboration | 10.1 (Classic 網頁版)。已在 Open Source Edition (OSE) 10.1.21 與 Network Edition (NE) 10.1.21、10.1.22 測試。 |
+| Zimbra Collaboration | 10.1 (Classic 網頁版；Network Edition 另有 Modern 網頁版)。已在 Open Source Edition (OSE) 10.1.21 與 Network Edition (NE) 10.1.21、10.1.22 測試。 |
 | Proxmox Mail Gateway | 9.x。已在 9.1.4 測試。 |
 
 - Zimbra 可以自行驗證使用者，也可以接外部的 **Active Directory/LDAP**；PMG 的 LDAP 設定檔可有可無。各種組合的差異見[認證組合](#認證組合)。
@@ -77,21 +80,21 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.8/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.0/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.8/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.0/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。
 
 **3. 使用者**以 **F5/Ctrl+R/Cmd+R** 重新整理網頁版 (或登出再登入) 後，就會看到「**Proxmox MG**」頁籤。強制重新載入 (Ctrl+Shift+R) 可能仍顯示舊頁面。
 
-選項：`--clients <網段,...>` (PMG：允許使用瀏覽器登入的網段，預設為私有網段)、`--url <隔離區網址>` (PMG)、`--pmg-fp <sha256>` (Zimbra：PMG 憑證指紋)、`--cos <名稱>` (可重複)、`--yes` (不詢問直接重新啟動)、`--no-restart`、`--package <檔案>` (使用已下載的安裝包，例如無法連上網際網路時)。`--help` 可查看所有選項。
+選項：`--clients <網段,...>` (PMG：允許使用瀏覽器登入的網段，預設為私有網段)、`--url <隔離區網址>` (PMG)、`--pmg-fp <sha256>` (Zimbra：PMG 憑證指紋)、`--cos <名稱>` (可重複)、`--yes` (不詢問直接重新啟動)、`--no-restart`、`--package <檔案>` (使用已下載的安裝包，例如無法連上網際網路時)、`--no-modern` (Zimbra：只裝 Classic 網頁版)。`--help` 可查看所有選項。
 
 ### 為什麼安裝程式要在 PMG 加一個標頭
 
@@ -232,8 +235,8 @@ bash jt-zbr-pmg-install.sh --uninstall           # 加上 --purge 會一併刪�
 
 ## 限制
 
-- 僅支援 Zimbra **Classic** 網頁版。Modern 網頁版的支援已在規劃中。
-- Zimlet 面板項目、右鍵選單與判定資訊列都是 Classic 介面的功能。
+- Modern 網頁版是 Zimbra Network Edition 的功能；Open Source Edition 只使用 Classic 網頁版。
+- Modern 網頁版沒有 Zimlet 面板，所以「把郵件拖曳到 Proxmox MG」只有 Classic 網頁版有。
 
 ## 從原始碼建置
 

@@ -125,7 +125,12 @@ public class SsoHandler extends ExtensionHttpHandler {
                     return;
                 case "welcome":
                 case "block":
+                case "unwelcome":
+                case "unblock":
                     doList(cfg, email, action, body.optString("sender", ""), resp);
+                    return;
+                case "status":
+                    doStatus(cfg, email, body.optString("sender", ""), resp);
                     return;
                 default:
                     sendJson(resp, 400, "{\"error\":\"action\"}");
@@ -176,10 +181,25 @@ public class SsoHandler extends ExtensionHttpHandler {
             sendJson(resp, 400, "{\"error\":\"self\"}");
             return;
         }
-        PmgClient.addToList(cfg, email, verb, sender);
-        ZimbraLog.extensions.info("%s: %s added %s to PMG %s", JtZbrPmgExtension.NAME, email, sender,
-                verb.equals("block") ? "blocklist" : "welcomelist");
+        String list = verb.endsWith("block") ? "blocklist" : "welcomelist";
+        if (verb.startsWith("un")) {
+            PmgClient.removeFromList(cfg, email, verb, sender);
+            ZimbraLog.extensions.info("%s: %s removed %s from PMG %s", JtZbrPmgExtension.NAME, email, sender, list);
+        } else {
+            PmgClient.addToList(cfg, email, verb, sender);
+            ZimbraLog.extensions.info("%s: %s added %s to PMG %s", JtZbrPmgExtension.NAME, email, sender, list);
+        }
         sendJson(resp, 200, "{\"ok\":true}");
+    }
+
+    /** {"sender": "welcome|block|none", "domain": "welcome|block|none"} for one sender address. */
+    private void doStatus(Config cfg, String email, String sender, HttpServletResponse resp) throws Exception {
+        sender = sender.trim().toLowerCase(Locale.ROOT);
+        if (!SENDER.matcher(sender).matches() || sender.startsWith("*@") || sender.length() > 255) {
+            sendJson(resp, 400, "{\"error\":\"sender\"}");
+            return;
+        }
+        sendJson(resp, 200, PmgClient.listStatus(cfg, email, sender).toString());
     }
 
     private static boolean zimletEnabled(Account acct, String zimlet) {

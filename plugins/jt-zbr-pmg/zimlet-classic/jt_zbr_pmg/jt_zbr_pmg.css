@@ -225,3 +225,6 @@
 .ImgJtZbrPmg-project {
 	background-image: url("img/project.svg");
 }
+
+/* plugin version in the tab toolbar, left of "Project website" */
+.JtZbrPmg-version { padding: 0 8px; color: #888; font-size: 12px; white-space: nowrap; }

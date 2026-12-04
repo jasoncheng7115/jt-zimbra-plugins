@@ -10,7 +10,7 @@
 #     → installs, then prints the exact command to run on the Zimbra server (with a one-time token)
 #
 #   On the Zimbra server:
-#     bash jt-zbr-pmg-install.sh --pmg <pmg-host> --token <token> --pmg-fp <sha256> [--all-cos | --cos <name> ...] [--yes]
+#     bash jt-zbr-pmg-install.sh --pmg <pmg-host> --token <token> --pmg-fp <sha256> [--all-cos | --cos <name> ...] [--yes] [--no-modern]
 #     (--pmg-fp: fingerprint of PMG's certificate, printed by the PMG installer; needed when PMG uses a
 #      self-signed or company-CA certificate that Zimbra's Java does not trust by itself)
 #
@@ -24,6 +24,7 @@
 #                    -h, --help
 # Options (Zimbra):  --yes              restart mailboxd without asking
 #                    --no-restart       do not restart mailboxd (do it later yourself)
+#                    --no-modern        Classic web client only: do not install the Modern web client zimlet
 set -euo pipefail
 
 VERSION="@VERSION@"
@@ -50,7 +51,7 @@ pmg_tls() {  # pmg_tls <anchor-file> <pmg-host>
 }
 usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
-ZIMBRA_IPS=""; CLIENTS=""; QURL=""; PMG_HOST=""; TOKEN=""; COS_LIST=(); ALL_COS=0; YES=0; NO_RESTART=0; PACKAGE=""
+ZIMBRA_IPS=""; CLIENTS=""; QURL=""; PMG_HOST=""; TOKEN=""; COS_LIST=(); ALL_COS=0; YES=0; NO_RESTART=0; NO_MODERN=0; PACKAGE=""
 UNINSTALL=0; PURGE=0; NO_HEADER=0; PMG_FP=""
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -62,6 +63,7 @@ while [ $# -gt 0 ]; do
         --pmg-fp)     PMG_FP="${2:?}"; shift 2 ;;
         --cos)        COS_LIST+=("${2:?}"); shift 2 ;;
         --all-cos)    ALL_COS=1; shift ;;
+        --no-modern)  NO_MODERN=1; shift ;;
         --yes|-y)     YES=1; shift ;;
         --no-restart) NO_RESTART=1; shift ;;
         --package)    PACKAGE="${2:?}"; shift 2 ;;
@@ -113,6 +115,8 @@ if [ "$UNINSTALL" = 1 ]; then
                 *) warn "could not de-register on PMG ($R) — on the PMG host run: jt-zbr-pmg revoke $(sed -n 's#^client\.name=##p' "$D/config.properties")" ;; esac
         fi
         su - zimbra -c "zmzimletctl undeploy jt_zbr_pmg" >/dev/null 2>&1 && say "Zimlet removed (from every COS)" || true
+        su - zimbra -c "zmzimletctl listZimlets" 2>/dev/null | grep -qw jt_zbr_pmg_modern && \
+            { su - zimbra -c "zmzimletctl undeploy jt_zbr_pmg_modern" >/dev/null 2>&1 && say "Modern web client zimlet removed" || true; }
         su - zimbra -c "zmprov fc zimlet" >/dev/null 2>&1 || true
         if [ -d /opt/zimbra/lib/ext/jt-zbr-pmg ]; then
             rm -rf /opt/zimbra/lib/ext/jt-zbr-pmg
@@ -297,7 +301,7 @@ fi
 
 # --- zimlet (deploy re-enables it in COS default, so restore/apply the COS selection afterwards)
 ALLCOS=$(zm "zmprov -l gac")
-had_cos() { zm "zmprov -l gc $1 zimbraZimletAvailableZimlets" | grep -q 'jt_zbr_pmg$'; }
+had_cos() { zm "zmprov -l gc $1 zimbraZimletAvailableZimlets" | grep -q "[+!-]\\?${2:-jt_zbr_pmg}\$"; }   # had_cos <cos> [zimlet]
 BEFORE=(); for c in $ALLCOS; do had_cos "$c" && BEFORE+=("$c"); done
 cp "$PKG/zimbra/jt_zbr_pmg.zip" "$WORK/jt_zbr_pmg.zip"; chmod 0644 "$WORK/jt_zbr_pmg.zip"
 zm "zmzimletctl deploy $WORK/jt_zbr_pmg.zip" >/dev/null 2>&1 || die "zimlet deployment failed"
@@ -309,9 +313,30 @@ for c in $ALLCOS; do
     if [ $on = 1 ]; then had_cos "$c" || zm "zmprov mc $c +zimbraZimletAvailableZimlets +jt_zbr_pmg"
     else had_cos "$c" && zm "zmprov mc $c -zimbraZimletAvailableZimlets +jt_zbr_pmg"; fi
 done
-zm "zmprov fc zimlet" >/dev/null 2>&1 || true
 if [ ${#WANT[@]} -gt 0 ]; then say "Zimlet $VERSION enabled for COS: ${WANT[*]}"
 else warn "zimlet deployed but enabled for no COS — re-run with --all-cos or --cos <name>"; fi
+
+# --- Modern web client zimlet: only where the Modern web client exists (Network Edition). Open Source Edition has
+# none, so nothing is installed there and nothing can fail; on any problem here the Classic part is unaffected.
+MODERN_DIR=/opt/zimbra/jetty_base/webapps/zimbra/modern
+if [ "$NO_MODERN" = 1 ]; then
+    say "Modern web client zimlet skipped (--no-modern)"
+elif [ -d "$MODERN_DIR" ] && [ -f "$PKG/zimbra/jt_zbr_pmg_modern.zip" ]; then
+    cp "$PKG/zimbra/jt_zbr_pmg_modern.zip" "$WORK/jt_zbr_pmg_modern.zip"; chmod 0644 "$WORK/jt_zbr_pmg_modern.zip"
+    if zm "zmzimletctl deploy $WORK/jt_zbr_pmg_modern.zip" >/dev/null 2>&1; then
+        for c in $ALLCOS; do   # the same COS as the Classic zimlet
+            on=0; for w in "${WANT[@]}"; do [ "$w" = "$c" ] && on=1; done
+            if [ $on = 1 ]; then had_cos "$c" jt_zbr_pmg_modern || zm "zmprov mc $c +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern" || true
+            else had_cos "$c" jt_zbr_pmg_modern && { zm "zmprov mc $c -zimbraZimletAvailableZimlets +jt_zbr_pmg_modern" || true; }; fi
+        done
+        say "Modern web client: zimlet $VERSION enabled for the same COS"
+    else
+        warn "Modern web client zimlet could not be deployed — the Classic web client is not affected"
+    fi
+else
+    say "No Modern web client on this server — Classic web client only"
+fi
+zm "zmprov fc zimlet" >/dev/null 2>&1 || true
 
 # --- mailboxd restart (only when the extension changed)
 [ "$NEED_RESTART" = 1 ] && restart_mailboxd "to load the new extension"

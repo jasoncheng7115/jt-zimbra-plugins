@@ -1,0 +1,537 @@
+/*
+ * jt-zbr-pmg — Modern UI zimlet (Zimbra Modern web client).
+ *
+ * The same features as the Classic zimlet, on the same server side (POST /service/extension/jt-zbr-pmg with the
+ * Zimbra session + CSRF token; PMG is never contacted from here except the one-time SSO page in the iframe):
+ *   - "Proxmox MG" tab next to "Mail" (slot email-tab-item + route /email/jt-zbr-pmg): the user's own native PMG
+ *     quarantine, signed in by a one-time code; the count of new quarantined mail on the tab
+ *   - verdict bar above the message body (slot message-body-top): spam score, SPF, sending server, PMG subject tags,
+ *     every rule that fired, trust / block buttons
+ *   - "Proxmox MG ▸" in the message "more" menu (slot action-menu-mail-more): trust / block sender or domain
+ * PMG follows the UI language (English, 繁體中文, 日本語) and the light / dark mode, also when it changes.
+ *
+ * Written by hand against the objects the Modern client hands to every zimlet (preact, its components) — no build
+ * tool and no npm packages. release.sh / build.sh replace __STRINGS__ with the texts of the three languages.
+ * Source: https://github.com/jasoncheng7115/jt-zimbra-plugins (AGPL-3.0).
+ */
+/* global zimlet */
+zimlet(function (context) {
+	'use strict';
+	var shims = context.shims;
+	var preact = shims['preact'];
+	var hooks = shims['preact/hooks'];
+	var zc = shims['@zimbra-client/components'] || {};
+	var zh = shims['@zimbra-client/hooks'] || {};
+	var h = preact.createElement || preact.h;
+	var useState = hooks.useState, useEffect = hooks.useEffect, useRef = hooks.useRef;
+
+	var ENDPOINT = '/service/extension/jt-zbr-pmg';
+	var SOAP = '/service/soap/GetMsgRequest';
+	var SOURCE_URL = 'https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-pmg';
+	var SSO_URL_RE = /^https:\/\/[A-Za-z0-9.\-]+(:\d+)?\/sso\?c=[0-9a-f]{64}$/;
+	var ROUTE = 'jt-zbr-pmg';
+	var VERSION = '__VERSION__';   // from ../VERSION at build time
+	var HDR_INFO = 'X-PMG-Spam-Info', HDR_SPAM = 'X-SPAM-LEVEL', HDR_SPF = 'Received-SPF';
+	var LEVEL_MARK = 3, LEVEL_SPAM = 5;               // PMG default rules "Mark Spam" / "Quarantine" levels
+	var SENDER_RE = /^(\*|[a-z0-9._%+\-]{1,64})@[a-z0-9\-]+(\.[a-z0-9\-]+)+$/;
+	var BADGE_FIRST_MS = 8000, BADGE_POLL_MS = 10 * 60 * 1000, DEFAULT_SEEN_AGE = 7 * 86400;
+	var LOAD_TIMEOUT_MS = 30000;
+	var SUBJECT_TAGS = [
+		{ re: /\[SPAM\]:/i, key: 'tagSpam', sev: 'bad' },
+		{ re: /\[疑似詐騙\]:/, key: 'tagFraud', sev: 'bad' },
+		{ re: /\[SPF FAIL\]:/i, key: 'tagSpfFail', sev: 'bad' },
+		{ re: /\[帳戶確認\]:/, key: 'tagAccount', sev: 'warn' }
+	];
+
+	/* ---- language ------------------------------------------------------------------------------------------- */
+	var STRINGS = __STRINGS__;   // {en: {...}, zh_TW: {...}, ja: {...}} from the .properties files
+	function account() {
+		try { return (context.getAccount && context.getAccount()) || {}; } catch (e) { return {}; }
+	}
+	// The language the Modern client shows: the account preference, else the page / browser language.
+	function uiLocale() {
+		var a = account();
+		var pref = (a.prefs && a.prefs.zimbraPrefLocale) || a.zimbraPrefLocale || '';
+		return String(pref || document.documentElement.lang || navigator.language || 'en');
+	}
+	function lang() {
+		var l = uiLocale().replace('-', '_').toLowerCase();
+		if (/^zh_(tw|hk|mo|hant)/.test(l)) { return 'zh_TW'; }
+		if (/^ja/.test(l)) { return 'ja'; }
+		return 'en';
+	}
+	function t(key, args) {
+		var s = (STRINGS[lang()] && STRINGS[lang()][key]) || STRINGS.en[key] || key;
+		if (args) { s = s.replace(/\{(\d+)\}/g, function (m, i) { return args[i] !== undefined ? args[i] : m; }); }
+		return s;
+	}
+	// For PMG's SSO (&l=): Zimbra locale form, e.g. zh_TW / ja / en_US; mapped to PMG's languages on the PMG side.
+	function pmgLocale() {
+		var l = uiLocale().replace('-', '_');
+		var m = l.match(/^([a-z]{2,3})(?:_([A-Za-z]{2,3}))?/i);
+		return m ? m[1].toLowerCase() + (m[2] ? '_' + m[2].toUpperCase() : '') : '';
+	}
+
+	/* ---- light / dark ---------------------------------------------------------------------------------------- */
+	// The Modern client has three colour modes: dark (<html data-theme="dark">), light ("light") and "system" (no
+	// attribute). What "system" really looks like depends on the client version, so for anything but an explicit
+	// dark / light we measure what is actually drawn: the client's --body-bg colour, else the page background.
+	function luminance(css) {
+		var m = String(css || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+		if (!m || (m[4] !== undefined && parseFloat(m[4]) < 0.5)) { return -1; }
+		return (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255;
+	}
+	function measuredDark() {
+		var probe = document.createElement('div');
+		probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden;background:var(--body-bg)';
+		document.body.appendChild(probe);
+		var l = luminance(getComputedStyle(probe).backgroundColor);
+		document.body.removeChild(probe);
+		var els = [document.getElementById('zimbra-client'), document.body, document.documentElement];
+		for (var i = 0; l < 0 && i < els.length; i++) { if (els[i]) { l = luminance(getComputedStyle(els[i]).backgroundColor); } }
+		return l >= 0 && l < 0.5;
+	}
+	function isDark() {
+		var v = document.documentElement.getAttribute('data-theme');
+		if (v === 'dark') { return true; }
+		if (v === 'light') { return false; }
+		return measuredDark();
+	}
+	// our own styles follow the same answer: html.jtzbrpmg-dark
+	function applyThemeClass() { document.documentElement.classList.toggle('jtzbrpmg-dark', isDark()); }
+	function onThemeChange(cb) {
+		var mo = new MutationObserver(cb);
+		mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+		var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+		if (mq && mq.addEventListener) { mq.addEventListener('change', cb); }
+		return function () { mo.disconnect(); if (mq && mq.removeEventListener) { mq.removeEventListener('change', cb); } };
+	}
+
+	/* ---- server calls ---------------------------------------------------------------------------------------- */
+	// The current CSRF token: the Modern client renews it after sign-in and keeps it in localStorage ("csrfToken");
+	// the value handed to the zimlet at start-up can be outdated.
+	function csrf() {
+		var v = null;
+		try { v = window.localStorage.getItem('csrfToken'); } catch (e) { v = null; }
+		return v || context.csrfToken || '';
+	}
+
+	// POST an action to the Zimbra extension. Resolves {status, data}. Identity = the Zimbra session cookie.
+	function api(body) {
+		return fetch(ENDPOINT, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/json', 'X-Zimbra-Csrf-Token': csrf(), 'X-JtZbrPmg': '1' },
+			body: JSON.stringify(body || {})
+		}).then(function (r) {
+			return r.text().then(function (txt) {
+				var data = null;
+				try { data = JSON.parse(txt); } catch (e) { data = null; }
+				return { status: r.status, data: data };
+			});
+		}, function () { return { status: 0, data: null }; });
+	}
+
+	// The PMG headers of one message (the Modern client does not load them): SOAP GetMsg with just these headers.
+	var headerCache = {};
+	function pmgHeaders(id) {
+		if (headerCache[id]) { return Promise.resolve(headerCache[id]); }
+		var req = { Header: { context: { _jsns: 'urn:zimbra', csrfToken: csrf() || undefined } },
+			Body: { GetMsgRequest: { _jsns: 'urn:zimbraMail', m: { id: id, max: 1, header: [{ n: HDR_INFO }, { n: HDR_SPAM }, { n: HDR_SPF }] } } } };
+		return fetch(SOAP, {
+			method: 'POST', credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/json', 'X-Zimbra-Csrf-Token': csrf() },
+			body: JSON.stringify(req)
+		}).then(function (r) { return r.json(); }).then(function (j) {
+			var m = j && j.Body && j.Body.GetMsgResponse && j.Body.GetMsgResponse.m && j.Body.GetMsgResponse.m[0];
+			var a = {};
+			((m && m._attrs) ? Object.keys(m._attrs) : []).forEach(function (k) { a[k] = m._attrs[k]; });
+			var res = { spam: pickInfo(a[HDR_INFO], a[HDR_SPAM]), spf: a[HDR_SPF] || null };
+			headerCache[id] = res;
+			return res;
+		}, function () { return { spam: null, spf: null }; });
+	}
+
+	/* ---- parsing (same as the Classic zimlet) ---------------------------------------------------------------- */
+	// PMG's text, from X-PMG-Spam-Info or else X-SPAM-LEVEL — only PMG's format (amavis' X-Spam-Level is "***").
+	function pickInfo(info, level) {
+		var re = /results:\s*-?\d/i;
+		return (info && re.test(info)) ? info : (level && re.test(level)) ? level : null;
+	}
+	function parseSpamLevel(value) {
+		if (!value) { return null; }
+		var m = String(value).match(/results:\s*(-?\d+(?:\.\d+)?)/i);
+		if (!m) { return null; }
+		var res = { score: parseFloat(m[1]), rules: [] };
+		var rest = String(value).slice(m.index + m[0].length);
+		var ruleRe = /([A-Z][A-Z0-9_]{2,})\s+(-?\d+(?:\.\d+)?)\s+([\s\S]*?)(?=\s+[A-Z][A-Z0-9_]{2,}\s+-?\d+(?:\.\d+)?\s|\s*$)/g;
+		var r;
+		while ((r = ruleRe.exec(rest)) !== null) {
+			res.rules.push({ name: r[1], score: parseFloat(r[2]), desc: r[3].replace(/\s+/g, ' ').trim() });
+		}
+		res.rules.sort(function (a, b) { return b.score - a.score; });
+		return res;
+	}
+	function parseSpf(value) {
+		if (!value) { return null; }
+		var v = String(value);
+		var m = v.match(/^\s*(pass|fail|softfail|neutral|none|temperror|permerror)\b/i);
+		var ip = v.match(/client-ip=([0-9a-fA-F.:]+)/);
+		var helo = v.match(/helo=([^;\s]+)/);
+		return { result: m ? m[1].toLowerCase() : 'unknown', ip: ip ? ip[1] : '', helo: helo ? helo[1] : '' };
+	}
+
+	/* ---- senders ---------------------------------------------------------------------------------------------- */
+	function myAddress() {
+		var a = account();
+		return String(a.name || (a.attrs && a.attrs.zimbraMailDeliveryAddress) || '').toLowerCase();
+	}
+	// The From address of a message (or of the first message of a conversation) that isn't me.
+	function senderOf(item) {
+		if (!item) { return null; }
+		var msgs = item.messages && item.messages.length ? item.messages : [item];
+		var me = myAddress();
+		for (var i = 0; i < msgs.length; i++) {
+			var m = msgs[i] || {};
+			var cands = [].concat(m.from || []).concat((m.emailAddresses || []).filter(function (x) { return x && x.type === 'f'; }));
+			for (var j = 0; j < cands.length; j++) {
+				var addr = String((cands[j] && (cands[j].address || cands[j].email)) || '').toLowerCase();
+				if (addr && addr !== me && SENDER_RE.test(addr)) { return addr; }
+			}
+		}
+		return null;
+	}
+	function domainPattern(addr) {
+		var at = addr.lastIndexOf('@');
+		return at > 0 ? '*' + addr.slice(at) : null;
+	}
+
+	/* ---- notices (at the top, like Zimbra's own status messages) ------------------------------------------------------------------ */
+	function toast(text, bad) {
+		var el = document.createElement('div');
+		el.className = 'jtzbrpmg-toast' + (bad ? ' jtzbrpmg-toast-bad' : '');
+		el.setAttribute('role', 'status');
+		el.textContent = text;
+		document.body.appendChild(el);
+		setTimeout(function () { el.classList.add('jtzbrpmg-toast-out'); }, 4500);
+		setTimeout(function () { if (el.parentNode) { el.parentNode.removeChild(el); } }, 5200);
+	}
+
+	// Confirmation dialog. Resolves true only on the confirm button; Cancel has the focus (a stray Enter changes
+	// nothing); Escape, a click outside and Cancel all resolve false.
+	function confirmDialog(html, verb) {
+		return new Promise(function (resolve) {
+			var prev = document.activeElement;
+			var back = document.createElement('div');
+			back.className = 'jtzbrpmg-modal-back';
+			back.innerHTML = '<div class="jtzbrpmg-modal" role="alertdialog" aria-modal="true" aria-labelledby="jtzbrpmg-mt" aria-describedby="jtzbrpmg-mb">' +
+				'<div class="jtzbrpmg-modal-head" id="jtzbrpmg-mt"><span class="jtzbrpmg-tabicon"></span></div>' +
+				'<div class="jtzbrpmg-modal-body" id="jtzbrpmg-mb"></div>' +
+				'<div class="jtzbrpmg-modal-btns"><button type="button" class="jtzbrpmg-mbtn jtzbrpmg-mbtn-cancel"></button>' +
+				'<button type="button" class="jtzbrpmg-mbtn jtzbrpmg-mbtn-' + (verb === 'block' ? 'bad' : 'ok') + '"></button></div></div>';
+			back.querySelector('.jtzbrpmg-modal-head').appendChild(document.createTextNode(t('confirmTitle')));
+			// the message: texts from our own translations, the address escaped; <br> becomes a line break
+			var body = back.querySelector('.jtzbrpmg-modal-body');
+			html.split(/<br\s*\/?>/i).forEach(function (line, i) {
+				if (i) { body.appendChild(document.createElement('br')); }
+				body.appendChild(document.createTextNode(line));
+			});
+			var cancel = back.querySelector('.jtzbrpmg-mbtn-cancel'), ok = back.querySelector('.jtzbrpmg-mbtn-ok, .jtzbrpmg-mbtn-bad');
+			cancel.textContent = t('btnCancel');
+			ok.textContent = t(verb === 'block' ? 'btnDoBlock' : 'btnDoTrust');
+			function close(v) {
+				document.removeEventListener('keydown', onKey, true);
+				if (back.parentNode) { back.parentNode.removeChild(back); }
+				if (prev && prev.focus) { try { prev.focus(); } catch (e) { /* gone */ } }
+				resolve(v);
+			}
+			function onKey(e) {
+				if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(false); }
+				else if (e.key === 'Tab') {   // keep the focus inside the dialog
+					e.preventDefault();
+					(document.activeElement === cancel ? ok : cancel).focus();
+				}
+			}
+			cancel.onclick = function () { close(false); };
+			ok.onclick = function () { close(true); };
+			back.onclick = function (e) { if (e.target === back) { close(false); } };
+			document.addEventListener('keydown', onKey, true);
+			document.body.appendChild(back);
+			cancel.focus();
+		});
+	}
+
+	// List status of one address: {sender, domain} ∈ "welcome" | "block" | "none" (cached a few minutes; null = unknown).
+	var statusCache = {}, statusListeners = [];
+	function listStatus(sender, fresh) {
+		var c = statusCache[sender];
+		if (!fresh && c && c.until > Date.now()) { return Promise.resolve(c.st); }
+		return api({ action: 'status', sender: sender }).then(function (r) {
+			var st = r.status === 200 && r.data && r.data.ok ? { sender: r.data.sender, domain: r.data.domain } : null;
+			if (st) { statusCache[sender] = { st: st, until: Date.now() + 3 * 60 * 1000 }; }
+			return st;
+		});
+	}
+
+	// verb "welcome" | "block" | "unwelcome" | "unblock"; senders "local@domain" or "*@domain"; origin = the sender
+	// address (lets a single "*@domain" look up its domain's status). Every action asks first (user 2026-12-04: one
+	// click must never change the lists — easy to misclick); for one address the dialog says what really happens.
+	function listAction(verb, senders, origin) {
+		var list = [];
+		senders.forEach(function (s) {
+			s = s && String(s).toLowerCase();
+			if (s && SENDER_RE.test(s) && list.indexOf(s) === -1 && s !== myAddress()) { list.push(s); }
+		});
+		if (!list.length) { toast(t('noSender'), true); return; }
+		var target = list[0], probe = target.indexOf('*@') === 0 ? origin : target;
+		var ask = function (cur) {
+			var key = verb === 'block' ? (cur === 'welcome' ? 'confirmMoveToBlock' : 'confirmBlock')
+				: verb === 'welcome' ? (cur === 'block' ? 'confirmMoveToTrust' : 'confirmTrust')
+				: verb === 'unblock' ? 'confirmUnblock' : 'confirmUntrust';
+			confirmDialog(t(key, [list.join(', ')]), verb).then(function (yes) { if (yes) { doListAction(verb, list); } });
+		};
+		if (list.length > 1 || verb.indexOf('un') === 0 || !probe || probe.indexOf('*@') === 0) { ask(null); return; }
+		listStatus(probe).then(function (st) {
+			var cur = st ? (target.indexOf('*@') === 0 ? st.domain : st.sender) : null;
+			if (cur === verb) { toast(t(verb === 'block' ? 'alreadyBlocked' : 'alreadyTrusted', [target])); return; }
+			ask(cur);
+		});
+	}
+
+	function doListAction(verb, list) {
+		var failed = [];
+		list.reduce(function (p, s) {
+			return p.then(function () {
+				return api({ action: verb, sender: s }).then(function (r) { if (!(r.status === 200 && r.data && r.data.ok)) { failed.push(s); } });
+			});
+		}, Promise.resolve()).then(function () {
+			if (failed.length) { toast(t('errAction', [failed.join(', ')]), true); }
+			else {
+				var dk = { block: 'doneBlock', welcome: 'doneTrust', unblock: 'doneUnblock', unwelcome: 'doneUntrust' }[verb];
+				toast(t(dk, [list.join(', ')]) + ' ' + t('manageHint'));
+			}
+			statusCache = {};                                       // the lists changed
+			statusListeners.forEach(function (f) { f(); });          // verdict bars on screen look again
+		});
+	}
+
+	/* ---- quarantine count ------------------------------------------------------------------------------------- */
+	var badge = { count: 0, listeners: [] };
+	function seenKey() { return 'jtZbrPmg.lastSeen.' + myAddress(); }
+	function getSeen() {
+		var v = 0;
+		try { v = parseInt(window.localStorage.getItem(seenKey()), 10) || 0; } catch (e) { v = 0; }
+		return v || Math.floor(Date.now() / 1000) - DEFAULT_SEEN_AGE;
+	}
+	function setBadge(n) { badge.count = n; badge.listeners.forEach(function (f) { f(n); }); }
+	function markSeen() {
+		try { window.localStorage.setItem(seenKey(), String(Math.floor(Date.now() / 1000))); } catch (e) { /* blocked */ }
+		setBadge(0);
+	}
+	function onRoute() { return location.pathname.indexOf('/' + ROUTE) !== -1; }
+	function refreshBadge() {
+		if (onRoute()) { return; }   // the user is looking at the quarantine right now
+		api({ action: 'count', since: getSeen() }).then(function (r) {
+			if (r.status === 200 && r.data && typeof r.data.count === 'number') { setBadge(r.data.count); }
+		});
+	}
+
+	/* ---- the "Proxmox MG" tab next to "Mail" ------------------------------------------------------------------ */
+	function useSlugs() {
+		try { return zh.useClientConfig({ slugs: 'routes.slugs' }).slugs || {}; } catch (e) { return {}; }
+	}
+	function TabItem() {
+		var slugs = useSlugs();
+		var st = useState(badge.count), n = st[0], setN = st[1];
+		useEffect(function () {
+			badge.listeners.push(setN);
+			return function () { badge.listeners = badge.listeners.filter(function (f) { return f !== setN; }); };
+		}, []);
+		var Item = zc.MenuItem;
+		var label = [h('span', { class: 'jtzbrpmg-tabicon', 'aria-hidden': 'true' }), t('tabLabel')];
+		if (n > 0) { label.push(h('span', { class: 'jtzbrpmg-badge', title: t('badgeTooltip', [n]) }, String(n))); }
+		return h(Item, { responsive: true, href: '/' + (slugs.email || 'email') + '/' + ROUTE, title: t('tabTooltip') }, label);
+	}
+
+	function QuarantinePage() {
+		var frameRef = useRef(null);
+		var s1 = useState('auth'), step = s1[0], setStep = s1[1];
+		var s2 = useState(''), err = s2[0], setErr = s2[1];
+		var busy = useRef(false), timer = useRef(0), theme = useRef(isDark());
+
+		function connect() {
+			if (busy.current) { return; }
+			busy.current = true;
+			setStep('auth'); setErr('');
+			api({ action: 'sso' }).then(function (r) {
+				busy.current = false;
+				var url = r.data && r.data.url;
+				if (r.status !== 200 || !url || !SSO_URL_RE.test(url)) {
+					var key = r.status === 401 ? 'errSession' : r.status === 403 ? 'errDenied' : r.status === 502 ? 'errPmg' : 'errGeneric';
+					setStep('error'); setErr(t(key) + (r.status ? ' (' + r.status + ')' : ''));
+					return;
+				}
+				var loc = pmgLocale();
+				if (/^[a-z]{2,3}(_[A-Z]{2,3})?$/.test(loc)) { url += '&l=' + loc; }
+				theme.current = isDark();
+				url += '&t=' + (theme.current ? 'proxmox-dark' : 'crisp');
+				setStep('load');
+				clearTimeout(timer.current);
+				timer.current = setTimeout(function () { setStep(function (s) { if (s === 'load') { setErr(t('errPmg')); return 'error'; } return s; }); }, LOAD_TIMEOUT_MS);
+				if (frameRef.current) { frameRef.current.src = url; }
+			});
+		}
+
+		useEffect(function () {
+			markSeen();
+			connect();
+			// PMG keeps its theme in its own cookie: sign in again when the user switches light / dark
+			var off = onThemeChange(function () { if (isDark() !== theme.current) { connect(); } });
+			return function () { off(); clearTimeout(timer.current); };
+		}, []);
+
+		function onLoad() {
+			var f = frameRef.current;
+			if (f && f.src && f.src !== 'about:blank') { clearTimeout(timer.current); setStep('done'); }
+		}
+
+		var overlay = h('div', { class: 'jtzbrpmg-overlay' + (step === 'done' ? ' jtzbrpmg-hidden' : '') + (step === 'error' ? ' jtzbrpmg-failed' : '') },
+			step === 'error' ? null : h('div', { class: 'jtzbrpmg-spinner', 'aria-hidden': 'true' }),
+			h('ul', { class: 'jtzbrpmg-steps' },
+				h('li', { class: step === 'auth' ? 'jtzbrpmg-active' : (step === 'load' || step === 'done') ? 'jtzbrpmg-done' : '' }, t('stepAuth')),
+				h('li', { class: step === 'load' ? 'jtzbrpmg-active' : step === 'done' ? 'jtzbrpmg-done' : '' }, t('stepLoad'))),
+			err ? h('div', { class: 'jtzbrpmg-err', role: 'alert' }, err) : null,
+			step === 'error' ? h('button', { type: 'button', class: 'jtzbrpmg-btn', onClick: connect }, t('retry')) : null);
+
+		return h('div', { class: 'jtzbrpmg-page' + (isDark() ? ' jtzbrpmg-dark' : '') },
+			h('div', { class: 'jtzbrpmg-toolbar' },
+				h('button', { type: 'button', class: 'jtzbrpmg-tbtn', onClick: connect, title: t('reloadTooltip') }, h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-reload', 'aria-hidden': 'true' }), t('reload')),
+				h('span', { class: 'jtzbrpmg-fill' }),
+				h('span', { class: 'jtzbrpmg-ver', title: 'jt-zbr-pmg ' + VERSION }, 'v' + VERSION),
+				h('a', { class: 'jtzbrpmg-tbtn', href: SOURCE_URL, target: '_blank', rel: 'noopener', title: t('sourceTooltip') }, h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-project', 'aria-hidden': 'true' }), t('projectSite'))),
+			h('div', { class: 'jtzbrpmg-stage' },
+				h('iframe', { ref: frameRef, class: 'jtzbrpmg-frame', 'aria-label': t('tabTooltip'), onLoad: onLoad,
+					referrerpolicy: 'no-referrer', allow: 'clipboard-write' }),
+				overlay));
+	}
+
+	function Routes() {
+		var slugs = useSlugs();
+		return [h(QuarantinePage, { path: '/' + (slugs.email || 'email') + '/' + ROUTE })];
+	}
+
+	/* ---- verdict bar above the message body ------------------------------------------------------------------- */
+	function VerdictBar(props) {
+		var msg = props.emailData || {};
+		var id = msg.id;
+		var s1 = useState(null), hdrs = s1[0], setHdrs = s1[1];
+		var s2 = useState(false), open = s2[0], setOpen = s2[1];
+		var s3 = useState(null), status = s3[0], setStatus = s3[1];
+		var who = senderOf(msg);
+		useEffect(function () {
+			var alive = true;
+			setStatus(null);
+			if (!who) { return function () { alive = false; }; }
+			var look = function (fresh) { listStatus(who, fresh).then(function (x) { if (alive) { setStatus(x); } }); };
+			var onChange = function () { look(true); };
+			statusListeners.push(onChange);
+			look(false);
+			return function () { alive = false; statusListeners = statusListeners.filter(function (f) { return f !== onChange; }); };
+		}, [who]);
+		useEffect(function () {
+			var alive = true;
+			setHdrs(null); setOpen(false);
+			if (id && !/^-/.test(String(id))) { pmgHeaders(id).then(function (x) { if (alive) { setHdrs(x); } }); }
+			return function () { alive = false; };
+		}, [id]);
+		var spam = parseSpamLevel(hdrs && hdrs.spam);
+		if (!spam) { return null; }   // not processed by PMG (internal or sent mail)
+		var spf = parseSpf(hdrs.spf);
+		var level = spam.score >= LEVEL_SPAM ? 'bad' : spam.score >= LEVEL_MARK ? 'warn' : 'ok';
+		var chips = [h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-' + level, title: t('scoreHelp') },
+			h('b', null, t(level === 'bad' ? 'levelSpam' : level === 'warn' ? 'levelSuspect' : 'levelClean')),
+			h('span', { class: 'jtzbrpmg-v-score' }, spam.score + ' ' + t('scoreUnit')))];
+		if (spf) {
+			var spfSev = spf.result === 'pass' ? 'ok' : (spf.result === 'fail' || spf.result === 'softfail') ? 'bad' : 'neutral';
+			chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-' + spfSev, title: t('spfHelp') }, 'SPF ', h('b', null, spf.result)));
+		}
+		SUBJECT_TAGS.forEach(function (tag) {
+			if (tag.key === 'tagSpam' && level === 'bad') { return; }
+			if (tag.re.test(msg.subject || '')) { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-' + tag.sev }, t(tag.key))); }
+		});
+		if (spf && (spf.helo || spf.ip)) {
+			chips.push(h('span', { class: 'jtzbrpmg-v-server', title: t('serverHelp') },
+				t('serverLabel'), h('span', { class: 'jtzbrpmg-mono' }, spf.helo || '?'), spf.ip ? h('span', { class: 'jtzbrpmg-v-ip' }, ' ' + spf.ip) : null));
+		}
+		var sender = senderOf(msg);
+		var dom = sender ? domainPattern(sender) : '';
+		var st = status || {};
+		if (st.sender === 'welcome') { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-ok' }, h('b', null, t('statusTrusted')))); }
+		if (st.sender === 'block') { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-bad' }, h('b', null, t('statusBlocked')))); }
+		if (st.domain === 'welcome') { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-ok' }, h('b', null, t('statusDomainTrusted')))); }
+		if (st.domain === 'block') { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-bad' }, h('b', null, t('statusDomainBlocked')))); }
+		// each button turns into its opposite when the address is already on that list
+		function btn(cls, icon, on, onVerb, onShort, onLong, offVerb, offShort, offLong, target) {
+			var tip = t(on ? onLong : offLong) + ': ' + target;
+			return h('button', { type: 'button', class: 'jtzbrpmg-v-btn ' + cls, title: tip, 'aria-label': tip,
+				onClick: function () { listAction(on ? onVerb : offVerb, [target], sender); } },
+				h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-' + icon, 'aria-hidden': 'true' }), t(on ? onShort : offShort));
+		}
+		var actions = sender ? h('span', { class: 'jtzbrpmg-v-actions' },
+			btn('jtzbrpmg-v-btn-ok', 'trust', st.sender === 'welcome', 'unwelcome', 'btnUntrust', 'untrustSender', 'welcome', 'btnTrust', 'trustSender', sender),
+			btn('jtzbrpmg-v-btn-bad', 'block', st.sender === 'block', 'unblock', 'btnUnblock', 'unblockSender', 'block', 'btnBlock', 'blockSender', sender),
+			btn('jtzbrpmg-v-btn-bad', 'blockdomain', st.domain === 'block', 'unblock', 'btnUnblockDomain', 'unblockDomain', 'block', 'btnBlockDomain', 'blockDomain', dom)) : null;
+		return h('div', { class: 'jtzbrpmg-v jtzbrpmg-v-' + level + (open ? ' jtzbrpmg-v-open' : '') },
+			h('div', { class: 'jtzbrpmg-v-row' }, h('span', { class: 'jtzbrpmg-v-brand' }, h('span', { class: 'jtzbrpmg-tabicon' }), t('verdictTitle')), chips),
+			h('div', { class: 'jtzbrpmg-v-row jtzbrpmg-v-sub' },
+				spam.rules.length ? h('button', { type: 'button', class: 'jtzbrpmg-v-toggle', 'aria-expanded': open ? 'true' : 'false', onClick: function () { setOpen(!open); } },
+					h('span', { class: 'jtzbrpmg-v-caret' }), t('detailsCount', [spam.rules.length])) : null,
+				actions),
+			open ? h('table', { class: 'jtzbrpmg-v-rules' },
+				h('thead', null, h('tr', null, h('th', null, t('rule')), h('th', { class: 'jtzbrpmg-v-pts' }, t('points')), h('th', null, t('ruleDesc')))),
+				h('tbody', null, spam.rules.map(function (r) {
+					return h('tr', { key: r.name },
+						h('td', { class: 'jtzbrpmg-mono' }, r.name),
+						h('td', { class: 'jtzbrpmg-v-pts ' + (r.score >= 1 ? 'jtzbrpmg-v-pos' : r.score < 0 ? 'jtzbrpmg-v-neg' : '') }, (r.score > 0 ? '+' : '') + r.score),
+						h('td', null, r.desc));
+				}))) : null);
+	}
+
+	/* ---- "Proxmox MG ▸" in the message "more" menu ------------------------------------------------------------ */
+	function MoreMenu(props) {
+		var sender = senderOf(props.emailData);
+		if (!sender || !zc.ActionMenuItem) { return null; }
+		var Item = zc.ActionMenuItem;
+		var items = [
+			h(Item, { onClick: function () { listAction('welcome', [sender]); } }, t('trustSender')),
+			h(Item, { onClick: function () { listAction('welcome', [domainPattern(sender)], sender); } }, t('trustDomain')),
+			h(Item, { onClick: function () { listAction('block', [sender]); } }, t('blockSender')),
+			h(Item, { onClick: function () { listAction('block', [domainPattern(sender)], sender); } }, t('blockDomain'))
+		];
+		if (zc.NestedActionMenuItem) {
+			// same props as Zimbra's own zimlets: opens to the right, aligned to the bottom, items in a group
+			var group = zc.ActionMenuGroup ? h(zc.ActionMenuGroup, null, items) : items;
+			return h(zc.NestedActionMenuItem, { anchor: 'bottom', position: 'right', title: t('menuTitle'),
+				icon: h('span', { class: 'jtzbrpmg-tabicon', 'aria-hidden': 'true' }) }, group);
+		}
+		return items;
+	}
+
+	/* ---- styles ------------------------------------------------------------------------------------------------- */
+	var CSS = __CSS__;
+
+	var exports = {};
+	exports.init = function () {
+		context.plugins.register('slot::email-tab-item', TabItem);
+		context.plugins.register('slot::routes', Routes);
+		context.plugins.register('slot::message-body-top', VerdictBar);
+		context.plugins.register('slot::action-menu-mail-more', MoreMenu);
+		applyThemeClass();
+		onThemeChange(function () { setTimeout(applyThemeClass, 50); });
+		if (context.styles && context.styles.set) { context.styles.set(CSS); }
+		else { var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); }
+		setTimeout(refreshBadge, BADGE_FIRST_MS);
+		setInterval(refreshBadge, BADGE_POLL_MS);
+	};
+	return exports;
+});
