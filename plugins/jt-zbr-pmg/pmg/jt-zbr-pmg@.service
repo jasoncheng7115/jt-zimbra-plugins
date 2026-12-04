@@ -35,3 +35,11 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+UMask=0077
+# files it never needs (it reads PMG's ticket key and certificate, the PMG LDAP configuration and its own state)
+InaccessiblePaths=-/etc/shadow -/etc/gshadow -/etc/ssh

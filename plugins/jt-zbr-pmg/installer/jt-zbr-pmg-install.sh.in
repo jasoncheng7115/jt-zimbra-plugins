@@ -10,7 +10,8 @@
 #     → installs, then prints the exact command to run on the Zimbra server (with a one-time token)
 #
 #   On the Zimbra server:
-#     bash jt-zbr-pmg-install.sh --pmg <pmg-host> --token <token> --pmg-fp <sha256> [--all-cos | --cos <name> ...] [--yes] [--no-modern]
+#     printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg <pmg-host> --token - --pmg-fp <sha256> [--all-cos | --cos <name> ...] [--yes] [--no-modern]
+#     (--token - reads the one-time token from standard input; --token <token> works too but shows in the process list)
 #     (--pmg-fp: fingerprint of PMG's certificate, printed by the PMG installer; needed when PMG uses a
 #      self-signed or company-CA certificate that Zimbra's Java does not trust by itself)
 #
@@ -75,6 +76,27 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+# --- input checks: every value ends up in config files, sed expressions or URLs as root
+valid() { [[ "$2" =~ $3 ]] || die "$1: invalid value '$2'"; }
+[ -z "$ZIMBRA_IPS" ] || valid --zimbra "$ZIMBRA_IPS" '^[0-9a-fA-F.:/]+(,[0-9a-fA-F.:/]+)*$'
+[ -z "$CLIENTS" ] || valid --clients "$CLIENTS" '^[0-9a-fA-F.:/]+(,[0-9a-fA-F.:/]+)*$'
+[ -z "$QURL" ] || valid --url "$QURL" '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?$'
+[ -z "$PMG_HOST" ] || valid --pmg "$PMG_HOST" '^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$'
+for c in "${COS_LIST[@]}"; do valid --cos "$c" '^[A-Za-z0-9._-]{1,64}$'; done
+# --token - : read the one-time token from standard input, so it never shows in the process list
+if [ "$TOKEN" = "-" ]; then read -r TOKEN || true; fi
+[ -z "$TOKEN" ] || valid --token "$TOKEN" '^[0-9a-f]{40}$'
+
+# POST to the PMG API with this server's client key. The key password and the request body go through 0600 files,
+# never through command-line arguments (other local users can read those in the process list).
+client_post() {  # client_post <url> <json> → prints the response body
+    local t; t=$(umask 077; mktemp -d)
+    printf 'cert-type = "P12"\ncert = "%s:%s"\n' "$D/client.p12" "$(cat "$D/client.p12.pass")" > "$t/curl.conf"
+    printf '%s' "$2" > "$t/body"
+    curl -s -m 15 "${CURL_TLS[@]}" -K "$t/curl.conf" -H 'Content-Type: application/json' --data-binary @"$t/body" "$1" || true
+    rm -rf "$t"
+}
+
 [ "$(id -u)" -eq 0 ] || die "run as root"
 if [ -d /etc/pmg ] && command -v pmgversion >/dev/null 2>&1; then MODE=pmg
 elif [ -x /opt/zimbra/bin/zmcontrol ]; then MODE=zimbra
@@ -109,8 +131,7 @@ if [ "$UNINSTALL" = 1 ]; then
         if [ -f "$D/client.p12" ] && [ -f "$D/config.properties" ]; then
             API=$(sed -n 's#^pmg\.api\.url=##p' "$D/config.properties")
             pmg_tls "$D/pmg-ca.pem" "$(echo "$API" | sed -E 's#https://([^:/]+).*#\1#')"   # self-signed / company-CA PMG
-            R=$(curl -s -m 15 "${CURL_TLS[@]}" --cert-type P12 --cert "$D/client.p12:$(cat "$D/client.p12.pass")" \
-                     -H 'Content-Type: application/json' -d '{}' "$API/unenroll" || true)
+            R=$(client_post "$API/unenroll" '{}')
             case "$R" in *'"ok":true'*) say "De-registered this server's key on PMG" ;;
                 *) warn "could not de-register on PMG ($R) — on the PMG host run: jt-zbr-pmg revoke $(sed -n 's#^client\.name=##p' "$D/config.properties")" ;; esac
         fi
@@ -137,6 +158,10 @@ chmod 755 "$WORK"
 if [ -z "$PACKAGE" ]; then
     say "Downloading jt-zbr-pmg $VERSION"
     curl -fsSL -o "$WORK/pkg.tar.gz" "$PKG_URL" || die "download failed: $PKG_URL"
+    PACKAGE="$WORK/pkg.tar.gz"
+fi
+if [ "$PACKAGE" != "$WORK/pkg.tar.gz" ]; then   # a local file: check and extract our own copy, not a path someone could swap
+    cp -- "$PACKAGE" "$WORK/pkg.tar.gz" || die "cannot read $PACKAGE"
     PACKAGE="$WORK/pkg.tar.gz"
 fi
 echo "$PKG_SHA256  $PACKAGE" | sha256sum -c --quiet - 2>/dev/null || die "SHA-256 mismatch for $PACKAGE — not installing"
@@ -193,14 +218,19 @@ if [ "$MODE" = pmg ]; then
     /usr/local/sbin/jt-zbr-pmg check || warn "fix the problems above, then run: jt-zbr-pmg check"
     if [ -n "$ZIMBRA_IPS" ]; then
         FP=$(openssl x509 -in /etc/pmg/pmg-api.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')
-        T=$(/usr/local/sbin/jt-zbr-pmg token)
+        # one token per Zimbra server: a token works once
+        for ip in ${ZIMBRA_IPS//,/ }; do
+            T=$(/usr/local/sbin/jt-zbr-pmg token)
+            echo
+            say "Next, on the Zimbra server $ip (token valid for 1 hour, single use):"
+            echo
+            echo "    curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v${VERSION}/jt-zbr-pmg-install.sh"
+            # the token goes in on standard input (printf is a shell built-in): it never shows in the process list
+            echo "    printf '%s\\n' $T | bash jt-zbr-pmg-install.sh --pmg $(hostname -f) --token - --pmg-fp $FP --all-cos"
+        done
         echo
-        say "Next, on the Zimbra server (token valid for 1 hour, single use):"
-        echo
-        echo "    curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v${VERSION}/jt-zbr-pmg-install.sh"
-        echo "    bash jt-zbr-pmg-install.sh --pmg $(hostname -f) --token $T --pmg-fp $FP --all-cos"
-        echo
-        echo "    (use --cos <name> instead of --all-cos to start with selected users)"
+        echo "    (use --cos <name> instead of --all-cos to start with selected users;"
+        echo "     a Zimbra server added later: add it with --zimbra <ip> again, or get a token with: jt-zbr-pmg token)"
     fi
     exit 0
 fi
@@ -244,6 +274,10 @@ if [ -n "$PMG_FP" ]; then
     got=$(openssl x509 -in "$WORK/chain.pem" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')
     [ "$got" = "$want" ] || die "PMG certificate fingerprint mismatch (expected $want, got $got) — wrong host or interception; not installing"
     awk -v RS='-----END CERTIFICATE-----\n' 'NF { last = $0 } END { printf "%s-----END CERTIFICATE-----\n", last }' "$WORK/chain.pem" > "$WORK/anchor.pem"
+    # the chain must really lead from PMG's certificate to the anchor (a man in the middle could append his own CA)
+    openssl x509 -in "$WORK/chain.pem" -out "$WORK/leaf.pem"
+    openssl verify -partial_chain -CAfile "$WORK/anchor.pem" -untrusted "$WORK/chain.pem" "$WORK/leaf.pem" >/dev/null 2>&1 \
+        || die "PMG's certificate chain does not verify against its own top certificate — interception? not installing"
     install -o zimbra -g zimbra -m 0644 "$WORK/anchor.pem" "$ANCHOR"
     say "PMG certificate verified ($got); trust anchor saved"
 fi
@@ -266,8 +300,7 @@ if [ ! -f "$D/client.p12" ]; then
         || die "key generation failed"
 fi
 api() {  # api <path> <json> → prints the response body
-    curl -s -m 15 "${CURL_TLS[@]}" --cert-type P12 --cert "$D/client.p12:$(cat "$D/client.p12.pass")" \
-         -H 'Content-Type: application/json' -d "$2" "$API$1" || true
+    client_post "$API$1" "$2"
 }
 
 # --- enrolment on PMG

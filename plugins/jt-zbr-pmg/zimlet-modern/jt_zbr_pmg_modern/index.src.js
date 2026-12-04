@@ -17,6 +17,21 @@
 /* global zimlet */
 zimlet(function (context) {
 	'use strict';
+	// The Modern client runs zimlet code in a sandbox frame of the same origin: its document / location are not the
+	// page the user sees. Everything below works on the real page (the window that holds #zimbra-client).
+	var window = (function () {
+		var g = typeof globalThis !== 'undefined' ? globalThis : self;
+		var cands = [];
+		try { cands.push(g.top); } catch (e) { /* cross-origin */ }
+		try { cands.push(g.parent); } catch (e) { /* cross-origin */ }
+		for (var i = 0; i < cands.length; i++) {
+			try { if (cands[i] && cands[i].document && cands[i].document.getElementById('zimbra-client')) { return cands[i]; } } catch (e) { /* skip */ }
+		}
+		return g;
+	})();
+	var document = window.document, location = window.location;
+	var MutationObserver = window.MutationObserver, ResizeObserver = window.ResizeObserver;
+	var getComputedStyle = function (el) { return window.getComputedStyle(el); };
 	var shims = context.shims;
 	var preact = shims['preact'];
 	var hooks = shims['preact/hooks'];
@@ -36,6 +51,7 @@ zimlet(function (context) {
 	var SENDER_RE = /^(\*|[a-z0-9._%+\-]{1,64})@[a-z0-9\-]+(\.[a-z0-9\-]+)+$/;
 	var BADGE_FIRST_MS = 8000, BADGE_POLL_MS = 10 * 60 * 1000, DEFAULT_SEEN_AGE = 7 * 86400;
 	var LOAD_TIMEOUT_MS = 30000;
+	var PRELOAD_DELAY_MS = 5000;   // sign in to PMG in the background this long after login
 	var SUBJECT_TAGS = [
 		{ re: /\[SPAM\]:/i, key: 'tagSpam', sev: 'bad' },
 		{ re: /\[疑似詐騙\]:/, key: 'tagFraud', sev: 'bad' },
@@ -177,7 +193,7 @@ zimlet(function (context) {
 		var v = String(value);
 		var m = v.match(/^\s*(pass|fail|softfail|neutral|none|temperror|permerror)\b/i);
 		var ip = v.match(/client-ip=([0-9a-fA-F.:]+)/);
-		var helo = v.match(/helo=([^;\s]+)/);
+		var helo = v.match(/helo=([A-Za-z0-9.\-_:\[\]]{1,253})/);   // host name characters only
 		return { result: m ? m[1].toLowerCase() : 'unknown', ip: ip ? ip[1] : '', helo: helo ? helo[1] : '' };
 	}
 
@@ -353,66 +369,108 @@ zimlet(function (context) {
 		return h(Item, { responsive: true, href: '/' + (slugs.email || 'email') + '/' + ROUTE, title: t('tabTooltip') }, label);
 	}
 
+	/*
+	 * One PMG iframe for the whole session, kept in the page (outside the client's views) so it survives tab switches:
+	 * opening the tab again shows the signed-in page at once. It is placed over the tab's area while the tab is open
+	 * and hidden otherwise; PMG renews its own ticket while loaded. Signed in in the background after login.
+	 */
+	var pmg = { box: null, frame: null, step: 'idle', err: '', theme: null, busy: false, timer: 0, listeners: [] };
+	function pmgState(step, err) {
+		pmg.step = step; pmg.err = err || '';
+		pmg.listeners.forEach(function (f) { f(); });
+	}
+	function pmgBox() {
+		if (pmg.box && pmg.box.parentNode) { return pmg.box; }
+		pmg.box = document.createElement('div');
+		pmg.box.className = 'jtzbrpmg-persist';
+		pmg.box.style.display = 'none';
+		pmg.frame = document.createElement('iframe');
+		pmg.frame.className = 'jtzbrpmg-frame';
+		pmg.frame.setAttribute('aria-label', t('tabTooltip'));
+		pmg.frame.setAttribute('referrerpolicy', 'no-referrer');
+		pmg.frame.setAttribute('allow', 'clipboard-write');
+		pmg.frame.addEventListener('load', function () {
+			if (pmg.step === 'load' && pmg.frame.src && pmg.frame.src !== 'about:blank') {
+				clearTimeout(pmg.timer);
+				pmgState('done');
+			}
+		});
+		pmg.box.appendChild(pmg.frame);
+		document.body.appendChild(pmg.box);
+		return pmg.box;
+	}
+	function pmgConnect() {
+		if (pmg.busy) { return; }
+		pmg.busy = true;
+		pmgBox();
+		pmgState('auth');
+		api({ action: 'sso' }).then(function (r) {
+			pmg.busy = false;
+			var url = r.data && r.data.url;
+			if (r.status !== 200 || !url || !SSO_URL_RE.test(url)) {
+				var key = r.status === 401 ? 'errSession' : r.status === 403 ? 'errDenied' : r.status === 502 ? 'errPmg' : 'errGeneric';
+				pmgState('error', t(key) + (r.status ? ' (' + r.status + ')' : ''));
+				return;
+			}
+			var loc = pmgLocale();
+			if (/^[a-z]{2,3}(_[A-Z]{2,3})?$/.test(loc)) { url += '&l=' + loc; }
+			pmg.theme = isDark();
+			url += '&t=' + (pmg.theme ? 'proxmox-dark' : 'crisp');
+			pmgState('load');
+			clearTimeout(pmg.timer);
+			pmg.timer = setTimeout(function () { if (pmg.step === 'load') { pmgState('error', t('errPmg')); } }, LOAD_TIMEOUT_MS);
+			pmg.frame.src = url;
+		});
+	}
+
 	function QuarantinePage() {
-		var frameRef = useRef(null);
-		var s1 = useState('auth'), step = s1[0], setStep = s1[1];
-		var s2 = useState(''), err = s2[0], setErr = s2[1];
-		var busy = useRef(false), timer = useRef(0), theme = useRef(isDark());
-
-		function connect() {
-			if (busy.current) { return; }
-			busy.current = true;
-			setStep('auth'); setErr('');
-			api({ action: 'sso' }).then(function (r) {
-				busy.current = false;
-				var url = r.data && r.data.url;
-				if (r.status !== 200 || !url || !SSO_URL_RE.test(url)) {
-					var key = r.status === 401 ? 'errSession' : r.status === 403 ? 'errDenied' : r.status === 502 ? 'errPmg' : 'errGeneric';
-					setStep('error'); setErr(t(key) + (r.status ? ' (' + r.status + ')' : ''));
-					return;
-				}
-				var loc = pmgLocale();
-				if (/^[a-z]{2,3}(_[A-Z]{2,3})?$/.test(loc)) { url += '&l=' + loc; }
-				theme.current = isDark();
-				url += '&t=' + (theme.current ? 'proxmox-dark' : 'crisp');
-				setStep('load');
-				clearTimeout(timer.current);
-				timer.current = setTimeout(function () { setStep(function (s) { if (s === 'load') { setErr(t('errPmg')); return 'error'; } return s; }); }, LOAD_TIMEOUT_MS);
-				if (frameRef.current) { frameRef.current.src = url; }
-			});
-		}
-
+		var stageRef = useRef(null);
+		var s1 = useState(0), setTick = s1[1];
 		useEffect(function () {
 			markSeen();
-			connect();
+			var rerender = function () { setTick(function (n) { return n + 1; }); };
+			pmg.listeners.push(rerender);
+			if (pmg.step === 'idle' || pmg.step === 'error' || (pmg.step === 'done' && pmg.theme !== isDark())) { pmgConnect(); }
+			// keep the iframe exactly over the tab's area
+			var box = pmgBox();
+			var place = function () {
+				var st = stageRef.current;
+				if (!st) { return; }
+				var r = st.getBoundingClientRect();
+				box.style.left = r.left + 'px'; box.style.top = r.top + 'px';
+				box.style.width = r.width + 'px'; box.style.height = r.height + 'px';
+				box.style.display = pmg.step === 'done' ? 'block' : 'none';
+			};
+			place();
+			var iv = setInterval(place, 400);   // the client's layout can move without a resize event
+			window.addEventListener('resize', place);
+			var ro = ResizeObserver && stageRef.current ? new ResizeObserver(place) : null;
+			if (ro) { ro.observe(stageRef.current); }
+			pmg.listeners.push(place);
 			// PMG keeps its theme in its own cookie: sign in again when the user switches light / dark
-			var off = onThemeChange(function () { if (isDark() !== theme.current) { connect(); } });
-			return function () { off(); clearTimeout(timer.current); };
+			var off = onThemeChange(function () { setTimeout(function () { if (pmg.step === 'done' && isDark() !== pmg.theme) { pmgConnect(); } }, 60); });
+			return function () {
+				off(); clearInterval(iv); window.removeEventListener('resize', place);
+				if (ro) { ro.disconnect(); }
+				pmg.listeners = pmg.listeners.filter(function (f) { return f !== rerender && f !== place; });
+				box.style.display = 'none';   // hidden, not removed: it stays signed in
+			};
 		}, []);
-
-		function onLoad() {
-			var f = frameRef.current;
-			if (f && f.src && f.src !== 'about:blank') { clearTimeout(timer.current); setStep('done'); }
-		}
-
+		var step = pmg.step === 'idle' ? 'auth' : pmg.step, err = pmg.err;
 		var overlay = h('div', { class: 'jtzbrpmg-overlay' + (step === 'done' ? ' jtzbrpmg-hidden' : '') + (step === 'error' ? ' jtzbrpmg-failed' : '') },
 			step === 'error' ? null : h('div', { class: 'jtzbrpmg-spinner', 'aria-hidden': 'true' }),
 			h('ul', { class: 'jtzbrpmg-steps' },
 				h('li', { class: step === 'auth' ? 'jtzbrpmg-active' : (step === 'load' || step === 'done') ? 'jtzbrpmg-done' : '' }, t('stepAuth')),
 				h('li', { class: step === 'load' ? 'jtzbrpmg-active' : step === 'done' ? 'jtzbrpmg-done' : '' }, t('stepLoad'))),
 			err ? h('div', { class: 'jtzbrpmg-err', role: 'alert' }, err) : null,
-			step === 'error' ? h('button', { type: 'button', class: 'jtzbrpmg-btn', onClick: connect }, t('retry')) : null);
-
-		return h('div', { class: 'jtzbrpmg-page' + (isDark() ? ' jtzbrpmg-dark' : '') },
+			step === 'error' ? h('button', { type: 'button', class: 'jtzbrpmg-btn', onClick: pmgConnect }, t('retry')) : null);
+		return h('div', { class: 'jtzbrpmg-page' },
 			h('div', { class: 'jtzbrpmg-toolbar' },
-				h('button', { type: 'button', class: 'jtzbrpmg-tbtn', onClick: connect, title: t('reloadTooltip') }, h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-reload', 'aria-hidden': 'true' }), t('reload')),
+				h('button', { type: 'button', class: 'jtzbrpmg-tbtn', onClick: pmgConnect, title: t('reloadTooltip') }, h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-reload', 'aria-hidden': 'true' }), t('reload')),
 				h('span', { class: 'jtzbrpmg-fill' }),
 				h('span', { class: 'jtzbrpmg-ver', title: 'jt-zbr-pmg ' + VERSION }, 'v' + VERSION),
 				h('a', { class: 'jtzbrpmg-tbtn', href: SOURCE_URL, target: '_blank', rel: 'noopener', title: t('sourceTooltip') }, h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-project', 'aria-hidden': 'true' }), t('projectSite'))),
-			h('div', { class: 'jtzbrpmg-stage' },
-				h('iframe', { ref: frameRef, class: 'jtzbrpmg-frame', 'aria-label': t('tabTooltip'), onLoad: onLoad,
-					referrerpolicy: 'no-referrer', allow: 'clipboard-write' }),
-				overlay));
+			h('div', { class: 'jtzbrpmg-stage', ref: stageRef }, overlay));
 	}
 
 	function Routes() {
@@ -533,6 +591,7 @@ zimlet(function (context) {
 			st.textContent = CSS;
 			document.head.appendChild(st);
 		}
+		setTimeout(function () { if (pmg.step === 'idle') { pmgConnect(); } }, PRELOAD_DELAY_MS);   // tab opens instantly later
 		setTimeout(refreshBadge, BADGE_FIRST_MS);
 		setInterval(refreshBadge, BADGE_POLL_MS);
 	};

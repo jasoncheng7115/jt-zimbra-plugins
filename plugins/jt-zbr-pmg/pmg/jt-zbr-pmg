@@ -47,7 +47,7 @@ use Sys::Syslog qw(openlog syslog);
 use Time::Local qw(timegm);
 use Encode qw(encode);
 
-my $VERSION   = '0.5.2';   # set by release.sh
+my $VERSION   = '0.5.3';   # set by release.sh
 my $CONF_FILE = $ENV{JT_ZBR_PMG_CONF} // '/etc/jt-zbr-pmg/jt-zbr-pmg.conf';
 my $STATE_DIR = '/var/lib/jt-zbr-pmg';
 my $RUN_DIR   = '/run/jt-zbr-pmg';
@@ -151,6 +151,13 @@ sub rate_ok {
     my ($kind, $key, $limit, $window) = @_;
     my $dir = "$RUN_DIR/rate";
     -d $dir or mkdir($dir, 0700);
+    if (int(rand(50)) == 0 && opendir(my $dh, $dir)) {   # now and then: forget windows older than a day
+        for my $e (grep { /^[a-z]+-[0-9a-f]{64}$/ } readdir($dh)) {
+            my $p = "$dir/$e";
+            unlink($p) if (stat($p))[9] < time() - 86400;
+        }
+        closedir($dh);
+    }
     my $f = "$dir/$kind-" . sha256_hex($key);
     sysopen(my $fh, $f, O_RDWR | O_CREAT, 0600) or return 0;
     flock($fh, LOCK_EX) or return 0;
@@ -570,6 +577,17 @@ if (!$is_api) {
     if ($method ne 'GET') { respond(405, ['Allow: GET']); exit 0 }
     my ($code, $rest) = $target =~ m{^/sso\?c=([0-9a-f]{64})((?:&[lt]=[A-Za-z_\-]{1,24}){0,2})$} or do { respond(404, []); exit 0 };
     my %opt = $rest =~ /&([lt])=([A-Za-z_\-]+)/g;
+    # Opened by the Zimbra tab, the browser says Sec-Fetch-Dest: iframe. A code sent to someone else as a link would be
+    # a top-level navigation ("document"): refuse it, so nobody is signed in to someone else's quarantine.
+    my ($dest) = $head =~ /^Sec-Fetch-Dest:\s*([A-Za-z\-]+)\s*$/mi;
+    if (defined($dest) && lc($dest) ne 'iframe' && lc($dest) ne 'frame') {
+        syslog('warning', 'sso: refused a code opened as %s (not in the Zimbra tab) from %s', lc($dest), $peer);
+        my $page = "<!doctype html><meta charset=utf-8><title>Proxmox MG</title><body style='font:15px system-ui;margin:3em'>"
+            . "<p>請從 Zimbra 的「Proxmox MG」頁籤開啟。</p><p style='color:#888'>Please open this from the Proxmox MG tab in Zimbra.</p>";
+        utf8::encode($page);
+        respond(403, ['Content-Type: text/html; charset=utf-8'], $page);
+        exit 0;
+    }
 
     my $path = "$RUN_DIR/codes/" . sha256_hex($code);
     my $claimed = "$path.claimed.$$";
@@ -676,11 +694,20 @@ if (!$client && $target eq '/api/v1/enroll' && $method eq 'POST' && $fp =~ /^[0-
         json_out(400, { ok => JSON::PP::false, error => 'unacceptable certificate' });
         exit 0;
     }
+    my $taken = 0;
     clients_locked(sub {
         my ($rows) = @_;
+        # a name already in use stays with its owner: re-enrolling a server needs `jt-zbr-pmg revoke <name>` first
+        $taken = grep { $_->{name} eq $name && (!$_->{retire} || $_->{retire} > time()) && $_->{not_after} > time() } @$rows;
+        return if $taken;
         @$rows = grep { $_->{fp} ne $fp } @$rows;
         push @$rows, { fp => $fp, name => $name, not_after => $na, added => time(), retire => 0 };
     });
+    if ($taken) {
+        syslog('warning', 'api enroll: refused key sha256:%s from %s: the name %s is already enrolled (revoke it first)', $fp, $peer, $name);
+        json_out(409, { ok => JSON::PP::false, error => "name $name is already enrolled: on PMG run jt-zbr-pmg revoke $name, then enrol again" });
+        exit 0;
+    }
     syslog('notice', 'api enroll: client %s key sha256:%s from %s enrolled with a one-time token (valid until %s UTC)',
         $name, $fp, $peer, scalar gmtime($na));
     json_out(200, { ok => JSON::PP::true });
@@ -765,6 +792,9 @@ my $res = eval {
         die "bad validity\n" if $ci->{not_before} > $now + 300 || $ci->{not_after} <= $now
             || $ci->{not_after} > $now + $C{max_cert_days} * 86400;
         die "same key\n" if $ci->{fp} eq $fp;
+        my $foreign = 0;
+        clients_locked(sub { my ($rows) = @_; $foreign = grep { $_->{fp} eq $ci->{fp} && $_->{name} ne $client->{name} } @$rows; });
+        die "bad key: belongs to another client\n" if $foreign;
         my $retire = $now + $C{rotate_overlap} * 86400;
         clients_locked(sub {
             my ($rows) = @_;

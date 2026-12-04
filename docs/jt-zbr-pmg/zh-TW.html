@@ -54,7 +54,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-pmg <span class="ver">v0.5.2</span></h1>
+    <h1>jt-zbr-pmg <span class="ver">v0.5.3</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -111,12 +111,39 @@
     <li><b data-t="h3_h"></b><span data-t="h3"></span></li>
     <li><b data-t="h4_h"></b><span data-t="h4"></span></li>
   </ol>
-  <pre class="diag" style="margin-top:22px">Browser ─▶ Zimbra extension   POST /service/extension/jt-zbr-pmg   (Zimbra session + CSRF token)
-             │
-             ├─ mutual TLS ─▶ PMG :8008  jt-zbr-pmg  → quser ticket for the signed-in user, or a one-time SSO code
-             │
-             └─ PMG REST API :8006 with the user's own ticket → quarantine count, welcomelist / blocklist
-iframe  ─▶ PMG :8007 /sso?c=&lt;one-time code&gt; → PMG sets its login cookie → native quarantine page, already signed in</pre>
+  <div class="arch-wrap"><svg class="arch" viewBox="0 0 1040 470" role="img" aria-labelledby="arch-t">
+    <title id="arch-t" data-t="d_title"></title>
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#475569"/></marker>
+      <marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#2563c4"/></marker>
+      <marker id="aho" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#d9620b"/></marker>
+    </defs>
+    <rect x="10" y="10" width="300" height="450" rx="16" class="lane"/>
+    <rect x="370" y="10" width="300" height="450" rx="16" class="lane"/>
+    <rect x="730" y="10" width="300" height="450" rx="16" class="lane lane-pmg"/>
+    <text x="160" y="44" class="lt" data-t="d_browser"></text><text x="160" y="66" class="ls" data-t="d_browser_sub"></text>
+    <text x="520" y="44" class="lt" data-t="d_zimbra"></text><text x="520" y="66" class="ls" data-t="d_zimbra_sub"></text>
+    <text x="880" y="44" class="lt" data-t="d_pmg"></text><text x="880" y="66" class="ls" data-t="d_pmg_sub"></text>
+    <rect x="40" y="96" width="240" height="64" rx="10" class="box"/><text x="160" y="124" class="bt" data-t="d_zimlet"></text><text x="160" y="146" class="bs" data-t="d_zimlet_sub"></text>
+    <rect x="40" y="300" width="240" height="64" rx="10" class="box"/><text x="160" y="328" class="bt" data-t="d_tab"></text><text x="160" y="350" class="bs" data-t="d_tab_sub"></text>
+    <rect x="400" y="96" width="240" height="64" rx="10" class="box"/><text x="520" y="124" class="bt" data-t="d_ext"></text><text x="520" y="146" class="bs mono">/service/extension/jt-zbr-pmg</text>
+    <rect x="400" y="390" width="240" height="56" rx="10" class="box box-mail"/><text x="520" y="415" class="bt" data-t="d_mailbox"></text><text x="520" y="435" class="bs mono" data-t="d_mailbox_sub"></text>
+    <rect x="760" y="96" width="240" height="64" rx="10" class="box box-pmg"/><text x="880" y="124" class="bt" data-t="d_api"></text><text x="880" y="146" class="bs" data-t="d_api_sub"></text>
+    <rect x="760" y="196" width="240" height="64" rx="10" class="box box-pmg"/><text x="880" y="224" class="bt" data-t="d_rest"></text><text x="880" y="246" class="bs" data-t="d_rest_sub"></text>
+    <rect x="760" y="300" width="240" height="64" rx="10" class="box box-pmg"/><text x="880" y="328" class="bt" data-t="d_sso"></text><text x="880" y="350" class="bs" data-t="d_sso_sub"></text>
+    <rect x="760" y="390" width="240" height="56" rx="10" class="box box-mail"/><text x="880" y="415" class="bt" data-t="d_filter"></text><text x="880" y="435" class="bs" data-t="d_filter_sub"></text>
+    <path d="M280 118H398" class="ar arb" marker-end="url(#ahb)"/><circle cx="300" cy="118" r="11" class="num"/><text x="300" y="122" class="nt">1</text>
+    <text x="345" y="106" class="al" data-t="d_a1"></text>
+    <path d="M640 118H758" class="ar arb" marker-end="url(#ahb)"/><circle cx="660" cy="118" r="11" class="num"/><text x="660" y="122" class="nt">2</text>
+    <text x="705" y="106" class="al" data-t="d_a2"></text>
+    <path d="M640 146C690 146 700 228 758 228" class="ar arb" marker-end="url(#ahb)"/><circle cx="672" cy="178" r="11" class="num"/><text x="672" y="182" class="nt">3</text>
+    <text x="604" y="200" class="al" data-t="d_a3"></text>
+    <path d="M280 332H758" class="ar aro" marker-end="url(#aho)"/><circle cx="300" cy="332" r="11" class="num num-o"/><text x="300" y="336" class="nt">4</text>
+    <text x="520" y="320" class="al" data-t="d_a4"></text>
+    <path d="M880 300V262" class="ar aro" marker-end="url(#aho)"/><text x="890" y="285" class="al al-l" data-t="d_a5"></text>
+    <path d="M760 418H642" class="ar" marker-end="url(#ah)"/><text x="701" y="408" class="al" data-t="d_a6"></text>
+    <path d="M400 418C300 418 200 400 160 366" class="ar" marker-end="url(#ah)"/><text x="262" y="440" class="al" data-t="d_a7"></text>
+  </svg></div>
   <p class="note" data-t="h_note"></p>
 </div></section>
 
@@ -163,7 +190,7 @@ iframe  ─▶ PMG :8007 /sso?c=&lt;one-time code&gt; → PMG sets its login coo
   <h2 data-t="q_h"></h2><p class="sub" data-t="q_sub"></p>
   <div class="req-stack">
     <div class="card"><h3><span class="ic">✓</span><span data-t="q1_h"></span></h3>
-      <ul class="ticks"><li data-t="q1a"></li><li data-t="q1b"></li><li data-th="q1c"></li><li data-th="q1d"></li><li data-t="q1e"></li></ul></div>
+      <ul class="ticks"><li data-t="q1a"></li><li data-t="q1b"></li><li data-th="q1c"></li><li data-th="q1d"></li><li data-t="q1e"></li><li data-t="q1f"></li></ul></div>
     <div class="card"><h3><span class="ic">⇆</span><span data-t="q2_h"></span></h3>
       <div class="tbl-wrap" style="box-shadow:none"><table class="tbl">
         <thead><tr><th data-t="q_from"></th><th data-t="q_to"></th><th data-t="q_port"></th><th data-t="q_purpose"></th></tr></thead>
@@ -184,12 +211,12 @@ iframe  ─▶ PMG :8007 /sso?c=&lt;one-time code&gt; → PMG sets its login coo
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
       <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<span class="v-cur">0.4.8</span>/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10</pre></div>
-      <ul class="ticks"><li data-t="i1a"></li><li data-t="i1b"></li><li data-th="i1c"></li></ul>
+      <ul class="ticks"><li data-t="i1a"></li><li data-t="i1b"></li><li data-th="i1c"></li><li data-th="i1d"></li></ul>
     </div>
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">2</span><div><h3 data-t="i2_h"></h3><p data-t="i2_d"></p></div></div>
       <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<span class="v-cur">0.4.8</span>/jt-zbr-pmg-install.sh
-bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token &lt;token&gt; --pmg-fp &lt;fingerprint&gt; --all-cos</pre></div>
+printf '%s\n' &lt;token&gt; | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp &lt;fingerprint&gt; --all-cos</pre></div>
       <ul class="ticks"><li data-th="i2a"></li><li data-t="i2b"></li><li data-th="i2c"></li><li data-th="i2d"></li></ul>
     </div>
     <div class="iblock c-upgrade">
@@ -336,6 +363,37 @@ const T = {
   av2: '<b>The same address in two LDAP profiles</b> (e.g. Zimbra and AD): when users open PMG directly, sometimes one password works, sometimes the other. <code>jt-zbr-pmg check</code> warns about it.',
   au_tech: 'Technical details: every tested combination',
   au_tech_sub: 'Tested with Zimbra 10.1.21, PMG 9.1, and Samba as Active Directory and as external LDAP server.',
+  d_title: 'How jt-zbr-pmg works',
+  d_browser: 'Browser',
+  d_browser_sub: 'Zimbra web client (Classic / Modern)',
+  d_zimbra: 'Zimbra server',
+  d_zimbra_sub: 'mailbox server',
+  d_pmg: 'Proxmox Mail Gateway',
+  d_pmg_sub: 'jt-zbr-pmg component + PMG',
+  d_zimlet: 'zimlet',
+  d_zimlet_sub: 'tab, verdict bar, trust / block',
+  d_tab: '"Proxmox MG" tab',
+  d_tab_sub: 'PMG quarantine in an iframe',
+  d_ext: 'jt-zbr-pmg extension',
+  d_mailbox: 'mailbox',
+  d_mailbox_sub: 'mail with X-PMG-Spam-Info',
+  d_api: 'jt-zbr-pmg API  :8008',
+  d_api_sub: 'mutual TLS, pinned client key',
+  d_rest: 'PMG REST API  :8006',
+  d_rest_sub: 'with the user\'s own ticket',
+  d_sso: 'jt-zbr-pmg SSO  :8007',
+  d_sso_sub: 'one-time code, 30 s',
+  d_filter: 'PMG mail filter',
+  d_filter_sub: 'adds the spam info header',
+  d_a1: 'session + CSRF',
+  d_a2: 'quser ticket / SSO code',
+  d_a3: 'count, welcome / block lists',
+  d_a4: 'one-time code → PMG login cookie, quarantine page',
+  d_a5: 'PMG GUI',
+  d_a6: 'mail',
+  d_a7: 'header → verdict bar',
+  i1d: 'Several Zimbra servers: <code>--zimbra 192.0.2.10,192.0.2.11</code> — one command, with its own one-time token, for each server. A server added later: run the PMG installer again with <code>--zimbra &lt;ip&gt;</code>.',
+  q1f: 'PMG cluster: install on the primary node of the cluster (PMG answers quarantine and list calls there). Failover to another node is not tested yet.',
   copy: 'Copy', copied: 'Copied',
  },
  'zh-TW': {
@@ -439,6 +497,37 @@ const T = {
   av2: '<b>同一個地址同時在兩筆 LDAP 設定裡</b> (例如 Zimbra 與 AD)：使用者直接開啟 PMG 時，有時要用這組密碼、有時要用另一組。<code>jt-zbr-pmg check</code> 會提醒。',
   au_tech: '技術細節：所有實測組合',
   au_tech_sub: '測試環境：Zimbra 10.1.21、PMG 9.1，以及作為 Active Directory 與外部 LDAP 的 Samba。',
+  d_title: 'jt-zbr-pmg 運作方式',
+  d_browser: '瀏覽器',
+  d_browser_sub: 'Zimbra 網頁版 (Classic/Modern)',
+  d_zimbra: 'Zimbra 伺服器',
+  d_zimbra_sub: '信箱伺服器',
+  d_pmg: 'Proxmox Mail Gateway',
+  d_pmg_sub: 'jt-zbr-pmg 元件 + PMG',
+  d_zimlet: 'zimlet',
+  d_zimlet_sub: '頁籤、判定資訊列、信任/封鎖',
+  d_tab: '「Proxmox MG」頁籤',
+  d_tab_sub: '以 iframe 顯示 PMG 隔離區',
+  d_ext: 'jt-zbr-pmg 擴充',
+  d_mailbox: '信箱',
+  d_mailbox_sub: '郵件帶有 X-PMG-Spam-Info',
+  d_api: 'jt-zbr-pmg API  :8008',
+  d_api_sub: '雙向 TLS，釘選用戶端金鑰',
+  d_rest: 'PMG REST API  :8006',
+  d_rest_sub: '使用者本人的 ticket',
+  d_sso: 'jt-zbr-pmg SSO  :8007',
+  d_sso_sub: '一次性代碼，30 秒',
+  d_filter: 'PMG 郵件篩選',
+  d_filter_sub: '加上垃圾郵件資訊標頭',
+  d_a1: '工作階段 + CSRF',
+  d_a2: 'quser ticket/SSO 代碼',
+  d_a3: '數量、允許/封鎖名單',
+  d_a4: '一次性代碼 → PMG 登入 cookie → 隔離區頁面',
+  d_a5: 'PMG 介面',
+  d_a6: '郵件',
+  d_a7: '標頭 → 判定資訊列',
+  i1d: '多台 Zimbra 伺服器：<code>--zimbra 192.0.2.10,192.0.2.11</code>，每台各印出一行指令，各有自己的一次性 token。之後再加的伺服器：用 <code>--zimbra &lt;位址&gt;</code> 再執行一次 PMG 端安裝程式。',
+  q1f: 'PMG 叢集：安裝在主節點 (PMG 在主節點處理隔離區與名單)。切換到其他節點的情況尚未測試。',
   copy: '複製', copied: '已複製',
  },
  ja: {
@@ -542,6 +631,37 @@ const T = {
   av2: '<b>同じアドレスが 2 つの LDAP プロファイルにある</b>（例：Zimbra と AD）：PMG を直接開くと、あるときは一方、あるときはもう一方のパスワードになります。<code>jt-zbr-pmg check</code> が警告します。',
   au_tech: '技術的な詳細：検証したすべての組み合わせ',
   au_tech_sub: '検証環境：Zimbra 10.1.21、PMG 9.1、Active Directory および外部 LDAP としての Samba。',
+  d_title: 'jt-zbr-pmg の仕組み',
+  d_browser: 'ブラウザー',
+  d_browser_sub: 'Zimbra Web クライアント（Classic/Modern）',
+  d_zimbra: 'Zimbra サーバー',
+  d_zimbra_sub: 'メールボックスサーバー',
+  d_pmg: 'Proxmox Mail Gateway',
+  d_pmg_sub: 'jt-zbr-pmg コンポーネント + PMG',
+  d_zimlet: 'zimlet',
+  d_zimlet_sub: 'タブ、判定バー、信頼/ブロック',
+  d_tab: '「Proxmox MG」タブ',
+  d_tab_sub: 'PMG 隔離エリアを iframe で表示',
+  d_ext: 'jt-zbr-pmg 拡張',
+  d_mailbox: 'メールボックス',
+  d_mailbox_sub: 'X-PMG-Spam-Info 付きのメール',
+  d_api: 'jt-zbr-pmg API  :8008',
+  d_api_sub: '相互 TLS、クライアント鍵をピン留め',
+  d_rest: 'PMG REST API  :8006',
+  d_rest_sub: 'ユーザー自身のチケット',
+  d_sso: 'jt-zbr-pmg SSO  :8007',
+  d_sso_sub: 'ワンタイムコード、30 秒',
+  d_filter: 'PMG メールフィルター',
+  d_filter_sub: '迷惑メール情報ヘッダーを追加',
+  d_a1: 'セッション + CSRF',
+  d_a2: 'quser チケット/SSO コード',
+  d_a3: '件数、許可/ブロックリスト',
+  d_a4: 'ワンタイムコード → PMG ログイン cookie → 隔離エリア画面',
+  d_a5: 'PMG 画面',
+  d_a6: 'メール',
+  d_a7: 'ヘッダー → 判定バー',
+  i1d: '複数の Zimbra サーバー：<code>--zimbra 192.0.2.10,192.0.2.11</code>。サーバーごとに専用のワンタイムトークン付きコマンドを表示します。後から追加するサーバーは、<code>--zimbra &lt;アドレス&gt;</code> で PMG 側のインストーラーを再実行します。',
+  q1f: 'PMG クラスター：プライマリノードにインストールします（隔離エリアとリストは PMG がプライマリノードで処理します）。他のノードへのフェイルオーバーは未検証です。',
   copy: 'コピー', copied: 'コピーしました',
  },
 }

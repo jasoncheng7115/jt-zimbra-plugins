@@ -134,7 +134,7 @@ JtZbrPmg.parseSpf = function(value) {
 	var v = String(value);
 	var m = v.match(/^\s*(pass|fail|softfail|neutral|none|temperror|permerror)\b/i);
 	var ip = v.match(/client-ip=([0-9a-fA-F.:]+)/);
-	var helo = v.match(/helo=([^;\s]+)/);
+	var helo = v.match(/helo=([A-Za-z0-9.\-_:\[\]]{1,253})/);   // host name characters only (attacker-controlled header)
 	return {
 		result: m ? m[1].toLowerCase() : "unknown",
 		ip: ip ? ip[1] : "",
@@ -155,7 +155,7 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 		return;   // not processed by PMG
 	}
 	var spf = JtZbrPmg.parseSpf(hdrs.spf);
-	var enc = AjxStringUtil.htmlEncode;
+	var enc = JtZbrPmg.encAttr;
 	var me = this;
 	var msgOf = function(k) { return enc(me.getMessage(k)); };
 

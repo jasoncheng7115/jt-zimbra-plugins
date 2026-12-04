@@ -2,6 +2,29 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.5.3
+
+**Security** (independent review of the whole plugin; please upgrade):
+- Classic web client: a crafted mail header (sending server name) could inject markup into the verdict bar and run
+  script in Zimbra (XSS). All values are now encoded for attributes too, and the server name only allows host-name
+  characters. Covered by a new test in every release check.
+- Installer: the one-time token and the client key password no longer appear on command lines (`--token -` reads the
+  token from standard input, as the printed commands now do); PMG's certificate chain must verify against the saved
+  anchor (a man in the middle could append his own CA); all option values are checked before use; a local `--package`
+  is copied before it is checked.
+- PMG component: an enrolled server cannot take over another server's name or key; the SSO link only works inside the
+  Zimbra tab (a code sent as a link no longer signs anyone in); a flood of connections no longer stops the service;
+  tighter sandbox (no view of other processes and kernel logs, no access to /etc/shadow).
+- README: restrict ports 8007 and 8008 at the firewall.
+
+- Modern web client: the confirmation dialog, the notices and the light / dark detection work on the page the user sees
+  (the Modern client runs zimlet code in a separate sandbox frame).
+- Modern web client: the Proxmox MG tab stays signed in — PMG is signed in in the background after login and kept
+  while the user switches tabs, so the tab opens at once instead of signing in each time.
+- PMG installer: with several Zimbra servers (`--zimbra ip1,ip2`) it prints one command, with its own one-time token,
+  for each server.
+- Only the zimlets change; no mailboxd restart. After upgrading, users reload the web client.
+
 ## 0.5.2
 
 - Fixed: in the Modern web client the verdict bar lost its styles in 0.5.1. Only the zimlets change; no mailboxd restart.

@@ -15,8 +15,13 @@ jt_zbr_pmg_HandlerObject.prototype.constructor = jt_zbr_pmg_HandlerObject;
 
 var JtZbrPmg = jt_zbr_pmg_HandlerObject;
 
-JtZbrPmg.VERSION = "0.5.2";   // set by release.sh
+JtZbrPmg.VERSION = "0.5.3";   // set by release.sh
 JtZbrPmg.ENDPOINT = "/service/extension/jt-zbr-pmg";
+// HTML encoding for text AND attribute values. Zimbra's AjxStringUtil.htmlEncode only encodes < > &, so a quote in a
+// mail header (e.g. the HELO name) could end a quoted attribute and inject markup — always use this one.
+JtZbrPmg.encAttr = function(s) {
+	return AjxStringUtil.htmlEncode(s === null || s === undefined ? "" : String(s)).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+};
 // Source code (AGPL-3.0 section 13: users interacting over a network must be offered the source).
 JtZbrPmg.SOURCE_URL = "https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-pmg";
 JtZbrPmg.SSO_URL_RE = /^https:\/\/[A-Za-z0-9.\-]+(:\d+)?\/sso\?c=[0-9a-f]{64}$/;
@@ -106,7 +111,7 @@ JtZbrPmg.prototype._render = function() {
 	this._frameId = id + "_frame";
 	this._overlayId = id + "_overlay";
 	this._retryId = id + "_retry";
-	var m = AjxCallback.simpleClosure(function(k) { return AjxStringUtil.htmlEncode(this.getMessage(k)); }, this);
+	var m = AjxCallback.simpleClosure(function(k) { return JtZbrPmg.encAttr(this.getMessage(k)); }, this);
 
 	app.setContent([
 		"<div class='JtZbrPmg-wrap'>",
@@ -187,7 +192,7 @@ JtZbrPmg.prototype._setStep = function(step, errorText) {
 		items[i].className = step === "done" || (cur >= 0 && idx < cur) ? "JtZbrPmg-done"
 			: idx === cur ? "JtZbrPmg-active" : "";
 	}
-	ov.querySelector(".JtZbrPmg-errmsg").innerHTML = errorText ? AjxStringUtil.htmlEncode(errorText) : "";
+	ov.querySelector(".JtZbrPmg-errmsg").innerHTML = errorText ? JtZbrPmg.encAttr(errorText) : "";
 	ov.className = "JtZbrPmg-overlay" + (step === "done" ? " JtZbrPmg-hidden" : "") + (step === "error" ? " JtZbrPmg-failed" : "");
 };
 

@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.5.2
+# jt-zbr-pmg v0.5.3
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -97,7 +97,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.2/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.3/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -105,8 +105,8 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.2/jt-zbr-pmg-install.sh
-bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <fingerprint> --all-cos
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.3/jt-zbr-pmg-install.sh
+printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <fingerprint> --all-cos
 ```
 It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key never
 leaves the server), registers it on PMG with the token, installs
@@ -119,7 +119,14 @@ and in). A forced reload (Ctrl+Shift+R) may show the old page.
 Options: `--clients <cidr,...>` (PMG: networks allowed to use the browser sign-in, default the private ranges),
 `--url <quarantine-url>` (PMG), `--pmg-fp <sha256>` (Zimbra: PMG certificate fingerprint), `--cos <name>` (repeatable), `--yes` (restart without asking), `--no-restart`,
 `--package <file>` (install from a downloaded package, e.g. without internet access), `--no-modern` (Zimbra: Classic web
-client only). `--help` shows all options.
+client only).
+
+**Several Zimbra servers**: `--zimbra 192.0.2.10,192.0.2.11` on PMG prints one command, with its own one-time token, for
+each server. A server added later: run the PMG installer again with `--zimbra <ip>` (it adds the address and prints a
+new command).
+
+**PMG cluster**: install on the primary node of the cluster — PMG answers quarantine and list calls there. Failover to another node is
+not tested yet. `--help` shows all options.
 
 ### Why the installer adds a header to PMG
 
@@ -273,6 +280,8 @@ before restarting mailboxd. On PMG it removes the program and its systemd units;
 
 ## Security
 
+- **Firewall**: ports 8007 and 8008 on PMG are for your Zimbra servers and your users' networks only — block them from
+  the internet. The program also checks the allow lists itself, but a firewall stops unwanted connections earlier.
 - **No SSH and no stored passwords** between Zimbra and PMG. The two servers talk over HTTPS with mutual TLS.
 - **Client key pinned by fingerprint** on PMG, plus a source-address allow list. No certificate authority is
   involved, so there is no CA key that could be misused.

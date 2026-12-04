@@ -110,7 +110,7 @@ JtZbrPmg.prototype._listStatus = function(sender, callback, fresh) {
 };
 
 JtZbrPmg.prototype._confirmList = function(verb, list, current) {
-	var shown = AjxStringUtil.htmlEncode(list.join(", "));
+	var shown = JtZbrPmg.encAttr(list.join(", "));
 	var key = verb === "block" ? (current === "welcome" ? "confirmMoveToBlock" : "confirmBlock")
 		: verb === "welcome" ? (current === "block" ? "confirmMoveToTrust" : "confirmTrust")
 		: verb === "unblock" ? "confirmUnblock" : "confirmUntrust";
@@ -184,7 +184,7 @@ JtZbrPmg.prototype._verdictActionsHtml = function(msg) {
 	if (!sender) {
 		return "";
 	}
-	var enc = AjxStringUtil.htmlEncode, me = this;
+	var enc = JtZbrPmg.encAttr, me = this;
 	var domain = JtZbrPmg.domainPattern(sender) || "";
 	// Short label on the button; full action + address in the tooltip (and for screen readers).
 	var btn = function(action, cls, icon, shortKey, longKey, target) {
@@ -232,7 +232,7 @@ JtZbrPmg.prototype._updateVerdictStatus = function(bar, sender, fresh) {
 		if (!st || !bar.parentNode) {
 			return;
 		}
-		var me = this, enc = AjxStringUtil.htmlEncode;
+		var me = this, enc = JtZbrPmg.encAttr;
 		var old = bar.querySelectorAll(".JtZbrPmgV-status");
 		for (var i = 0; i < old.length; i++) {
 			old[i].parentNode.removeChild(old[i]);

@@ -238,3 +238,23 @@ details.tech[open] summary { margin-bottom: 10px; }
 .req-stack .card ul.ticks { margin: 8px 0 0; }
 .req-stack .card ul.ticks li { margin: 7px 0; }
 .req-stack .card .tbl-wrap { margin-top: 8px; }
+/* architecture diagram */
+.arch-wrap { margin-top: 22px; overflow-x: auto; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px; }
+svg.arch { display: block; width: 100%; min-width: 760px; height: auto; font-family: inherit; }
+svg.arch .lane { fill: #f6f8fc; stroke: #e1e7f0; }
+svg.arch .lane-pmg { fill: #fff7f0; stroke: #f6dcc6; }
+svg.arch .lt { font-size: 17px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+svg.arch .ls { font-size: 12.5px; fill: #64748b; text-anchor: middle; }
+svg.arch .box { fill: #fff; stroke: #9db8e4; stroke-width: 1.5; }
+svg.arch .box-pmg { stroke: #f0a46b; }
+svg.arch .box-mail { stroke: #cbd5e1; stroke-dasharray: 4 3; }
+svg.arch .bt { font-size: 14px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+svg.arch .bs { font-size: 11.5px; fill: #64748b; text-anchor: middle; }
+svg.arch .bs.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+svg.arch .ar { fill: none; stroke: #475569; stroke-width: 1.6; }
+svg.arch .arb { stroke: #2563c4; stroke-width: 2; }
+svg.arch .aro { stroke: #d9620b; stroke-width: 2; }
+svg.arch .num { fill: #2563c4; } svg.arch .num-o { fill: #d9620b; }
+svg.arch .nt { font-size: 12px; font-weight: 700; fill: #fff; text-anchor: middle; }
+svg.arch .al { font-size: 11.5px; fill: #334155; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+svg.arch .al-l { text-anchor: start; }
