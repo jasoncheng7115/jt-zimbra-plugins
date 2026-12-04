@@ -2,6 +2,17 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 0.4.8
+
+- **PMG 使用自簽或公司內部 CA 憑證**：Zimbra 伺服器不再需要 Java 本身就信任 PMG 的憑證。PMG 端安裝程式會在給 Zimbra 的指令中印出憑證的 SHA-256 指紋（`--pmg-fp`）；Zimbra 端安裝程式核對後，信任該憑證或其簽發 CA（PMG 換發憑證後仍可使用）。公開憑證（Let's Encrypt）照舊運作。
+- `jt-zbr-pmg check` 會在 PMG 使用自簽憑證（使用者瀏覽器會在 Proxmox MG 頁籤顯示憑證錯誤）或憑證即將到期時提出警告。
+- 若憑證列有該 IP，extension 也接受以 IP 位址連線 PMG。
+- 支援 PMG **預設的自簽憑證**（CN 只有短主機名稱、沒有任何主機名稱 SAN）：信任錨點就是這張憑證本身時，Zimbra 伺服器直接釘選它，不再比對主機名稱；公司 CA 錨點仍會比對主機名稱。
+- 支援 **Zimbra 接外部 AD／LDAP 認證**，以及 **PMG 沒有 LDAP profile**。PMG 對應登入中 Zimbra 帳號的方式：PMG 的 LDAP profile 有此地址時，用該帳號的主要地址（合併別名）；否則直接用此地址（`user_lookup = auto`，預設；設為 `ldap` 則拒絕 LDAP 查不到的地址）。所有實測過的組合見 README 的「認證組合」。
+- PMG LDAP profile 以固定順序查詢（依名稱，或 `ldap_profiles` 指定）；PMG 本身是隨機順序。
+- `jt-zbr-pmg check` 新增：同一地址出現在多個 LDAP profile 時警告（PMG 自己的隔離區登入會隨機挑一個 profile 驗密碼）、說明使用者在 Zimbra 以外能否開啟隔離區、CA 簽發的憑證未包含 PMG 主機名稱時警告。
+- Extension 0.4.8（升級時會重新啟動一次 mailboxd）。
+
 ## 0.4.7
 
 ### 安裝

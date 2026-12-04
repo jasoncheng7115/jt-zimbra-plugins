@@ -2,6 +2,28 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.4.8
+
+- **PMG with a self-signed or company-CA certificate**: the Zimbra server no longer needs Java to trust PMG's
+  certificate by itself. The PMG installer prints the certificate's SHA-256 fingerprint in the command for the Zimbra
+  server (`--pmg-fp`); the Zimbra installer checks it and then trusts that certificate, or its issuing CA so that renewals
+  keep working. Public certificates (Let's Encrypt) work as before.
+- `jt-zbr-pmg check` warns when PMG uses a self-signed certificate (users' browsers would show a certificate error in
+  the Proxmox MG tab) or when the certificate expires soon.
+- The extension also accepts PMG addressed by IP address when the certificate lists that IP.
+- PMG's **default self-signed certificate** (CN = short node name, no host names in it) now works: when the trust anchor is
+  that exact certificate, the Zimbra server pins it instead of checking the host name. A company-CA anchor is still
+  checked against the host name.
+- **Zimbra with external AD / LDAP authentication** and **PMG without an LDAP profile** are supported. PMG maps the
+  signed-in Zimbra account to its quarantine like this: when a PMG LDAP profile knows the address, that account's primary
+  address (aliases merged); otherwise the address itself (`user_lookup = auto`, the default; `ldap` refuses addresses
+  no profile knows). See "Authentication combinations" in the README for every tested combination.
+- PMG LDAP profiles are tried in a fixed order (by name, or `ldap_profiles`); PMG itself walks them in random order.
+- `jt-zbr-pmg check` warns when the same address is in more than one LDAP profile (PMG's own quarantine login then checks
+  the password against a random profile), shows how users can open the quarantine outside Zimbra, and warns when a
+  CA-issued certificate does not contain PMG's host name.
+- Extension 0.4.8 (upgrading restarts mailboxd once).
+
 ## 0.4.7
 
 ### Installation

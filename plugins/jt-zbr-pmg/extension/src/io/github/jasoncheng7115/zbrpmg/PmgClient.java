@@ -16,6 +16,8 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.security.cert.Certificate;
+import java.security.cert.CertificateException;
+import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -31,7 +33,9 @@ import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSession;
+import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509TrustManager;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -42,8 +46,9 @@ import com.zimbra.common.util.ZimbraLog;
  * Everything the Zimbra side does with the PMG host.
  *
  * 1. jt-zbr-pmg API (:8008), mutual TLS: this server presents its own client key (generated on
- *    this host, pinned on PMG by fingerprint); PMG presents its normal public certificate, which
- *    is verified against the JVM truststore + host name. Used only to obtain a quser ticket or a
+ *    this host, pinned on PMG by fingerprint); PMG's certificate is verified against the JVM truststore
+ *    or, for a self-signed / company-CA certificate, the trust anchor the installer saved after checking
+ *    the fingerprint printed by the PMG installer — plus the host name in both cases. Used only to obtain a quser ticket or a
  *    one-time browser SSO code for the logged-in account, and to rotate our own key.
  * 2. PMG's own REST API (:8006) with that user's quser ticket — quarantine count, welcome/block
  *    lists — so the integration never has more rights than the user has in PMG.
@@ -202,7 +207,8 @@ final class PmgClient {
 
     private static SSLContext context(Config cfg) throws Exception {
         String stamp = cfg.clientKeystore + "@" + new File(cfg.clientKeystore).lastModified() + "|"
-                + new File(cfg.clientPasswordFile).lastModified();
+                + new File(cfg.clientPasswordFile).lastModified() + "|"
+                + cfg.pmgTlsAnchor + "@" + new File(cfg.pmgTlsAnchor).lastModified();
         SSLContext c = ctx;
         if (c != null && stamp.equals(ctxStamp)) {
             return c;
@@ -222,11 +228,11 @@ final class PmgClient {
             }
             KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             kmf.init(ks, pw);
-            // Server certificate: the JVM truststore (PMG uses a public certificate) + our own host-name check.
-            TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            tmf.init((KeyStore) null);
+            // Server certificate: the JVM truststore, or else the trust anchor the installer saved for this PMG
+            // (self-signed certificate or company CA, verified against the fingerprint printed on PMG).
+            // The host-name check (SanVerifier) applies in both cases, except for a pinned self-signed anchor.
             SSLContext n = SSLContext.getInstance("TLS");
-            n.init(kmf.getKeyManagers(), tmf.getTrustManagers(), null);
+            n.init(kmf.getKeyManagers(), new TrustManager[] { trustManager(cfg) }, null);
             ctx = n;
             ctxStamp = stamp;
             certNotAfter = cert.getNotAfter().getTime();
@@ -234,6 +240,70 @@ final class PmgClient {
                     cfg.clientKeystore, cert.getNotAfter());
             return n;
         }
+    }
+
+    private static X509TrustManager x509(TrustManagerFactory tmf) {
+        for (TrustManager t : tmf.getTrustManagers()) {
+            if (t instanceof X509TrustManager) {
+                return (X509TrustManager) t;
+            }
+        }
+        throw new IllegalStateException("no X509TrustManager");
+    }
+
+    /** DER of the saved trust anchor certificate(s); a peer presenting exactly one of them is pinned. */
+    private static volatile List<byte[]> anchorDer = java.util.Collections.emptyList();
+
+    /** JVM default trust first; if that fails, the saved PMG trust anchor (if any). */
+    private static X509TrustManager trustManager(Config cfg) throws Exception {
+        TrustManagerFactory def = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        def.init((KeyStore) null);
+        final X509TrustManager jvm = x509(def);
+        X509TrustManager anchorTm = null;
+        File af = new File(cfg.pmgTlsAnchor);
+        if (af.isFile()) {
+            KeyStore ts = KeyStore.getInstance(KeyStore.getDefaultType());
+            ts.load(null, null);
+            int i = 0;
+            List<byte[]> der = new java.util.ArrayList<>();
+            try (InputStream in = new FileInputStream(af)) {
+                for (Certificate c : CertificateFactory.getInstance("X.509").generateCertificates(in)) {
+                    ts.setCertificateEntry("pmg-anchor-" + (i++), c);
+                    der.add(c.getEncoded());
+                }
+            }
+            anchorDer = der;
+            if (i > 0) {
+                TrustManagerFactory a = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+                a.init(ts);
+                anchorTm = x509(a);
+                ZimbraLog.extensions.info("%s: PMG trust anchor loaded (%s, %d certificate(s))", JtZbrPmgExtension.NAME, af, i);
+            }
+        }
+        final X509TrustManager anchor = anchorTm;
+        return new X509TrustManager() {
+            @Override
+            public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+                throw new CertificateException("not a server");
+            }
+
+            @Override
+            public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+                try {
+                    jvm.checkServerTrusted(chain, authType);
+                } catch (CertificateException e) {
+                    if (anchor == null) {
+                        throw e;
+                    }
+                    anchor.checkServerTrusted(chain, authType);
+                }
+            }
+
+            @Override
+            public X509Certificate[] getAcceptedIssuers() {
+                return jvm.getAcceptedIssuers();
+            }
+        };
     }
 
     // ------------------------------------------------------------------ key rotation
@@ -327,7 +397,12 @@ final class PmgClient {
         return new String(Files.readAllBytes(new File(file).toPath()), StandardCharsets.UTF_8).trim().toCharArray();
     }
 
-    /** Server certificate must carry a DNS SAN matching the URL host (exact, or a single-label wildcard). */
+    /**
+     * Server certificate must carry a DNS SAN matching the URL host (exact, or a single-label wildcard) — unless it
+     * is byte-for-byte the trust anchor the installer saved after checking its fingerprint (PMG's own self-signed
+     * certificate, which often has only a short CN and no SAN): that exact certificate is pinned, so the name adds
+     * nothing. A company-CA anchor never equals the server certificate, so the name check still applies there.
+     */
     private static final class SanVerifier implements HostnameVerifier {
         private final String host;
 
@@ -342,11 +417,21 @@ final class PmgClient {
                 if (chain.length == 0 || !(chain[0] instanceof X509Certificate)) {
                     return false;
                 }
+                byte[] leaf = chain[0].getEncoded();
+                for (byte[] a : anchorDer) {
+                    if (java.util.Arrays.equals(a, leaf)) {
+                        return true;
+                    }
+                }
                 Collection<List<?>> sans = ((X509Certificate) chain[0]).getSubjectAlternativeNames();
                 if (sans == null) {
                     return false;
                 }
                 for (List<?> san : sans) {
+                    if (san.size() >= 2 && Integer.valueOf(7).equals(san.get(0))
+                            && host.equals(String.valueOf(san.get(1)).toLowerCase(Locale.ROOT))) {
+                        return true;   // IP address SAN, URL uses that IP
+                    }
                     if (san.size() < 2 || !Integer.valueOf(2).equals(san.get(0))) {
                         continue;
                     }

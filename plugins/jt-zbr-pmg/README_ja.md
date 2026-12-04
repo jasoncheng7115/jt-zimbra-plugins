@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.4.7
+# jt-zbr-pmg v0.4.8
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -53,11 +53,12 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 | コンポーネント | バージョン |
 |---|---|
-| Zimbra Collaboration | 10.1（Classic Web クライアント）。10.1.21 Open Source Edition で動作確認済み。 |
+| Zimbra Collaboration | 10.1（Classic Web クライアント）。10.1.21 Open Source Edition（OSE）と Network Edition（NE）で動作確認済み。 |
 | Proxmox Mail Gateway | 9.x。9.1.4 で動作確認済み。 |
 
-- PMG に Zimbra の LDAP サーバーを指す **LDAP プロファイル** が必要で、ユーザーが PMG の LDAP キャッシュに存在している必要があります（PMG 本来の LDAP 隔離エリアログインと同じ要件です）。
+- Zimbra は自身でユーザーを認証しても、外部の **Active Directory／LDAP** で認証してもかまいません。PMG の LDAP プロファイルは任意です。構成ごとの違いは[認証の組み合わせ](#認証の組み合わせ)を参照してください。
 - ドメインは PMG の **リレードメイン** である必要があります。
+- PMG の HTTPS 証明書は **ユーザーのブラウザーから信頼されている** 必要があります（PMG 管理画面の ACME／Let's Encrypt、またはブラウザーに配布済みの社内 CA）。Zimbra サーバー自体には不要です：インストーラーが PMG のインストーラーが表示した証明書のフィンガープリント（`--pmg-fp`）で PMG の証明書を確認し、その証明書または発行元 CA を信頼します。PMG 既定の自己署名証明書（PMG のホスト名すら含まない）でも動作します。
 - PMG のログイン Cookie を Zimbra の画面内で使うため、ブラウザから Zimbra と PMG に **同じサイト** の URL（例：`mail.example.com` と `pmg.example.com`）でアクセスする必要があります。
 
 ### ネットワーク
@@ -76,21 +77,21 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 **1. PMG ホストで**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.7/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.8/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 PMG 側コンポーネントをインストールし、`jt-zbr-pmg check`（[PMG の前提条件](#pmg-の前提条件)を参照）を実行して、手順 2 で実行するコマンド（1 時間有効なワンタイムトークン付き）を表示します。
 
 **2. Zimbra サーバーで**：手順 1 で表示されたコマンドを貼り付けます。例：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.7/jt-zbr-pmg-install.sh
-bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --all-cos
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.8/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <フィンガープリント> --all-cos
 ```
-このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンで PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。
+まずフィンガープリント（`--pmg-fp`）で PMG の証明書を確認し、このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンで PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。
 
 **3. ユーザー**は Web クライアントを **F5／Ctrl+R／Cmd+R** で再読み込み（またはログアウトして再ログイン）すると「**Proxmox MG**」タブが表示されます。強制再読み込み（Ctrl+Shift+R）では古いページのままになることがあります。
 
-オプション：`--clients <CIDR,...>`（PMG：ブラウザのサインインを許可するネットワーク。既定はプライベートアドレス）、`--url <隔離エリアの URL>`（PMG）、`--cos <名前>`（複数指定可）、`--yes`（確認せずに再起動）、`--no-restart`、`--package <ファイル>`（ダウンロード済みのパッケージを使用。インターネットに接続できない場合など）。すべてのオプションは `--help` で確認できます。
+オプション：`--clients <CIDR,...>`（PMG：ブラウザのサインインを許可するネットワーク。既定はプライベートアドレス）、`--url <隔離エリアの URL>`（PMG）、`--pmg-fp <sha256>`（Zimbra：PMG 証明書のフィンガープリント）、`--cos <名前>`（複数指定可）、`--yes`（確認せずに再起動）、`--no-restart`、`--package <ファイル>`（ダウンロード済みのパッケージを使用。インターネットに接続できない場合など）。すべてのオプションは `--help` で確認できます。
 
 ### インストーラーが PMG にヘッダーを追加する理由
 
@@ -106,12 +107,58 @@ Zimbra の判定バーは、PMG がそのメールをどう判定したかを表
 
 | 確認項目 | 理由 |
 |---|---|
-| Zimbra の LDAP サーバーを指す LDAP プロファイルがあり、ユーザーが PMG の LDAP キャッシュにある | ユーザーは PMG 本来の LDAP 隔離エリアログインと同じ方法で解決されます。新しいユーザーは PMG の次回 LDAP 同期（`pmgsh create /config/ldap/<プロファイル>/sync`）後に利用できます |
+| LDAP プロファイル（任意） | ユーザーのエイリアスを 1 つの隔離エリアにまとめ、PMG の隔離エリアを直接開けるようにします。[認証の組み合わせ](#認証の組み合わせ)を参照 |
 | リレードメイン | PMG のリレードメインのアカウントだけがサインインできます |
 | ヘッダー `X-PMG-Spam-Info` を付ける有効な受信ルール：インストーラーが PMG の既定ルール **Modify Header** に追加します（`jt-zbr-pmg add-header`。不要なら `--no-header`） | 判定バーは PMG の迷惑メール情報を持つメールにだけ表示されます。Zimbra サーバー自身でもアンチスパム（amavis）が有効な場合、PMG 既定の `X-SPAM-LEVEL` だけでは不十分です：amavis はすべての `X-Spam-*` ヘッダーを削除します |
 | SPF チェックが有効 | 判定バーに `Received-SPF` の結果を表示します |
+| ユーザーのブラウザーが信頼する証明書（PMG 管理画面 → Certificates：ACME／Let's Encrypt、または社内 CA） | ブラウザーは Proxmox MG タブで PMG の隔離エリア画面とサインインのリダイレクトを開きます。自己署名証明書ではそこで証明書エラーになります |
 
 判定バーが表示されるのは、ヘッダーを追加した後に **PMG を経由した** メール（外部からのメール、隔離エリアから配信したメール）です。内部メールや送信済みメールには PMG のヘッダーがないため表示されません。
+
+## 認証の組み合わせ
+
+このプラグインはパスワードを一切扱いません。ID はユーザーの Zimbra セッションから取るため、Zimbra が自身で認証していても、外部 LDAP や Active Directory で認証していても、preauth／SAML でサインインしていても、プラグインの動作は同じです。違いが出るのは **PMG の LDAP プロファイル**で、PMG はこれを次の用途に使います。
+
+1. アドレスをアカウントに対応付け、ユーザーのエイリアス宛てのメールを 1 つの隔離エリアにまとめる
+2. ユーザーが PMG の隔離エリアを**直接**開くとき（Zimbra を経由しない場合。例：隔離レポートメールから）にパスワードを確認する
+
+jt-zbr-pmg はサインイン中の Zimbra アカウントを次のように対応付けます：PMG の LDAP プロファイルがそのアドレスを知っていればそのアカウントのプライマリアドレス、なければそのアドレス自体（`user_lookup = auto`、既定。`user_lookup = ldap` ではどのプロファイルにもないアドレスを拒否）。
+
+検証済みの組み合わせ（Zimbra 10.1.21、PMG 9.1、Active Directory と外部 LDAP サーバーとして Samba を使用）：
+
+| Zimbra の認証 | PMG の LDAP プロファイル | Proxmox MG タブ、件数、信頼／ブロック | エイリアスの統合 | PMG への直接ログイン（Zimbra 外） |
+|---|---|---|---|---|
+| 内部 | なし | 動作（アカウント自身のアドレスの隔離エリア） | なし | 不可 |
+| 内部 | Zimbra LDAP | 動作 | あり | Zimbra のパスワード |
+| 外部 AD／LDAP | なし | 動作（自身のアドレス） | なし | 不可 |
+| 外部 AD／LDAP | 同じ AD／LDAP | 動作 | あり（エイリアスが AD の `proxyAddresses`／`mail` にある場合） | AD のパスワード |
+| 外部 AD／LDAP | 同じ AD だがユーザーに `mail` 属性がない | `user_lookup = auto` で動作（自身のアドレス）、`ldap` では拒否 | なし | 不可 |
+| 外部 AD／LDAP | Zimbra LDAP | 動作 | あり | ⚠️ AD のパスワードは**使えない**が、Zimbra LDAP に残っている**古いローカルパスワードは使える** |
+| すべて | Zimbra LDAP **と** AD でアドレスが重複 | 動作（jt-zbr-pmg は固定の順序） | あり | ⚠️ PMG はログインのたびにランダムなプロファイルでパスワードを確認。`jt-zbr-pmg check` が警告 |
+
+PMG の隔離エリア認証モード（`ticket`、`ldap`、`ldapticket`）はプラグインに影響しません（3 つとも検証済み）。また、PMG の API 経由の LDAP パスワードログインを防ぐものでもありません。
+
+**推奨**
+
+- Zimbra が内部認証：PMG の LDAP プロファイルは **Zimbra LDAP** サーバー（設定値は下記）。
+- Zimbra が外部 AD／LDAP：PMG の LDAP プロファイルは**同じ AD／LDAP** サーバー。ユーザーはどこでも同じパスワードを使えます。
+- 最も簡単：PMG の LDAP プロファイルを**設定しない**。隔離エリアは Zimbra からのみ開け、エイリアスは統合されません。
+- Zimbra が AD で認証しているのに PMG が Zimbra LDAP を使う場合は、古いローカルパスワードを削除してください：`zmprov ma user@example.com userPassword ""`。検証済み：AD でのサインインとプラグインはそのまま動作し、古いパスワードでは PMG の隔離エリアを開けなくなります。
+- 各アドレスは**1 つの** LDAP プロファイルだけに置いてください。
+
+**Zimbra LDAP 用の PMG LDAP プロファイル**（パスワードハッシュを読めない読み取り専用アカウント）：
+
+| 項目 | 値 |
+|---|---|
+| サーバー／ポート | Zimbra の LDAP サーバー、389（または LDAPS） |
+| Base DN | `ou=people,dc=example,dc=com`（Zimbra のドメイン。ドメインごとに 1 プロファイル） |
+| Bind ユーザー | `uid=zmpostfix,cn=appaccts,cn=zimbra`。パスワード：Zimbra で `zmlocalconfig -s ldap_postfix_password` |
+| フィルター | `(&(objectClass=zimbraAccount)(zimbraMailStatus=enabled))`（閉鎖されたアカウントを除外）。このアカウントは `zimbraAccountStatus` を読めないため、その属性でフィルターすると 1 件も見つかりません |
+| アカウント属性／メール属性 | `uid`／`mail`（プライマリアドレスとエイリアスを含む） |
+
+**Active Directory 用の PMG LDAP プロファイル**：アカウント属性 `sAMAccountName`、メール属性 `mail, proxyAddresses`、フィルター `(objectClass=user)`、一般のドメインユーザーで bind、Base DN はユーザーの OU。ドメインコントローラーは通常 LDAPS か StartTLS を要求します（モード `ldaps`／`ldap+starttls`）。
+
+LDAP プロファイルを追加・変更したら、同期（PMG 管理画面 → Configuration → LDAP → Sync）し、フィルターを再読み込みしてください：`systemctl reload pmg-smtp-filter`。PMG は受信した時点で、フィルターの前回起動時に読み込んだプロファイルを使ってメールをアカウントに割り当てます。それ以前に受信したメールは元のアドレスのままです。
 
 ## アップグレード
 
@@ -148,6 +195,8 @@ Zimbra では zimlet（すべての COS から）と extension を削除し、PM
 | `rotate_overlap` | `7` | ローテーション後に古い鍵が有効な日数 |
 | `max_cert_days` | `400` | ローテーション時に受け付けるクライアント証明書の最長有効期間 |
 | `allowed_domains` | 空 | 対象ドメインを限定。空の場合は PMG のすべてのリレードメイン |
+| `user_lookup` | `auto` | `auto`：PMG の LDAP プロファイルがアドレスを知っていればそのアカウントのプライマリアドレス、なければアドレス自体。`ldap`：LDAP プロファイルのみ |
+| `ldap_profiles` | 空 | 使用する LDAP プロファイルとその順序。空の場合は有効なすべてのプロファイルを名前順 |
 
 ### Zimbra：`/opt/zimbra/conf/jt-zbr-pmg/config.properties`
 
@@ -167,7 +216,7 @@ Zimbra では zimlet（すべての COS から）と extension を削除し、PM
 - Zimbra と PMG の間で **SSH は使わず、パスワードも保存しません**。2 台のサーバーは相互 TLS の HTTPS で通信します。
 - PMG はクライアント鍵を **フィンガープリントで固定** し、送信元アドレスも制限します。認証局（CA）を使わないため、悪用されうる CA の鍵も存在しません。
 - **鍵の自動ローテーション**：クライアント証明書の期限の 30 日前に、extension が Zimbra サーバー上で新しい鍵を生成し、現在の鍵で PMG に登録します。PMG は古い鍵をさらに 7 日間受け付けます。`jt-zbr-pmg revoke <名前>` でいつでもサーバーを失効できます。
-- **最小権限**：発行できるのは隔離エリアユーザーのチケットだけで、対象は PMG のリレードメインに属し、PMG の LDAP キャッシュに存在するアカウントに限られます。PMG のチケット署名鍵が PMG の外に出ることはありません。
+- **最小権限**：発行できるのは隔離エリアユーザーのチケットだけで、対象は PMG のリレードメインのアドレスで、かつ登録済み Zimbra サーバーにサインイン中のアカウントに限られます。PMG のチケット署名鍵が PMG の外に出ることはありません。
 - **ブラウザ**：受け取るのは 30 秒間有効な一度きりのコードだけです。extension の呼び出しには有効な Zimbra セッションと CSRF トークンが必要で、管理者による代理ログイン（「メールを表示」）のセッションは拒否されます。
 - **PMG 上のサンドボックス**：接続ごとに短命なプロセスで動作し、Linux ケーパビリティを持たず、自身の状態ディレクトリ以外のファイルシステムは読み取り専用で、システムコールも制限されます。
 - **監査ログ**：PMG はすべてのリクエスト、拒否、登録、鍵ローテーションを syslog（タグ `jt-zbr-pmg`）に記録します。Zimbra は `mailbox.log`（接頭辞 `jt-zbr-pmg:`）に記録します。

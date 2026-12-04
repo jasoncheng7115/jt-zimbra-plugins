@@ -31,6 +31,9 @@ final class Config {
     final int rotateDaysBefore;
     final int timeoutMs;
     final String zimletName;
+    /** Extra trust anchor for the PMG certificate (self-signed or company CA), saved by the installer after
+     *  checking the fingerprint the PMG installer printed. Used only if the JVM truststore does not trust PMG. */
+    final String pmgTlsAnchor;
 
     private static volatile Config cached;
     private static volatile long cachedMtime = -1;
@@ -46,6 +49,7 @@ final class Config {
         rotateDaysBefore = Integer.parseInt(p.getProperty("client.rotateDaysBefore", "30").trim());
         timeoutMs = Integer.parseInt(p.getProperty("pmg.timeoutMs", "10000").trim());
         zimletName = p.getProperty("zimlet.name", "jt_zbr_pmg").trim();
+        pmgTlsAnchor = p.getProperty("pmg.tls.anchor", "/opt/zimbra/conf/jt-zbr-pmg/pmg-ca.pem").trim();
     }
 
     private static String strip(String s) {

@@ -16,8 +16,9 @@
 #                                                         authorised by a one-time token from `jt-zbr-pmg token`
 #
 # Privilege model: the API can only ever mint "<pmail>@quarantine" tickets (PMG role 'quser',
-# same as an LDAP quarantine login) for accounts in a PMG relay domain that exist in PMG's
-# LDAP cache. Everything else (quarantine, lists) the Zimbra side does through PMG's own REST
+# same as an LDAP quarantine login) for addresses in a PMG relay domain: the LDAP account's primary
+# address when an LDAP profile knows the address (profiles tried in a fixed order), otherwise the
+# address itself (user_lookup = auto; "ldap" refuses unknown addresses). Everything else (quarantine, lists) the Zimbra side does through PMG's own REST
 # API with that user's ticket, i.e. never with more rights than the user has.
 #
 # Admin CLI (root shell on PMG):
@@ -46,7 +47,7 @@ use Sys::Syslog qw(openlog syslog);
 use Time::Local qw(timegm);
 use Encode qw(encode);
 
-my $VERSION   = '0.4.7';   # set by release.sh
+my $VERSION   = '0.4.8';   # set by release.sh
 my $CONF_FILE = $ENV{JT_ZBR_PMG_CONF} // '/etc/jt-zbr-pmg/jt-zbr-pmg.conf';
 my $STATE_DIR = '/var/lib/jt-zbr-pmg';
 my $RUN_DIR   = '/run/jt-zbr-pmg';
@@ -69,6 +70,8 @@ my %C = (
     rotate_overlap => 7,      # days the old key keeps working after a rotation
     max_cert_days  => 400,    # longest validity accepted for a rotated client cert
     allowed_domains => '',    # empty = PMG relay domains (/etc/pmg/domains)
+    user_lookup    => 'auto', # auto = LDAP profile if it knows the address, else the address itself; ldap = LDAP only
+    ldap_profiles  => '',     # LDAP profiles to use, in this order; empty = all enabled profiles by name
 );
 if (open(my $fh, '<', $CONF_FILE)) {
     while (my $l = <$fh>) {
@@ -112,18 +115,35 @@ sub relay_domains {
     return \%d;
 }
 
-# Zimbra account → PMG quarantine address, exactly like PMG's LDAP quarantine login. Dies on refusal.
+# Enabled LDAP profiles in a fixed order (PMG's own LDAPSet walks them in Perl hash order, i.e. randomly).
+sub ldap_profile_ids {
+    my ($cfg) = @_;
+    my $ids = $cfg->{ids} // {};
+    my @all = sort grep { $_ ne 'digest' && ref($ids->{$_}) && !$ids->{$_}{disable} } keys %$ids;
+    return @all if ($C{ldap_profiles} // '') eq '';
+    my %have = map { $_ => 1 } @all;
+    return grep { $have{$_} } split(/[\s,]+/, $C{ldap_profiles});
+}
+
+# Zimbra account → PMG quarantine address. Dies on refusal.
+#  1. an LDAP profile knows the address → that account's primary address (aliases merged, same as
+#     PMG's LDAP quarantine login)
+#  2. otherwise, with user_lookup = auto, the address itself (same as PMG's ticket-mode quarantine
+#     links). The Zimbra server is authenticated (mTLS, pinned key) and only asks for the account
+#     that is signed in to it; the domain must be a PMG relay domain.
 sub resolve_pmail {
     my ($email) = @_;
     die "bad email\n" if $email !~ $EMAIL_RE;
     my ($domain) = $email =~ /@(.+)$/;
     die "domain not allowed\n" if !relay_domains()->{$domain};
-    require PMG::LDAPConfig;
-    require PMG::LDAPSet;
-    my $ldap = PMG::LDAPSet->new_from_ldap_cfg(PMG::LDAPConfig->new(), 1);
-    my $info = $ldap->account_info($email);
-    die "unknown user\n" if !$info || !$info->{pmail};
-    return lc($info->{pmail});
+    my $cfg = eval { require PMG::LDAPConfig; require PMG::LDAPSet; PMG::LDAPConfig->new() };
+    for my $id ($cfg ? ldap_profile_ids($cfg) : ()) {
+        my $info = eval { PMG::LDAPSet->new_from_ldap_cfg($cfg, 1, $id)->account_info($email) };
+        return lc($info->{pmail}) if $info && $info->{pmail};
+    }
+    die "unknown user\n" if ($C{user_lookup} // '') ne 'auto';
+    syslog('info', 'lookup: %s is in no LDAP profile, using the address itself (user_lookup = auto)', $email);
+    return lc($email);
 }
 
 # Sliding-window rate limit in /run (per key, per window seconds). Returns 1 if allowed.
@@ -333,10 +353,36 @@ if (@ARGV && $ARGV[0] ne 'serve') {
         my $doms = relay_domains();
         %$doms ? $ok->("relay domains: " . join(', ', sort keys %$doms))
             : $fail->("no relay domains", "PMG GUI → Mail Proxy → Relay Domains");
-        my $ldap = eval { require PMG::LDAPConfig; PMG::LDAPConfig->new() };
-        my @prof = $ldap ? grep { $_ ne 'digest' && ref($ldap->{ids}{$_}) } keys %{ $ldap->{ids} // {} } : ();
-        @prof ? $ok->("LDAP profiles: " . join(', ', sort @prof))
-            : $fail->("no LDAP profile", "PMG GUI → Configuration → LDAP: add a profile for the Zimbra LDAP server (users must be in PMG's LDAP cache)");
+        my $ldap = eval { require PMG::LDAPConfig; require PMG::LDAPSet; PMG::LDAPConfig->new() };
+        my @prof = $ldap ? ldap_profile_ids($ldap) : ();
+        my $lookup = $C{user_lookup} // '';
+        if (!@prof) {
+            $lookup eq 'auto'
+                ? $ok->("no LDAP profile: each Zimbra account sees the quarantine of its own address (aliases are not merged)")
+                : $fail->("no LDAP profile and user_lookup = $lookup", "add an LDAP profile (PMG GUI → Configuration → LDAP) or set user_lookup = auto in $CONF_FILE");
+        } else {
+            $ok->("LDAP profiles (in this order): " . join(', ', @prof) . "; user_lookup = $lookup");
+            # same address in more than one profile: PMG's own quarantine login picks one at random
+            my (%seen, @dup);
+            for my $id (@prof) {
+                my $dbh = eval { PMG::LDAPSet->new_from_ldap_cfg($ldap, 1, $id)->{$id}{dbstat}{mails}{dbh} } or next;
+                my ($k, $v) = ('', '');
+                for (my $st = $dbh->seq($k, $v, DB_File::R_FIRST()); $st == 0; $st = $dbh->seq($k, $v, DB_File::R_NEXT())) {
+                    push @dup, $k if ++$seen{$k} == 2;
+                }
+            }
+            @dup ? $note->(scalar(@dup) . " address(es) are in more than one LDAP profile, e.g. " . join(', ', (sort @dup)[0 .. ($#dup < 2 ? $#dup : 2)]),
+                    "PMG's own quarantine login then checks the password against a random profile. Keep each address in one profile (disable or filter the other), or set ldap_profiles for jt-zbr-pmg")
+                : @prof > 1 && $ok->("no address is in more than one LDAP profile");
+        }
+        my $quar = $pmgsh->('/config/spamquar');
+        my $am = ref($quar) eq 'HASH' ? ($quar->{authmode} // 'ticket') : '';
+        if ($am ne '') {
+            my $direct = $am eq 'ticket' ? 'links in quarantine report mails (ticket)'
+                : @prof ? "password of the LDAP profile that holds the address ($am)"
+                : "nothing: authmode is $am but there is no LDAP profile, so the quarantine opens only from Zimbra";
+            $ok->("direct PMG quarantine access (outside Zimbra): $direct");
+        }
 
         # 4. header rule for the Zimbra verdict bar: an active inbound rule that sets X-SPAM-LEVEL
         my %fields;   # action ogroup id → [field names]
@@ -365,7 +411,54 @@ if (@ARGV && $ARGV[0] ne 'serve') {
                 "run: jt-zbr-pmg add-header   (or PMG GUI → Mail Filter → Rules: activate \"Modify Header\")");
         }
 
-        # 5. SPF (verdict bar shows Received-SPF)
+        # 5. PMG's certificate: browsers load the quarantine page and the SSO redirect from PMG
+        my $ci = eval {
+            open(my $fh, '<', $C{tls_pem}) or die "$!\n";
+            my $pem = do { local $/; <$fh> };
+            my $bio = Net::SSLeay::BIO_new(Net::SSLeay::BIO_s_mem());
+            Net::SSLeay::BIO_write($bio, $pem);
+            my $x = Net::SSLeay::PEM_read_bio_X509($bio);
+            Net::SSLeay::BIO_free($bio);
+            die "no certificate\n" if !$x;
+            my @san = Net::SSLeay::X509_get_subjectAltNames($x);   # (type, value, ...): 2 = DNS, 7 = IP
+            my @names;
+            while (my ($t, $v) = splice(@san, 0, 2)) {
+                push @names, lc($v) if $t == 2;
+                push @names, join('.', unpack('C4', $v)) if $t == 7 && length($v) == 4;
+            }
+            my $r = { subject => Net::SSLeay::X509_NAME_oneline(Net::SSLeay::X509_get_subject_name($x)),
+                      issuer  => Net::SSLeay::X509_NAME_oneline(Net::SSLeay::X509_get_issuer_name($x)),
+                      names   => \@names,
+                      days    => int((iso2epoch(Net::SSLeay::P_ASN1_TIME_get_isotime(Net::SSLeay::X509_get_notAfter($x))) - time()) / 86400) };
+            Net::SSLeay::X509_free($x);
+            $r;
+        };
+        # the name browsers use for PMG (redirect_url) must be in the certificate (DNS / IP SAN, or a wildcard)
+        my ($bhost) = ($C{redirect_url} // '') =~ m#^https://([^:/]+)#;
+        $bhost = lc($bhost // '');
+        my $covers = sub {
+            my ($n) = @_;
+            return 1 if $n eq $bhost;
+            return $n =~ /^\*\.(.+)$/ && $bhost =~ /^[^.]+\.\Q$1\E$/;
+        };
+        # (PMG's own self-signed certificate never has it: CN = short node name, no SAN — covered by the note below;
+        #  Zimbra still connects, the installer pins that exact certificate)
+        if ($ci && $bhost ne '' && $ci->{subject} ne $ci->{issuer} && !grep { $covers->($_) } @{ $ci->{names} }) {
+            my $has = @{ $ci->{names} } ? join(', ', @{ $ci->{names} }) : "none, only $ci->{subject}";
+            $note->("TLS certificate does not contain $bhost (names: $has) — browsers and the Zimbra server reject it",
+                "get a certificate that names $bhost (PMG GUI → Certificates: ACME or your company CA), or change redirect_url to a name it contains");
+        }
+        if (!$ci) {
+            $fail->("cannot read the TLS certificate $C{tls_pem}", "check tls_pem in $CONF_FILE");
+        } elsif ($ci->{subject} eq $ci->{issuer}) {
+            $note->("PMG uses its self-signed certificate ($ci->{subject}, without the name $bhost) — users' browsers will show a certificate error in the Proxmox MG tab (the Zimbra server is fine: it pins this certificate)",
+                "PMG GUI → Certificates: get a trusted certificate (ACME / Let's Encrypt, or your company CA deployed to the browsers)");
+        } else {
+            $ci->{days} > 14 ? $ok->("TLS certificate issued by $ci->{issuer} (valid $ci->{days} more days)")
+                : $note->("TLS certificate expires in $ci->{days} days", "renew it in the PMG GUI → Certificates");
+        }
+
+        # 6. SPF (verdict bar shows Received-SPF)
         my $spf = eval { require PMG::Config; PMG::Config->new()->get('mail', 'spf') } // 1;
         $spf ? $ok->("SPF checks enabled (Received-SPF header)")
             : $note->("SPF checks disabled — the verdict bar will show no SPF result", "PMG GUI → Mail Proxy → Options → Use SPF");

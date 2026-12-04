@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.4.7
+# jt-zbr-pmg v0.4.8
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -59,12 +59,16 @@ tickets, and all list and quarantine operations use the user's own ticket throug
 
 | Component | Version |
 |---|---|
-| Zimbra Collaboration | 10.1 (Classic web client). Tested with 10.1.21 Open Source Edition. |
+| Zimbra Collaboration | 10.1 (Classic web client). Tested with 10.1.21 Open Source Edition (OSE) and Network Edition (NE). |
 | Proxmox Mail Gateway | 9.x. Tested with 9.1.4. |
 
-- PMG must have an **LDAP profile** pointing to the Zimbra LDAP server, and users must be in PMG's LDAP cache
-  (the same requirement as PMG's own LDAP quarantine login).
+- Zimbra may authenticate users itself or against an external **Active Directory / LDAP** server; an LDAP profile in
+  PMG is optional. See [Authentication combinations](#authentication-combinations) for what each setup means.
 - The PMG domains must be **relay domains** in PMG.
+- PMG's HTTPS certificate must be **trusted by the users' browsers** (ACME / Let's Encrypt in the PMG GUI, or a company CA
+  deployed to the browsers). The Zimbra server itself does not need that: the installer checks PMG's certificate
+  fingerprint (`--pmg-fp`, printed by the PMG installer) and then trusts that certificate or its issuing CA. This also
+  works with PMG's default self-signed certificate, which does not even contain PMG's host name.
 - Browsers must reach Zimbra and PMG under the **same site** (for example `mail.example.com` and
   `pmg.example.com`), so the PMG login cookie works inside the Zimbra page.
 
@@ -85,7 +89,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.7/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.8/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -93,10 +97,11 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.7/jt-zbr-pmg-install.sh
-bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --all-cos
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.8/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <fingerprint> --all-cos
 ```
-It creates this server's key (the private key never leaves the server), registers it on PMG with the token, installs
+It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key never
+leaves the server), registers it on PMG with the token, installs
 the extension and the zimlet, enables the zimlet for every COS (or only `--cos <name>`), and asks before restarting
 mailboxd (webmail, IMAP and ActiveSync stop for one to two minutes).
 
@@ -104,7 +109,7 @@ mailboxd (webmail, IMAP and ActiveSync stop for one to two minutes).
 and in). A forced reload (Ctrl+Shift+R) may show the old page.
 
 Options: `--clients <cidr,...>` (PMG: networks allowed to use the browser sign-in, default the private ranges),
-`--url <quarantine-url>` (PMG), `--cos <name>` (repeatable), `--yes` (restart without asking), `--no-restart`,
+`--url <quarantine-url>` (PMG), `--pmg-fp <sha256>` (Zimbra: PMG certificate fingerprint), `--cos <name>` (repeatable), `--yes` (restart without asking), `--no-restart`,
 `--package <file>` (install from a downloaded package, e.g. without internet access). `--help` shows all options.
 
 ### Why the installer adds a header to PMG
@@ -129,13 +134,71 @@ after the header was added shows the verdict bar.
 
 | Check | Why |
 |---|---|
-| An LDAP profile for the Zimbra LDAP server; users in PMG's LDAP cache | users are resolved like PMG's own LDAP quarantine login. New users appear after PMG's next LDAP sync (`pmgsh create /config/ldap/<profile>/sync`) |
+| LDAP profile (optional) | merges a user's aliases into one quarantine and lets users open PMG's quarantine directly. See [Authentication combinations](#authentication-combinations) |
 | Relay domains | only accounts of PMG relay domains can sign in |
 | An active inbound rule that adds the header `X-PMG-Spam-Info` — the installer adds it to PMG's default rule **Modify Header** (`jt-zbr-pmg add-header`; skip with `--no-header`) | the verdict bar is shown only for mail that carries PMG's spam info. PMG's default `X-SPAM-LEVEL` is not enough when the Zimbra server runs its own antispam (amavis): amavis removes all `X-Spam-*` headers |
 | SPF checks enabled | the verdict bar shows the `Received-SPF` result |
+| A certificate the users' browsers trust (PMG GUI → Certificates: ACME / Let's Encrypt, or your company CA) | browsers open PMG's quarantine page and sign-in redirect in the Proxmox MG tab; with a self-signed certificate they show a certificate error there |
 
 The verdict bar appears for mail that **passed through PMG** after the header was added: mail from outside, and
 mail released from the quarantine. Internal mail and sent mail have no PMG header and show no bar.
+
+## Authentication combinations
+
+The plugin never handles passwords. The identity comes from the user's Zimbra session, so the plugin works the same
+whether Zimbra authenticates users itself, against an external LDAP server or Active Directory, or through preauth /
+SAML. What differs is **PMG's LDAP profile**. PMG uses it to
+
+1. map an address to an account, so that mail to the user's aliases lands in one quarantine, and
+2. check the password when a user opens PMG's quarantine **directly** (outside Zimbra, for example from a quarantine
+   report mail).
+
+jt-zbr-pmg maps the signed-in Zimbra account like this: if a PMG LDAP profile knows the address, it uses that
+account's primary address; otherwise the address itself (`user_lookup = auto`, the default; with `user_lookup = ldap`
+addresses that no profile knows are refused).
+
+Tested combinations (Zimbra 10.1.21, PMG 9.1, Samba as Active Directory and as external LDAP server):
+
+| Zimbra authentication | PMG LDAP profile | Proxmox MG tab, count, trust / block | Aliases merged | Direct PMG login (outside Zimbra) |
+|---|---|---|---|---|
+| Internal | None | Works (quarantine of the account's own address) | No | Not possible |
+| Internal | Zimbra LDAP | Works | Yes | Zimbra password |
+| External AD / LDAP | None | Works (own address) | No | Not possible |
+| External AD / LDAP | The same AD / LDAP | Works | Yes, if the alias is in AD (`proxyAddresses` / `mail`) | AD password |
+| External AD / LDAP | The same AD, user has no `mail` attribute there | Works with `user_lookup = auto` (own address); refused with `ldap` | No | Not possible |
+| External AD / LDAP | Zimbra LDAP | Works | Yes | ⚠️ The AD password does **not** work, but an **old local Zimbra password** still stored in Zimbra LDAP **does** |
+| Any | Zimbra LDAP **and** AD with the same addresses | Works (jt-zbr-pmg uses a fixed order) | Yes | ⚠️ PMG checks the password against a random profile on each login; `jt-zbr-pmg check` warns |
+
+PMG's quarantine authentication mode (`ticket`, `ldap`, `ldapticket`) does not affect the plugin; all three were
+tested. It also does not stop the LDAP password login through PMG's API.
+
+**Recommendations**
+
+- Zimbra with internal authentication: PMG LDAP profile for the **Zimbra LDAP** server (settings below).
+- Zimbra with external AD / LDAP: PMG LDAP profile for **the same AD / LDAP** server. Users have one password everywhere.
+- Simplest: **no** PMG LDAP profile. The quarantine opens only from Zimbra; aliases are not merged.
+- If you use the Zimbra LDAP profile although Zimbra authenticates against AD, remove the old local passwords:
+  `zmprov ma user@example.com userPassword ""`. Tested: sign-in through AD and the plugin keep working, and the old
+  password no longer opens PMG's quarantine.
+- Keep every address in **one** LDAP profile only.
+
+**PMG LDAP profile for Zimbra LDAP** — read-only account that cannot read password hashes:
+
+| Field | Value |
+|---|---|
+| Server / port | the Zimbra LDAP server, 389 (or LDAPS) |
+| Base DN | `ou=people,dc=example,dc=com` (the Zimbra domain; one profile per domain) |
+| Bind user | `uid=zmpostfix,cn=appaccts,cn=zimbra`; password: `zmlocalconfig -s ldap_postfix_password` on Zimbra |
+| Filter | `(&(objectClass=zimbraAccount)(zimbraMailStatus=enabled))` — excludes closed accounts. This account cannot read `zimbraAccountStatus`, so a filter on that attribute finds nobody |
+| Account attribute / mail attribute | `uid` / `mail` (holds the primary address and the aliases) |
+
+**PMG LDAP profile for Active Directory**: account attribute `sAMAccountName`, mail attributes `mail, proxyAddresses`,
+filter `(objectClass=user)`, an ordinary domain user to bind, Base DN = the users' OU. Domain controllers usually
+require LDAPS or StartTLS (mode `ldaps` / `ldap+starttls`).
+
+After adding or changing an LDAP profile, synchronise it (PMG GUI → Configuration → LDAP → Sync) and reload the
+filter: `systemctl reload pmg-smtp-filter`. PMG assigns every incoming mail to an account when it arrives, using the
+profiles loaded at the filter's last start; mail received earlier stays under its original address.
 
 ## Upgrade
 
@@ -173,6 +236,8 @@ before restarting mailboxd. On PMG it removes the program and its systemd units;
 | `rotate_overlap` | `7` | days an old key keeps working after a rotation |
 | `max_cert_days` | `400` | longest accepted validity for a rotated client certificate |
 | `allowed_domains` | empty | restrict to these domains; empty = all PMG relay domains |
+| `user_lookup` | `auto` | `auto`: the LDAP account's primary address if a PMG LDAP profile knows the address, otherwise the address itself; `ldap`: LDAP profiles only |
+| `ldap_profiles` | empty | LDAP profiles to use, in this order; empty = all enabled profiles, by name |
 
 ### Zimbra: `/opt/zimbra/conf/jt-zbr-pmg/config.properties`
 
@@ -195,8 +260,8 @@ before restarting mailboxd. On PMG it removes the program and its systemd units;
 - **Automatic key rotation**: 30 days before the client certificate expires, the extension creates a new key on the
   Zimbra server and registers it with the current key. PMG accepts the old key for 7 more days.
   Revoke a server at any time with `jt-zbr-pmg revoke <name>`.
-- **Least privilege**: only quarantine-user tickets can be issued, only for accounts in PMG relay domains that exist in
-  PMG's LDAP cache. PMG's ticket signing key never leaves PMG.
+- **Least privilege**: only quarantine-user tickets can be issued, only for addresses in PMG relay domains, and only
+  for the account signed in to the enrolled Zimbra server. PMG's ticket signing key never leaves PMG.
 - **Browser**: only ever receives a one-time code that is valid for 30 seconds. Every call to the extension needs a
   valid Zimbra session and CSRF token; delegated (admin "view mail") sessions are refused.
 - **Sandbox on PMG**: one short-lived process per connection, no Linux capabilities, read-only file system except
