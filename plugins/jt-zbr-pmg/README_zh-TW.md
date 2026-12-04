@@ -81,7 +81,7 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 | 元件 | 版本 |
 |---|---|
 | Zimbra Collaboration | 10.1 (Classic 網頁版；Network Edition 另有 Modern 網頁版)。已在 Open Source Edition (OSE) 10.1.21 與 Network Edition (NE) 10.1.21、10.1.22 測試。 |
-| Proxmox Mail Gateway | 9.x。已在 9.1.4 測試。 |
+| Proxmox Mail Gateway | 9.x。已在 9.1.4、9.1.9 測試。 |
 
 - Zimbra 可以自行驗證使用者，也可以接外部的 **Active Directory/LDAP**；PMG 的 LDAP 設定檔可有可無。各種組合的差異見[認證組合](#認證組合)。
 - 網域必須是 PMG 的**轉送網域 (relay domain)**。

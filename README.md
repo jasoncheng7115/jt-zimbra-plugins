@@ -17,7 +17,7 @@ with other systems. Every plugin has its own folder, documentation, changelog an
 
 | Plugin | Zimbra | Other systems |
 |---|---|---|
-| jt-zbr-pmg | 10.1 (tested: OSE 10.1.21; NE 10.1.21 and 10.1.22) | Proxmox Mail Gateway 9.x (tested 9.1.4) |
+| jt-zbr-pmg | 10.1 (tested: OSE 10.1.21; NE 10.1.21 and 10.1.22) | Proxmox Mail Gateway 9.x (tested 9.1.4 and 9.1.9) |
 
 ## Repository layout
 

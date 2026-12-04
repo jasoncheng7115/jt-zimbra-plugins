@@ -16,7 +16,7 @@
 
 | 外掛 | Zimbra | 其他系統 |
 |---|---|---|
-| jt-zbr-pmg | 10.1 (已測試：OSE 10.1.21；NE 10.1.21、10.1.22) | Proxmox Mail Gateway 9.x (已在 9.1.4 測試) |
+| jt-zbr-pmg | 10.1 (已測試：OSE 10.1.21；NE 10.1.21、10.1.22) | Proxmox Mail Gateway 9.x (已在 9.1.4、9.1.9 測試) |
 
 ## Repo 結構
 
