@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="jt-zimbra-plugins">
+  <defs><linearGradient id="jtzp-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f8cf0"/><stop offset="1" stop-color="#173f8a"/></linearGradient></defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#jtzp-g)"/>
+  <path d="M24 12v10M40 12v10" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+  <path d="M17 22h30v8a15 15 0 0 1-30 0z" fill="#fff"/>
+  <path d="M32 45v7" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="50" cy="50" r="6" fill="#ff8a5c" stroke="#fff" stroke-width="2.5"/>
+</svg>

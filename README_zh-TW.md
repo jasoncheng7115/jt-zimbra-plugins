@@ -4,6 +4,8 @@
 
 **Zimbra Collaboration** 的外掛集：包含網頁版使用的 zimlet，以及把 Zimbra 與其他系統串接起來的伺服器 extension。每個外掛都有自己的資料夾、說明文件、變更紀錄與版本號。
 
+**網站：** [https://jasoncheng7115.github.io/jt-zimbra-plugins/](https://jasoncheng7115.github.io/jt-zimbra-plugins/?lang=zh-TW)：所有外掛的介紹、畫面截圖與安裝指令。
+
 ## 外掛一覽
 
 | 外掛 | 說明 | 網頁版 | 版本 |

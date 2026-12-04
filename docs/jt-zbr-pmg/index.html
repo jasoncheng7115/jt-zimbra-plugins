@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jt-zbr-pmg — Proxmox Mail Gateway in Zimbra</title>
+<meta name="description" content="jt-zbr-pmg integrates Proxmox Mail Gateway into the Zimbra Classic web client: the user's own spam quarantine with single sign-on, a PMG verdict bar in the reading pane, and trust / block senders.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="jt-zimbra-plugins">
+<meta property="og:url" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/">
+<meta property="og:title" content="jt-zbr-pmg：把 Proxmox Mail Gateway 整合進 Zimbra">
+<meta property="og:description" content="在 Zimbra 內單一登入個人隔離區、讀信時顯示 PMG 判定資訊列、信任／封鎖寄件者。Proxmox Mail Gateway in Zimbra: quarantine with single sign-on, verdict bar, trust / block senders.">
+<meta property="og:image" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/shots/en/quarantine-tab.webp">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="icon.svg" alt="">jt-zbr-pmg</a>
+  <a class="home-top" href="../" data-page="../" data-t="all_plugins"></a>
+  <nav class="links">
+    <a href="#features" data-t="nav_features"></a><a href="#screens" data-t="nav_screens"></a><a href="#how" data-t="nav_how"></a><a href="#auth" data-t="nav_auth"></a>
+    <a href="#req" data-t="nav_req"></a><a href="#install" data-t="nav_install"></a><a href="#security" class="opt" data-t="nav_security"></a>
+  </nav>
+  <a class="gh-btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-pmg" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59 .4 .07 .55-.17 .55-.38 0-.19-.01-.82-.01-1.49-2.01 .37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53 .63-.01 1.08 .58 1.23 .82 .72 1.21 1.87 .87 2.33 .66 .07-.52 .28-.87 .51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87 .31-1.59 .82-2.15-.08-.2-.36-1.02 .08-2.12 0 0 .67-.21 2.2 .82 .64-.18 1.32-.27 2-.27 .68 0 1.36 .09 2 .27 1.53-1.04 2.2-.82 2.2-.82 .44 1.1 .16 1.92 .08 2.12 .51 .56 .82 1.27 .82 2.15 0 3.07-1.87 3.75-3.65 3.95 .29 .25 .54 .73 .54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21 .15 .46 .55 .38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
+  <div class="lang">
+    <button type="button" class="lang-btn" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" aria-label="Language">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
+      <span id="lang-cur">EN</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="lang-menu" id="lang-menu" role="menu" hidden>
+      <button type="button" role="menuitemradio" data-lang="en" lang="en">English</button>
+      <button type="button" role="menuitemradio" data-lang="zh-TW" lang="zh-TW">繁體中文</button>
+      <button type="button" role="menuitemradio" data-lang="ja" lang="ja">日本語</button>
+    </div>
+  </div>
+</div></header>
+
+<div class="hero"><div class="wrap">
+  <div>
+    <h1>jt-zbr-pmg <span class="ver">v0.4.8</span></h1>
+    <p class="lead" data-t="lead"></p>
+    <div class="btns">
+      <a class="btn primary" href="#install" data-t="get_started"></a>
+      <a class="btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-pmg/README.md" data-doc="plugins/jt-zbr-pmg/README">README</a>
+      <a class="btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases?q=jt-zbr-pmg" data-t="releases"></a>
+      <a class="btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-pmg/CHANGELOG.md" data-doc="plugins/jt-zbr-pmg/CHANGELOG" data-t="changelog"></a>
+    </div>
+    <div class="chips"><span class="chip" data-t="chip_zimbra"></span><span class="chip">Proxmox Mail Gateway 9</span><span class="chip" data-t="chip_ui"></span>
+      <span class="chip" data-t="chip_auth"></span><span class="chip">AGPL-3.0</span></div>
+  </div>
+  <div class="car" id="car">
+    <div class="car-track">
+      <a class="shotlink car-slide on" href="shots/en/quarantine-tab.webp" data-shot="quarantine-tab" data-cap="s_tab"><img class="shot whole" src="shots/en/quarantine-tab.webp" alt=""></a>
+      <a class="shotlink car-slide" href="shots/en/verdict-details.webp" data-shot="verdict-details" data-cap="s_details" aria-hidden="true" tabindex="-1"><img class="shot whole" src="shots/en/verdict-details.webp" alt=""></a>
+      <a class="shotlink car-slide" href="shots/en/context-menu.webp" data-shot="context-menu" data-cap="s_menu" aria-hidden="true" tabindex="-1"><img class="shot whole" src="shots/en/context-menu.webp" alt=""></a>
+      <button type="button" class="car-btn prev" id="car-prev" data-ta="car_prev">&#8249;</button>
+      <button type="button" class="car-btn next" id="car-next" data-ta="car_next">&#8250;</button>
+    </div>
+    <div class="car-foot"><span class="car-cap" id="car-cap"></span>
+      <span class="car-dots"><button type="button" data-i="0" data-ta="s_tab" aria-current="true"></button><button type="button" data-i="1" data-ta="s_details"></button><button type="button" data-i="2" data-ta="s_menu"></button></span></div>
+  </div>
+</div></div>
+
+<section id="features"><div class="wrap">
+  <h2 data-t="f_h"></h2><p class="sub" data-t="f_sub"></p>
+  <div class="grid">
+    <div class="card"><h3><span class="ic">▣</span><span data-t="f1_h"></span></h3><p data-t="f1"></p></div>
+    <div class="card"><h3><span class="ic">✓</span><span data-t="f2_h"></span></h3><p data-th="f2"></p></div>
+    <div class="card"><h3><span class="ic">!</span><span data-t="f3_h"></span></h3><p data-t="f3"></p></div>
+    <div class="card"><h3><span class="ic">±</span><span data-t="f4_h"></span></h3><p data-th="f4"></p></div>
+    <div class="card"><h3><span class="ic">◐</span><span data-t="f5_h"></span></h3><p data-t="f5"></p></div>
+    <div class="card"><h3><span class="ic">#</span><span data-t="f6_h"></span></h3><p data-t="f6"></p></div>
+    <div class="card"><h3><span class="ic">⇄</span><span data-t="f7_h"></span></h3><p data-t="f7"></p></div>
+    <div class="card"><h3><span class="ic">↓</span><span data-t="f8_h"></span></h3><p data-t="f8"></p></div>
+  </div>
+</div></section>
+
+<section id="screens" class="alt"><div class="wrap">
+  <h2 data-t="s_h"></h2><p class="sub" data-t="s_sub"></p>
+  <div class="shots">
+    <figure><a class="shotlink" href="shots/en/quarantine-tab.webp" data-shot="quarantine-tab" data-cap="s_tab"><img src="shots/en/quarantine-tab.webp" alt="" loading="lazy"></a><figcaption data-t="s_tab"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/verdict-clean.webp" data-shot="verdict-clean" data-cap="s_clean"><img src="shots/en/verdict-clean.webp" alt="" loading="lazy"></a><figcaption data-t="s_clean"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/verdict-details.webp" data-shot="verdict-details" data-cap="s_details"><img src="shots/en/verdict-details.webp" alt="" loading="lazy"></a><figcaption data-t="s_details"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/context-menu.webp" data-shot="context-menu" data-cap="s_menu"><img src="shots/en/context-menu.webp" alt="" loading="lazy"></a><figcaption data-t="s_menu"></figcaption></figure>
+  </div>
+</div></section>
+
+<section id="how"><div class="wrap">
+  <h2 data-t="h_h"></h2><p class="sub" data-t="h_sub"></p>
+  <ol class="flow">
+    <li><b data-t="h1_h"></b><span data-t="h1"></span></li>
+    <li><b data-t="h2_h"></b><span data-t="h2"></span></li>
+    <li><b data-t="h3_h"></b><span data-t="h3"></span></li>
+    <li><b data-t="h4_h"></b><span data-t="h4"></span></li>
+  </ol>
+  <pre class="diag" style="margin-top:22px">Browser ─▶ Zimbra extension   POST /service/extension/jt-zbr-pmg   (Zimbra session + CSRF token)
+             │
+             ├─ mutual TLS ─▶ PMG :8008  jt-zbr-pmg  → quser ticket for the signed-in user, or a one-time SSO code
+             │
+             └─ PMG REST API :8006 with the user's own ticket → quarantine count, welcomelist / blocklist
+iframe  ─▶ PMG :8007 /sso?c=&lt;one-time code&gt; → PMG sets its login cookie → native quarantine page, already signed in</pre>
+  <p class="note" data-t="h_note"></p>
+</div></section>
+
+<section id="auth" class="alt"><div class="wrap">
+  <h2 data-t="a_h"></h2><p class="sub" data-t="a_sub"></p>
+  <div class="tbl-wrap"><table class="tbl">
+    <thead><tr><th data-t="a_c1"></th><th data-t="a_c2"></th><th data-t="a_c3"></th><th data-t="a_c4"></th><th data-t="a_c5"></th></tr></thead>
+    <tbody>
+      <tr><td data-t="a_int"></td><td data-t="a_none"></td><td class="ok" data-t="a_r1c3"></td><td class="no" data-t="a_no"></td><td class="no" data-t="a_nologin"></td></tr>
+      <tr><td data-t="a_int"></td><td>Zimbra LDAP</td><td class="ok" data-t="a_works"></td><td class="ok" data-t="a_yes"></td><td data-t="a_r2c5"></td></tr>
+      <tr><td data-t="a_ext"></td><td data-t="a_none"></td><td class="ok" data-t="a_r3c3"></td><td class="no" data-t="a_no"></td><td class="no" data-t="a_nologin"></td></tr>
+      <tr><td data-t="a_ext"></td><td data-t="a_same"></td><td class="ok" data-t="a_works"></td><td class="ok" data-th="a_r4c4"></td><td data-t="a_r4c5"></td></tr>
+      <tr><td data-t="a_ext"></td><td data-th="a_r5c2"></td><td class="ok" data-th="a_r5c3"></td><td class="no" data-t="a_no"></td><td class="no" data-t="a_nologin"></td></tr>
+      <tr><td data-t="a_ext"></td><td>Zimbra LDAP</td><td class="ok" data-t="a_works"></td><td class="ok" data-t="a_yes"></td><td class="warn" data-th="a_r6c5"></td></tr>
+      <tr><td data-t="a_any"></td><td data-th="a_r7c2"></td><td class="ok" data-t="a_r7c3"></td><td class="ok" data-t="a_yes"></td><td class="warn" data-th="a_r7c5"></td></tr>
+    </tbody>
+  </table></div>
+  <p class="note" data-th="a_note"></p>
+  <div class="reccard">
+    <h3 data-t="r_h"></h3>
+    <ul class="ticks recgrid">
+      <li data-th="r1"></li><li data-th="r2"></li><li data-th="r3"></li><li data-th="r4"></li><li data-th="r5"></li><li data-th="r6"></li>
+    </ul>
+  </div>
+  <p class="note"><a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-pmg/README.md" data-doc="plugins/jt-zbr-pmg/README" data-t="a_more"></a></p>
+</div></section>
+
+<section id="req"><div class="wrap">
+  <h2 data-t="q_h"></h2><p class="sub" data-t="q_sub"></p>
+  <div class="grid two-col">
+    <div class="card"><h3><span class="ic">✓</span><span data-t="q1_h"></span></h3>
+      <ul class="ticks"><li data-t="q1a"></li><li data-t="q1b"></li><li data-th="q1c"></li><li data-th="q1d"></li><li data-t="q1e"></li></ul></div>
+    <div class="card"><h3><span class="ic">⇆</span><span data-t="q2_h"></span></h3>
+      <div class="tbl-wrap" style="box-shadow:none"><table class="tbl" style="min-width:0">
+        <thead><tr><th data-t="q_from"></th><th data-t="q_to"></th><th data-t="q_port"></th><th data-t="q_purpose"></th></tr></thead>
+        <tbody>
+          <tr><td>Zimbra</td><td>PMG</td><td>8008/tcp</td><td data-t="q_p1"></td></tr>
+          <tr><td>Zimbra</td><td>PMG</td><td>8006/tcp</td><td data-t="q_p2"></td></tr>
+          <tr><td data-t="q_browsers"></td><td>PMG</td><td>8007/tcp</td><td data-t="q_p3"></td></tr>
+          <tr><td data-t="q_browsers"></td><td>PMG</td><td>8006/tcp</td><td data-t="q_p4"></td></tr>
+        </tbody>
+      </table></div></div>
+  </div>
+</div></section>
+
+<section id="install" class="alt"><div class="wrap">
+  <h2 data-t="in_h"></h2><p class="sub" data-t="in_sub"></p>
+  <div class="inst">
+    <div class="iblock c-install">
+      <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<span class="v-cur">0.4.8</span>/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10</pre></div>
+      <ul class="ticks"><li data-t="i1a"></li><li data-t="i1b"></li><li data-th="i1c"></li></ul>
+    </div>
+    <div class="iblock c-install">
+      <div class="ihead"><span class="ic">2</span><div><h3 data-t="i2_h"></h3><p data-t="i2_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<span class="v-cur">0.4.8</span>/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token &lt;token&gt; --pmg-fp &lt;fingerprint&gt; --all-cos</pre></div>
+      <ul class="ticks"><li data-th="i2a"></li><li data-t="i2b"></li><li data-th="i2c"></li><li data-th="i2d"></li></ul>
+    </div>
+    <div class="iblock c-upgrade">
+      <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<span class="v-cur">0.4.8</span>/jt-zbr-pmg-install.sh
+bash jt-zbr-pmg-install.sh</pre></div>
+      <ul class="ticks"><li data-t="u1"></li></ul>
+    </div>
+    <div class="iblock c-remove">
+      <div class="ihead"><span class="ic">✕</span><div><h3 data-t="x_h"></h3><p data-t="x_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>bash jt-zbr-pmg-install.sh --uninstall
+<span class="c" data-t="c_purge"></span></pre></div>
+      <ul class="ticks"><li data-t="x1"></li></ul>
+    </div>
+  </div>
+  <p class="guide-note" style="margin-top:22px"><span data-t="in_more"></span> <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-pmg/README.md" data-doc="plugins/jt-zbr-pmg/README" data-t="in_more_link"></a></p>
+</div></section>
+
+<section id="security"><div class="wrap">
+  <h2 data-t="sec_h"></h2><p class="sub" data-t="sec_sub"></p>
+  <div class="grid">
+    <div class="card"><h3><span class="ic">⛨</span><span data-t="sec1_h"></span></h3><p data-t="sec1"></p></div>
+    <div class="card"><h3><span class="ic">⚿</span><span data-t="sec2_h"></span></h3><p data-th="sec2"></p></div>
+    <div class="card"><h3><span class="ic">↻</span><span data-t="sec3_h"></span></h3><p data-th="sec3"></p></div>
+    <div class="card"><h3><span class="ic">▤</span><span data-t="sec4_h"></span></h3><p data-t="sec4"></p></div>
+    <div class="card"><h3><span class="ic">⏱</span><span data-t="sec5_h"></span></h3><p data-t="sec5"></p></div>
+    <div class="card"><h3><span class="ic">▢</span><span data-t="sec6_h"></span></h3><p data-t="sec6"></p></div>
+    <div class="card"><h3><span class="ic">≡</span><span data-t="sec7_h"></span></h3><p data-th="sec7"></p></div>
+    <div class="card"><h3><span class="ic">◇</span><span data-t="sec8_h"></span></h3><p data-t="sec8"></p></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  jt-zbr-pmg · <a href="../" data-page="../" data-t="all_plugins"></a> · AGPL-3.0 · <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-pmg">GitHub</a> ·
+  <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/SECURITY.md" data-doc="SECURITY" data-t="sec_policy"></a>
+  <p class="disc" data-t="disc"></p>
+</div></footer>
+
+<dialog id="lb" aria-labelledby="lb-title">
+  <div class="lb-bar"><span id="lb-title"></span><a id="lb-open" href="#" target="_blank" rel="noopener" data-t="lb_open"></a><button type="button" class="lb-x" id="lb-x" data-ta="close">✕</button></div>
+  <div class="lb-body"><img id="lb-img" alt=""></div>
+</dialog>
+
+<script>
+const T = {
+ en: {
+  title: 'jt-zbr-pmg — Proxmox Mail Gateway in Zimbra',
+  all_plugins: '← All plugins',
+  nav_features: 'Features', nav_screens: 'Screenshots', nav_how: 'How it works', nav_auth: 'AD / LDAP', nav_req: 'Requirements', nav_install: 'Install', nav_security: 'Security',
+  lead: 'Integrates Proxmox Mail Gateway (PMG) into the Zimbra Classic web client. Users manage their own spam quarantine, see why a message was scored the way it was, and trust or block senders — without leaving Zimbra and without a second login.',
+  get_started: 'Install', releases: 'Releases', changelog: 'Changelog',
+  chip_zimbra: 'Zimbra 10.1 OSE / NE', chip_ui: 'Classic web client', chip_auth: 'Internal, AD or LDAP sign-in',
+  car_prev: 'Previous picture', car_next: 'Next picture',
+  f_h: 'Features', f_sub: 'Everything happens in Zimbra, with the user\'s own rights in PMG.',
+  f1_h: '"Proxmox MG" tab', f1: 'The native PMG quarantine page, embedded in Zimbra with single sign-on. It loads in the background right after the Zimbra login, so the tab opens instantly.',
+  f2_h: 'No second login', f2: 'PMG\'s quarantine authentication can stay on <code>ldap</code>, so spam-report mails carry no login tickets.',
+  f3_h: 'Verdict bar', f3: 'For mail that passed through PMG: spam score and level, SPF result, sending server, PMG subject tags, and an expandable list of every rule that fired.',
+  f4_h: 'Trust / block senders', f4: 'Add a sender or a whole domain to the user\'s own PMG welcomelist or blocklist — from the verdict bar, the message list context menu (<b>Proxmox MG ▸</b>) or by dragging mail onto the Zimlets panel item.',
+  f5_h: 'Follows Zimbra', f5: 'PMG follows the Zimbra UI language (English, Traditional Chinese, Japanese) and the light or dark appearance.',
+  f6_h: 'New-mail count', f6: 'The tab shows how many new messages arrived in the quarantine since it was last opened.',
+  f7_h: 'Works with AD / LDAP', f7: 'Zimbra may authenticate users itself or against Active Directory / LDAP; a PMG LDAP profile is optional. All combinations are tested.',
+  f8_h: 'One-line installer', f8: 'One script for PMG and Zimbra: downloads the pre-built package, checks its SHA-256, enrols the Zimbra server with a one-time token. Upgrades keep the configuration.',
+  s_h: 'Screenshots', s_sub: 'Click a picture to see it large.',
+  s_tab: 'The "Proxmox MG" tab: the user\'s own PMG quarantine, already signed in',
+  s_clean: 'Verdict bar of a clean message, with Trust / Block / Block domain',
+  s_details: 'Verdict bar of a suspicious message, with the rule details expanded',
+  s_menu: 'Message list context menu → Proxmox MG',
+  h_h: 'How it works', h_sub: 'The integration never has more rights in PMG than the user.',
+  h1_h: 'Zimbra session', h1: 'The browser calls the Zimbra extension with the user\'s Zimbra session and CSRF token.',
+  h2_h: 'Mutual TLS to PMG', h2: 'The extension asks PMG (port 8008) for a quarantine-user ticket or a one-time SSO code for exactly that account.',
+  h3_h: 'User\'s own ticket', h3: 'Count, welcomelist and blocklist go through PMG\'s REST API with the user\'s own ticket.',
+  h4_h: 'One-time code', h4: 'The tab opens PMG (port 8007) with a code valid for 30 seconds; PMG sets its login cookie and shows its quarantine page.',
+  h_note: 'Only quarantine-user (quser) tickets can be created; PMG\'s ticket signing key never leaves PMG.',
+  a_h: 'Authentication: Zimbra, AD / LDAP and PMG', a_sub: 'The plugin never handles passwords — the identity comes from the Zimbra session. What differs is PMG\'s LDAP profile. Tested with Zimbra 10.1.21, PMG 9.1, and Samba as Active Directory and as external LDAP server.',
+  a_c1: 'Zimbra authentication', a_c2: 'PMG LDAP profile', a_c3: 'Proxmox MG tab, count, trust / block', a_c4: 'Aliases merged', a_c5: 'Direct PMG login (outside Zimbra)',
+  a_int: 'Internal', a_ext: 'External AD / LDAP', a_any: 'Any', a_none: 'None', a_same: 'The same AD / LDAP',
+  a_works: 'Works', a_yes: 'Yes', a_no: 'No', a_nologin: 'Not possible',
+  a_r1c3: 'Works (quarantine of the account\'s own address)', a_r2c5: 'Zimbra password', a_r3c3: 'Works (own address)',
+  a_r4c4: 'Yes, if the alias is in AD (<code>proxyAddresses</code> / <code>mail</code>)', a_r4c5: 'AD password',
+  a_r5c2: 'The same AD, user has no <code>mail</code> attribute there', a_r5c3: 'Works with <code>user_lookup = auto</code> (own address); refused with <code>ldap</code>',
+  a_r6c5: '⚠️ The AD password does <b>not</b> work, but an <b>old local Zimbra password</b> still stored in Zimbra LDAP <b>does</b>',
+  a_r7c2: 'Zimbra LDAP <b>and</b> AD with the same addresses', a_r7c3: 'Works (fixed profile order)',
+  a_r7c5: '⚠️ PMG checks the password against a random profile on each login; <code>jt-zbr-pmg check</code> warns',
+  a_note: 'PMG\'s quarantine authentication mode (<code>ticket</code>, <code>ldap</code>, <code>ldapticket</code>) does not affect the plugin; all three were tested. The PMG LDAP profile is used to merge a user\'s aliases into one quarantine and to check the password when a user opens PMG\'s quarantine directly.',
+  r_h: 'Recommendations',
+  r1: 'Zimbra with internal authentication: a PMG LDAP profile for the <b>Zimbra LDAP</b> server.',
+  r2: 'Zimbra with external AD / LDAP: a PMG LDAP profile for <b>the same AD / LDAP</b> server — one password everywhere.',
+  r3: 'Simplest: <b>no</b> PMG LDAP profile. The quarantine opens only from Zimbra; aliases are not merged.',
+  r4: 'Zimbra LDAP profile although Zimbra uses AD: remove the old local passwords with <code>zmprov ma user@example.com userPassword ""</code>.',
+  r5: 'Keep every address in <b>one</b> LDAP profile only.',
+  r6: 'After changing a profile: Sync in the PMG GUI, then <code>systemctl reload pmg-smtp-filter</code>.',
+  a_more: 'Recommended LDAP profile settings for Zimbra LDAP and Active Directory: README →',
+  q_h: 'Requirements', q_sub: 'Zimbra 10.1 (Classic web client) and Proxmox Mail Gateway 9.x.',
+  q1_h: 'Before you install',
+  q1a: 'Zimbra Collaboration 10.1 — tested with 10.1.21 Open Source Edition and Network Edition.',
+  q1b: 'Proxmox Mail Gateway 9.x — tested with 9.1.4. The mail domains are relay domains in PMG.',
+  q1c: 'PMG\'s HTTPS certificate is trusted by the users\' <b>browsers</b> (ACME / Let\'s Encrypt or a company CA). The Zimbra server itself also works with PMG\'s default self-signed certificate.',
+  q1d: 'Zimbra and PMG under the <b>same site</b> (e.g. <code>mail.example.com</code> and <code>pmg.example.com</code>), so PMG\'s login cookie works inside Zimbra.',
+  q1e: 'Zimbra authenticates users itself or against AD / LDAP; a PMG LDAP profile is optional.',
+  q2_h: 'Network', q_from: 'From', q_to: 'To', q_port: 'Port', q_purpose: 'Purpose', q_browsers: 'Browsers',
+  q_p1: 'integration API (mutual TLS)', q_p2: 'PMG REST API', q_p3: 'one-time SSO redirect', q_p4: 'PMG quarantine page',
+  in_h: 'Install, upgrade, uninstall', in_sub: 'Two commands per host, as root. PMG first, then every Zimbra server.',
+  i1_h: 'On the PMG host', i1_d: 'Replace 192.0.2.10 with the Zimbra server\'s address.',
+  i1a: 'Installs the PMG component and checks the prerequisites (jt-zbr-pmg check).',
+  i1b: 'Prints the exact command for the Zimbra server, with a one-time token valid for one hour.',
+  i1c: 'Adds the header <code>X-PMG-Spam-Info</code> to PMG\'s <b>Modify Header</b> rule for the verdict bar (skip with <code>--no-header</code>).',
+  i2_h: 'On the Zimbra server', i2_d: 'Paste the command the PMG installer printed.',
+  i2a: 'Checks PMG\'s certificate against the fingerprint (<code>--pmg-fp</code>).',
+  i2b: 'Creates this server\'s key (it never leaves the server) and registers it on PMG with the token.',
+  i2c: 'Installs the extension and the zimlet, enabled for every COS (or only <code>--cos &lt;name&gt;</code>).',
+  i2d: 'Asks before restarting mailboxd (<code>--yes</code> to skip the question). Users then reload the web client (F5).',
+  u_h: 'Upgrade', u_d: 'The same installer of the new version on both hosts — PMG first. No token needed.',
+  u1: 'Configuration, keys and the COS selection are kept. mailboxd is restarted only if the extension changed.',
+  x_h: 'Uninstall', x_d: 'On every Zimbra server first, then on PMG.',
+  c_purge: '# add --purge to delete configuration and keys as well',
+  x1: 'Zimbra servers remove the zimlet and extension and de-register their key on PMG. PMG\'s own configuration is unchanged.',
+  in_more: 'All options, the configuration files and the prerequisites on PMG:', in_more_link: 'README →',
+  sec_h: 'Security', sec_sub: 'No SSH and no stored passwords between Zimbra and PMG.',
+  sec1_h: 'Mutual TLS', sec1: 'The two servers talk over HTTPS with mutual TLS, plus a source-address allow list on PMG.',
+  sec2_h: 'Pinned client key', sec2: 'Each Zimbra server\'s key is pinned by fingerprint on PMG — no certificate authority, so no CA key that could be misused. Revoke a server with <code>jt-zbr-pmg revoke</code>.',
+  sec3_h: 'Automatic rotation', sec3: '30 days before the client certificate expires, a new key is created and registered with the current one; the old key keeps working for 7 days.',
+  sec4_h: 'Least privilege', sec4: 'Only quarantine-user tickets, only for addresses in PMG relay domains, only for the account signed in to an enrolled Zimbra server.',
+  sec5_h: 'One-time codes', sec5: 'The browser only ever receives a code valid for 30 seconds. Every call needs a valid Zimbra session and CSRF token; delegated admin sessions are refused.',
+  sec6_h: 'Sandbox on PMG', sec6: 'One short-lived process per connection, no Linux capabilities, read-only file system except its state directories, system call filter.',
+  sec7_h: 'Audit log', sec7: 'PMG logs every request, refusal, enrolment and key rotation to syslog (<code>jt-zbr-pmg</code>); Zimbra logs to <code>mailbox.log</code>.',
+  sec8_h: 'Checked downloads', sec8: 'The installer verifies the SHA-256 of the release package before installing anything.',
+  sec_policy: 'Security policy', lb_open: 'Open in new tab', close: 'Close',
+  disc: 'Disclaimer: jt-zbr-pmg is provided "as is", without warranty of any kind (AGPL-3.0, sections 15 and 16). Not affiliated with or endorsed by Synacor, Inc. (Zimbra) or Proxmox Server Solutions GmbH; Zimbra and Proxmox are trademarks of their respective owners. Test in a non-production environment first.',
+  copy: 'Copy', copied: 'Copied',
+ },
+ 'zh-TW': {
+  title: 'jt-zbr-pmg — 把 Proxmox Mail Gateway 整合進 Zimbra',
+  all_plugins: '← 所有外掛',
+  nav_features: '功能', nav_screens: '畫面', nav_how: '運作方式', nav_auth: 'AD／LDAP', nav_req: '需求', nav_install: '安裝', nav_security: '安全性',
+  lead: '把 Proxmox Mail Gateway（PMG）整合進 Zimbra Classic 網頁版。使用者不必離開 Zimbra、也不必再登入一次 PMG，就能管理自己的垃圾郵件隔離區、查看郵件被判定的原因，並信任或封鎖寄件者。',
+  get_started: '安裝', releases: '發行版本', changelog: '變更紀錄',
+  chip_zimbra: 'Zimbra 10.1 OSE／NE', chip_ui: 'Classic 網頁版', chip_auth: '內建、AD 或 LDAP 認證',
+  car_prev: '上一張', car_next: '下一張',
+  f_h: '功能', f_sub: '全部在 Zimbra 內完成，在 PMG 的權限與使用者本人相同。',
+  f1_h: '「Proxmox MG」頁籤', f1: '在 Zimbra 內嵌 PMG 原生的隔離區頁面，單一登入。登入 Zimbra 後即在背景載入，切換到頁籤時立即可用。',
+  f2_h: '不必再登入', f2: 'PMG 隔離區的認證方式可以維持 <code>ldap</code>，垃圾郵件報告信中不含任何登入憑證。',
+  f3_h: '判定資訊列', f3: '經過 PMG 的郵件會顯示垃圾郵件分數與等級、SPF 結果、寄件伺服器、PMG 加上的主旨標記，並可展開查看所有命中的規則。',
+  f4_h: '信任／封鎖寄件者', f4: '將寄件者或整個網域加入使用者自己在 PMG 的允許名單或封鎖清單：判定資訊列上的按鈕、郵件清單右鍵選單（<b>Proxmox MG ▸</b>），或把郵件拖曳到 Zimlet 面板。',
+  f5_h: '跟隨 Zimbra', f5: 'PMG 頁面跟隨 Zimbra 的介面語言（英文、繁體中文、日文）與淺色／深色外觀。',
+  f6_h: '新郵件數量', f6: '頁籤上會顯示自上次開啟後，隔離區新增的郵件數量。',
+  f7_h: '支援 AD／LDAP', f7: 'Zimbra 可以用內建認證，或接 Active Directory／LDAP；PMG 的 LDAP 設定檔可有可無。所有組合都已測試。',
+  f8_h: '一行安裝', f8: 'PMG 與 Zimbra 共用一支安裝程式：下載預先建置的安裝包並核對 SHA-256，以一次性 token 登記 Zimbra 伺服器。升級會保留設定。',
+  s_h: '畫面截圖', s_sub: '點圖片可放大檢視。',
+  s_tab: '「Proxmox MG」頁籤：已登入狀態的個人 PMG 隔離區',
+  s_clean: '正常郵件的判定資訊列，右側為信任／封鎖／封鎖網域',
+  s_details: '可疑郵件的判定資訊列，已展開詳細規則',
+  s_menu: '郵件清單右鍵選單 → Proxmox MG',
+  h_h: '運作方式', h_sub: '整合在 PMG 的權限永遠不會超過使用者本人。',
+  h1_h: 'Zimbra 工作階段', h1: '瀏覽器以使用者的 Zimbra 工作階段與 CSRF token 呼叫 Zimbra 擴充。',
+  h2_h: '雙向 TLS 連到 PMG', h2: '擴充向 PMG（8008 埠）只為這個帳號取得隔離區使用者 ticket 或一次性 SSO 代碼。',
+  h3_h: '使用者自己的 ticket', h3: '數量、允許名單與封鎖清單都以使用者自己的 ticket 透過 PMG REST API 處理。',
+  h4_h: '一次性代碼', h4: '頁籤以 30 秒內有效的代碼開啟 PMG（8007 埠），PMG 設定登入 cookie 後顯示隔離區頁面。',
+  h_note: '只能建立隔離區使用者（quser）ticket；PMG 的 ticket 簽章金鑰不會離開 PMG。',
+  a_h: '認證：Zimbra、AD／LDAP 與 PMG', a_sub: '外掛不經手任何密碼，身分來自 Zimbra 的登入工作階段；有差別的是 PMG 的 LDAP 設定檔。測試環境：Zimbra 10.1.21、PMG 9.1，以及作為 Active Directory 與外部 LDAP 的 Samba。',
+  a_c1: 'Zimbra 認證', a_c2: 'PMG LDAP 設定檔', a_c3: 'Proxmox MG 頁籤、數字、信任／封鎖', a_c4: '合併別名', a_c5: '直接登入 PMG（不經 Zimbra）',
+  a_int: '內建', a_ext: '外部 AD／LDAP', a_any: '任何', a_none: '無', a_same: '同一台 AD／LDAP',
+  a_works: '可用', a_yes: '是', a_no: '否', a_nologin: '無法登入',
+  a_r1c3: '可用（看自己地址的隔離區）', a_r2c5: 'Zimbra 密碼', a_r3c3: '可用（自己的地址）',
+  a_r4c4: '是（別名需在 AD 的 <code>proxyAddresses</code>／<code>mail</code>）', a_r4c5: 'AD 密碼',
+  a_r5c2: '同一台 AD，但該使用者在 AD 沒有 <code>mail</code> 屬性', a_r5c3: '<code>user_lookup = auto</code> 可用（自己的地址）；<code>ldap</code> 會拒絕',
+  a_r6c5: '⚠️ AD 密碼<b>不行</b>，但仍留在 Zimbra LDAP 的<b>舊本機密碼可以</b>',
+  a_r7c2: 'Zimbra LDAP <b>和</b> AD，地址重疊', a_r7c3: '可用（依固定順序）',
+  a_r7c5: '⚠️ PMG 每次登入隨機挑一個設定檔驗密碼；<code>jt-zbr-pmg check</code> 會警告',
+  a_note: 'PMG 隔離區的認證模式（<code>ticket</code>、<code>ldap</code>、<code>ldapticket</code>）不影響外掛，三種都測試過。PMG 的 LDAP 設定檔用來把使用者的別名合併到同一個隔離區，以及在使用者直接開啟 PMG 隔離區時驗證密碼。',
+  r_h: '建議',
+  r1: 'Zimbra 使用內建認證：PMG 的 LDAP 設定檔指向 <b>Zimbra LDAP</b>。',
+  r2: 'Zimbra 接外部 AD／LDAP：PMG 的 LDAP 設定檔指向<b>同一台 AD／LDAP</b>，使用者到處都用同一組密碼。',
+  r3: '最簡單：PMG <b>不設</b> LDAP 設定檔。隔離區只能從 Zimbra 開啟，別名不合併。',
+  r4: 'Zimbra 接 AD 卻用 Zimbra LDAP 設定檔時，請清掉舊的本機密碼：<code>zmprov ma user@example.com userPassword ""</code>。',
+  r5: '每個地址只放在<b>一個</b> LDAP 設定檔。',
+  r6: '修改設定檔後：在 PMG 管理介面按 Sync，再執行 <code>systemctl reload pmg-smtp-filter</code>。',
+  a_more: 'Zimbra LDAP 與 Active Directory 的建議 LDAP 設定檔：README →',
+  q_h: '需求', q_sub: 'Zimbra 10.1（Classic 網頁版）與 Proxmox Mail Gateway 9.x。',
+  q1_h: '安裝前',
+  q1a: 'Zimbra Collaboration 10.1：已在 10.1.21 開源版（OSE）與網路版（NE）測試。',
+  q1b: 'Proxmox Mail Gateway 9.x：已在 9.1.4 測試。郵件網域需為 PMG 的轉送網域（relay domain）。',
+  q1c: 'PMG 的 HTTPS 憑證需被使用者的<b>瀏覽器</b>信任（ACME／Let\'s Encrypt 或公司 CA）。Zimbra 伺服器本身用 PMG 預設的自簽憑證也可以。',
+  q1d: 'Zimbra 與 PMG 需在<b>同一個網站</b>底下（例如 <code>mail.example.com</code> 與 <code>pmg.example.com</code>），PMG 的登入 cookie 才能在 Zimbra 內使用。',
+  q1e: 'Zimbra 可用內建認證或接 AD／LDAP；PMG 的 LDAP 設定檔可有可無。',
+  q2_h: '網路', q_from: '來源', q_to: '目的', q_port: '連接埠', q_purpose: '用途', q_browsers: '瀏覽器',
+  q_p1: '整合 API（雙向 TLS）', q_p2: 'PMG REST API', q_p3: '一次性 SSO 轉址', q_p4: 'PMG 隔離區頁面',
+  in_h: '安裝、升級、移除', in_sub: '每台主機兩行指令，以 root 執行。先 PMG，再到每一台 Zimbra 伺服器。',
+  i1_h: '在 PMG 主機上', i1_d: '把 192.0.2.10 換成 Zimbra 伺服器的位址。',
+  i1a: '安裝 PMG 端元件，並檢查前提條件（jt-zbr-pmg check）。',
+  i1b: '印出 Zimbra 伺服器上要執行的完整指令，含 1 小時內有效的一次性 token。',
+  i1c: '在 PMG 的 <b>Modify Header</b> 規則加上 <code>X-PMG-Spam-Info</code> 標頭，供判定資訊列使用（可用 <code>--no-header</code> 略過）。',
+  i2_h: '在 Zimbra 伺服器上', i2_d: '貼上 PMG 安裝程式印出的指令。',
+  i2a: '以指紋（<code>--pmg-fp</code>）核對 PMG 的憑證。',
+  i2b: '建立這台伺服器的金鑰（私鑰不會離開伺服器），並用 token 向 PMG 登記。',
+  i2c: '安裝擴充與 zimlet，對所有 COS 啟用（或只對 <code>--cos &lt;名稱&gt;</code>）。',
+  i2d: '重新啟動 mailboxd 前會先詢問（<code>--yes</code> 不詢問）。之後使用者重新整理網頁（F5）即可。',
+  u_h: '升級', u_d: '在兩台主機上執行新版本的同一支安裝程式：先 PMG。不需要 token。',
+  u1: '設定、金鑰與 COS 的啟用狀態都會保留。只有擴充有變更時才重新啟動 mailboxd。',
+  x_h: '移除', x_d: '先在每一台 Zimbra 伺服器上，再到 PMG。',
+  c_purge: '# 加上 --purge 會一併刪除設定與金鑰',
+  x1: 'Zimbra 伺服器會移除 zimlet 與擴充，並在 PMG 註銷自己的金鑰。PMG 本身的設定不會變動。',
+  in_more: '所有選項、設定檔與 PMG 端的前提條件：', in_more_link: 'README →',
+  sec_h: '安全性', sec_sub: 'Zimbra 與 PMG 之間不用 SSH，也不存密碼。',
+  sec1_h: '雙向 TLS', sec1: '兩台伺服器以 HTTPS 雙向 TLS 溝通，PMG 另有來源位址白名單。',
+  sec2_h: '釘選用戶端金鑰', sec2: 'PMG 以指紋釘選每台 Zimbra 伺服器的金鑰，不經憑證機構，因此沒有可被濫用的 CA 金鑰。可用 <code>jt-zbr-pmg revoke</code> 撤銷伺服器。',
+  sec3_h: '自動輪替', sec3: '用戶端憑證到期前 30 天會建立新金鑰，並以現有金鑰登記；舊金鑰再保留 7 天。',
+  sec4_h: '最小權限', sec4: '只能簽發隔離區使用者 ticket，只限 PMG 轉送網域的地址，而且只給已登記的 Zimbra 伺服器上正在登入的帳號。',
+  sec5_h: '一次性代碼', sec5: '瀏覽器只會拿到 30 秒內有效的代碼。每次呼叫都需要有效的 Zimbra 工作階段與 CSRF token；管理員代理登入的工作階段會被拒絕。',
+  sec6_h: 'PMG 端沙箱', sec6: '每個連線一個短暫的程序，沒有 Linux capabilities，除了自己的狀態目錄外檔案系統唯讀，並有系統呼叫過濾。',
+  sec7_h: '稽核紀錄', sec7: 'PMG 把每個請求、拒絕、登記與金鑰輪替寫入 syslog（<code>jt-zbr-pmg</code>）；Zimbra 寫入 <code>mailbox.log</code>。',
+  sec8_h: '下載核對', sec8: '安裝程式在安裝任何東西之前，會先核對安裝包的 SHA-256。',
+  sec_policy: '安全政策', lb_open: '在新分頁開啟', close: '關閉',
+  disc: '免責聲明：jt-zbr-pmg 依「現狀」提供，不附任何保證（AGPL-3.0 第 15、16 條）。本專案與 Synacor, Inc.（Zimbra）及 Proxmox Server Solutions GmbH 無關，也未獲其背書；Zimbra 與 Proxmox 為各自所有者的商標。請先在非正式環境測試。',
+  copy: '複製', copied: '已複製',
+ },
+ ja: {
+  title: 'jt-zbr-pmg — Proxmox Mail Gateway を Zimbra に統合',
+  all_plugins: '← すべてのプラグイン',
+  nav_features: '機能', nav_screens: '画面', nav_how: '仕組み', nav_auth: 'AD／LDAP', nav_req: '要件', nav_install: 'インストール', nav_security: 'セキュリティ',
+  lead: 'Proxmox Mail Gateway（PMG）を Zimbra Classic Web クライアントに統合します。ユーザーは Zimbra から離れることなく、また PMG に改めてログインすることなく、自分の迷惑メール隔離エリアの管理、メールの判定理由の確認、送信者の信頼／ブロックができます。',
+  get_started: 'インストール', releases: 'リリース', changelog: '変更履歴',
+  chip_zimbra: 'Zimbra 10.1 OSE／NE', chip_ui: 'Classic Web クライアント', chip_auth: '内部・AD・LDAP 認証',
+  car_prev: '前の画像', car_next: '次の画像',
+  f_h: '機能', f_sub: 'すべて Zimbra の中で、PMG ではユーザー本人と同じ権限で動作します。',
+  f1_h: '「Proxmox MG」タブ', f1: 'PMG 本来の隔離エリア画面をシングルサインオンで Zimbra 内に表示します。Zimbra へのログイン直後にバックグラウンドで読み込むため、タブはすぐに開きます。',
+  f2_h: '再ログイン不要', f2: 'PMG の隔離エリア認証は <code>ldap</code> のままにできるため、迷惑メールレポートにログイン用チケットは含まれません。',
+  f3_h: '判定バー', f3: 'PMG を経由したメールについて、迷惑メールスコアと判定、SPF の結果、送信サーバー、PMG が付けた件名タグを表示し、該当したすべてのルールを展開して確認できます。',
+  f4_h: '送信者の信頼／ブロック', f4: '送信者またはドメイン全体を、ユーザー自身の PMG 許可リスト／ブロックリストに追加：判定バーのボタン、メール一覧の右クリックメニュー（<b>Proxmox MG ▸</b>）、または Zimlet パネルへのドラッグ。',
+  f5_h: 'Zimbra に合わせる', f5: 'PMG の画面は Zimbra の表示言語（英語・繁体字中国語・日本語）とライト／ダークの外観に合わせます。',
+  f6_h: '新着件数', f6: '前回タブを開いて以降に隔離エリアへ届いたメール数をタブに表示します。',
+  f7_h: 'AD／LDAP に対応', f7: 'Zimbra は内部認証でも Active Directory／LDAP 認証でもかまいません。PMG の LDAP プロファイルは任意です。すべての組み合わせを検証済みです。',
+  f8_h: '1 行インストール', f8: 'PMG と Zimbra で共通のスクリプト：ビルド済みパッケージをダウンロードして SHA-256 を検証し、ワンタイムトークンで Zimbra サーバーを登録します。アップグレードでも設定を保持します。',
+  s_h: 'スクリーンショット', s_sub: '画像をクリックすると拡大表示します。',
+  s_tab: '「Proxmox MG」タブ：ログイン済みの自分の PMG 隔離エリア',
+  s_clean: '正常なメールの判定バーと「信頼／ブロック／ドメインをブロック」',
+  s_details: '疑わしいメールの判定バー（ルールの詳細を展開）',
+  s_menu: 'メール一覧の右クリックメニュー → Proxmox MG',
+  h_h: '仕組み', h_sub: 'PMG での権限がユーザー本人を超えることはありません。',
+  h1_h: 'Zimbra セッション', h1: 'ブラウザーはユーザーの Zimbra セッションと CSRF トークンで Zimbra 拡張を呼び出します。',
+  h2_h: 'PMG へ相互 TLS', h2: '拡張は PMG（8008 番ポート）に、そのアカウント専用の隔離エリアユーザーチケットまたはワンタイム SSO コードを要求します。',
+  h3_h: 'ユーザー自身のチケット', h3: '件数、許可リスト、ブロックリストは、ユーザー自身のチケットで PMG の REST API を通して処理します。',
+  h4_h: 'ワンタイムコード', h4: 'タブは 30 秒間有効なコードで PMG（8007 番ポート）を開き、PMG がログイン cookie を設定して隔離エリア画面を表示します。',
+  h_note: '作成できるのは隔離エリアユーザー（quser）のチケットだけです。PMG のチケット署名鍵が PMG の外に出ることはありません。',
+  a_h: '認証：Zimbra、AD／LDAP と PMG', a_sub: 'プラグインはパスワードを扱いません。ID は Zimbra のセッションから取得します。違いが出るのは PMG の LDAP プロファイルです。検証環境：Zimbra 10.1.21、PMG 9.1、Active Directory および外部 LDAP としての Samba。',
+  a_c1: 'Zimbra の認証', a_c2: 'PMG の LDAP プロファイル', a_c3: 'Proxmox MG タブ、件数、信頼／ブロック', a_c4: 'エイリアスの統合', a_c5: 'PMG への直接ログイン（Zimbra 外）',
+  a_int: '内部', a_ext: '外部 AD／LDAP', a_any: 'すべて', a_none: 'なし', a_same: '同じ AD／LDAP',
+  a_works: '動作', a_yes: 'あり', a_no: 'なし', a_nologin: '不可',
+  a_r1c3: '動作（アカウント自身のアドレスの隔離エリア）', a_r2c5: 'Zimbra のパスワード', a_r3c3: '動作（自身のアドレス）',
+  a_r4c4: 'あり（エイリアスが AD の <code>proxyAddresses</code>／<code>mail</code> にある場合）', a_r4c5: 'AD のパスワード',
+  a_r5c2: '同じ AD だがユーザーに <code>mail</code> 属性がない', a_r5c3: '<code>user_lookup = auto</code> で動作（自身のアドレス）、<code>ldap</code> では拒否',
+  a_r6c5: '⚠️ AD のパスワードは<b>使えない</b>が、Zimbra LDAP に残っている<b>古いローカルパスワードは使える</b>',
+  a_r7c2: 'Zimbra LDAP <b>と</b> AD でアドレスが重複', a_r7c3: '動作（固定の順序）',
+  a_r7c5: '⚠️ PMG はログインのたびにランダムなプロファイルでパスワードを確認。<code>jt-zbr-pmg check</code> が警告',
+  a_note: 'PMG の隔離エリア認証モード（<code>ticket</code>、<code>ldap</code>、<code>ldapticket</code>）はプラグインに影響しません。3 つとも検証済みです。PMG の LDAP プロファイルは、ユーザーのエイリアスを 1 つの隔離エリアにまとめることと、ユーザーが PMG の隔離エリアを直接開くときのパスワード確認に使われます。',
+  r_h: '推奨',
+  r1: 'Zimbra が内部認証：PMG の LDAP プロファイルは <b>Zimbra LDAP</b> に向けます。',
+  r2: 'Zimbra が外部 AD／LDAP：PMG の LDAP プロファイルは<b>同じ AD／LDAP</b> に向けます。どこでも同じパスワードになります。',
+  r3: '最も簡単：PMG に LDAP プロファイルを<b>作らない</b>。隔離エリアは Zimbra からのみ開け、エイリアスは統合されません。',
+  r4: 'Zimbra が AD 認証なのに Zimbra LDAP プロファイルを使う場合は、古いローカルパスワードを削除：<code>zmprov ma user@example.com userPassword ""</code>。',
+  r5: '各アドレスは <b>1 つ</b>の LDAP プロファイルだけに入れます。',
+  r6: 'プロファイル変更後：PMG 管理画面で Sync し、<code>systemctl reload pmg-smtp-filter</code> を実行します。',
+  a_more: 'Zimbra LDAP と Active Directory の推奨 LDAP プロファイル設定：README →',
+  q_h: '要件', q_sub: 'Zimbra 10.1（Classic Web クライアント）と Proxmox Mail Gateway 9.x。',
+  q1_h: 'インストール前に',
+  q1a: 'Zimbra Collaboration 10.1：10.1.21 Open Source Edition と Network Edition で検証済み。',
+  q1b: 'Proxmox Mail Gateway 9.x：9.1.4 で検証済み。メールドメインは PMG のリレードメインであること。',
+  q1c: 'PMG の HTTPS 証明書をユーザーの<b>ブラウザー</b>が信頼していること（ACME／Let\'s Encrypt または社内 CA）。Zimbra サーバー自体は PMG 既定の自己署名証明書でも動作します。',
+  q1d: 'Zimbra と PMG が<b>同じサイト</b>の下にあること（例：<code>mail.example.com</code> と <code>pmg.example.com</code>）。PMG のログイン cookie を Zimbra 内で使うためです。',
+  q1e: 'Zimbra は内部認証でも AD／LDAP 認証でもかまいません。PMG の LDAP プロファイルは任意です。',
+  q2_h: 'ネットワーク', q_from: '送信元', q_to: '宛先', q_port: 'ポート', q_purpose: '用途', q_browsers: 'ブラウザー',
+  q_p1: '連携 API（相互 TLS）', q_p2: 'PMG REST API', q_p3: 'ワンタイム SSO リダイレクト', q_p4: 'PMG 隔離エリア画面',
+  in_h: 'インストール、アップグレード、アンインストール', in_sub: 'ホストごとに 2 行のコマンドを root で実行します。先に PMG、次に各 Zimbra サーバーです。',
+  i1_h: 'PMG ホストで', i1_d: '192.0.2.10 を Zimbra サーバーのアドレスに置き換えてください。',
+  i1a: 'PMG 側のコンポーネントをインストールし、前提条件を確認します（jt-zbr-pmg check）。',
+  i1b: 'Zimbra サーバーで実行するコマンドを、1 時間有効なワンタイムトークン付きで表示します。',
+  i1c: '判定バーのために PMG の <b>Modify Header</b> ルールへ <code>X-PMG-Spam-Info</code> ヘッダーを追加します（<code>--no-header</code> で省略可）。',
+  i2_h: 'Zimbra サーバーで', i2_d: 'PMG のインストーラーが表示したコマンドを貼り付けます。',
+  i2a: 'PMG の証明書をフィンガープリント（<code>--pmg-fp</code>）で確認します。',
+  i2b: 'このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンで PMG に登録します。',
+  i2c: '拡張と zimlet をインストールし、すべての COS（または <code>--cos &lt;名前&gt;</code> だけ）で有効にします。',
+  i2d: 'mailboxd の再起動前に確認します（<code>--yes</code> で確認なし）。その後ユーザーは Web クライアントを再読み込み（F5）します。',
+  u_h: 'アップグレード', u_d: '新しいバージョンの同じインストーラーを両方のホストで実行します。先に PMG。トークンは不要です。',
+  u1: '設定、鍵、COS の有効化状態は保持されます。mailboxd は拡張が変わった場合だけ再起動します。',
+  x_h: 'アンインストール', x_d: '先に各 Zimbra サーバー、次に PMG で実行します。',
+  c_purge: '# --purge を付けると設定と鍵も削除します',
+  x1: 'Zimbra サーバーは zimlet と拡張を削除し、PMG 上の自分の鍵を登録解除します。PMG 自体の設定は変わりません。',
+  in_more: 'すべてのオプション、設定ファイル、PMG 側の前提条件：', in_more_link: 'README →',
+  sec_h: 'セキュリティ', sec_sub: 'Zimbra と PMG の間で SSH もパスワードの保存も使いません。',
+  sec1_h: '相互 TLS', sec1: '2 台のサーバーは HTTPS の相互 TLS で通信し、PMG 側では送信元アドレスの許可リストも使います。',
+  sec2_h: 'クライアント鍵のピン留め', sec2: 'PMG は各 Zimbra サーバーの鍵をフィンガープリントでピン留めします。認証局を使わないため、悪用される CA 鍵もありません。<code>jt-zbr-pmg revoke</code> でサーバーを失効できます。',
+  sec3_h: '自動ローテーション', sec3: 'クライアント証明書の期限 30 日前に新しい鍵を作成し、現在の鍵で登録します。古い鍵はさらに 7 日間使えます。',
+  sec4_h: '最小権限', sec4: '発行できるのは隔離エリアユーザーのチケットだけで、PMG のリレードメインのアドレスに限り、登録済み Zimbra サーバーにログインしているアカウントだけが対象です。',
+  sec5_h: 'ワンタイムコード', sec5: 'ブラウザーが受け取るのは 30 秒間有効なコードだけです。すべての呼び出しに有効な Zimbra セッションと CSRF トークンが必要で、管理者の代理セッションは拒否されます。',
+  sec6_h: 'PMG 上のサンドボックス', sec6: '接続ごとに短時間のプロセス、Linux capabilities なし、自身の状態ディレクトリ以外は読み取り専用、システムコールフィルター。',
+  sec7_h: '監査ログ', sec7: 'PMG はすべての要求、拒否、登録、鍵のローテーションを syslog（<code>jt-zbr-pmg</code>）に記録し、Zimbra は <code>mailbox.log</code> に記録します。',
+  sec8_h: 'ダウンロードの検証', sec8: 'インストーラーは何かをインストールする前に、パッケージの SHA-256 を検証します。',
+  sec_policy: 'セキュリティポリシー', lb_open: '新しいタブで開く', close: '閉じる',
+  disc: '免責事項：jt-zbr-pmg は「現状のまま」提供され、一切の保証はありません（AGPL-3.0 第 15 条・第 16 条）。Synacor, Inc.（Zimbra）および Proxmox Server Solutions GmbH とは関係がなく、承認も受けていません。Zimbra と Proxmox は各所有者の商標です。まず本番以外の環境でテストしてください。',
+  copy: 'コピー', copied: 'コピーしました',
+ },
+}
+</script>
+<script src="../assets/site.js"></script>
+</body>
+</html>

@@ -4,6 +4,8 @@
 
 **Zimbra Collaboration** 用のプラグイン集です。Web クライアント用の zimlet と、Zimbra を他のシステムと連携させるサーバー extension を収録しています。プラグインごとにフォルダー、ドキュメント、変更履歴、バージョンがあります。
 
+**Web サイト：** [https://jasoncheng7115.github.io/jt-zimbra-plugins/](https://jasoncheng7115.github.io/jt-zimbra-plugins/?lang=ja) — 全プラグインの紹介、スクリーンショット、インストールコマンド。
+
 ## プラグイン一覧
 
 | プラグイン | 説明 | Web クライアント | バージョン |
