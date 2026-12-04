@@ -2,6 +2,10 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.5.2
+
+- Fixed: in the Modern web client the verdict bar lost its styles in 0.5.1. Only the zimlets change; no mailboxd restart.
+
 ## 0.5.1
 
 - Fixed: **Untrust / Unblock** failed with "Could not update the PMG list" (the extension removed entries from PMG's

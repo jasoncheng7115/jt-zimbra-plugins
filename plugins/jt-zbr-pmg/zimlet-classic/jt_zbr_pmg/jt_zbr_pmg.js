@@ -15,7 +15,7 @@ jt_zbr_pmg_HandlerObject.prototype.constructor = jt_zbr_pmg_HandlerObject;
 
 var JtZbrPmg = jt_zbr_pmg_HandlerObject;
 
-JtZbrPmg.VERSION = "0.5.1";   // set by release.sh
+JtZbrPmg.VERSION = "0.5.2";   // set by release.sh
 JtZbrPmg.ENDPOINT = "/service/extension/jt-zbr-pmg";
 // Source code (AGPL-3.0 section 13: users interacting over a network must be offered the source).
 JtZbrPmg.SOURCE_URL = "https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-pmg";

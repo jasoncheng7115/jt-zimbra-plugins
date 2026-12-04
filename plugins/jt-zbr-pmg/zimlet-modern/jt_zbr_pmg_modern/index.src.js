@@ -524,8 +524,9 @@ zimlet(function (context) {
 		context.plugins.register('slot::action-menu-mail-more', MoreMenu);
 		applyThemeClass();
 		onThemeChange(function () { setTimeout(applyThemeClass, 50); });
-		// our own <style> in the page: the Modern client scopes zimlet styles to the zimlet slots, and the confirmation
-		// dialog and the notices live directly in <body>
+		// Styles in both places: the client's zimlet styles reach what we render inside its slots (the message view has
+		// its own scope), and our own <style> in the page reaches the confirmation dialog and the notices in <body>.
+		if (context.styles && context.styles.set) { context.styles.set(CSS); }
 		if (!document.getElementById('jtzbrpmg-css')) {
 			var st = document.createElement('style');
 			st.id = 'jtzbrpmg-css';
