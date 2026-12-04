@@ -233,3 +233,8 @@ section.alt .terms { background: var(--panel-2); }
 details.tech { margin-top: 22px; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; }
 details.tech summary { cursor: pointer; font-weight: 600; color: var(--blue-d); }
 details.tech[open] summary { margin-bottom: 10px; }
+/* requirements: the list and the network table one above the other, full width (short lines) */
+.req-stack { display: grid; gap: 18px; }
+.req-stack .card ul.ticks { margin: 8px 0 0; }
+.req-stack .card ul.ticks li { margin: 7px 0; }
+.req-stack .card .tbl-wrap { margin-top: 8px; }
