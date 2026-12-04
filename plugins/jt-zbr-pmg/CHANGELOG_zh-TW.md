@@ -19,7 +19,7 @@
 - 兩台主機共用的**一行安裝程式** `jt-zbr-pmg-install.sh`：下載預先建置的安裝包並核對 SHA-256，不需要自行建置。
 - 新的 Zimbra 伺服器以 **一次性 token** (1 小時內有效) 向 PMG 登記；PMG 端安裝程式會直接印出 Zimbra 上要執行的完整指令。
 - 升級使用同一個指令；設定、金鑰與 COS 啟用狀態都會保留。只有 extension 本身有變更時才會重新啟動 mailboxd (extension 改為獨立版本號)。
-- 新增 `--uninstall`(Zimbra 伺服器會自行在 PMG 註銷金鑰) 與 `--purge`。
+- 新增 `--uninstall` (Zimbra 伺服器會自行在 PMG 註銷金鑰) 與 `--purge`。
 - PMG：`jt-zbr-pmg check` 檢查前提條件並說明修正方式；`jt-zbr-pmg version`。
 
 ### 啟用 antispam 的 Zimbra 伺服器上的判定資訊列

@@ -145,13 +145,31 @@ mail released from the quarantine. Internal mail and sent mail have no PMG heade
 
 ## Authentication combinations
 
-The plugin never handles passwords. The identity comes from the user's Zimbra session, so the plugin works the same
-whether Zimbra authenticates users itself, against an external LDAP server or Active Directory, or through preauth /
-SAML. What differs is **PMG's LDAP profile**. PMG uses it to
+**Does the plugin work when Zimbra signs in with Active Directory or LDAP? Yes.** The plugin never handles passwords:
+once a user is signed in to Zimbra, the plugin knows who it is, whether Zimbra checks the password itself, asks an AD /
+LDAP server, or uses preauth / SAML. The only thing you decide is whether **PMG** should also read your user directory
+(PMG GUI → Configuration → LDAP):
 
-1. map an address to an account, so that mail to the user's aliases lands in one quarantine, and
-2. check the password when a user opens PMG's quarantine **directly** (outside Zimbra, for example from a quarantine
-   report mail).
+| Zimbra signs in with | What to set in PMG | Spam to a user's aliases | Opening PMG's quarantine directly |
+|---|---|---|---|
+| Zimbra's own passwords | **Recommended:** an LDAP profile for Zimbra's directory ([settings](#pmg-ldap-profile-settings)) | in the user's quarantine | with the Zimbra password |
+| Your company's AD / LDAP | **Recommended:** an LDAP profile for the same AD / LDAP server ([settings](#pmg-ldap-profile-settings)) | in the user's quarantine (the aliases must be in AD) | with the AD password: one password everywhere |
+| either | **Simplest:** nothing | each address has its own quarantine | not possible; the quarantine opens only from Zimbra |
+
+In every case the Proxmox MG tab, the new-mail count and trust / block work.
+
+- *Alias*: another address that delivers to the same mailbox, e.g. `sales@example.com` for a salesperson.
+- *Opening PMG directly*: without Zimbra, e.g. from the link in the spam report mail PMG sends every day.
+
+**Two setups to avoid**
+
+- **Zimbra signs in with AD, but PMG reads Zimbra's directory.** When users open PMG directly, the AD password does not
+  work, but an old Zimbra password left from before does. If you must use this setup, delete the old passwords:
+  `zmprov ma user@example.com userPassword ""` (tested: AD sign-in and the plugin keep working).
+- **The same address in two LDAP profiles** (e.g. Zimbra and AD). When users open PMG directly, PMG picks one profile at
+  random on each login, so sometimes one password works, sometimes the other. `jt-zbr-pmg check` warns about it.
+
+### Tested combinations
 
 jt-zbr-pmg maps the signed-in Zimbra account like this: if a PMG LDAP profile knows the address, it uses that
 account's primary address; otherwise the address itself (`user_lookup = auto`, the default; with `user_lookup = ldap`
@@ -172,15 +190,7 @@ Tested combinations (Zimbra 10.1.21, PMG 9.1, Samba as Active Directory and as e
 PMG's quarantine authentication mode (`ticket`, `ldap`, `ldapticket`) does not affect the plugin; all three were
 tested. It also does not stop the LDAP password login through PMG's API.
 
-**Recommendations**
-
-- Zimbra with internal authentication: PMG LDAP profile for the **Zimbra LDAP** server (settings below).
-- Zimbra with external AD / LDAP: PMG LDAP profile for **the same AD / LDAP** server. Users have one password everywhere.
-- Simplest: **no** PMG LDAP profile. The quarantine opens only from Zimbra; aliases are not merged.
-- If you use the Zimbra LDAP profile although Zimbra authenticates against AD, remove the old local passwords:
-  `zmprov ma user@example.com userPassword ""`. Tested: sign-in through AD and the plugin keep working, and the old
-  password no longer opens PMG's quarantine.
-- Keep every address in **one** LDAP profile only.
+### PMG LDAP profile settings
 
 **PMG LDAP profile for Zimbra LDAP** — read-only account that cannot read password hashes:
 

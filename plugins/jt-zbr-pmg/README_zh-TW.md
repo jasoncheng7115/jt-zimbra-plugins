@@ -73,14 +73,14 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 ## 安裝
 
 每台主機兩行指令：下載安裝程式、執行。安裝程式會自動判斷是在 PMG 還是 Zimbra 上執行，下載同版本的預先建置安裝包，並在安裝前核對 SHA-256。
-請以 **root** 執行。範例：Zimbra `mail.example.com`(192.0.2.10)、PMG `pmg.example.com`。
+請以 **root** 執行。範例：Zimbra `mail.example.com` (192.0.2.10)、PMG `pmg.example.com`。
 
 **1. 在 PMG 主機上**
 ```
 curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.4.8/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
-安裝 PMG 端元件、執行 `jt-zbr-pmg check`(見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
+安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
@@ -91,7 +91,7 @@ bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <指�
 
 **3. 使用者**以 **F5/Ctrl+R/Cmd+R** 重新整理網頁版 (或登出再登入) 後，就會看到「**Proxmox MG**」頁籤。強制重新載入 (Ctrl+Shift+R) 可能仍顯示舊頁面。
 
-選項：`--clients <網段,...>`(PMG：允許使用瀏覽器登入的網段，預設為私有網段)、`--url <隔離區網址>`(PMG)、`--pmg-fp <sha256>`(Zimbra：PMG 憑證指紋)、`--cos <名稱>`(可重複)、`--yes`(不詢問直接重新啟動)、`--no-restart`、`--package <檔案>`(使用已下載的安裝包，例如無法連上網際網路時)。`--help` 可查看所有選項。
+選項：`--clients <網段,...>` (PMG：允許使用瀏覽器登入的網段，預設為私有網段)、`--url <隔離區網址>` (PMG)、`--pmg-fp <sha256>` (Zimbra：PMG 憑證指紋)、`--cos <名稱>` (可重複)、`--yes` (不詢問直接重新啟動)、`--no-restart`、`--package <檔案>` (使用已下載的安裝包，例如無法連上網際網路時)。`--help` 可查看所有選項。
 
 ### 為什麼安裝程式要在 PMG 加一個標頭
 
@@ -103,7 +103,7 @@ Zimbra 的判定資訊列顯示的是 PMG 對這封信的判定結果。PMG 可�
 
 ### PMG 上的前提條件
 
-`jt-zbr-pmg check`(安裝時會自動執行，之後也可隨時執行) 會檢查下列項目，有問題時會說明如何修正：
+`jt-zbr-pmg check` (安裝時會自動執行，之後也可隨時執行) 會檢查下列項目，有問題時會說明如何修正：
 
 | 檢查項目 | 原因 |
 |---|---|
@@ -117,10 +117,25 @@ Zimbra 的判定資訊列顯示的是 PMG 對這封信的判定結果。PMG 可�
 
 ## 認證組合
 
-外掛完全不處理密碼。身分取自使用者的 Zimbra 登入 session，所以不論 Zimbra 是自行驗證、接外部 LDAP 或 Active Directory，還是透過 preauth/SAML 登入，外掛的運作都相同。會有差異的是 **PMG 的 LDAP 設定檔**，PMG 用它來：
+**Zimbra 用 Active Directory 或 LDAP 登入，外掛能用嗎？可以。** 外掛不經手任何密碼：使用者登入 Zimbra 之後，外掛就知道是誰，不論密碼是 Zimbra 自己驗證、交給 AD/LDAP，還是透過 preauth/SAML 登入。您只需要決定一件事：**PMG** 要不要也讀取帳號資料 (PMG 管理介面 → Configuration → LDAP)：
 
-1. 把地址對應到帳號，讓寄到使用者別名的信進到同一個隔離區；
-2. 在使用者**直接**開啟 PMG 隔離區時 (不經 Zimbra，例如點隔離通知信) 驗證密碼。
+| Zimbra 的登入方式 | PMG 要怎麼設 | 寄到使用者別名的垃圾信 | 直接開啟 PMG 隔離區 |
+|---|---|---|---|
+| Zimbra 自己管理密碼 | **建議：** LDAP 設定檔指向 Zimbra 的帳號資料 ([設定值](#pmg-ldap-設定檔)) | 在本人的隔離區 | 用 Zimbra 密碼 |
+| 公司的 AD/LDAP | **建議：** LDAP 設定檔指向同一台 AD/LDAP ([設定值](#pmg-ldap-設定檔)) | 在本人的隔離區 (別名要登記在 AD) | 用 AD 密碼，到處同一組密碼 |
+| 都可以 | **最簡單：** 不設定 | 每個地址各有自己的隔離區 | 不行，隔離區只能從 Zimbra 開啟 |
+
+不論哪一種，Proxmox MG 頁籤、新郵件數量、信任/封鎖都照常使用。
+
+- *別名*：送到同一個信箱的其他地址，例如業務人員的 `sales@example.com`。
+- *直接開啟 PMG*：不經過 Zimbra，例如點 PMG 每天寄出的垃圾郵件報告信裡的連結。
+
+**要避免的兩種設定**
+
+- **Zimbra 用 AD 登入，PMG 卻讀 Zimbra 的帳號資料。** 使用者直接開啟 PMG 時，AD 密碼不能用，反而是 Zimbra 裡殘留的舊密碼可以登入。如果一定要這樣設，請清掉舊密碼：`zmprov ma user@example.com userPassword ""` (實測：AD 登入與外掛照常運作)。
+- **同一個地址同時在兩筆 LDAP 設定檔裡** (例如 Zimbra 與 AD)。使用者直接開啟 PMG 時，PMG 每次登入隨機挑一筆設定檔驗密碼，所以有時要用這組密碼、有時要用另一組。`jt-zbr-pmg check` 會提醒。
+
+### 實測組合
 
 jt-zbr-pmg 對應登入中 Zimbra 帳號的方式：PMG 的 LDAP 設定檔有這個地址時，用該帳號的主要地址；否則直接用這個地址 (`user_lookup = auto`，預設；設為 `user_lookup = ldap` 時，所有 LDAP 設定檔都查不到的地址會被拒絕)。
 
@@ -138,23 +153,17 @@ jt-zbr-pmg 對應登入中 Zimbra 帳號的方式：PMG 的 LDAP 設定檔有這
 
 PMG 隔離區的驗證模式 (`ticket`、`ldap`、`ldapticket`) 不影響外掛，三種都測過。另外，它也不影響經由 PMG API 的 LDAP 密碼登入。
 
-**建議**
-
-- Zimbra 用內建認證：PMG 的 LDAP 設定檔接 **Zimbra LDAP** (設定值見下)。
-- Zimbra 接外部 AD/LDAP：PMG 的 LDAP 設定檔接**同一台 AD/LDAP**，使用者到處都用同一組密碼。
-- 最簡單：PMG **不設** LDAP 設定檔。隔離區只能從 Zimbra 開啟，別名不合併。
-- 若 Zimbra 接 AD、PMG 卻接 Zimbra LDAP，請清掉舊的本機密碼：`zmprov ma user@example.com userPassword ""`。實測：AD 登入與外掛照常運作，舊密碼不能再開啟 PMG 隔離區。
-- 每個地址只放在**一個** LDAP 設定檔中。
+### PMG LDAP 設定檔
 
 **接 Zimbra LDAP 的 PMG LDAP 設定檔** (唯讀帳號，讀不到密碼雜湊)：
 
 | 欄位 | 值 |
 |---|---|
 | 伺服器/連接埠 | Zimbra LDAP 伺服器，389 (或 LDAPS) |
-| Base DN | `ou=people,dc=example,dc=com`(Zimbra 網域；每個網域一個設定檔) |
+| Base DN | `ou=people,dc=example,dc=com` (Zimbra 網域；每個網域一個設定檔) |
 | Bind 帳號 | `uid=zmpostfix,cn=appaccts,cn=zimbra`；密碼：在 Zimbra 上執行 `zmlocalconfig -s ldap_postfix_password` |
 | 過濾條件 | `(&(objectClass=zimbraAccount)(zimbraMailStatus=enabled))`，會排除已關閉的帳號。這個帳號讀不到 `zimbraAccountStatus`，用該屬性過濾會一個都查不到 |
-| 帳號屬性/郵件屬性 | `uid`/`mail`(包含主要地址與別名) |
+| 帳號屬性/郵件屬性 | `uid`/`mail` (包含主要地址與別名) |
 
 **接 Active Directory 的 PMG LDAP 設定檔**：帳號屬性 `sAMAccountName`、郵件屬性 `mail, proxyAddresses`、過濾條件 `(objectClass=user)`、以一般網域使用者 bind、Base DN 為使用者所在的 OU。網域控制站通常要求 LDAPS 或 StartTLS (模式 `ldaps`/`ldap+starttls`)。
 
@@ -219,7 +228,7 @@ bash jt-zbr-pmg-install.sh --uninstall           # 加上 --purge 會一併刪�
 - **最小權限**：只能簽發隔離區使用者的 ticket，地址必須屬於 PMG 的轉送網域，而且只能是已登記的 Zimbra 伺服器上目前登入的帳號。PMG 的 ticket 簽章金鑰永遠不會離開 PMG。
 - **瀏覽器**：只會拿到 30 秒內有效、只能使用一次的代碼。每次呼叫 extension 都需要有效的 Zimbra 工作階段與 CSRF token；管理員代登入 (「檢視郵件」) 的工作階段一律拒絕。
 - **PMG 上的執行隔離**：每個連線一個短暫的程序，不具任何 Linux capability，除了自己的狀態目錄外檔案系統皆為唯讀，並限制系統呼叫。
-- **稽核記錄**：PMG 會把每一次請求、拒絕、登記與金鑰輪替記錄到 syslog (tag `jt-zbr-pmg`)；Zimbra 則記錄在 `mailbox.log`(前綴 `jt-zbr-pmg:`)。
+- **稽核記錄**：PMG 會把每一次請求、拒絕、登記與金鑰輪替記錄到 syslog (tag `jt-zbr-pmg`)；Zimbra 則記錄在 `mailbox.log` (前綴 `jt-zbr-pmg:`)。
 
 ## 限制
 
@@ -228,7 +237,7 @@ bash jt-zbr-pmg-install.sh --uninstall           # 加上 --purge 會一併刪�
 
 ## 從原始碼建置
 
-只有開發時需要。`release.sh` 會把發行檔案建置到 `dist/release/`(安裝包、安裝程式、SHA256SUMS)。
+只有開發時需要。`release.sh` 會把發行檔案建置到 `dist/release/` (安裝包、安裝程式、SHA256SUMS)。
 需要 JDK 17，以及從 Zimbra 伺服器 (`/opt/zimbra/lib/jars/`) 複製到 `extension/lib-compile/` 的下列 jar；或直接在 Zimbra 伺服器上執行，此時 `extension/build.sh` 與 `zimlet-classic/build.sh` 會使用 Zimbra 內建的 JDK 與 jar：
 `zimbrastore.jar`、`zimbracommon.jar`、`zimbrasoap.jar`、`zimbraclient.jar`、`javax.servlet-api-3.1.0.jar`、`json.jar`。
 這些 jar 只用於編譯，不屬於本專案。
