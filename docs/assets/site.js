@@ -8,10 +8,14 @@
 'use strict'
 const REPO = 'https://github.com/jasoncheng7115/jt-zimbra-plugins'
 const SUFFIX = { en: '', 'zh-TW': '_zh-TW', ja: '_ja' }
+// one file per language (tools/build_pages.py): its head (title, description, preview card) is in that language
+const FILE = { en: '', 'zh-TW': 'zh-TW.html', ja: 'ja.html' }
 
 function pick() {
   const q = new URLSearchParams(location.search).get('lang')
   if (T[q]) return q
+  const own = document.documentElement.dataset.pageLang   // zh-TW.html / ja.html open in their own language
+  if (T[own]) return own
   let s = null
   try { s = localStorage.getItem('jt-zp-lang') } catch (e) { /* storage blocked */ }
   if (T[s]) return s
@@ -31,7 +35,7 @@ function apply(lang) {
   for (const el of document.querySelectorAll('[data-th]')) el.innerHTML = tr(d, el.dataset.th)
   for (const el of document.querySelectorAll('[data-ta]')) el.setAttribute('aria-label', tr(d, el.dataset.ta))
   for (const a of document.querySelectorAll('a[data-doc]')) a.href = REPO + '/blob/main/' + a.dataset.doc + SUFFIX[lang] + '.md' + (a.dataset.hash || '')
-  for (const a of document.querySelectorAll('a[data-page]')) a.href = a.dataset.page + '?lang=' + lang
+  for (const a of document.querySelectorAll('a[data-page]')) a.href = a.dataset.page + FILE[lang]
   for (const a of document.querySelectorAll('a[data-shot]')) {
     const src = 'shots/' + lang + '/' + a.dataset.shot + '.webp'
     const img = a.querySelector('img')
@@ -43,7 +47,11 @@ function apply(lang) {
   if (d.title) document.title = d.title
   if (typeof carCaption === 'function') carCaption()
   try { localStorage.setItem('jt-zp-lang', lang) } catch (e) { /* storage blocked */ }
-  const u = new URL(location.href); u.searchParams.set('lang', lang); history.replaceState(null, '', u)
+  // the address follows the language, so a copied link opens (and previews) in the same language
+  const u = new URL(location.href)
+  u.searchParams.delete('lang')
+  u.pathname = u.pathname.replace(/[^/]*$/, FILE[lang])
+  history.replaceState(null, '', u)
 }
 
 // language menu: Escape, a click outside or picking a language closes it

@@ -4,19 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>jt-zbr-pmg — Proxmox Mail Gateway in Zimbra</title>
-<meta name="description" content="jt-zbr-pmg integrates Proxmox Mail Gateway into the Zimbra Classic web client: the user's own spam quarantine with single sign-on, a PMG verdict bar in the reading pane, and trust / block senders.">
+<meta name="description" content="Proxmox Mail Gateway in the Zimbra Classic web client: the user&#x27;s own spam quarantine with single sign-on, a verdict bar in the reading pane, and trust / block senders.">
+<link rel="canonical" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/">
+<link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/">
+<link rel="alternate" hreflang="zh-TW" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/zh-TW.html">
+<link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/ja.html">
+<link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/">
+<meta property="og:url" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/">
+<meta property="og:title" content="jt-zbr-pmg — Proxmox Mail Gateway in Zimbra">
+<meta property="og:description" content="Proxmox Mail Gateway in the Zimbra Classic web client: the user&#x27;s own spam quarantine with single sign-on, a verdict bar in the reading pane, and trust / block senders.">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:image" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/og-card-en.png">
+<meta property="og:image:alt" content="jt-zbr-pmg — Proxmox Mail Gateway in Zimbra">
+<meta name="twitter:image" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/og-card-en.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="jt-zimbra-plugins">
-<meta property="og:url" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/">
-<meta property="og:title" content="jt-zbr-pmg：把 Proxmox Mail Gateway 整合進 Zimbra">
-<meta property="og:description" content="在 Zimbra 內單一登入個人隔離區、讀信時顯示 PMG 判定資訊列、信任/封鎖寄件者。Proxmox Mail Gateway in Zimbra: quarantine with single sign-on, verdict bar, trust / block senders.">
-<meta property="og:image" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/og-card.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="jt-zbr-pmg：把 Proxmox Mail Gateway 整合進 Zimbra">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/og-card.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/site.css">
 </head>
@@ -227,6 +235,7 @@ bash jt-zbr-pmg-install.sh</pre></div>
 const T = {
  en: {
   title: 'jt-zbr-pmg — Proxmox Mail Gateway in Zimbra',
+  meta_desc: 'Proxmox Mail Gateway in the Zimbra Classic web client: the user\'s own spam quarantine with single sign-on, a verdict bar in the reading pane, and trust / block senders.',
   all_plugins: '← All plugins',
   nav_features: 'Features', nav_screens: 'Screenshots', nav_how: 'How it works', nav_auth: 'AD / LDAP', nav_req: 'Requirements', nav_install: 'Install', nav_security: 'Security',
   lead: 'Integrates Proxmox Mail Gateway (PMG) into the Zimbra Classic web client. Users manage their own spam quarantine, see why a message was scored the way it was, and trust or block senders — without leaving Zimbra and without a second login.',
@@ -328,6 +337,7 @@ const T = {
  },
  'zh-TW': {
   title: 'jt-zbr-pmg — 把 Proxmox Mail Gateway 整合進 Zimbra',
+  meta_desc: '把 Proxmox Mail Gateway 整合進 Zimbra Classic 網頁版：單一登入的個人垃圾郵件隔離區、讀信時顯示 PMG 判定資訊列、信任/封鎖寄件者。',
   all_plugins: '← 所有外掛',
   nav_features: '功能', nav_screens: '畫面', nav_how: '運作方式', nav_auth: 'AD/LDAP', nav_req: '需求', nav_install: '安裝', nav_security: '安全性',
   lead: '把 Proxmox Mail Gateway (PMG) 整合進 Zimbra Classic 網頁版。使用者不必離開 Zimbra、也不必再登入一次 PMG，就能管理自己的垃圾郵件隔離區、查看郵件被判定的原因，並信任或封鎖寄件者。',
@@ -429,6 +439,7 @@ const T = {
  },
  ja: {
   title: 'jt-zbr-pmg — Proxmox Mail Gateway を Zimbra に統合',
+  meta_desc: 'Proxmox Mail Gateway を Zimbra Classic Web クライアントに統合：シングルサインオンで自分の迷惑メール隔離エリア、閲覧ウィンドウの判定バー、送信者の信頼/ブロック。',
   all_plugins: '← すべてのプラグイン',
   nav_features: '機能', nav_screens: '画面', nav_how: '仕組み', nav_auth: 'AD/LDAP', nav_req: '要件', nav_install: 'インストール', nav_security: 'セキュリティ',
   lead: 'Proxmox Mail Gateway（PMG）を Zimbra Classic Web クライアントに統合します。ユーザーは Zimbra から離れることなく、また PMG に改めてログインすることなく、自分の迷惑メール隔離エリアの管理、メールの判定理由の確認、送信者の信頼/ブロックができます。',

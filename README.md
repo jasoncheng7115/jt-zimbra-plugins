@@ -5,7 +5,7 @@
 Plugins for **Zimbra Collaboration**: zimlets for the web client and server extensions that connect Zimbra
 with other systems. Every plugin has its own folder, documentation, changelog and version.
 
-**Website:** [https://jasoncheng7115.github.io/jt-zimbra-plugins/](https://jasoncheng7115.github.io/jt-zimbra-plugins/?lang=en) — overview of every plugin, screenshots, install commands.
+**Website:** [https://jasoncheng7115.github.io/jt-zimbra-plugins/](https://jasoncheng7115.github.io/jt-zimbra-plugins/) — overview of every plugin, screenshots, install commands.
 
 ## Plugins
 
