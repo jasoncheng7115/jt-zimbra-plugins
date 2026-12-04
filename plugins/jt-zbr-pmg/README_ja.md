@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.5.3
+# jt-zbr-pmg v0.5.4
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -22,6 +22,8 @@
 
 ## スクリーンショット
 
+### Classic Web クライアント
+
 **「Proxmox MG」タブ：ログイン済みの自分の PMG 隔離エリア**
 
 ![「Proxmox MG」タブ：ログイン済みの自分の PMG 隔離エリア](docs/screenshots/quarantine-tab-ja.png)
@@ -37,6 +39,28 @@
 **メール一覧の右クリックメニュー → Proxmox MG**
 
 ![メール一覧の右クリックメニュー → Proxmox MG](docs/screenshots/context-menu-ja.png)
+
+### Modern Web クライアント
+
+**Modern Web クライアント：「メール」の隣の「Proxmox MG」タブ（ログイン済み）**
+
+![Modern Web クライアント：「メール」の隣の「Proxmox MG」タブ（ログイン済み）](docs/screenshots/modern-quarantine-tab-ja.png)
+
+**Modern Web クライアント：メール本文の上の判定バー**
+
+![Modern Web クライアント：メール本文の上の判定バー](docs/screenshots/modern-verdict-clean-ja.png)
+
+**Modern Web クライアント：疑わしいメール（ルールの詳細を展開）**
+
+![Modern Web クライアント：疑わしいメール（ルールの詳細を展開）](docs/screenshots/modern-verdict-details-ja.png)
+
+**Modern Web クライアント：信頼/ブロックは必ず確認**
+
+![Modern Web クライアント：信頼/ブロックは必ず確認](docs/screenshots/modern-confirm-ja.png)
+
+**Modern Web クライアント：メールのメニューの信頼/ブロック**
+
+![Modern Web クライアント：メールのメニューの信頼/ブロック](docs/screenshots/modern-menu-ja.png)
 
 
 ## 仕組み
@@ -80,14 +104,14 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 **1. PMG ホストで**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.4/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 PMG 側コンポーネントをインストールし、`jt-zbr-pmg check`（[PMG の前提条件](#pmg-の前提条件)を参照）を実行して、手順 2 で実行するコマンド（1 時間有効なワンタイムトークン付き）を表示します。
 
 **2. Zimbra サーバーで**：手順 1 で表示されたコマンドを貼り付けます。例：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.4/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <フィンガープリント> --all-cos
 ```
 まずフィンガープリント（`--pmg-fp`）で PMG の証明書を確認し、このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンで PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。

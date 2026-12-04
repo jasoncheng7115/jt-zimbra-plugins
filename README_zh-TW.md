@@ -10,7 +10,7 @@
 
 | 外掛 | 說明 | 網頁版 | 版本 |
 |---|---|---|---|
-| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_zh-TW.md) | 整合 Proxmox Mail Gateway：在 Zimbra 內以單一登入開啟自己的垃圾郵件隔離區、讀信時顯示 PMG 判定資訊、信任/封鎖寄件者 | Classic、Modern | 0.5.3 |
+| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_zh-TW.md) | 整合 Proxmox Mail Gateway：在 Zimbra 內以單一登入開啟自己的垃圾郵件隔離區、讀信時顯示 PMG 判定資訊、信任/封鎖寄件者 | Classic、Modern | 0.5.4 |
 
 ## 相容性
 

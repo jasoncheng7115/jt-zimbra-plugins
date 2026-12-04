@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.5.3
+# jt-zbr-pmg v0.5.4
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -22,6 +22,8 @@
 
 ## 畫面截圖
 
+### Classic 網頁版
+
 **「Proxmox MG」頁籤：已登入狀態的個人 PMG 隔離區**
 
 ![「Proxmox MG」頁籤：已登入狀態的個人 PMG 隔離區](docs/screenshots/quarantine-tab-zh_TW.png)
@@ -37,6 +39,28 @@
 **郵件清單右鍵選單 → Proxmox MG**
 
 ![郵件清單右鍵選單 → Proxmox MG](docs/screenshots/context-menu-zh_TW.png)
+
+### Modern 網頁版
+
+**Modern 網頁版：「郵件」旁的「Proxmox MG」頁籤，已登入**
+
+![Modern 網頁版：「郵件」旁的「Proxmox MG」頁籤，已登入](docs/screenshots/modern-quarantine-tab-zh_TW.png)
+
+**Modern 網頁版：信件內文上方的判定資訊列**
+
+![Modern 網頁版：信件內文上方的判定資訊列](docs/screenshots/modern-verdict-clean-zh_TW.png)
+
+**Modern 網頁版：可疑郵件，已展開詳細規則**
+
+![Modern 網頁版：可疑郵件，已展開詳細規則](docs/screenshots/modern-verdict-details-zh_TW.png)
+
+**Modern 網頁版：每次信任/封鎖都會先確認**
+
+![Modern 網頁版：每次信任/封鎖都會先確認](docs/screenshots/modern-confirm-zh_TW.png)
+
+**Modern 網頁版：信件選單中的信任/封鎖**
+
+![Modern 網頁版：信件選單中的信任/封鎖](docs/screenshots/modern-menu-zh_TW.png)
 
 
 ## 運作方式
@@ -80,14 +104,14 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.4/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.4/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。

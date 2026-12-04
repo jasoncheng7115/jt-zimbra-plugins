@@ -54,7 +54,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-pmg <span class="ver">v0.5.3</span></h1>
+    <h1>jt-zbr-pmg <span class="ver">v0.5.4</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -95,11 +95,21 @@
 
 <section id="screens" class="alt"><div class="wrap">
   <h2 data-t="s_h"></h2><p class="sub" data-t="s_sub"></p>
+  <h3 class="shots-h" data-t="s_classic_h"></h3>
   <div class="shots">
     <figure><a class="shotlink" href="shots/en/quarantine-tab.webp" data-shot="quarantine-tab" data-cap="s_tab"><img src="shots/en/quarantine-tab.webp" alt="" loading="lazy"></a><figcaption data-t="s_tab"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/verdict-clean.webp" data-shot="verdict-clean" data-cap="s_clean"><img src="shots/en/verdict-clean.webp" alt="" loading="lazy"></a><figcaption data-t="s_clean"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/verdict-details.webp" data-shot="verdict-details" data-cap="s_details"><img src="shots/en/verdict-details.webp" alt="" loading="lazy"></a><figcaption data-t="s_details"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/context-menu.webp" data-shot="context-menu" data-cap="s_menu"><img src="shots/en/context-menu.webp" alt="" loading="lazy"></a><figcaption data-t="s_menu"></figcaption></figure>
+  </div>
+
+  <h3 class="shots-h" data-t="s_modern_h"></h3>
+  <div class="shots">
+    <figure><a class="shotlink" href="shots/en/modern-quarantine-tab.webp" data-shot="modern-quarantine-tab" data-cap="sm_tab"><img src="shots/en/modern-quarantine-tab.webp" alt="" loading="lazy"></a><figcaption data-t="sm_tab"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/modern-verdict-clean.webp" data-shot="modern-verdict-clean" data-cap="sm_clean"><img src="shots/en/modern-verdict-clean.webp" alt="" loading="lazy"></a><figcaption data-t="sm_clean"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/modern-verdict-details.webp" data-shot="modern-verdict-details" data-cap="sm_details"><img src="shots/en/modern-verdict-details.webp" alt="" loading="lazy"></a><figcaption data-t="sm_details"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/modern-confirm.webp" data-shot="modern-confirm" data-cap="sm_confirm"><img src="shots/en/modern-confirm.webp" alt="" loading="lazy"></a><figcaption data-t="sm_confirm"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/modern-menu.webp" data-shot="modern-menu" data-cap="sm_menu"><img src="shots/en/modern-menu.webp" alt="" loading="lazy"></a><figcaption data-t="sm_menu"></figcaption></figure>
   </div>
 </div></section>
 
@@ -394,6 +404,13 @@ const T = {
   d_a7: 'header → verdict bar',
   i1d: 'Several Zimbra servers: <code>--zimbra 192.0.2.10,192.0.2.11</code> — one command, with its own one-time token, for each server. A server added later: run the PMG installer again with <code>--zimbra &lt;ip&gt;</code>.',
   q1f: 'PMG cluster: install on the primary node of the cluster (PMG answers quarantine and list calls there). Failover to another node is not tested yet.',
+  s_classic_h: 'Classic web client',
+  s_modern_h: 'Modern web client',
+  sm_tab: 'The "Proxmox MG" tab next to Mail, already signed in',
+  sm_clean: 'Verdict bar above the message body',
+  sm_details: 'Suspicious message with the rule details expanded',
+  sm_confirm: 'Every trust / block asks first',
+  sm_menu: 'Trust / block in the message menu',
   copy: 'Copy', copied: 'Copied',
  },
  'zh-TW': {
@@ -528,6 +545,13 @@ const T = {
   d_a7: '標頭 → 判定資訊列',
   i1d: '多台 Zimbra 伺服器：<code>--zimbra 192.0.2.10,192.0.2.11</code>，每台各印出一行指令，各有自己的一次性 token。之後再加的伺服器：用 <code>--zimbra &lt;位址&gt;</code> 再執行一次 PMG 端安裝程式。',
   q1f: 'PMG 叢集：安裝在主節點 (PMG 在主節點處理隔離區與名單)。切換到其他節點的情況尚未測試。',
+  s_classic_h: 'Classic 網頁版',
+  s_modern_h: 'Modern 網頁版',
+  sm_tab: '「郵件」旁的「Proxmox MG」頁籤，已登入',
+  sm_clean: '信件內文上方的判定資訊列',
+  sm_details: '可疑郵件，已展開詳細規則',
+  sm_confirm: '每次信任/封鎖都會先確認',
+  sm_menu: '信件選單中的信任/封鎖',
   copy: '複製', copied: '已複製',
  },
  ja: {
@@ -662,6 +686,13 @@ const T = {
   d_a7: 'ヘッダー → 判定バー',
   i1d: '複数の Zimbra サーバー：<code>--zimbra 192.0.2.10,192.0.2.11</code>。サーバーごとに専用のワンタイムトークン付きコマンドを表示します。後から追加するサーバーは、<code>--zimbra &lt;アドレス&gt;</code> で PMG 側のインストーラーを再実行します。',
   q1f: 'PMG クラスター：プライマリノードにインストールします（隔離エリアとリストは PMG がプライマリノードで処理します）。他のノードへのフェイルオーバーは未検証です。',
+  s_classic_h: 'Classic Web クライアント',
+  s_modern_h: 'Modern Web クライアント',
+  sm_tab: '「メール」の隣の「Proxmox MG」タブ（ログイン済み）',
+  sm_clean: 'メール本文の上の判定バー',
+  sm_details: '疑わしいメール（ルールの詳細を展開）',
+  sm_confirm: '信頼/ブロックは必ず確認',
+  sm_menu: 'メールのメニューの信頼/ブロック',
   copy: 'コピー', copied: 'コピーしました',
  },
 }

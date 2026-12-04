@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.5.3
+# jt-zbr-pmg v0.5.4
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -32,6 +32,8 @@ without logging in to PMG a second time.
 
 ## Screenshots
 
+### Classic web client
+
 **The "Proxmox MG" tab: the user's own PMG quarantine, already signed in**
 
 ![The "Proxmox MG" tab: the user's own PMG quarantine, already signed in](docs/screenshots/quarantine-tab-en.png)
@@ -47,6 +49,28 @@ without logging in to PMG a second time.
 **Message list context menu → Proxmox MG**
 
 ![Message list context menu → Proxmox MG](docs/screenshots/context-menu-en.png)
+
+### Modern web client
+
+**Modern web client: the "Proxmox MG" tab next to Mail, already signed in**
+
+![Modern web client: the "Proxmox MG" tab next to Mail, already signed in](docs/screenshots/modern-quarantine-tab-en.png)
+
+**Modern web client: verdict bar above the message body**
+
+![Modern web client: verdict bar above the message body](docs/screenshots/modern-verdict-clean-en.png)
+
+**Modern web client: suspicious message with the rule details expanded**
+
+![Modern web client: suspicious message with the rule details expanded](docs/screenshots/modern-verdict-details-en.png)
+
+**Modern web client: every trust / block asks first**
+
+![Modern web client: every trust / block asks first](docs/screenshots/modern-confirm-en.png)
+
+**Modern web client: trust / block in the message menu**
+
+![Modern web client: trust / block in the message menu](docs/screenshots/modern-menu-en.png)
 
 
 ## How it works
@@ -97,7 +121,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.4/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -105,7 +129,7 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.4/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <fingerprint> --all-cos
 ```
 It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key never

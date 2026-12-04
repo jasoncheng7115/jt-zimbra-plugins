@@ -383,7 +383,7 @@ zimlet(function (context) {
 		if (pmg.box && pmg.box.parentNode) { return pmg.box; }
 		pmg.box = document.createElement('div');
 		pmg.box.className = 'jtzbrpmg-persist';
-		pmg.box.style.display = 'none';
+		parkBox(pmg.box);
 		pmg.frame = document.createElement('iframe');
 		pmg.frame.className = 'jtzbrpmg-frame';
 		pmg.frame.setAttribute('aria-label', t('tabTooltip'));
@@ -398,6 +398,16 @@ zimlet(function (context) {
 		pmg.box.appendChild(pmg.frame);
 		document.body.appendChild(pmg.box);
 		return pmg.box;
+	}
+	// Out of sight but laid out at a normal size: PMG's GUI (ExtJS) does not load its lists while display:none.
+	// inert while parked: the unseen PMG page can take no keyboard focus, clicks or screen-reader attention.
+	function parkBox(box) {
+		box.inert = true;
+		box.setAttribute('aria-hidden', 'true');
+		box.style.visibility = 'hidden';
+		box.style.left = '-20000px'; box.style.top = '0px';
+		box.style.width = Math.max(window.innerWidth - 200, 900) + 'px';
+		box.style.height = Math.max(window.innerHeight - 160, 600) + 'px';
 	}
 	function pmgConnect() {
 		if (pmg.busy) { return; }
@@ -439,7 +449,10 @@ zimlet(function (context) {
 				var r = st.getBoundingClientRect();
 				box.style.left = r.left + 'px'; box.style.top = r.top + 'px';
 				box.style.width = r.width + 'px'; box.style.height = r.height + 'px';
-				box.style.display = pmg.step === 'done' ? 'block' : 'none';
+				var shown = pmg.step === 'done';
+				box.style.visibility = shown ? 'visible' : 'hidden';
+				box.inert = !shown;
+				if (shown) { box.removeAttribute('aria-hidden'); } else { box.setAttribute('aria-hidden', 'true'); }
 			};
 			place();
 			var iv = setInterval(place, 400);   // the client's layout can move without a resize event
@@ -453,7 +466,7 @@ zimlet(function (context) {
 				off(); clearInterval(iv); window.removeEventListener('resize', place);
 				if (ro) { ro.disconnect(); }
 				pmg.listeners = pmg.listeners.filter(function (f) { return f !== rerender && f !== place; });
-				box.style.display = 'none';   // hidden, not removed: it stays signed in
+				parkBox(box);   // out of sight, not removed: it stays signed in
 			};
 		}, []);
 		var step = pmg.step === 'idle' ? 'auth' : pmg.step, err = pmg.err;

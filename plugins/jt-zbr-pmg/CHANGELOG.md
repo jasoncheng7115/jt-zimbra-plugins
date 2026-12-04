@@ -2,6 +2,13 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.5.4
+
+- Modern web client: the quarantine signed in in the background showed "No data" until reloaded (PMG's GUI does
+  not load its lists while hidden); it now loads off-screen at a normal size and opens with the mail listed.
+- README and Pages: screenshots of the Modern web client.
+- Only the zimlets change; no mailboxd restart.
+
 ## 0.5.3
 
 **Security** (independent review of the whole plugin; please upgrade):
