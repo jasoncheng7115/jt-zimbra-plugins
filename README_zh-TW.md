@@ -2,7 +2,7 @@
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
-**Zimbra Collaboration** 的外掛集：包含網頁版使用的 zimlet，以及把 Zimbra 與其他系統串接起來的伺服器 extension。每個外掛都有自己的資料夾、說明文件、變更紀錄與版本號。
+**Zimbra Collaboration** 的外掛集：包含網頁版使用的 zimlet，以及把 Zimbra 與其他系統串接起來的伺服器 extension。每個外掛都有自己的資料夾、說明文件、變更記錄與版本號。
 
 **網站：** [https://jasoncheng7115.github.io/jt-zimbra-plugins/](https://jasoncheng7115.github.io/jt-zimbra-plugins/?lang=zh-TW)：所有外掛的介紹、畫面截圖與安裝指令。
 
@@ -10,13 +10,13 @@
 
 | 外掛 | 說明 | 網頁版 | 版本 |
 |---|---|---|---|
-| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_zh-TW.md) | 整合 Proxmox Mail Gateway：在 Zimbra 內以單一登入開啟自己的垃圾郵件隔離區、讀信時顯示 PMG 判定資訊、信任／封鎖寄件者 | Classic | 0.4.8 |
+| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_zh-TW.md) | 整合 Proxmox Mail Gateway：在 Zimbra 內以單一登入開啟自己的垃圾郵件隔離區、讀信時顯示 PMG 判定資訊、信任/封鎖寄件者 | Classic | 0.4.8 |
 
 ## 相容性
 
 | 外掛 | Zimbra | 其他系統 |
 |---|---|---|
-| jt-zbr-pmg | 10.1（已在 10.1.21 OSE 與 NE 測試） | Proxmox Mail Gateway 9.x（已在 9.1.4 測試） |
+| jt-zbr-pmg | 10.1 (已在 10.1.21 OSE 與 NE 測試) | Proxmox Mail Gateway 9.x (已在 9.1.4 測試) |
 
 ## Repo 結構
 
@@ -33,14 +33,14 @@ plugins/<外掛>/
 
 ## 共通說明
 
-- **建置伺服器 extension** 需要 JDK 17，以及從 Zimbra 伺服器（`/opt/zimbra/lib/jars/`）複製的幾個 jar。這些 jar 只用於編譯，不屬於本 repo；各外掛的 README 會列出需要哪些。
+- **建置伺服器 extension** 需要 JDK 17，以及從 Zimbra 伺服器 (`/opt/zimbra/lib/jars/`) 複製的幾個 jar。這些 jar 只用於編譯，不屬於本 repo；各外掛的 README 會列出需要哪些。
 - **開放 zimlet 給使用者**：`zmzimletctl deploy` 會自動在 `default` COS 啟用 zimlet。若要先開放給特定使用者，每次部署後都要把它從 `default` 移除，再於其他 COS 啟用：
   ```
   zmprov mc default -zimbraZimletAvailableZimlets +<zimlet>
   zmprov mc <cos> +zimbraZimletAvailableZimlets +<zimlet>
   zmprov fc zimlet
   ```
-- 安裝或升級伺服器 extension 需要重新啟動 mailboxd（`zmmailboxdctl restart`）。請先在非正式環境測試。
+- 安裝或升級伺服器 extension 需要重新啟動 mailboxd (`zmmailboxdctl restart`)。請先在非正式環境測試。
 
 ## 安全性
 
@@ -48,8 +48,8 @@ plugins/<外掛>/
 
 ## 授權
 
-除非外掛另有說明，皆採用 [GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0-only）。
+除非外掛另有說明，皆採用 [GNU Affero General Public License v3.0](LICENSE)(AGPL-3.0-only)。
 
 ## 免責聲明
 
-本專案與 Synacor, Inc.（Zimbra）及各外掛所串接系統的廠商無任何關聯，亦未獲其背書。所有商標皆屬於各自的所有者。使用風險請自行承擔。
+本專案與 Synacor, Inc.(Zimbra) 及各外掛所串接系統的廠商無任何關聯，亦未獲其背書。所有商標皆屬於各自的所有者。使用風險請自行承擔。
