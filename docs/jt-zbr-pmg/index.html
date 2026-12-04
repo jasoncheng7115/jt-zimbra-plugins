@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-pmg <span class="ver">v0.5.0</span></h1>
+    <h1>jt-zbr-pmg <span class="ver">v0.5.1</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -247,12 +247,12 @@ const T = {
   f1_h: '"Proxmox MG" tab', f1: 'The native PMG quarantine page, embedded in Zimbra with single sign-on. It loads in the background right after the Zimbra login, so the tab opens instantly.',
   f2_h: 'No second login', f2: 'PMG\'s quarantine authentication can stay on <code>ldap</code>, so spam-report mails carry no login tickets.',
   f3_h: 'Verdict bar', f3: 'For mail that passed through PMG: spam score and level, SPF result, sending server, PMG subject tags, and an expandable list of every rule that fired.',
-  f4_h: 'Trust / block senders', f4: 'Add a sender or a whole domain to the user\'s own PMG welcomelist or blocklist — from the verdict bar, the message list context menu (<b>Proxmox MG ▸</b>) or by dragging mail onto the Zimlets panel item. Every action asks first; the bar shows when a sender is already trusted or blocked.',
+  f4_h: 'Trust / block senders', f4: 'Add a sender or a whole domain to the user\'s own PMG welcomelist or blocklist — from the verdict bar, the message list context menu (<b>Proxmox MG</b>) or by dragging mail onto the Zimlets panel item. Every action asks first; the bar shows when a sender is already trusted or blocked.',
   f5_h: 'Your language and theme, automatically', f5: 'PMG opens in the Zimbra UI language (English, Traditional Chinese, Japanese) and in light or dark to match Zimbra — in the Modern web client it also switches when the user does.',
   f6_h: 'New-mail count', f6: 'The tab shows how many new messages arrived in the quarantine since it was last opened.',
   f7_h: 'Works with AD / LDAP', f7: 'Zimbra may authenticate users itself or against Active Directory / LDAP; a PMG LDAP profile is optional. All combinations are tested.',
   f8_h: 'One-line installer', f8: 'One script for PMG and Zimbra: downloads the pre-built package, checks its SHA-256, enrols the Zimbra server with a one-time token. Upgrades keep the configuration.',
-  f9_h: 'Classic and Modern web client', f9: 'One installer for both. In the Modern web client the tab sits next to Mail, the verdict bar above the message, Proxmox MG ▸ in the more menu. Open Source Edition gets the Classic part only.',
+  f9_h: 'Classic and Modern web client', f9: 'One installer for both. In the Modern web client the tab sits next to Mail, the verdict bar above the message, Proxmox MG in the more menu. Open Source Edition gets the Classic part only.',
   s_h: 'Screenshots', s_sub: 'Click a picture to see it large.',
   s_tab: 'The "Proxmox MG" tab: the user\'s own PMG quarantine, already signed in',
   s_clean: 'Verdict bar of a clean message, with Trust / Block / Block domain',
@@ -350,12 +350,12 @@ const T = {
   f1_h: '「Proxmox MG」頁籤', f1: '在 Zimbra 內嵌 PMG 原生的隔離區頁面，單一登入。登入 Zimbra 後即在背景載入，切換到頁籤時立即可用。',
   f2_h: '不必再登入', f2: 'PMG 隔離區的認證方式可以維持 <code>ldap</code>，垃圾郵件報告信中不含任何登入憑證。',
   f3_h: '判定資訊列', f3: '經過 PMG 的郵件會顯示垃圾郵件分數與等級、SPF 結果、寄件伺服器、PMG 加上的主旨標記，並可展開查看所有命中的規則。',
-  f4_h: '信任/封鎖寄件者', f4: '將寄件者或整個網域加入使用者自己在 PMG 的允許名單或封鎖清單：判定資訊列上的按鈕、郵件清單右鍵選單 (<b>Proxmox MG ▸</b>)，或把郵件拖曳到 Zimlet 面板。每個動作都會先確認；寄件者已信任或已封鎖時，資訊列會直接顯示。',
+  f4_h: '信任/封鎖寄件者', f4: '將寄件者或整個網域加入使用者自己在 PMG 的允許名單或封鎖清單：判定資訊列上的按鈕、郵件清單右鍵選單 (<b>Proxmox MG</b>)，或把郵件拖曳到 Zimlet 面板。每個動作都會先確認；寄件者已信任或已封鎖時，資訊列會直接顯示。',
   f5_h: '自動帶入語言與主題', f5: 'PMG 以 Zimbra 的介面語言 (英文、繁體中文、日文) 開啟，淺色/深色也跟著 Zimbra；在 Modern 網頁版，使用者切換主題時 PMG 也會跟著切換。',
   f6_h: '新郵件數量', f6: '頁籤上會顯示自上次開啟後，隔離區新增的郵件數量。',
   f7_h: '支援 AD/LDAP', f7: 'Zimbra 可以用內建認證，或接 Active Directory/LDAP；PMG 的 LDAP 設定檔可有可無。所有組合都已測試。',
   f8_h: '一行安裝', f8: 'PMG 與 Zimbra 共用一支安裝程式：下載預先建置的安裝包並核對 SHA-256，以一次性 token 登記 Zimbra 伺服器。升級會保留設定。',
-  f9_h: 'Classic 與 Modern 網頁版', f9: '同一支安裝程式。在 Modern 網頁版，頁籤在「郵件」旁邊、判定資訊列在信件上方、「更多」選單裡有 Proxmox MG ▸。Open Source Edition 只裝 Classic 的部分。',
+  f9_h: 'Classic 與 Modern 網頁版', f9: '同一支安裝程式。在 Modern 網頁版，頁籤在「郵件」旁邊、判定資訊列在信件上方、「更多」選單裡有 Proxmox MG。Open Source Edition 只裝 Classic 的部分。',
   s_h: '畫面截圖', s_sub: '點圖片可放大檢視。',
   s_tab: '「Proxmox MG」頁籤：已登入狀態的個人 PMG 隔離區',
   s_clean: '正常郵件的判定資訊列，右側為信任/封鎖/封鎖網域',
@@ -410,7 +410,7 @@ const T = {
   sec3_h: '自動輪替', sec3: '用戶端憑證到期前 30 天會建立新金鑰，並以現有金鑰登記；舊金鑰再保留 7 天。',
   sec4_h: '最小權限', sec4: '只能簽發隔離區使用者 ticket，只限 PMG 轉送網域的地址，而且只給已登記的 Zimbra 伺服器上正在登入的帳號。',
   sec5_h: '一次性代碼', sec5: '瀏覽器只會拿到 30 秒內有效的代碼。每次呼叫都需要有效的 Zimbra 工作階段與 CSRF token；管理員代理登入的工作階段會被拒絕。',
-  sec6_h: 'PMG 端沙箱', sec6: '每個連線一個短暫的程序，沒有 Linux capabilities，除了自己的狀態目錄外檔案系統唯讀，並有系統呼叫過濾。',
+  sec6_h: 'PMG 端沙箱', sec6: '每個連線一個短暫的程序，沒有 Linux capabilities，除了自己的狀態目錄外檔案系統唯讀，並有系統呼叫篩選。',
   sec7_h: '稽核記錄', sec7: 'PMG 把每個請求、拒絕、登記與金鑰輪替寫入 syslog (<code>jt-zbr-pmg</code>)；Zimbra 寫入 <code>mailbox.log</code>。',
   sec8_h: '下載核對', sec8: '安裝程式在安裝任何東西之前，會先核對安裝包的 SHA-256。',
   sec_policy: '安全政策', lb_open: '在新分頁開啟', close: '關閉',
@@ -453,12 +453,12 @@ const T = {
   f1_h: '「Proxmox MG」タブ', f1: 'PMG 本来の隔離エリア画面をシングルサインオンで Zimbra 内に表示します。Zimbra へのログイン直後にバックグラウンドで読み込むため、タブはすぐに開きます。',
   f2_h: '再ログイン不要', f2: 'PMG の隔離エリア認証は <code>ldap</code> のままにできるため、迷惑メールレポートにログイン用チケットは含まれません。',
   f3_h: '判定バー', f3: 'PMG を経由したメールについて、迷惑メールスコアと判定、SPF の結果、送信サーバー、PMG が付けた件名タグを表示し、該当したすべてのルールを展開して確認できます。',
-  f4_h: '送信者の信頼/ブロック', f4: '送信者またはドメイン全体を、ユーザー自身の PMG 許可リスト/ブロックリストに追加：判定バーのボタン、メール一覧の右クリックメニュー（<b>Proxmox MG ▸</b>）、または Zimlet パネルへのドラッグ。どの操作も先に確認し、信頼/ブロック済みの送信者は判定バーに表示します。',
+  f4_h: '送信者の信頼/ブロック', f4: '送信者またはドメイン全体を、ユーザー自身の PMG 許可リスト/ブロックリストに追加：判定バーのボタン、メール一覧の右クリックメニュー（<b>Proxmox MG</b>）、または Zimlet パネルへのドラッグ。どの操作も先に確認し、信頼/ブロック済みの送信者は判定バーに表示します。',
   f5_h: '言語とテーマを自動で引き継ぎ', f5: 'PMG は Zimbra の表示言語（英語・繁体字中国語・日本語）で開き、ライト/ダークも Zimbra に合わせます。Modern Web クライアントでは、ユーザーが切り替えると PMG も切り替わります。',
   f6_h: '新着件数', f6: '前回タブを開いて以降に隔離エリアへ届いたメール数をタブに表示します。',
   f7_h: 'AD/LDAP に対応', f7: 'Zimbra は内部認証でも Active Directory/LDAP 認証でもかまいません。PMG の LDAP プロファイルは任意です。すべての組み合わせを検証済みです。',
   f8_h: '1 行インストール', f8: 'PMG と Zimbra で共通のスクリプト：ビルド済みパッケージをダウンロードして SHA-256 を検証し、ワンタイムトークンで Zimbra サーバーを登録します。アップグレードでも設定を保持します。',
-  f9_h: 'Classic と Modern Web クライアント', f9: 'インストーラーは 1 つ。Modern Web クライアントではタブは「メール」の隣、判定バーはメールの上、「その他」メニューに Proxmox MG ▸。Open Source Edition には Classic の部分だけが入ります。',
+  f9_h: 'Classic と Modern Web クライアント', f9: 'インストーラーは 1 つ。Modern Web クライアントではタブは「メール」の隣、判定バーはメールの上、「その他」メニューに Proxmox MG。Open Source Edition には Classic の部分だけが入ります。',
   s_h: 'スクリーンショット', s_sub: '画像をクリックすると拡大表示します。',
   s_tab: '「Proxmox MG」タブ：ログイン済みの自分の PMG 隔離エリア',
   s_clean: '正常なメールの判定バーと「信頼/ブロック/ドメインをブロック」',

@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.5.0
+# jt-zbr-pmg v0.5.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -20,13 +20,13 @@ without logging in to PMG a second time.
 - **Verdict bar in the reading pane** — for mail that passed through PMG: spam score and level, SPF result,
   sending server, PMG subject tags, and an expandable list of every rule that fired.
 - **Trust / block senders** — add a sender or a whole domain to the user's own PMG welcomelist or blocklist from
-  the verdict bar, from the message list context menu (**Proxmox MG ▸**), or by dragging mail onto the
+  the verdict bar, from the message list context menu (**Proxmox MG**), or by dragging mail onto the
   "Proxmox MG" item in the Zimlets panel.
   - Every action asks for confirmation first, with "Cancel" focused, so a misclick changes nothing.
   - The verdict bar shows whether the sender or its domain is already trusted or blocked, and the buttons turn into
     **Untrust** / **Unblock**. The dialog says when an address moves from one list to the other.
 - **Classic and Modern web client** — one installer for both. In the Modern web client the "Proxmox MG" tab sits next to
-  "Mail", the verdict bar is above the message body, and **Proxmox MG ▸** is in the message "more" menu. The Modern part
+  "Mail", the verdict bar is above the message body, and **Proxmox MG** is in the message "more" menu. The Modern part
   is installed only where the Modern web client exists (Network Edition); Open Source Edition gets the Classic part.
 - **User interface in three languages**: English, 繁體中文, 日本語.
 
@@ -97,7 +97,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -105,7 +105,7 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <fingerprint> --all-cos
 ```
 It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key never

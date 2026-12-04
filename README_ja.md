@@ -10,7 +10,7 @@
 
 | プラグイン | 説明 | Web クライアント | バージョン |
 |---|---|---|---|
-| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_ja.md) | Proxmox Mail Gateway 連携：自分の迷惑メール隔離エリアをシングルサインオンで Zimbra 内に表示、閲覧ウィンドウに PMG の判定バーを表示、送信者の信頼/ブロック | Classic・Modern | 0.5.0 |
+| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_ja.md) | Proxmox Mail Gateway 連携：自分の迷惑メール隔離エリアをシングルサインオンで Zimbra 内に表示、閲覧ウィンドウに PMG の判定バーを表示、送信者の信頼/ブロック | Classic・Modern | 0.5.1 |
 
 ## 互換性
 

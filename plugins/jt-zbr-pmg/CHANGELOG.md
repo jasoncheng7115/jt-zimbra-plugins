@@ -2,12 +2,22 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.5.1
+
+- Fixed: **Untrust / Unblock** failed with "Could not update the PMG list" (the extension removed entries from PMG's
+  lists the wrong way).
+- Fixed: in the Modern web client the confirmation dialog and the notices did not appear (the Modern client limits zimlet
+  styles to the zimlet's own places on the page).
+- Classic web client: in the confirmation dialog Enter now means "No", and "No" has the focus.
+- The confirm button names the action (Untrust, Unblock).
+- Extension 0.5.1 — upgrading restarts mailboxd once. After upgrading, users reload the web client.
+
 ## 0.5.0
 
 - **Modern web client** (Zimbra Network Edition): the same features as in the Classic web client.
   - "Proxmox MG" tab next to "Mail": the user's own PMG quarantine, signed in without a second login, with the count of
     new quarantined mail.
-  - Verdict bar above the message body, and **Proxmox MG ▸** in the message "more" menu.
+  - Verdict bar above the message body, and **Proxmox MG** in the message "more" menu.
   - PMG opens in the user's language, and in light or dark to match Zimbra — also when the user switches while the tab
     is open.
   - Written for the objects the Modern client gives every zimlet: no build tools, no npm packages.
@@ -82,7 +92,7 @@
 - Trust sender, block sender, block sender domain; buttons collapse to icons when the pane is narrow.
 
 ### Other entry points
-- Message list context menu **Proxmox MG ▸** (trust / block sender or domain, several messages at once).
+- Message list context menu **Proxmox MG** (trust / block sender or domain, several messages at once).
 - "Proxmox MG" item in the Zimlets panel: open the quarantine, reload, source code; drop mail on it to block the sender.
 
 ### Server side

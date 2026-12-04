@@ -228,7 +228,7 @@ zimlet(function (context) {
 				'<div class="jtzbrpmg-modal-head" id="jtzbrpmg-mt"><span class="jtzbrpmg-tabicon"></span></div>' +
 				'<div class="jtzbrpmg-modal-body" id="jtzbrpmg-mb"></div>' +
 				'<div class="jtzbrpmg-modal-btns"><button type="button" class="jtzbrpmg-mbtn jtzbrpmg-mbtn-cancel"></button>' +
-				'<button type="button" class="jtzbrpmg-mbtn jtzbrpmg-mbtn-' + (verb === 'block' ? 'bad' : 'ok') + '"></button></div></div>';
+				'<button type="button" class="jtzbrpmg-mbtn jtzbrpmg-mbtn-' + (verb === 'block' ? 'bad' : verb === 'welcome' ? 'ok' : 'neutral') + '"></button></div></div>';
 			back.querySelector('.jtzbrpmg-modal-head').appendChild(document.createTextNode(t('confirmTitle')));
 			// the message: texts from our own translations, the address escaped; <br> becomes a line break
 			var body = back.querySelector('.jtzbrpmg-modal-body');
@@ -236,9 +236,9 @@ zimlet(function (context) {
 				if (i) { body.appendChild(document.createElement('br')); }
 				body.appendChild(document.createTextNode(line));
 			});
-			var cancel = back.querySelector('.jtzbrpmg-mbtn-cancel'), ok = back.querySelector('.jtzbrpmg-mbtn-ok, .jtzbrpmg-mbtn-bad');
+			var cancel = back.querySelector('.jtzbrpmg-mbtn-cancel'), ok = back.querySelector('.jtzbrpmg-mbtn:not(.jtzbrpmg-mbtn-cancel)');
 			cancel.textContent = t('btnCancel');
-			ok.textContent = t(verb === 'block' ? 'btnDoBlock' : 'btnDoTrust');
+			ok.textContent = t({ block: 'btnDoBlock', welcome: 'btnDoTrust', unblock: 'btnDoUnblock', unwelcome: 'btnDoUntrust' }[verb]);
 			function close(v) {
 				document.removeEventListener('keydown', onKey, true);
 				if (back.parentNode) { back.parentNode.removeChild(back); }
@@ -497,24 +497,20 @@ zimlet(function (context) {
 				}))) : null);
 	}
 
-	/* ---- "Proxmox MG ▸" in the message "more" menu ------------------------------------------------------------ */
+	/* ---- trust / block in the message "more" menu ----------------------------------------------------------- */
+	// Four plain items with the PMG icon. A nested submenu ends up behind the main menu when the menu is long.
 	function MoreMenu(props) {
 		var sender = senderOf(props.emailData);
 		if (!sender || !zc.ActionMenuItem) { return null; }
 		var Item = zc.ActionMenuItem;
+		var icon = function () { return h('span', { class: 'jtzbrpmg-tabicon', 'aria-hidden': 'true' }); };
 		var items = [
-			h(Item, { onClick: function () { listAction('welcome', [sender]); } }, t('trustSender')),
-			h(Item, { onClick: function () { listAction('welcome', [domainPattern(sender)], sender); } }, t('trustDomain')),
-			h(Item, { onClick: function () { listAction('block', [sender]); } }, t('blockSender')),
-			h(Item, { onClick: function () { listAction('block', [domainPattern(sender)], sender); } }, t('blockDomain'))
+			h(Item, { icon: icon(), onClick: function () { listAction('welcome', [sender]); } }, t('trustSender')),
+			h(Item, { icon: icon(), onClick: function () { listAction('welcome', [domainPattern(sender)], sender); } }, t('trustDomain')),
+			h(Item, { icon: icon(), onClick: function () { listAction('block', [sender]); } }, t('blockSender')),
+			h(Item, { icon: icon(), onClick: function () { listAction('block', [domainPattern(sender)], sender); } }, t('blockDomain'))
 		];
-		if (zc.NestedActionMenuItem) {
-			// same props as Zimbra's own zimlets: opens to the right, aligned to the bottom, items in a group
-			var group = zc.ActionMenuGroup ? h(zc.ActionMenuGroup, null, items) : items;
-			return h(zc.NestedActionMenuItem, { anchor: 'bottom', position: 'right', title: t('menuTitle'),
-				icon: h('span', { class: 'jtzbrpmg-tabicon', 'aria-hidden': 'true' }) }, group);
-		}
-		return items;
+		return zc.ActionMenuGroup ? h(zc.ActionMenuGroup, null, items) : items;
 	}
 
 	/* ---- styles ------------------------------------------------------------------------------------------------- */
@@ -528,8 +524,14 @@ zimlet(function (context) {
 		context.plugins.register('slot::action-menu-mail-more', MoreMenu);
 		applyThemeClass();
 		onThemeChange(function () { setTimeout(applyThemeClass, 50); });
-		if (context.styles && context.styles.set) { context.styles.set(CSS); }
-		else { var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); }
+		// our own <style> in the page: the Modern client scopes zimlet styles to the zimlet slots, and the confirmation
+		// dialog and the notices live directly in <body>
+		if (!document.getElementById('jtzbrpmg-css')) {
+			var st = document.createElement('style');
+			st.id = 'jtzbrpmg-css';
+			st.textContent = CSS;
+			document.head.appendChild(st);
+		}
 		setTimeout(refreshBadge, BADGE_FIRST_MS);
 		setInterval(refreshBadge, BADGE_POLL_MS);
 	};

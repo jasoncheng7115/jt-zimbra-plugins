@@ -103,7 +103,8 @@ final class PmgClient {
     /** Removes a sender from the user's own PMG welcomelist ("unwelcome") or blocklist ("unblock"). */
     static void removeFromList(Config cfg, String email, String verb, String sender) throws Exception {
         String list = "unblock".equals(verb) ? "blocklist" : "welcomelist";
-        rest(cfg, email, "DELETE", "/quarantine/" + list + "/" + URLEncoder.encode(sender, "UTF-8").replace("+", "%20"), null);
+        // PMG: DELETE /quarantine/<list> with the address as a parameter (not in the path)
+        rest(cfg, email, "DELETE", "/quarantine/" + list + "?address=" + URLEncoder.encode(sender, "UTF-8"), null);
     }
 
     /**

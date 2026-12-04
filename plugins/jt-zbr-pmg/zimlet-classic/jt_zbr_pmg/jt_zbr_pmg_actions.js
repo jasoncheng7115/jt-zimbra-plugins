@@ -117,15 +117,35 @@ JtZbrPmg.prototype._confirmList = function(verb, list, current) {
 	var dlg = appCtxt.getYesNoMsgDialog();
 	dlg.reset();
 	dlg.setMessage(AjxMessageFormat.format(this.getMessage(key), [shown]), DwtMessageDialog.WARNING_STYLE);
+	// Enter = "No" and the focus on "No", so a stray Enter changes nothing. The dialog is Zimbra's shared one:
+	// put Enter back on "Yes" when it closes.
+	var restore = function() {
+		if (dlg.associateEnterWithButton) {
+			dlg.associateEnterWithButton(DwtDialog.YES_BUTTON);
+		}
+	};
 	dlg.registerCallback(DwtDialog.YES_BUTTON, function() {
+		restore();
 		dlg.popdown();
 		this._doListAction(verb, list);
 	}, this);
+	dlg.registerCallback(DwtDialog.NO_BUTTON, function() {
+		restore();
+		dlg.popdown();
+	}, this);
+	if (dlg.associateEnterWithButton) {
+		dlg.associateEnterWithButton(DwtDialog.NO_BUTTON);
+	}
 	dlg.popup();
-	// "No" has the focus, so a stray Enter does not change anything
 	var no = dlg.getButton && dlg.getButton(DwtDialog.NO_BUTTON);
-	if (no && no.focus) {
-		no.focus();
+	if (no) {
+		try {
+			appCtxt.getKeyboardMgr().grabFocus(no);
+		} catch (e) {
+			if (no.focus) {
+				no.focus();
+			}
+		}
 	}
 };
 

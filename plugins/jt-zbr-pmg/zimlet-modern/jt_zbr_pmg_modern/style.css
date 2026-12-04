@@ -97,6 +97,7 @@ html.jtzbrpmg-dark .jtzbrpmg-v-toggle { color: #8ab4f8; }
 .jtzbrpmg-mbtn:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
 .jtzbrpmg-mbtn-ok { background: #2e7d32; border-color: #2e7d32; color: #fff; }
 .jtzbrpmg-mbtn-bad { background: #c62828; border-color: #c62828; color: #fff; }
+.jtzbrpmg-mbtn-neutral { background: #1a5fb4; border-color: #1a5fb4; color: #fff; }
 html.jtzbrpmg-dark .jtzbrpmg-modal { background: #2a2c30; color: #e3e5e8; }
 html.jtzbrpmg-dark .jtzbrpmg-modal-btns { background: #232529; border-top-color: #3a3d42; }
 html.jtzbrpmg-dark .jtzbrpmg-mbtn-cancel { background: #2c2e33; color: #e3e5e8; border-color: #474b52; }

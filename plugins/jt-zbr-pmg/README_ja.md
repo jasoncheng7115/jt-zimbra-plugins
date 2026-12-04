@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.5.0
+# jt-zbr-pmg v0.5.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -14,10 +14,10 @@
   - **PMG はユーザーの言語とテーマを自動で引き継ぎます**：Zimbra の表示言語（英語・繁体字中国語・日本語）とライト/ダークの外観を PMG に渡します。Modern Web クライアントでライト/ダークを切り替えると、PMG も切り替わります。
   - 前回タブを開いて以降に隔離エリアへ届いたメール数をタブに表示します。
 - **閲覧ウィンドウの判定バー**：PMG を経由したメールについて、迷惑メールスコアと判定、SPF の結果、送信サーバー、PMG が付けた件名タグを表示し、該当したすべてのルールを展開して確認できます。
-- **送信者の信頼/ブロック**：送信者またはドメイン全体を、ユーザー自身の PMG 許可リスト/ブロックリストに追加できます。判定バーのボタン、メール一覧の右クリックメニュー（**Proxmox MG ▸**）、または Zimlet パネルの「Proxmox MG」へのドラッグで操作します。
+- **送信者の信頼/ブロック**：送信者またはドメイン全体を、ユーザー自身の PMG 許可リスト/ブロックリストに追加できます。判定バーのボタン、メール一覧の右クリックメニュー（**Proxmox MG**）、または Zimlet パネルの「Proxmox MG」へのドラッグで操作します。
   - どの操作も先に確認します。「キャンセル」にフォーカスがあるため、誤操作しても変更されません。
   - 判定バーには送信者やドメインがすでに信頼/ブロック済みかを表示し、ボタンは「**信頼を解除**」「**ブロックを解除**」に変わります。アドレスが一方のリストからもう一方へ移る場合は、確認画面で説明します。
-- **Classic と Modern Web クライアント**：インストーラーは 1 つです。Modern Web クライアントでは「Proxmox MG」タブが「メール」の隣にあり、判定バーはメール本文の上、メールの「その他」メニューに **Proxmox MG ▸** があります。Modern の部分は Modern Web クライアントがあるサーバー（Network Edition）にだけインストールされ、Open Source Edition には Classic の部分だけが入ります。
+- **Classic と Modern Web クライアント**：インストーラーは 1 つです。Modern Web クライアントでは「Proxmox MG」タブが「メール」の隣にあり、判定バーはメール本文の上、メールの「その他」メニューに **Proxmox MG** があります。Modern の部分は Modern Web クライアントがあるサーバー（Network Edition）にだけインストールされ、Open Source Edition には Classic の部分だけが入ります。
 - **画面は 3 言語に対応**：English、繁體中文、日本語。
 
 ## スクリーンショット
@@ -80,14 +80,14 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 **1. PMG ホストで**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 PMG 側コンポーネントをインストールし、`jt-zbr-pmg check`（[PMG の前提条件](#pmg-の前提条件)を参照）を実行して、手順 2 で実行するコマンド（1 時間有効なワンタイムトークン付き）を表示します。
 
 **2. Zimbra サーバーで**：手順 1 で表示されたコマンドを貼り付けます。例：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <フィンガープリント> --all-cos
 ```
 まずフィンガープリント（`--pmg-fp`）で PMG の証明書を確認し、このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンで PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。

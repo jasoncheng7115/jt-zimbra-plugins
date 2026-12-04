@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.5.0
+# jt-zbr-pmg v0.5.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -14,10 +14,10 @@
   - **PMG 自動帶入使用者的語言與主題**：Zimbra 的介面語言 (英文、繁體中文、日文) 與淺色/深色外觀會傳給 PMG；在 Modern 網頁版切換淺色/深色時，PMG 也會跟著切換。
   - 頁籤上會顯示自上次開啟後，隔離區新增的郵件數量。
 - **讀信時顯示判定資訊列**：經過 PMG 的郵件會顯示垃圾郵件分數與等級、SPF 結果、寄件伺服器、PMG 加上的主旨標記，並可展開查看所有命中的規則。
-- **信任/封鎖寄件者**：可將寄件者或整個網域加入使用者自己在 PMG 的允許名單或封鎖清單。操作方式有三種：判定資訊列上的按鈕、郵件清單右鍵選單 (**Proxmox MG ▸**)，或把郵件拖曳到 Zimlet 面板的「Proxmox MG」。
+- **信任/封鎖寄件者**：可將寄件者或整個網域加入使用者自己在 PMG 的允許名單或封鎖清單。操作方式有三種：判定資訊列上的按鈕、郵件清單右鍵選單 (**Proxmox MG**)，或把郵件拖曳到 Zimlet 面板的「Proxmox MG」。
   - 每個動作都會先確認，預設停在「取消」，誤按也不會變更。
   - 判定資訊列會顯示寄件者或其網域是否已信任或已封鎖，按鈕也會變成「**取消信任**」、「**解除封鎖**」。地址要從一份清單移到另一份時，確認視窗會說明。
-- **Classic 與 Modern 網頁版**：同一支安裝程式。在 Modern 網頁版，「Proxmox MG」頁籤在「郵件」旁邊，判定資訊列在信件內文上方，信件「更多」選單裡有 **Proxmox MG ▸**。Modern 的部分只會安裝在有 Modern 網頁版的伺服器 (Network Edition)；Open Source Edition 只裝 Classic 的部分。
+- **Classic 與 Modern 網頁版**：同一支安裝程式。在 Modern 網頁版，「Proxmox MG」頁籤在「郵件」旁邊，判定資訊列在信件內文上方，信件「更多」選單裡有 **Proxmox MG**。Modern 的部分只會安裝在有 Modern 網頁版的伺服器 (Network Edition)；Open Source Edition 只裝 Classic 的部分。
 - **介面支援三種語言**：English、繁體中文、日本語。
 
 ## 畫面截圖
@@ -80,14 +80,14 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。
@@ -102,7 +102,7 @@ Zimbra 的判定資訊列顯示的是 PMG 對這封信的判定結果。PMG 可�
 
 但很多 Zimbra 伺服器本身也有啟用 antispam (amavis 搭配 SpamAssassin，預設就是開啟的)。amavis 在加上自己的垃圾郵件標頭之前，會**先刪除信件中所有既有的 `X-Spam-*` 標頭**，PMG 的 `X-SPAM-LEVEL` 也會一起被刪掉。在這種伺服器上，判定資訊就不見了，資訊列也無法顯示。
 
-因此安裝程式會在 PMG 的 **Modify Header** 規則多加一個動作：把同樣的資訊再寫一次，名稱改為 amavis 不會處理的 `X-PMG-Spam-Info`。這只是多加一個標頭，不會改變 PMG 的過濾、隔離或放行方式。如果沒有這條規則，PMG 原本就不會加任何垃圾郵件資訊，安裝程式會另外建立一條只加這個標頭的收信規則。若想自行處理，安裝時加上 `--no-header`；之後可以執行 `jt-zbr-pmg add-header` 補上，或在 PMG 管理介面 (Mail Filter → Rules) 刪除這個動作。只有加上標頭之後收到的郵件才會顯示資訊列。
+因此安裝程式會在 PMG 的 **Modify Header** 規則多加一個動作：把同樣的資訊再寫一次，名稱改為 amavis 不會處理的 `X-PMG-Spam-Info`。這只是多加一個標頭，不會改變 PMG 的篩選、隔離或放行方式。如果沒有這條規則，PMG 原本就不會加任何垃圾郵件資訊，安裝程式會另外建立一條只加這個標頭的收信規則。若想自行處理，安裝時加上 `--no-header`；之後可以執行 `jt-zbr-pmg add-header` 補上，或在 PMG 管理介面 (Mail Filter → Rules) 刪除這個動作。只有加上標頭之後收到的郵件才會顯示資訊列。
 
 ### PMG 上的前提條件
 
@@ -165,12 +165,12 @@ PMG 隔離區的驗證模式 (`ticket`、`ldap`、`ldapticket`) 不影響外掛�
 | 伺服器/連接埠 | Zimbra LDAP 伺服器，389 (或 LDAPS) |
 | Base DN | `ou=people,dc=example,dc=com` (Zimbra 網域；每個網域一個設定檔) |
 | Bind 帳號 | `uid=zmpostfix,cn=appaccts,cn=zimbra`；密碼：在 Zimbra 上執行 `zmlocalconfig -s ldap_postfix_password` |
-| 過濾條件 | `(&(objectClass=zimbraAccount)(zimbraMailStatus=enabled))`，會排除已關閉的帳號。這個帳號讀不到 `zimbraAccountStatus`，用該屬性過濾會一個都查不到 |
+| 篩選條件 | `(&(objectClass=zimbraAccount)(zimbraMailStatus=enabled))`，會排除已關閉的帳號。這個帳號讀不到 `zimbraAccountStatus`，用該屬性篩選會一個都查不到 |
 | 帳號屬性/郵件屬性 | `uid`/`mail` (包含主要地址與別名) |
 
-**接 Active Directory 的 PMG LDAP 設定檔**：帳號屬性 `sAMAccountName`、郵件屬性 `mail, proxyAddresses`、過濾條件 `(objectClass=user)`、以一般網域使用者 bind、Base DN 為使用者所在的 OU。網域控制站通常要求 LDAPS 或 StartTLS (模式 `ldaps`/`ldap+starttls`)。
+**接 Active Directory 的 PMG LDAP 設定檔**：帳號屬性 `sAMAccountName`、郵件屬性 `mail, proxyAddresses`、篩選條件 `(objectClass=user)`、以一般網域使用者 bind、Base DN 為使用者所在的 OU。網域控制站通常要求 LDAPS 或 StartTLS (模式 `ldaps`/`ldap+starttls`)。
 
-新增或修改 LDAP 設定檔後，請同步 (PMG 管理介面 → Configuration → LDAP → Sync)，並重新載入過濾程式：`systemctl reload pmg-smtp-filter`。PMG 在信件進來的當下，依過濾程式上次啟動時載入的設定檔決定信件屬於哪個帳號；之前收到的信仍歸在原本的地址。
+新增或修改 LDAP 設定檔後，請同步 (PMG 管理介面 → Configuration → LDAP → Sync)，並重新載入篩選程式：`systemctl reload pmg-smtp-filter`。PMG 在信件進來的當下，依篩選程式上次啟動時載入的設定檔決定信件屬於哪個帳號；之前收到的信仍歸在原本的地址。
 
 ## 升級
 
