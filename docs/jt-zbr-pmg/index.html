@@ -105,27 +105,42 @@ iframe  ─▶ PMG :8007 /sso?c=&lt;one-time code&gt; → PMG sets its login coo
 </div></section>
 
 <section id="auth" class="alt"><div class="wrap">
-  <h2 data-t="a_h"></h2><p class="sub" data-t="a_sub"></p>
-  <div class="tbl-wrap"><table class="tbl">
-    <thead><tr><th data-t="a_c1"></th><th data-t="a_c2"></th><th data-t="a_c3"></th><th data-t="a_c4"></th><th data-t="a_c5"></th></tr></thead>
-    <tbody>
-      <tr><td data-t="a_int"></td><td data-t="a_none"></td><td class="ok" data-t="a_r1c3"></td><td class="no" data-t="a_no"></td><td class="no" data-t="a_nologin"></td></tr>
-      <tr><td data-t="a_int"></td><td>Zimbra LDAP</td><td class="ok" data-t="a_works"></td><td class="ok" data-t="a_yes"></td><td data-t="a_r2c5"></td></tr>
-      <tr><td data-t="a_ext"></td><td data-t="a_none"></td><td class="ok" data-t="a_r3c3"></td><td class="no" data-t="a_no"></td><td class="no" data-t="a_nologin"></td></tr>
-      <tr><td data-t="a_ext"></td><td data-t="a_same"></td><td class="ok" data-t="a_works"></td><td class="ok" data-th="a_r4c4"></td><td data-t="a_r4c5"></td></tr>
-      <tr><td data-t="a_ext"></td><td data-th="a_r5c2"></td><td class="ok" data-th="a_r5c3"></td><td class="no" data-t="a_no"></td><td class="no" data-t="a_nologin"></td></tr>
-      <tr><td data-t="a_ext"></td><td>Zimbra LDAP</td><td class="ok" data-t="a_works"></td><td class="ok" data-t="a_yes"></td><td class="warn" data-th="a_r6c5"></td></tr>
-      <tr><td data-t="a_any"></td><td data-th="a_r7c2"></td><td class="ok" data-t="a_r7c3"></td><td class="ok" data-t="a_yes"></td><td class="warn" data-th="a_r7c5"></td></tr>
-    </tbody>
-  </table></div>
-  <p class="note" data-th="a_note"></p>
-  <div class="reccard">
-    <h3 data-t="r_h"></h3>
-    <ul class="ticks recgrid">
-      <li data-th="r1"></li><li data-th="r2"></li><li data-th="r3"></li><li data-th="r4"></li><li data-th="r5"></li><li data-th="r6"></li>
-    </ul>
+  <h2 data-t="au_h"></h2><p class="sub" data-t="au_sub"></p>
+  <div class="grid three scen">
+    <div class="card"><span class="rec" data-t="au_rec"></span>
+      <h3><span class="ic">Z</span><span data-t="au1_h"></span></h3>
+      <p class="do" data-th="au1_do"></p>
+      <ul class="ticks"><li data-t="au_alias_yes"></li><li data-t="au1_direct"></li></ul></div>
+    <div class="card"><span class="rec" data-t="au_rec"></span>
+      <h3><span class="ic">AD</span><span data-t="au2_h"></span></h3>
+      <p class="do" data-th="au2_do"></p>
+      <ul class="ticks"><li data-t="au2_alias"></li><li data-t="au2_direct"></li></ul></div>
+    <div class="card">
+      <h3><span class="ic">0</span><span data-t="au3_h"></span></h3>
+      <p class="do" data-th="au3_do"></p>
+      <ul class="ticks"><li data-t="au3_ok"></li><li class="minus" data-t="au3_alias"></li><li class="minus" data-t="au3_direct"></li></ul></div>
   </div>
-  <p class="note"><a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-pmg/README.md" data-doc="plugins/jt-zbr-pmg/README" data-t="a_more"></a></p>
+  <div class="terms"><p data-th="au_terms1"></p><p data-th="au_terms2"></p></div>
+  <div class="avoid"><h3 data-t="av_h"></h3>
+    <ul><li data-th="av1"></li><li data-th="av2"></li></ul></div>
+  <details class="tech"><summary data-t="au_tech"></summary>
+    <p class="note" data-t="au_tech_sub"></p>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th data-t="a_c1"></th><th data-t="a_c2"></th><th data-t="a_c3"></th><th data-t="a_c4"></th><th data-t="a_c5"></th></tr></thead>
+      <tbody>
+        <tr><td data-t="a_int"></td><td data-t="a_none"></td><td class="ok" data-t="a_r1c3"></td><td class="no" data-t="a_no"></td><td class="no" data-t="a_nologin"></td></tr>
+        <tr><td data-t="a_int"></td><td>Zimbra LDAP</td><td class="ok" data-t="a_works"></td><td class="ok" data-t="a_yes"></td><td data-t="a_r2c5"></td></tr>
+        <tr><td data-t="a_ext"></td><td data-t="a_none"></td><td class="ok" data-t="a_r3c3"></td><td class="no" data-t="a_no"></td><td class="no" data-t="a_nologin"></td></tr>
+        <tr><td data-t="a_ext"></td><td data-t="a_same"></td><td class="ok" data-t="a_works"></td><td class="ok" data-th="a_r4c4"></td><td data-t="a_r4c5"></td></tr>
+        <tr><td data-t="a_ext"></td><td data-th="a_r5c2"></td><td class="ok" data-th="a_r5c3"></td><td class="no" data-t="a_no"></td><td class="no" data-t="a_nologin"></td></tr>
+        <tr><td data-t="a_ext"></td><td>Zimbra LDAP</td><td class="ok" data-t="a_works"></td><td class="ok" data-t="a_yes"></td><td class="warn" data-th="a_r6c5"></td></tr>
+        <tr><td data-t="a_any"></td><td data-th="a_r7c2"></td><td class="ok" data-t="a_r7c3"></td><td class="ok" data-t="a_yes"></td><td class="warn" data-th="a_r7c5"></td></tr>
+      </tbody>
+    </table></div>
+    <p class="note" data-th="a_note"></p>
+    <p class="note" data-th="r6"></p>
+    <p class="note"><a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-pmg/README.md" data-doc="plugins/jt-zbr-pmg/README" data-t="a_more"></a></p>
+  </details>
 </div></section>
 
 <section id="req"><div class="wrap">
@@ -232,7 +247,6 @@ const T = {
   h3_h: 'User\'s own ticket', h3: 'Count, welcomelist and blocklist go through PMG\'s REST API with the user\'s own ticket.',
   h4_h: 'One-time code', h4: 'The tab opens PMG (port 8007) with a code valid for 30 seconds; PMG sets its login cookie and shows its quarantine page.',
   h_note: 'Only quarantine-user (quser) tickets can be created; PMG\'s ticket signing key never leaves PMG.',
-  a_h: 'Authentication: Zimbra, AD / LDAP and PMG', a_sub: 'The plugin never handles passwords — the identity comes from the Zimbra session. What differs is PMG\'s LDAP profile. Tested with Zimbra 10.1.21, PMG 9.1, and Samba as Active Directory and as external LDAP server.',
   a_c1: 'Zimbra authentication', a_c2: 'PMG LDAP profile', a_c3: 'Proxmox MG tab, count, trust / block', a_c4: 'Aliases merged', a_c5: 'Direct PMG login (outside Zimbra)',
   a_int: 'Internal', a_ext: 'External AD / LDAP', a_any: 'Any', a_none: 'None', a_same: 'The same AD / LDAP',
   a_works: 'Works', a_yes: 'Yes', a_no: 'No', a_nologin: 'Not possible',
@@ -243,17 +257,11 @@ const T = {
   a_r7c2: 'Zimbra LDAP <b>and</b> AD with the same addresses', a_r7c3: 'Works (fixed profile order)',
   a_r7c5: '⚠️ PMG checks the password against a random profile on each login; <code>jt-zbr-pmg check</code> warns',
   a_note: 'PMG\'s quarantine authentication mode (<code>ticket</code>, <code>ldap</code>, <code>ldapticket</code>) does not affect the plugin; all three were tested. The PMG LDAP profile is used to merge a user\'s aliases into one quarantine and to check the password when a user opens PMG\'s quarantine directly.',
-  r_h: 'Recommendations',
-  r1: 'Zimbra with internal authentication: a PMG LDAP profile for the <b>Zimbra LDAP</b> server.',
-  r2: 'Zimbra with external AD / LDAP: a PMG LDAP profile for <b>the same AD / LDAP</b> server — one password everywhere.',
-  r3: 'Simplest: <b>no</b> PMG LDAP profile. The quarantine opens only from Zimbra; aliases are not merged.',
-  r4: 'Zimbra LDAP profile although Zimbra uses AD: remove the old local passwords with <code>zmprov ma user@example.com userPassword ""</code>.',
-  r5: 'Keep every address in <b>one</b> LDAP profile only.',
   r6: 'After changing a profile: Sync in the PMG GUI, then <code>systemctl reload pmg-smtp-filter</code>.',
   a_more: 'Recommended LDAP profile settings for Zimbra LDAP and Active Directory: README →',
   q_h: 'Requirements', q_sub: 'Zimbra 10.1 (Classic web client) and Proxmox Mail Gateway 9.x.',
   q1_h: 'Before you install',
-  q1a: 'Zimbra Collaboration 10.1 — tested with 10.1.21 Open Source Edition and Network Edition.',
+  q1a: 'Zimbra Collaboration 10.1 — tested with Open Source Edition 10.1.21 and Network Edition 10.1.21 and 10.1.22.',
   q1b: 'Proxmox Mail Gateway 9.x — tested with 9.1.4. The mail domains are relay domains in PMG.',
   q1c: 'PMG\'s HTTPS certificate is trusted by the users\' <b>browsers</b> (ACME / Let\'s Encrypt or a company CA). The Zimbra server itself also works with PMG\'s default self-signed certificate.',
   q1d: 'Zimbra and PMG under the <b>same site</b> (e.g. <code>mail.example.com</code> and <code>pmg.example.com</code>), so PMG\'s login cookie works inside Zimbra.',
@@ -287,6 +295,29 @@ const T = {
   sec8_h: 'Checked downloads', sec8: 'The installer verifies the SHA-256 of the release package before installing anything.',
   sec_policy: 'Security policy', lb_open: 'Open in new tab', close: 'Close',
   disc: 'Disclaimer: jt-zbr-pmg is provided "as is", without warranty of any kind (AGPL-3.0, sections 15 and 16). Not affiliated with or endorsed by Synacor, Inc. (Zimbra) or Proxmox Server Solutions GmbH; Zimbra and Proxmox are trademarks of their respective owners. Test in a non-production environment first.',
+  au_h: 'Zimbra signs in with AD or LDAP? It works the same',
+  au_sub: 'The plugin never sees a password: once a user is signed in to Zimbra, the plugin knows who it is, whether Zimbra checks the password itself or asks your Active Directory / LDAP server. The only choice you make is whether PMG should also read your user directory (PMG: Configuration → LDAP).',
+  au_rec: 'Recommended',
+  au1_h: 'Zimbra manages the passwords',
+  au1_do: 'Add an LDAP profile in PMG that points to <b>Zimbra\'s own directory</b>.',
+  au_alias_yes: 'Spam sent to a user\'s aliases lands in the same quarantine.',
+  au1_direct: 'Users can also open the PMG quarantine directly with their Zimbra password.',
+  au2_h: 'Zimbra signs in with AD / LDAP',
+  au2_do: 'Point PMG\'s LDAP profile to <b>the same AD / LDAP server</b> Zimbra uses.',
+  au2_alias: 'Spam sent to a user\'s aliases lands in the same quarantine (the aliases must be in AD).',
+  au2_direct: 'Users open the PMG quarantine directly with their AD password: one password everywhere.',
+  au3_h: 'Simplest: no LDAP in PMG',
+  au3_do: 'Nothing to set up in PMG.',
+  au3_ok: 'The Proxmox MG tab, the new-mail count and trust / block work as usual.',
+  au3_alias: 'Each address has its own quarantine: spam sent to an alias is not shown with the user\'s other spam.',
+  au3_direct: 'The quarantine opens only from Zimbra, not directly in PMG.',
+  au_terms1: '<b>Alias</b>: another address that delivers to the same mailbox, e.g. sales@example.com for a salesperson.',
+  au_terms2: '<b>Open PMG directly</b>: without Zimbra, e.g. from the link in the spam report mail PMG sends every day.',
+  av_h: 'Two setups to avoid',
+  av1: '<b>Zimbra signs in with AD, but PMG reads Zimbra\'s directory</b>: when users open PMG directly, the AD password does not work, but an old Zimbra password left from before does. If you must use this setup, delete those old passwords: <code>zmprov ma user@example.com userPassword ""</code>.',
+  av2: '<b>The same address in two LDAP profiles</b> (e.g. Zimbra and AD): when users open PMG directly, sometimes one password works, sometimes the other. <code>jt-zbr-pmg check</code> warns about it.',
+  au_tech: 'Technical details: every tested combination',
+  au_tech_sub: 'Tested with Zimbra 10.1.21, PMG 9.1, and Samba as Active Directory and as external LDAP server.',
   copy: 'Copy', copied: 'Copied',
  },
  'zh-TW': {
@@ -317,7 +348,6 @@ const T = {
   h3_h: '使用者自己的 ticket', h3: '數量、允許名單與封鎖清單都以使用者自己的 ticket 透過 PMG REST API 處理。',
   h4_h: '一次性代碼', h4: '頁籤以 30 秒內有效的代碼開啟 PMG (8007 埠)，PMG 設定登入 cookie 後顯示隔離區頁面。',
   h_note: '只能建立隔離區使用者 (quser) ticket；PMG 的 ticket 簽章金鑰不會離開 PMG。',
-  a_h: '認證：Zimbra、AD/LDAP 與 PMG', a_sub: '外掛不經手任何密碼，身分來自 Zimbra 的登入工作階段；有差別的是 PMG 的 LDAP 設定檔。測試環境：Zimbra 10.1.21、PMG 9.1，以及作為 Active Directory 與外部 LDAP 的 Samba。',
   a_c1: 'Zimbra 認證', a_c2: 'PMG LDAP 設定檔', a_c3: 'Proxmox MG 頁籤、數字、信任/封鎖', a_c4: '合併別名', a_c5: '直接登入 PMG (不經 Zimbra)',
   a_int: '內建', a_ext: '外部 AD/LDAP', a_any: '任何', a_none: '無', a_same: '同一台 AD/LDAP',
   a_works: '可用', a_yes: '是', a_no: '否', a_nologin: '無法登入',
@@ -328,17 +358,11 @@ const T = {
   a_r7c2: 'Zimbra LDAP <b>和</b> AD，地址重疊', a_r7c3: '可用 (依固定順序)',
   a_r7c5: '⚠️ PMG 每次登入隨機挑一個設定檔驗密碼；<code>jt-zbr-pmg check</code> 會警告',
   a_note: 'PMG 隔離區的認證模式 (<code>ticket</code>、<code>ldap</code>、<code>ldapticket</code>) 不影響外掛，三種都測試過。PMG 的 LDAP 設定檔用來把使用者的別名合併到同一個隔離區，以及在使用者直接開啟 PMG 隔離區時驗證密碼。',
-  r_h: '建議',
-  r1: 'Zimbra 使用內建認證：PMG 的 LDAP 設定檔指向 <b>Zimbra LDAP</b>。',
-  r2: 'Zimbra 接外部 AD/LDAP：PMG 的 LDAP 設定檔指向<b>同一台 AD/LDAP</b>，使用者到處都用同一組密碼。',
-  r3: '最簡單：PMG <b>不設</b> LDAP 設定檔。隔離區只能從 Zimbra 開啟，別名不合併。',
-  r4: 'Zimbra 接 AD 卻用 Zimbra LDAP 設定檔時，請清掉舊的本機密碼：<code>zmprov ma user@example.com userPassword ""</code>。',
-  r5: '每個地址只放在<b>一個</b> LDAP 設定檔。',
   r6: '修改設定檔後：在 PMG 管理介面按 Sync，再執行 <code>systemctl reload pmg-smtp-filter</code>。',
   a_more: 'Zimbra LDAP 與 Active Directory 的建議 LDAP 設定檔：README →',
   q_h: '需求', q_sub: 'Zimbra 10.1 (Classic 網頁版) 與 Proxmox Mail Gateway 9.x。',
   q1_h: '安裝前',
-  q1a: 'Zimbra Collaboration 10.1：已在 10.1.21 開源版 (OSE) 與網路版 (NE) 測試。',
+  q1a: 'Zimbra Collaboration 10.1：已在開源版 (OSE) 10.1.21 與網路版 (NE) 10.1.21、10.1.22 測試。',
   q1b: 'Proxmox Mail Gateway 9.x：已在 9.1.4 測試。郵件網域需為 PMG 的轉送網域 (relay domain)。',
   q1c: 'PMG 的 HTTPS 憑證需被使用者的<b>瀏覽器</b>信任 (ACME/Let\'s Encrypt 或公司 CA)。Zimbra 伺服器本身用 PMG 預設的自簽憑證也可以。',
   q1d: 'Zimbra 與 PMG 需在<b>同一個網站</b>底下 (例如 <code>mail.example.com</code> 與 <code>pmg.example.com</code>)，PMG 的登入 cookie 才能在 Zimbra 內使用。',
@@ -372,6 +396,29 @@ const T = {
   sec8_h: '下載核對', sec8: '安裝程式在安裝任何東西之前，會先核對安裝包的 SHA-256。',
   sec_policy: '安全政策', lb_open: '在新分頁開啟', close: '關閉',
   disc: '免責聲明：jt-zbr-pmg 依「現狀」提供，不附任何保證 (AGPL-3.0 第 15、16 條)。本專案與 Synacor, Inc.(Zimbra) 及 Proxmox Server Solutions GmbH 無關，也未獲其背書；Zimbra 與 Proxmox 為各自所有者的商標。請先在非正式環境測試。',
+  au_h: 'Zimbra 用 AD 或 LDAP 登入？一樣能用',
+  au_sub: '外掛不經手任何密碼：使用者登入 Zimbra 之後，外掛就知道是誰，不論密碼是 Zimbra 自己驗證，還是交給公司的 Active Directory/LDAP。您只需要決定一件事：PMG 要不要也讀取帳號資料 (PMG 的 Configuration → LDAP)。',
+  au_rec: '建議',
+  au1_h: 'Zimbra 自己管理帳號密碼',
+  au1_do: '在 PMG 新增一筆 LDAP 設定，指向 <b>Zimbra 本身的帳號資料</b>。',
+  au_alias_yes: '寄到使用者別名的垃圾信，也會出現在同一個隔離區。',
+  au1_direct: '使用者也能直接開啟 PMG 隔離區，用 Zimbra 密碼登入。',
+  au2_h: 'Zimbra 用公司的 AD/LDAP 登入',
+  au2_do: 'PMG 的 LDAP 設定指向 Zimbra 所用的<b>同一台 AD/LDAP</b>。',
+  au2_alias: '寄到使用者別名的垃圾信，也會出現在同一個隔離區 (別名要登記在 AD)。',
+  au2_direct: '使用者直接開啟 PMG 隔離區時用 AD 密碼，到處都是同一組密碼。',
+  au3_h: '最簡單：PMG 不設 LDAP',
+  au3_do: 'PMG 不需要任何設定。',
+  au3_ok: 'Proxmox MG 頁籤、新郵件數量、信任/封鎖都照常使用。',
+  au3_alias: '每個地址各有自己的隔離區，寄到別名的垃圾信不會和本人的放在一起。',
+  au3_direct: '隔離區只能從 Zimbra 開啟，不能直接到 PMG 網頁登入。',
+  au_terms1: '<b>別名</b>：送到同一個信箱的其他地址，例如業務人員的 sales@example.com。',
+  au_terms2: '<b>直接開啟 PMG</b>：不經過 Zimbra，例如點 PMG 每天寄出的垃圾郵件報告信裡的連結。',
+  av_h: '要避免的兩種設定',
+  av1: '<b>Zimbra 用 AD 登入，PMG 卻讀 Zimbra 的帳號資料</b>：使用者直接開啟 PMG 時，AD 密碼不能用，反而是 Zimbra 裡殘留的舊密碼可以登入。如果一定要這樣設，請清掉舊密碼：<code>zmprov ma user@example.com userPassword ""</code>。',
+  av2: '<b>同一個地址同時在兩筆 LDAP 設定裡</b> (例如 Zimbra 與 AD)：使用者直接開啟 PMG 時，有時要用這組密碼、有時要用另一組。<code>jt-zbr-pmg check</code> 會提醒。',
+  au_tech: '技術細節：所有實測組合',
+  au_tech_sub: '測試環境：Zimbra 10.1.21、PMG 9.1，以及作為 Active Directory 與外部 LDAP 的 Samba。',
   copy: '複製', copied: '已複製',
  },
  ja: {
@@ -402,7 +449,6 @@ const T = {
   h3_h: 'ユーザー自身のチケット', h3: '件数、許可リスト、ブロックリストは、ユーザー自身のチケットで PMG の REST API を通して処理します。',
   h4_h: 'ワンタイムコード', h4: 'タブは 30 秒間有効なコードで PMG（8007 番ポート）を開き、PMG がログイン cookie を設定して隔離エリア画面を表示します。',
   h_note: '作成できるのは隔離エリアユーザー（quser）のチケットだけです。PMG のチケット署名鍵が PMG の外に出ることはありません。',
-  a_h: '認証：Zimbra、AD/LDAP と PMG', a_sub: 'プラグインはパスワードを扱いません。ID は Zimbra のセッションから取得します。違いが出るのは PMG の LDAP プロファイルです。検証環境：Zimbra 10.1.21、PMG 9.1、Active Directory および外部 LDAP としての Samba。',
   a_c1: 'Zimbra の認証', a_c2: 'PMG の LDAP プロファイル', a_c3: 'Proxmox MG タブ、件数、信頼/ブロック', a_c4: 'エイリアスの統合', a_c5: 'PMG への直接ログイン（Zimbra 外）',
   a_int: '内部', a_ext: '外部 AD/LDAP', a_any: 'すべて', a_none: 'なし', a_same: '同じ AD/LDAP',
   a_works: '動作', a_yes: 'あり', a_no: 'なし', a_nologin: '不可',
@@ -413,17 +459,11 @@ const T = {
   a_r7c2: 'Zimbra LDAP <b>と</b> AD でアドレスが重複', a_r7c3: '動作（固定の順序）',
   a_r7c5: '⚠️ PMG はログインのたびにランダムなプロファイルでパスワードを確認。<code>jt-zbr-pmg check</code> が警告',
   a_note: 'PMG の隔離エリア認証モード（<code>ticket</code>、<code>ldap</code>、<code>ldapticket</code>）はプラグインに影響しません。3 つとも検証済みです。PMG の LDAP プロファイルは、ユーザーのエイリアスを 1 つの隔離エリアにまとめることと、ユーザーが PMG の隔離エリアを直接開くときのパスワード確認に使われます。',
-  r_h: '推奨',
-  r1: 'Zimbra が内部認証：PMG の LDAP プロファイルは <b>Zimbra LDAP</b> に向けます。',
-  r2: 'Zimbra が外部 AD/LDAP：PMG の LDAP プロファイルは<b>同じ AD/LDAP</b> に向けます。どこでも同じパスワードになります。',
-  r3: '最も簡単：PMG に LDAP プロファイルを<b>作らない</b>。隔離エリアは Zimbra からのみ開け、エイリアスは統合されません。',
-  r4: 'Zimbra が AD 認証なのに Zimbra LDAP プロファイルを使う場合は、古いローカルパスワードを削除：<code>zmprov ma user@example.com userPassword ""</code>。',
-  r5: '各アドレスは <b>1 つ</b>の LDAP プロファイルだけに入れます。',
   r6: 'プロファイル変更後：PMG 管理画面で Sync し、<code>systemctl reload pmg-smtp-filter</code> を実行します。',
   a_more: 'Zimbra LDAP と Active Directory の推奨 LDAP プロファイル設定：README →',
   q_h: '要件', q_sub: 'Zimbra 10.1（Classic Web クライアント）と Proxmox Mail Gateway 9.x。',
   q1_h: 'インストール前に',
-  q1a: 'Zimbra Collaboration 10.1：10.1.21 Open Source Edition と Network Edition で検証済み。',
+  q1a: 'Zimbra Collaboration 10.1：Open Source Edition 10.1.21 と Network Edition 10.1.21・10.1.22 で検証済み。',
   q1b: 'Proxmox Mail Gateway 9.x：9.1.4 で検証済み。メールドメインは PMG のリレードメインであること。',
   q1c: 'PMG の HTTPS 証明書をユーザーの<b>ブラウザー</b>が信頼していること（ACME/Let\'s Encrypt または社内 CA）。Zimbra サーバー自体は PMG 既定の自己署名証明書でも動作します。',
   q1d: 'Zimbra と PMG が<b>同じサイト</b>の下にあること（例：<code>mail.example.com</code> と <code>pmg.example.com</code>）。PMG のログイン cookie を Zimbra 内で使うためです。',
@@ -457,6 +497,29 @@ const T = {
   sec8_h: 'ダウンロードの検証', sec8: 'インストーラーは何かをインストールする前に、パッケージの SHA-256 を検証します。',
   sec_policy: 'セキュリティポリシー', lb_open: '新しいタブで開く', close: '閉じる',
   disc: '免責事項：jt-zbr-pmg は「現状のまま」提供され、一切の保証はありません（AGPL-3.0 第 15 条・第 16 条）。Synacor, Inc.（Zimbra）および Proxmox Server Solutions GmbH とは関係がなく、承認も受けていません。Zimbra と Proxmox は各所有者の商標です。まず本番以外の環境でテストしてください。',
+  au_h: 'Zimbra が AD や LDAP でログイン？同じように使えます',
+  au_sub: 'プラグインはパスワードを扱いません。ユーザーが Zimbra にログインすれば、パスワードを Zimbra 自身が確認していても、社内の Active Directory/LDAP に任せていても、プラグインには誰なのかがわかります。決めるのは 1 つだけ：PMG にもユーザー情報を読ませるかどうか（PMG の Configuration → LDAP）です。',
+  au_rec: '推奨',
+  au1_h: 'Zimbra がパスワードを管理',
+  au1_do: 'PMG に <b>Zimbra 自身のユーザー情報</b>を指す LDAP プロファイルを追加します。',
+  au_alias_yes: 'エイリアス宛ての迷惑メールも同じ隔離エリアに入ります。',
+  au1_direct: 'PMG の隔離エリアを直接開くときも Zimbra のパスワードでログインできます。',
+  au2_h: 'Zimbra が社内の AD/LDAP でログイン',
+  au2_do: 'PMG の LDAP プロファイルを Zimbra と<b>同じ AD/LDAP サーバー</b>に向けます。',
+  au2_alias: 'エイリアス宛ての迷惑メールも同じ隔離エリアに入ります（エイリアスは AD に登録）。',
+  au2_direct: 'PMG を直接開くときは AD のパスワード。どこでも同じパスワードです。',
+  au3_h: '最も簡単：PMG に LDAP を設定しない',
+  au3_do: 'PMG 側の設定は不要です。',
+  au3_ok: 'Proxmox MG タブ、新着件数、信頼/ブロックはそのまま使えます。',
+  au3_alias: 'アドレスごとに別々の隔離エリアになり、エイリアス宛ての迷惑メールは本人のものと一緒に表示されません。',
+  au3_direct: '隔離エリアは Zimbra からのみ開けます。PMG の画面に直接ログインすることはできません。',
+  au_terms1: '<b>エイリアス</b>：同じメールボックスに届く別のアドレス。例：営業担当の sales@example.com。',
+  au_terms2: '<b>PMG を直接開く</b>：Zimbra を通さずに開くこと。例：PMG が毎日送る迷惑メールレポートのリンク。',
+  av_h: '避けるべき 2 つの設定',
+  av1: '<b>Zimbra は AD でログインするのに、PMG は Zimbra のユーザー情報を読む</b>：PMG を直接開くと AD のパスワードは使えず、Zimbra に残っている古いパスワードが使えてしまいます。どうしてもこの設定にする場合は、古いパスワードを削除してください：<code>zmprov ma user@example.com userPassword ""</code>。',
+  av2: '<b>同じアドレスが 2 つの LDAP プロファイルにある</b>（例：Zimbra と AD）：PMG を直接開くと、あるときは一方、あるときはもう一方のパスワードになります。<code>jt-zbr-pmg check</code> が警告します。',
+  au_tech: '技術的な詳細：検証したすべての組み合わせ',
+  au_tech_sub: '検証環境：Zimbra 10.1.21、PMG 9.1、Active Directory および外部 LDAP としての Samba。',
   copy: 'コピー', copied: 'コピーしました',
  },
 }

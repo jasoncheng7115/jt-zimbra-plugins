@@ -59,7 +59,7 @@ tickets, and all list and quarantine operations use the user's own ticket throug
 
 | Component | Version |
 |---|---|
-| Zimbra Collaboration | 10.1 (Classic web client). Tested with 10.1.21 Open Source Edition (OSE) and Network Edition (NE). |
+| Zimbra Collaboration | 10.1 (Classic web client). Tested with Open Source Edition (OSE) 10.1.21 and Network Edition (NE) 10.1.21 and 10.1.22. |
 | Proxmox Mail Gateway | 9.x. Tested with 9.1.4. |
 
 - Zimbra may authenticate users itself or against an external **Active Directory / LDAP** server; an LDAP profile in

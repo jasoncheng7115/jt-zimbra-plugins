@@ -53,7 +53,7 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 | コンポーネント | バージョン |
 |---|---|
-| Zimbra Collaboration | 10.1（Classic Web クライアント）。10.1.21 Open Source Edition（OSE）と Network Edition（NE）で動作確認済み。 |
+| Zimbra Collaboration | 10.1（Classic Web クライアント）。Open Source Edition（OSE）10.1.21 と Network Edition（NE）10.1.21・10.1.22 で動作確認済み。 |
 | Proxmox Mail Gateway | 9.x。9.1.4 で動作確認済み。 |
 
 - Zimbra は自身でユーザーを認証しても、外部の **Active Directory/LDAP** で認証してもかまいません。PMG の LDAP プロファイルは任意です。構成ごとの違いは[認証の組み合わせ](#認証の組み合わせ)を参照してください。

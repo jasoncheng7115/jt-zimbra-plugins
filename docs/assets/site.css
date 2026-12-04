@@ -216,3 +216,20 @@ pre.diag { font-size: 13px; line-height: 1.6; white-space: pre; }
 .pcard img.pshot { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top left; border-radius: 10px; border: 1px solid var(--border); }
 /* narrow screens: keep logo, GitHub and language in the bar (the footer still links to all plugins) */
 @media (max-width: 560px) { header.top .wrap { gap: 10px; } .home-top { display: none; } .brand { font-size: 17px; } }
+/* plain-language scenario cards (which setup fits me), things to avoid, technical details folded away */
+.scen .card { position: relative; display: flex; flex-direction: column; }
+.scen .card h3 .ic { font-size: 12.5px; font-weight: 800; }
+.scen .rec { position: absolute; top: -11px; right: 16px; font-size: 12px; font-weight: 700; color: #fff; background: var(--ok); border-radius: 999px; padding: 2px 10px; }
+.scen p.do { color: var(--text); margin-bottom: 4px; }
+.scen ul.ticks { margin: 6px 0 0; font-size: 14.5px; }
+ul.ticks li.minus { color: var(--muted); }
+ul.ticks li.minus::before { content: "–"; background: #cbd5e1; box-shadow: none; }
+.terms { margin: 22px 0 0; padding: 14px 18px; background: #fff; border: 1px solid var(--border); border-radius: 12px; font-size: 14.5px; color: var(--text); }
+section.alt .terms { background: var(--panel-2); }
+.terms p { margin: 4px 0; }
+.avoid { margin: 18px 0 0; padding: 14px 18px 8px; border-left: 4px solid #f59e0b; background: #fffbeb; border-radius: 8px; color: #78350f; font-size: 14.5px; }
+.avoid h3 { margin: 0 0 6px; font-size: 16px; color: #92400e; }
+.avoid ul { margin: 0; padding-left: 20px; } .avoid li { margin: 6px 0; }
+details.tech { margin-top: 22px; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; }
+details.tech summary { cursor: pointer; font-weight: 600; color: var(--blue-d); }
+details.tech[open] summary { margin-bottom: 10px; }
