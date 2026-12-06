@@ -68,9 +68,16 @@ public class AdminHandler extends ExtensionHttpHandler {
             }
             JSONObject body = Http.readJson(req, 65536);
             switch (body.optString("action", "")) {
-                case "get":
-                    Http.sendJson(resp, 200, view(Settings.get()));
+                case "get": {
+                    Settings cur;
+                    try {
+                        cur = Settings.loadStrict();   // current revision, not the cached copy
+                    } catch (Exception e) {
+                        cur = Settings.get();
+                    }
+                    Http.sendJson(resp, 200, view(cur));
                     return;
+                }
                 case "save":
                     save(admin.getName(), body, resp);
                     return;
@@ -120,7 +127,7 @@ public class AdminHandler extends ExtensionHttpHandler {
         if (in == null) {
             throw new Http.Reject(400, "settings");
         }
-        Settings old = Settings.get();
+        Settings old = Settings.loadStrict();   // not the cache: the command line or another server may have saved
         Settings next;
         try {
             next = Settings.merge(old, in);
@@ -128,37 +135,14 @@ public class AdminHandler extends ExtensionHttpHandler {
             Http.sendJson(resp, 400, new JSONObject().put("error", "invalid").put("field", e.getMessage()));
             return;
         }
-        Settings.save(next);
-        Audit.admin(admin, "saved settings: " + describe(old, next));
+        try {
+            Settings.save(next, in.has("rev") ? in.optInt("rev", -1) : -1);
+        } catch (Settings.Stale e) {
+            Http.sendJson(resp, 409, new JSONObject().put("error", "stale"));
+            return;
+        }
+        Audit.admin(admin, "saved settings: " + Settings.describe(old, next));
         Http.sendJson(resp, 200, view(next));
-    }
-
-    /** Which parts changed, for the audit log. Key material is reported only as "key changed". */
-    private static String describe(Settings old, Settings next) throws org.json.JSONException {
-        StringBuilder sb = new StringBuilder();
-        JSONObject o = old.adminView();
-        JSONObject n = next.adminView();
-        for (String k : new String[] { "servers", "allowExternal", "features", "limits" }) {
-            if (!String.valueOf(o.opt(k)).equals(String.valueOf(n.opt(k)))) {
-                sb.append(k).append(' ');
-            }
-        }
-        JSONArray os = old.json.getJSONArray("servers");
-        JSONArray ns = next.json.getJSONArray("servers");
-        for (int i = 0; i < ns.length(); i++) {
-            JSONObject s = ns.getJSONObject(i);
-            String prevEnc = "";
-            for (int j = 0; j < os.length(); j++) {
-                if (os.getJSONObject(j).getString("id").equals(s.getString("id"))) {
-                    prevEnc = os.getJSONObject(j).optString("keyEnc", "");
-                }
-            }
-            if (!prevEnc.equals(s.optString("keyEnc", ""))) {
-                sb.append("key-changed:").append(s.getString("id")).append(' ');
-            }
-        }
-        sb.append("external=").append(next.allowExternal());
-        return sb.length() == 0 ? "no change" : sb.toString().trim();
     }
 
     /** Model list of one server, for the model drop-down; no chat request, so it is quick. */

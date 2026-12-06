@@ -18,7 +18,8 @@ without logging in to PMG a second time.
     changes light / dark.
   - The tab shows how many new messages arrived in the quarantine since it was last opened.
 - **Verdict bar in the reading pane** — for mail that passed through PMG: spam score and level, SPF result,
-  sending server (its name only; a click shows the whole delivery path with the IP of every hop), PMG subject tags, and
+  sending server (its name only; a click opens the whole delivery path: for each hop the sending host, reverse DNS, IP,
+  receiving host, protocol, time and delay), PMG subject tags, and
   an expandable list of every rule that fired. A message opened in a new window shows it too.
 - **Trust / block senders** — add a sender or a whole domain to the user's own PMG welcomelist or blocklist from
   the verdict bar, from the message list context menu (**Proxmox MG**), or by dragging mail onto the
@@ -302,6 +303,48 @@ before restarting mailboxd. On PMG it removes the program and its systemd units;
 | `client.name` | `mail.example.com` | name in newly generated client certificates |
 | `client.validityDays` / `client.rotateDaysBefore` | `365` / `30` | client certificate lifetime and when to rotate it |
 | `zimlet.name` | `jt_zbr_pmg` | only accounts with this zimlet enabled may use the integration |
+
+### Command line
+
+Everything the installer sets up can be checked and changed from the command line, as root.
+
+**PMG host**: the program `jt-zbr-pmg` (in `/usr/local/sbin`)
+
+| Command | What it does |
+|---|---|
+| `jt-zbr-pmg check` | checks the installation: socket, allow lists, enrolled Zimbra servers and their key validity, relay domains, LDAP profiles, the header rule for the verdict bar, TLS certificate, SPF. Exit code 1 when something must be fixed |
+| `jt-zbr-pmg list` | enrolled Zimbra servers: name, key fingerprint (SHA-256), valid until, when a previous key stops working |
+| `jt-zbr-pmg token [--ttl=SECONDS]` | prints a one-time enrolment token for another Zimbra server (default one hour); used with the installer's `--token` |
+| `jt-zbr-pmg revoke <fingerprint\|name>` | removes the key(s) of a Zimbra server; that server can no longer call PMG |
+| `jt-zbr-pmg add-header` | adds `X-PMG-Spam-Info` to PMG's active inbound rule that sets `X-SPAM-LEVEL` (or creates a rule); it only adds. Needed when antispam on Zimbra removes `X-Spam-*` headers |
+| `jt-zbr-pmg version` | program version |
+
+Every command that changes something is written to syslog (tag `jt-zbr-pmg`).
+
+`/etc/jt-zbr-pmg/jt-zbr-pmg.conf` is read by every connection (systemd starts one short process per connection), so a
+change applies from the next request; nothing needs a restart. Run `jt-zbr-pmg check` afterwards. The two ports are
+also set in the systemd socket unit, and the program tells the API port from the SSO port by `api_port`. To change
+`sso_port` or `api_port`, change the file and the socket together:
+```
+systemctl edit jt-zbr-pmg.socket        # [Socket]  ListenStream=  ListenStream=9007  ListenStream=9008
+systemctl restart jt-zbr-pmg.socket
+```
+and then `sso.baseUrl` and `pmg.api.url` on every Zimbra server.
+
+**Zimbra server**
+
+- `/opt/zimbra/conf/jt-zbr-pmg/config.properties` belongs to the zimbra user; edit it as zimbra, for example
+  `su - zimbra -c 'vi /opt/zimbra/conf/jt-zbr-pmg/config.properties'`. The extension re-reads it when the file
+  changes; no mailboxd restart.
+- Which users get the plugin is set per COS. Run the installer again with `--cos <name>` (repeatable) or `--all-cos`:
+  the COS you name replace the earlier selection. Or with `zmprov`:
+  ```
+  su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg"           # Classic web client
+  su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"    # Modern web client (Network Edition)
+  su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"           # remove from the COS
+  su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg" # one account
+  ```
+  Users see the change after reloading the web client.
 
 ## Security
 

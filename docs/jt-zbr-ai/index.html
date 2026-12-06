@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-ai <span class="ver">v0.1.1</span></h1>
+    <h1>jt-zbr-ai <span class="ver">v0.1.2</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -85,6 +85,7 @@
     <div class="card"><h3><span class="ic">⧉</span><span data-t="f3_h"></span></h3><p data-t="f3"></p></div>
     <div class="card"><h3><span class="ic">≡</span><span data-t="f4_h"></span></h3><p data-t="f4"></p></div>
     <div class="card"><h3><span class="ic">文</span><span data-t="f10_h"></span></h3><p data-t="f10"></p></div>
+    <div class="card"><h3><span class="ic">↺</span><span data-t="f11_h"></span></h3><p data-t="f11"></p></div>
     <div class="card"><h3><span class="ic">✎</span><span data-t="f5_h"></span></h3><p data-t="f5"></p></div>
     <div class="card"><h3><span class="ic">◷</span><span data-t="f6_h"></span></h3><p data-t="f6"></p></div>
     <div class="card"><h3><span class="ic">▣</span><span data-t="f7_h"></span></h3><p data-t="f7"></p></div>
@@ -101,6 +102,7 @@
     <figure><a class="shotlink" href="shots/en/thread.webp" data-shot="thread" data-cap="s_thread"><img src="shots/en/thread.webp" alt="" loading="lazy"></a><figcaption data-t="s_thread"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/summary.webp" data-shot="summary" data-cap="s_summary"><img src="shots/en/summary.webp" alt="" loading="lazy"></a><figcaption data-t="s_summary"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/translate.webp" data-shot="translate" data-cap="s_translate"><img src="shots/en/translate.webp" alt="" loading="lazy"></a><figcaption data-t="s_translate"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/history.webp" data-shot="history" data-cap="s_history"><img src="shots/en/history.webp" alt="" loading="lazy"></a><figcaption data-t="s_history"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/reply.webp" data-shot="reply" data-cap="s_reply"><img src="shots/en/reply.webp" alt="" loading="lazy"></a><figcaption data-t="s_reply"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/compose.webp" data-shot="compose" data-cap="s_compose"><img src="shots/en/compose.webp" alt="" loading="lazy"></a><figcaption data-t="s_compose"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/menu.webp" data-shot="menu" data-cap="s_menu"><img src="shots/en/menu.webp" alt="" loading="lazy"></a><figcaption data-t="s_menu"></figcaption></figure>
@@ -149,7 +151,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">0.1.1</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">0.1.2</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default</pre></div>
       <ul class="ticks"><li data-t="i1a"></li><li data-th="i1b"></li><li data-t="i1c"></li></ul>
     </div>
@@ -159,7 +161,7 @@ bash jt-zbr-ai-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">0.1.1</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">0.1.2</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -168,6 +170,16 @@ bash jt-zbr-ai-install.sh</pre></div>
       <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>bash jt-zbr-ai-install.sh --uninstall
 <span class="c" data-t="c_purge"></span></pre></div>
       <ul class="ticks"><li data-t="x1"></li></ul>
+    </div>
+    <div class="iblock c-upgrade" id="cli" style="grid-column: 1 / -1">
+      <div class="ihead"><span class="ic">$</span><div><h3 data-t="cli_h"></h3><p data-th="cli_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>jt-zbr-ai-config show
+jt-zbr-ai-config set "features.*.think=none"
+jt-zbr-ai-config set features.translate.enabled=true features.translate.server=local features.translate.model=gemma4:26b
+jt-zbr-ai-config set servers.local.url=http://192.0.2.40:11434/v1
+printf '%s\n' "$API_KEY" | jt-zbr-ai-config set servers.cloud.key=-
+jt-zbr-ai-config set history.cos=default,sales limits.perUserDaily=200</pre></div>
+      <ul class="ticks"><li data-th="cli1"></li><li data-th="cli2"></li><li data-th="cli3"></li><li data-th="cli4"></li></ul>
     </div>
   </div>
   <p class="guide-note" style="margin-top:22px"><span data-t="in_more"></span> <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-ai/README.md" data-doc="plugins/jt-zbr-ai/README" data-t="in_more_link"></a></p>
@@ -206,6 +218,15 @@ bash jt-zbr-ai-install.sh</pre></div>
 const T = {
  en: {
   f10_h: 'Translation', f10: 'The subject and newly written text in the language the user picks — Chinese, English, Japanese, Korean, Vietnamese, Thai, Indonesian, German, French, Spanish. Line breaks kept; long mail in parts.',
+  f11_h: 'Correspondence history',
+  f11: 'Has the user written with this sender before? A search of the user\'s own mailbox for mail with the sender (and a differing Reply-To) outside this conversation: received and sent, first and latest date, other senders of the same domain. A forged sender (failed SPF / DKIM / DMARC) is pointed out. No AI server involved.',
+  s_history: 'Correspondence history: earlier mail with the sender, outside this conversation',
+  cli_h: 'Command line',
+  cli_d: '<code>jt-zbr-ai-config</code> (installed by the installer, run as root) changes the same settings as the Administration Console page.',
+  cli1: 'Same checks as the settings page; if one value is invalid, nothing is saved. Running mailbox servers use a change within a minute, no restart.',
+  cli2: 'Keys: <code>servers.&lt;id&gt;.name|url|key</code>, <code>allowExternal</code>, <code>features.&lt;verdict|summary|translate|reply|*&gt;.enabled|server|model|think|maxTokens|timeoutSec|external|cos</code>, <code>history.enabled|cos</code>, <code>limits.perUserDaily|maxConcurrent|maxInputChars|threadMessages</code>; <code>unset servers.&lt;id&gt;</code>, <code>import FILE</code>.',
+  cli3: 'API keys are asked for without echo or read from a pipe (<code>key=-</code>), not taken as an argument, so they do not end up in the shell history; they are stored encrypted. The settings code runs as zimbra without access to root\'s terminal.',
+  cli4: 'Every change is written to the system log (tag <code>jt-zbr-ai</code>) with the user who ran it. A save over a change made meanwhile in the console (or the other way round) is refused.',
   s_translate: 'Translation, with the target language',
   title: 'jt-zbr-ai — AI assistant for Zimbra mail',
   meta_desc: 'AI assistant for the Zimbra web client, Classic and Modern: is this mail phishing, a summary of a long thread, a reply draft. Uses your own AI server; nothing is sent automatically.',
@@ -319,7 +340,7 @@ const T = {
   sec3_h: 'The AI cannot act',
   sec3: 'Answers are only shown, or saved as a draft when the user asks. No sending, forwarding, deleting or moving.',
   sec4_h: 'Own mailbox only',
-  sec4: 'The user comes only from the Zimbra session, never from the request. Messages are read by number from the signed-in user\'s own mailbox; shared folders, other mailboxes, delegated (view-mail) sessions and other users\' jobs are refused. A shared server does not reveal its other domains.',
+  sec4: 'The user comes only from the Zimbra session, never from the request. Messages are read by number from the signed-in user\'s own mailbox; shared folders, other mailboxes, delegated (view-mail) sessions and other users\' jobs are refused. A shared server does not reveal its other domains. The correspondence history searches the same mailbox only, and every hit is checked against the real sender and recipients.',
   sec5_h: 'Prompt injection expected',
   sec5: 'The AI reads what the user sees (the HTML part); instructions hidden in tiny or white text, off-screen, in CSS classes, in invisible Unicode characters, in quotes, names or file names are reported. Links, addresses and phone or account numbers in an answer must be in the mail, and the advice contains none at all.',
   sec6_h: 'Limits',
@@ -349,6 +370,15 @@ const T = {
  },
  'zh-TW': {
   f10_h: '郵件翻譯', f10: '把主旨與新寫的內容翻成使用者選的語言：中文、英文、日文、韓文、越南文、泰文、印尼文、德文、法文、西班牙文。保留換行，長信分段翻譯。',
+  f11_h: '寄件者往來記錄',
+  f11: '以前和這個寄件者往來過嗎？在使用者自己的信箱查詢這個郵件串以外與寄件者 (以及不同的回覆地址) 的收發記錄：收到與寄出幾封、最早與最近的日期、同網域的其他寄件者。寄件者驗證失敗 (可能是偽造) 時會特別標示。不經過 AI 伺服器。',
+  s_history: '寄件者往來記錄：這個郵件串以外與寄件者的收發記錄',
+  cli_h: '命令列設定',
+  cli_d: '<code>jt-zbr-ai-config</code> (由安裝程式安裝，以 root 執行) 可以修改與管理主控台設定頁相同的設定。',
+  cli1: '檢查方式與設定頁相同；只要有一個值不合法就全部不儲存。執行中的信箱伺服器在一分鐘內套用，不需要重新啟動。',
+  cli2: '可用的鍵：<code>servers.&lt;id&gt;.name|url|key</code>、<code>allowExternal</code>、<code>features.&lt;verdict|summary|translate|reply|*&gt;.enabled|server|model|think|maxTokens|timeoutSec|external|cos</code>、<code>history.enabled|cos</code>、<code>limits.perUserDaily|maxConcurrent|maxInputChars|threadMessages</code>；另有 <code>unset servers.&lt;id&gt;</code> 與 <code>import FILE</code>。',
+  cli3: 'API 金鑰在提示時輸入 (不顯示) 或從管線讀取 (<code>key=-</code>)，不接受寫在參數裡，不會留在 shell 歷史記錄；儲存時加密。設定程式以 zimbra 使用者執行，拿不到 root 的終端機。',
+  cli4: '每次變更都會連同執行者寫入系統記錄 (標記 <code>jt-zbr-ai</code>)。管理主控台與命令列不會蓋掉對方在這段期間做的變更。',
   s_translate: '郵件翻譯，可選擇翻成哪種語言',
   title: 'jt-zbr-ai — Zimbra 郵件的 AI 助理',
   meta_desc: 'Zimbra 網頁版 (Classic 與 Modern) 的 AI 助理：判讀是否為釣魚信、摘要長郵件串、產生回信草稿。使用你自己的 AI 伺服器，不會自動寄出。',
@@ -462,7 +492,7 @@ const T = {
   sec3_h: 'AI 不能採取動作',
   sec3: '回答只會顯示出來，或在使用者要求時存成草稿；不會寄出、轉寄、刪除或移動郵件。',
   sec4_h: '只能讀自己的信箱',
-  sec4: '使用者身分只來自 Zimbra 登入工作階段，請求內容無法指定帳號。郵件只以編號從登入者自己的信箱讀取；共用資料夾、別人的信箱、管理員代理登入的工作階段，以及別人的工作都會被拒絕。共用主機上也不會透露其他網域的名稱。',
+  sec4: '使用者身分只來自 Zimbra 登入工作階段，請求內容無法指定帳號。郵件只以編號從登入者自己的信箱讀取；共用資料夾、別人的信箱、管理員代理登入的工作階段，以及別人的工作都會被拒絕。共用主機上也不會透露其他網域的名稱。寄件者往來記錄也只查詢同一個信箱，每一筆結果都會再對照實際的寄件者與收件者。',
   sec5_h: '預期會有提示注入',
   sec5: 'AI 讀的是使用者看到的內容 (HTML 版本)。藏在極小字、白底白字、移出畫面、CSS class、隱形 Unicode 字元、引用段落、名稱或檔名裡寫給 AI 的指示都會被列出。回答裡的連結、地址、電話與帳號必須出自原信；建議中完全不放這些資料。',
   sec6_h: '限制',
@@ -492,6 +522,15 @@ const T = {
  },
  ja: {
   f10_h: 'メールの翻訳', f10: '件名と新しく書かれた部分を、選んだ言語に翻訳：中国語、英語、日本語、韓国語、ベトナム語、タイ語、インドネシア語、ドイツ語、フランス語、スペイン語。改行を保ち、長いメールは分割して翻訳。',
+  f11_h: '送信者とのやり取り',
+  f11: 'この送信者と以前やり取りしたことがあるか。ユーザー自身のメールボックスから、このスレッド以外での送信者（と異なる返信先）とのやり取りを検索します：受信・送信の通数、最初と最新の日付、同じドメインの他の送信者。送信者認証の失敗（偽装の可能性）は目立つように表示します。AI サーバーは使いません。',
+  s_history: '送信者とのやり取り：このスレッド以外での送信者とのやり取り',
+  cli_h: 'コマンドラインでの設定',
+  cli_d: '<code>jt-zbr-ai-config</code>（インストーラーが追加、root で実行）で、管理コンソールの設定ページと同じ設定を変更できます。',
+  cli1: '設定ページと同じ確認を行い、1 つでも不正な値があれば何も保存しません。実行中のメールボックスサーバーには再起動なしで 1 分以内に反映されます。',
+  cli2: 'キー：<code>servers.&lt;id&gt;.name|url|key</code>、<code>allowExternal</code>、<code>features.&lt;verdict|summary|translate|reply|*&gt;.enabled|server|model|think|maxTokens|timeoutSec|external|cos</code>、<code>history.enabled|cos</code>、<code>limits.perUserDaily|maxConcurrent|maxInputChars|threadMessages</code>。ほかに <code>unset servers.&lt;id&gt;</code> と <code>import FILE</code>。',
+  cli3: 'API キーは表示なしの入力またはパイプ（<code>key=-</code>）で受け付け、引数には書けないためシェルの履歴に残りません。暗号化して保存します。設定処理は zimbra ユーザーとして実行し、root の端末には触れません。',
+  cli4: '変更はすべて、実行したユーザーとともにシステムログ（タグ <code>jt-zbr-ai</code>）に記録されます。管理コンソールとコマンドラインは、その間に相手が行った変更を上書きしません。',
   s_translate: 'メールの翻訳（翻訳先の言語を選択）',
   title: 'jt-zbr-ai — Zimbra メールの AI アシスタント',
   meta_desc: 'Zimbra Web クライアント（Classic と Modern）の AI アシスタント：フィッシング判定、長いスレッドの要約、返信の下書き。ご自身の AI サーバーを使い、自動では送信しません。',
@@ -605,7 +644,7 @@ const T = {
   sec3_h: 'AI は何も実行できない',
   sec3: '回答は表示されるか、ユーザーが求めたときに下書き保存されるだけです。送信・転送・削除・移動は行いません。',
   sec4_h: '本人のメールボックスのみ',
-  sec4: 'ユーザーは Zimbra のログインセッションだけで決まり、リクエストでアカウントを指定することはできません。メールはログイン中のユーザー自身のメールボックスから番号で読み込みます。共有フォルダー、他人のメールボックス、管理者の代理ログインのセッション、他人のジョブは拒否します。共有サーバーでも他のドメイン名は表示しません。',
+  sec4: 'ユーザーは Zimbra のログインセッションだけで決まり、リクエストでアカウントを指定することはできません。メールはログイン中のユーザー自身のメールボックスから番号で読み込みます。共有フォルダー、他人のメールボックス、管理者の代理ログインのセッション、他人のジョブは拒否します。共有サーバーでも他のドメイン名は表示しません。送信者とのやり取りも同じメールボックスだけを検索し、結果は 1 件ずつ実際の送信者と宛先で確認します。',
   sec5_h: 'プロンプトインジェクション前提',
   sec5: 'AI はユーザーに見える内容 (HTML 部分) を読みます。極小の文字、白地に白、画面外、CSS クラス、見えない Unicode 文字、引用、名前やファイル名に隠した AI 向けの指示は報告します。回答のリンク、アドレス、電話番号、口座番号はメール内にあるものだけで、アドバイスには一切含めません。',
   sec6_h: '制限',

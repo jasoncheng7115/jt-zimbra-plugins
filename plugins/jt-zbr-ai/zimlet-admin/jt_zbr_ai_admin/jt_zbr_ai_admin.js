@@ -160,6 +160,14 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         var fBox = el("div", { cls: "jtai-section" }, [el("h2", { text: t("features") })]);
         this.featureRows = {};
         FEATURES.forEach(function (name) { fBox.appendChild(self.featureRow(name, d.features[name])); });
+        // correspondence history: no AI server, only on / off and the COS
+        var H = d.history || { enabled: true, cos: [] };
+        this.hist = { enabled: input("checkbox", H.enabled !== false), cos: input("text", (H.cos || []).join(", "), { placeholder: t("cos_all") }) };
+        fBox.appendChild(el("div", { cls: "jtai-feature" }, [
+            el("h3", {}, [el("label", { cls: "jtai-check" }, [this.hist.enabled, t("feat_history")])]),
+            el("div", { cls: "jtai-hint", text: t("feat_history_hint") }),
+            field(t("feat_cos"), this.hist.cos, t("feat_cos_hint"))
+        ]));
         pane.appendChild(fBox);
 
         // --- limits
@@ -812,6 +820,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
     Page.prototype.collect = function () {
         var self = this;
         var out = { servers: [], allowExternal: this.extCb.checked, features: {}, limits: {} };
+        if (typeof this.data.rev === "number") { out.rev = this.data.rev; }   // refused if someone saved meanwhile
         this.serverRows.forEach(function (row) { out.servers.push(self.serverPayload(row, true)); });
         FEATURES.forEach(function (name) {
             var r = self.featureRows[name];
@@ -822,6 +831,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
                 cos: r.cos.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return s; })
             };
         });
+        out.history = { enabled: this.hist.enabled.checked,
+            cos: this.hist.cos.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return s; }) };
         for (var k in this.lim) { out.limits[k] = parseInt(this.lim[k].value, 10); }
         return out;
     };
@@ -838,6 +849,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
                 self.models = models;
                 self.refreshServerChoices();
                 self.status(t("saved"), "ok");
+            } else if (st === 409 && r.error === "stale") {
+                self.status(t("err_stale"), "err");
             } else if (r.field) {
                 self.status(t("err_invalid") + ": " + (t("field_" + r.field.replace(/\./g, "_")) !== "field_" + r.field.replace(/\./g, "_") ? t("field_" + r.field.replace(/\./g, "_")) : r.field), "err");
             } else {

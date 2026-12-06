@@ -121,6 +121,22 @@ final class Settings {
         return new Feature(name, json.getJSONObject("features").getJSONObject(name));
     }
 
+    /** Correspondence history: enabled, and the COS list it is limited to (empty: every COS). */
+    boolean historyEnabled() {
+        JSONObject h = json.optJSONObject("history");
+        return h == null || h.optBoolean("enabled", true);
+    }
+
+    List<String> historyCos() {
+        List<String> c = new ArrayList<>();
+        JSONObject h = json.optJSONObject("history");
+        JSONArray a = h == null ? null : h.optJSONArray("cos");
+        for (int i = 0; a != null && i < a.length(); i++) {
+            c.add(a.optString(i));
+        }
+        return c;
+    }
+
     boolean allowExternal() {
         return json.optBoolean("allowExternal", false);
     }
@@ -171,6 +187,57 @@ final class Settings {
         }
     }
 
+    /** A save based on settings that someone else has changed meanwhile (console page or command line). */
+    static final class Stale extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        Stale() {
+            super("stale", null, false, false);
+        }
+    }
+
+    int rev() {
+        return json.optInt("rev", 0);
+    }
+
+    /**
+     * Reads the stored settings directly from LDAP, without the cache and without writing anything.
+     * Throws when they cannot be read or are invalid (a caller must not then overwrite them with defaults).
+     */
+    static Settings loadStrict() throws Exception {
+        Provisioning prov = Provisioning.getInstance();
+        Zimlet z = prov.getZimlet(ADMIN_ZIMLET);
+        if (z == null) {
+            throw new IllegalStateException("the settings page (zimlet " + ADMIN_ZIMLET + ") is not deployed");
+        }
+        prov.reload(z);
+        JSONObject stored = parseConfig(z.getAttr(Provisioning.A_zimbraZimletHandlerConfig, null));
+        if (stored == null && Files.isRegularFile(BACKUP)) {   // not restored into LDAP yet: start from the copy
+            if (Files.size(BACKUP) > 1_000_000) {
+                throw new IllegalStateException("settings copy too large: " + BACKUP);
+            }
+            stored = new JSONObject(new String(Files.readAllBytes(BACKUP), StandardCharsets.UTF_8));
+        }
+        try {
+            return new Settings(normalize(stored == null ? new JSONObject() : stored, null, false));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("stored settings are invalid (" + e.getMessage() + "); fix them in the Administration Console");
+        }
+    }
+
+    /**
+     * Saves after checking that nobody saved since the settings this change is based on were read
+     * (expectedRev < 0: no check, for a settings page of an older version that does not send it).
+     */
+    static synchronized void save(Settings s, int expectedRev) throws Exception {
+        Settings current = loadStrict();
+        if (expectedRev >= 0 && current.rev() != expectedRev) {
+            throw new Stale();
+        }
+        s.json.put("rev", current.rev() + 1);
+        save(s);
+    }
+
     static synchronized void save(Settings s) throws Exception {
         Provisioning prov = Provisioning.getInstance();
         Zimlet z = prov.getZimlet(ADMIN_ZIMLET);
@@ -186,6 +253,37 @@ final class Settings {
         cachedAt = System.currentTimeMillis();
         writeBackup(s.json.toString());
     }
+
+    /** Which parts changed, for the audit log. Key material is reported only as "key changed". */
+    static String describe(Settings old, Settings next) throws JSONException {
+        StringBuilder sb = new StringBuilder();
+        JSONObject o = old.adminView();
+        JSONObject n = next.adminView();
+        for (String k : new String[] { "servers", "allowExternal", "features", "history", "limits" }) {
+            if (!String.valueOf(o.opt(k)).equals(String.valueOf(n.opt(k)))) {
+                sb.append(k).append(' ');
+            }
+        }
+        JSONArray os = old.json.getJSONArray("servers");
+        JSONArray ns = next.json.getJSONArray("servers");
+        for (int i = 0; i < ns.length(); i++) {
+            JSONObject s = ns.getJSONObject(i);
+            String prevEnc = "";
+            for (int j = 0; j < os.length(); j++) {
+                if (os.getJSONObject(j).getString("id").equals(s.getString("id"))) {
+                    prevEnc = os.getJSONObject(j).optString("keyEnc", "");
+                }
+            }
+            if (!prevEnc.equals(s.optString("keyEnc", ""))) {
+                sb.append("key-changed:").append(s.getString("id")).append(' ');
+            }
+        }
+        if (sb.length() == 0) {
+            return "no change";
+        }
+        return sb.append("external=").append(next.allowExternal()).toString();
+    }
+
 
     // ---------------------------------------------------------------- local backup
     // `zmzimletctl undeploy` deletes the admin zimlet's LDAP entry and with it the settings. Every save is therefore
@@ -285,6 +383,24 @@ final class Settings {
         } catch (JSONException e) {
             throw new IllegalArgumentException("json");
         }
+    }
+
+    private static JSONArray defaultHistoryCos(JSONObject feats) throws JSONException {
+        java.util.Set<String> cos = new java.util.TreeSet<>();
+        for (String name : FEATURES) {
+            JSONObject f = feats.getJSONObject(name);
+            if (!f.optBoolean("enabled")) {
+                continue;
+            }
+            JSONArray a = f.getJSONArray("cos");
+            if (a.length() == 0) {
+                return new JSONArray();   // one feature for every COS: history for every COS too
+            }
+            for (int i = 0; i < a.length(); i++) {
+                cos.add(a.getString(i));
+            }
+        }
+        return new JSONArray(cos);
     }
 
     private static JSONObject normalize0(JSONObject in, Settings old, boolean fromAdmin) throws JSONException {
@@ -403,6 +519,32 @@ final class Settings {
             feats.put(name, o);
         }
         out.put("features", feats);
+
+        // correspondence history (searches the user's own mailbox; no AI server)
+        JSONObject inH = in.optJSONObject("history");
+        if (inH == null && old != null && old.json.optJSONObject("history") != null) {
+            inH = old.json.getJSONObject("history");   // a settings page of an older version leaves it out: keep it
+        }
+        JSONObject hist;
+        if (inH == null) {
+            // settings from before 0.1.2: on, for the COS the AI features are limited to (all if one of them is not)
+            hist = new JSONObject().put("enabled", true).put("cos", defaultHistoryCos(feats));
+        } else {
+            hist = new JSONObject().put("enabled", inH.optBoolean("enabled", true));
+            JSONArray hCos = new JSONArray();
+            JSONArray inHCos = inH.optJSONArray("cos");
+            for (int i = 0; inHCos != null && i < inHCos.length() && i < 100; i++) {
+                String c = inHCos.optString(i, "");
+                if (!COS.matcher(c).matches()) {
+                    throw new IllegalArgumentException("history.cos");
+                }
+                hCos.put(c);
+            }
+            hist.put("cos", hCos);
+        }
+        out.put("history", hist);
+        // revision: counted up by save(); a settings page or the command line sends back the one it read
+        out.put("rev", fromAdmin ? (old == null ? 0 : old.rev()) : Math.max(0, in.optInt("rev", 0)));
 
         // limits
         JSONObject inL = in.optJSONObject("limits");

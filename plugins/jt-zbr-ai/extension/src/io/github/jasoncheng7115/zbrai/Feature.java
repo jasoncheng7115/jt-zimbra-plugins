@@ -25,21 +25,25 @@ final class Feature {
 
     /** Is this feature enabled and allowed for the account's COS? */
     static boolean allowed(Settings cfg, String name, Account acct) {
+        if ("history".equals(name)) {
+            return cfg.historyEnabled() && cosAllowed(cfg.historyCos(), acct);
+        }
         Settings.Feature f;
         try {
             f = cfg.feature(name);
         } catch (Exception e) {
             return false;
         }
-        if (!f.enabled) {
-            return false;
-        }
-        if (f.cos.isEmpty()) {
+        return f.enabled && cosAllowed(f.cos, acct);
+    }
+
+    private static boolean cosAllowed(java.util.List<String> list, Account acct) {
+        if (list.isEmpty()) {
             return true;
         }
         try {
             Cos cos = Provisioning.getInstance().getCOS(acct);
-            return cos != null && f.cos.contains(cos.getName());
+            return cos != null && list.contains(cos.getName());
         } catch (Exception e) {
             return false;
         }

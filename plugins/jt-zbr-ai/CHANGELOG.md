@@ -2,6 +2,27 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.1.2
+
+**New**:
+- **Correspondence history**: a new **History** button on the AI bar (also in the toolbar **AI** button and the
+  right-click menu, Classic and Modern) shows whether the user has exchanged mail with the sender outside this
+  conversation: messages received and sent, first and latest date, the latest other conversations, other senders of
+  the same domain. A Reply-To that differs from the sender is looked up as well, and "no earlier mail with this
+  address" is pointed out. Only the user's own mailbox is searched (not Junk, Trash or shared folders), by the mail
+  server itself: no AI server is used and it does not count towards the daily AI requests (at most 300 searches per
+  user and day, one at a time). Only mail in Sent counts as sent; failed SPF / DKIM / DMARC of the message and a message
+  that claims to come from the user are pointed out, since the sender field can be forged. Administration Console: on
+  by default (for the COS the AI features are limited to), can be switched off or limited to COS.
+- **Command line settings**: `jt-zbr-ai-config show | set KEY=VALUE ... | unset servers.ID | import FILE`, installed by
+  the installer as `/usr/local/sbin/jt-zbr-ai-config`. Same checks as the settings page, API keys only from standard
+  input (asked for without echo), every change written to the system log; it runs the settings code as zimbra without
+  access to root's terminal. See "Command line" in the README.
+- Settings now carry a revision: the console page and the command line refuse to save over a change the other made in
+  the meantime.
+
+mailboxd needs a restart (the installer takes care of it).
+
 ## 0.1.1
 
 **Security** (please upgrade):

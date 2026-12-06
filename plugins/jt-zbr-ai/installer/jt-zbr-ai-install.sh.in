@@ -10,7 +10,8 @@
 #   Install / upgrade:  bash jt-zbr-ai-install.sh [--cos <name> ... | --all-cos] [--yes] [--no-restart] [--no-modern]
 #     The user zimlet is enabled only for the COS you name (none on a first install without --cos / --all-cos);
 #     an upgrade keeps the current COS selection unless you name COS again.
-#     After installing, set up the AI server in the Administration Console: Home > Configure > jt-zbr-ai.
+#     After installing, set up the AI server in the Administration Console: Home > Configure > jt-zbr-ai,
+#     or on the command line with jt-zbr-ai-config (show / set KEY=VALUE / unset / import; see the README).
 #
 #   Uninstall:          bash jt-zbr-ai-install.sh --uninstall [--purge]
 #     Settings are kept in /opt/zimbra/conf/jt-zbr-ai/settings.json (API keys encrypted) and come back on a later
@@ -30,7 +31,7 @@ PKG_URL="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/j
 say()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[33mWARNING:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 COS_LIST=(); ALL_COS=0; YES=0; NO_RESTART=0; NO_MODERN=0; PACKAGE=""; UNINSTALL=0; PURGE=0
 while [ $# -gt 0 ]; do
@@ -58,6 +59,7 @@ zm() { su - zimbra -c "$*"; }
 ZB=/opt/zimbra
 EXT=$ZB/lib/ext/jt-zbr-ai
 CONF=$ZB/conf/jt-zbr-ai
+CLI=/usr/local/sbin/jt-zbr-ai-config
 DEPLOYED=$ZB/zimlets-deployed
 PENDING=$CONF/.restart-pending   # new files installed, mailboxd not restarted yet (survives an aborted run)
 
@@ -82,6 +84,7 @@ if [ "$UNINSTALL" = 1 ]; then
         if deployed "$z"; then zm "zmzimletctl undeploy $z" >/dev/null 2>&1 && say "Zimlet $z removed" || warn "could not remove zimlet $z"; fi
     done
     zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+    rm -f "$CLI"
     if [ -d "$EXT" ]; then
         rm -rf "$EXT"
         say "Extension removed"
@@ -156,6 +159,53 @@ if [ ! -f "$EXT/jt-zbr-ai.jar" ] || [ "$(content "$PKG/zimbra/jt-zbr-ai.jar")" !
 else
     say "Extension unchanged"
 fi
+
+# --- command line settings tool (root only; runs the settings code of the extension as zimbra, no shell in between)
+cat > "$WORK/jt-zbr-ai-config" <<'CLIEOF'
+#!/bin/bash
+# jt-zbr-ai settings from the command line (installed by jt-zbr-ai-install.sh). Run as root.
+#   jt-zbr-ai-config show | set KEY=VALUE ... | unset servers.ID | import FILE
+# Same checks as the Administration Console page; changes go to the system log (tag jt-zbr-ai).
+# The settings code runs as zimbra in a new session without root's terminal: an API key is read here (no echo),
+# an import file is read here, and both reach it through a pipe; its output comes back through files.
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "jt-zbr-ai-config: run as root" >&2; exit 1; }
+JAR=/opt/zimbra/lib/ext/jt-zbr-ai/jt-zbr-ai.jar
+[ -f "$JAR" ] || { echo "jt-zbr-ai-config: jt-zbr-ai is not installed on this server" >&2; exit 1; }
+IN=""; ARGS=(); NKEY=0
+if [ "${1:-}" = import ]; then
+    [ $# = 2 ] || { echo "usage: jt-zbr-ai-config import FILE" >&2; exit 2; }
+    { [ -f "$2" ] && [ ! -L "$2" ]; } || { echo "jt-zbr-ai-config: $2 is not a regular file" >&2; exit 2; }
+    [ "$(stat -c %s -- "$2")" -le 1048576 ] || { echo "jt-zbr-ai-config: $2 is larger than 1 MB" >&2; exit 2; }
+    IN=$(cat -- "$2"); ARGS=(import -)
+else
+    for a in "$@"; do
+        case "$a" in
+            servers.*.key=-) NKEY=$((NKEY + 1)) ;;
+            servers.*.key=) ;;
+            servers.*.key=*) echo "jt-zbr-ai-config: give the API key on standard input (servers.ID.key=-), not on the command line" >&2; exit 2 ;;
+        esac
+        ARGS+=("$a")
+    done
+    [ "$NKEY" -le 1 ] || { echo "jt-zbr-ai-config: one API key at a time" >&2; exit 2; }
+    if [ "$NKEY" = 1 ]; then
+        if [ -t 0 ]; then IFS= read -rs -p "API key: " IN; echo >&2; else IFS= read -r IN || true; fi
+        [ -n "$IN" ] || { echo "jt-zbr-ai-config: no API key given" >&2; exit 2; }
+    fi
+fi
+OUT=$(mktemp); ERR=$(mktemp)
+trap 'rm -f "$OUT" "$ERR"' EXIT
+cd /
+rc=0
+printf '%s\n' "$IN" | /usr/bin/setsid -w /usr/sbin/runuser -u zimbra -- /usr/bin/env -i PATH=/usr/bin:/bin HOME=/opt/zimbra \
+    LANG=C.UTF-8 EXT_JAR_PATH="$JAR" JT_ZBR_AI_BY="${SUDO_USER:-root}" \
+    /opt/zimbra/bin/zmjava io.github.jasoncheng7115.zbrai.Cli "${ARGS[@]}" >"$OUT" 2>"$ERR" || rc=$?
+cat "$OUT"; cat "$ERR" >&2
+exit "$rc"
+CLIEOF
+[ -L "$CLI" ] && rm -f "$CLI"
+install -d -o root -g root -m 0755 "$(dirname "$CLI")"
+install -o root -g root -m 0755 "$WORK/jt-zbr-ai-config" "$CLI"
 
 # --- Administration Console settings page. Settings live in its LDAP entry and survive a redeploy.
 # The console caches zimlet scripts until mailboxd restarts, so a changed page needs a restart.

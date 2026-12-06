@@ -1,4 +1,4 @@
-# jt-zbr-ai v0.1.1
+# jt-zbr-ai v0.1.2
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -21,6 +21,10 @@ AI 不會寄出或刪除郵件。
   - **整串判讀**：每一封都經過固定規則檢查；AI 讀最新的幾封 (預設 10 封)，並指出疑似被劫持或冒充的是哪一封。
 - **郵件串摘要**：概要、已決定的事、待解問題、待辦 (誰、做什麼、何時) 與期限，每一點標出來自第幾封信。
   長郵件串會分段摘要再彙整。不尋常的地方 (銀行帳戶變更、新出現或相似的寄件者) 會特別指出。
+- **寄件者往來記錄**：在使用者自己的信箱 (不含垃圾郵件與垃圾桶) 查詢這個寄件者在這個郵件串以外的收發記錄：收到與寄出幾封、
+  最早與最近的日期、最近的其他郵件串，以及同網域的其他寄件者。不同的回覆地址 (Reply-To) 也會一起查詢；遇到付款要求或
+  更改匯款帳號時，「沒有與這個地址的往來記錄」是很有用的提醒。只有寄件備份裡的信算寄出。寄件者欄位可以偽造，所以這封信的
+  SPF / DKIM / DMARC 驗證失敗，或自稱是使用者本人寄出時，都會特別標示。由郵件伺服器直接查詢，不使用 AI 伺服器，也不計入每日 AI 次數。
 - **郵件翻譯**：把郵件的主旨與新寫的內容翻成使用者選的語言 (繁體或簡體中文、英文、日文、韓文、越南文、泰文、印尼文、德文、
   法文、西班牙文)；保留換行，長信分段翻譯，原信沒有的連結會被刪除。
 - **回信草稿**：選擇語氣 (正式、友善、簡潔)、語言 (與來信相同，或繁體中文、英文、日文)，再加一句指示
@@ -57,6 +61,10 @@ AI 不會寄出或刪除郵件。
 **郵件翻譯，可選擇翻成哪種語言**
 
 ![郵件翻譯，可選擇翻成哪種語言](docs/screenshots/translate-zh_TW.png)
+
+**寄件者往來記錄：這個郵件串以外與寄件者的收發記錄，以及同網域的其他寄件者**
+
+![寄件者往來記錄：這個郵件串以外與寄件者的收發記錄，以及同網域的其他寄件者](docs/screenshots/history-zh_TW.png)
 
 **回信草稿：語氣、語言與指示；修改後存成草稿**
 
@@ -122,7 +130,7 @@ AI 不會寄出或刪除郵件。
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.1/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.2/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁與 zimlet (Modern 只裝在 Network Edition)，
@@ -139,7 +147,7 @@ AI 伺服器。其他選項：`--yes` (不詢問直接重啟)、`--no-restart`�
 
 ## 設定
 
-全部在管理主控台設定頁設定；使用者無法修改。
+全部在管理主控台設定頁設定，或用命令列工具 `jt-zbr-ai-config` 設定 (見下方)；使用者無法修改。
 
 | 設定 | 預設 | 說明 |
 |---|---|---|
@@ -153,9 +161,41 @@ AI 伺服器。其他選項：`--yes` (不詢問直接重啟)、`--no-restart`�
 | 同時 AI 請求數 | 2 | 每台信箱伺服器；超過的會排隊 |
 | 輸入字數上限 | 40000 | 每次請求送給 AI 的文字量 |
 | 整串判讀時 AI 讀幾封 | 10 | 固定規則一律檢查整串的每一封 |
+| 寄件者往來記錄 | 開啟 | 不需要 AI 伺服器；可限定 COS；每人每天最多查詢 300 次 |
 
 統計依信箱伺服器分別存在 `/opt/zimbra/conf/jt-zbr-ai/stats.json` (只記次數，保留 120 天)。設定另有一份副本存在
 `/opt/zimbra/conf/jt-zbr-ai/settings.json`，重新安裝後會自動還原。
+
+### 命令列設定
+
+安裝程式會加上 `/usr/local/sbin/jt-zbr-ai-config` (在信箱伺服器上以 root 執行)。它和管理主控台設定頁做相同的檢查，
+API 金鑰也以相同方式加密，每次變更都會寫入系統記錄 (標記 `jt-zbr-ai`)。設定由所有信箱伺服器共用；執行中的伺服器在一分鐘內
+套用，不需要重新啟動。
+
+```
+jt-zbr-ai-config show                                   # 以 JSON 顯示全部設定 (API 金鑰只顯示 "hasKey")
+jt-zbr-ai-config set "features.*.think=none"            # 所有功能關閉思考模式
+jt-zbr-ai-config set features.translate.enabled=true features.translate.server=local features.translate.model=gemma4:26b
+jt-zbr-ai-config set servers.local.url=http://192.0.2.20:11434/v1 servers.local.name=Ollama
+printf '%s\n' "$API_KEY" | jt-zbr-ai-config set servers.cloud.key=-     # API 金鑰從標準輸入讀取
+jt-zbr-ai-config set servers.cloud.key=                 # 刪除已存的金鑰
+jt-zbr-ai-config unset servers.cloud                    # 刪除一台伺服器
+jt-zbr-ai-config set history.cos=default,sales limits.perUserDaily=200
+jt-zbr-ai-config show > settings.json; jt-zbr-ai-config import settings.json   # 匯出、匯入 (金鑰維持原本儲存的)
+```
+
+| 鍵 | 值 |
+|---|---|
+| `servers.<id>.name` / `.url` / `.key` | 名稱；以 `/v1` 結尾的網址；API 金鑰 (`-` 表示從標準輸入讀取，空白表示刪除)。新的 id 會新增一台伺服器 |
+| `allowExternal` | `true` / `false` |
+| `features.<名稱>.<鍵>` | `<名稱>`：`verdict`、`summary`、`translate`、`reply`，或 `*` 表示全部；`<鍵>`：`enabled`、`server`、`model`、`think` (空白、`none`、`low`、`medium`、`high`)、`maxTokens`、`timeoutSec`、`external`、`cos` (以逗號分隔) |
+| `history.enabled` / `history.cos` | 寄件者往來記錄開或關；COS 清單 (空白表示全部) |
+| `limits.<鍵>` | `perUserDaily`、`maxConcurrent`、`maxInputChars`、`threadMessages` |
+
+`set` 會一次套用所有指定的值；只要有一個不合法就全部不儲存。API 金鑰不接受直接寫在命令列上 (會留在 shell 歷史記錄裡)：
+執行時會提示輸入 (不顯示)，或從管線讀取。設定在這段期間被變更過 (管理主控台或另一個指令) 就不儲存；管理主控台也不會蓋掉
+命令列剛做的變更。這個工具以 zimbra 使用者執行設定程式，拿不到 root 的終端機；`import` 的檔案由 root 讀取。
+哪些 COS 看得到 zimlet，用安裝程式 (`--cos <名稱>`、`--all-cos`) 或 `zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_ai` 設定。
 
 ## 升級
 
@@ -181,7 +221,7 @@ bash jt-zbr-ai-install.sh --uninstall           # 加上 --purge 會一併刪除
 - **身分只來自 Zimbra 登入工作階段。** 請求內容沒有任何欄位可以指定帳號；伺服器端一律以登入者本人為準。
 - **只從登入者自己的信箱讀信。** 郵件以編號從登入者的信箱讀取，由 Zimbra 自己的權限檢查；共用資料夾的
   `<帳號>:<編號>` 格式、別人的信箱、不存在的編號都會被拒絕。整串判讀、摘要與回信只用同一個信箱裡的同一串信
-  (垃圾郵件與垃圾桶裡的信不算)。
+  (垃圾郵件與垃圾桶裡的信不算)。寄件者往來記錄也只查詢同一個信箱 (不含共用資料夾)，每一筆結果都會再對照實際的寄件者與收件者。
 - **拒絕管理員代理登入。** 管理員用「檢視郵件」代理登入的工作階段不能使用 AI，管理員也就無法藉此讓 AI 讀使用者的信。
 - **工作綁定帳號。** 每個 AI 工作屬於建立它的帳號，工作編號是 128 位元亂數；查詢、取消或存草稿都只能用在自己的工作。
 - **AI 伺服器拿不到權限。** 送給 AI 的只有那封信的內容與檢查結果，沒有任何帳號、工作階段或權杖；AI 的回答只會顯示出來，
@@ -212,7 +252,7 @@ bash jt-zbr-ai-install.sh --uninstall           # 加上 --purge 會一併刪除
 
 ### 濫用與資源限制
 
-- 請求大小、JSON 深度、每人同時一個請求、每台伺服器同時請求數與佇列、每人每日次數、每日存草稿次數 (100)、
+- 請求大小、JSON 深度、每人同時一個請求、每台伺服器同時請求數與佇列、每人每日次數、每日存草稿次數 (100)、每日往來記錄查詢次數 (300，每人同時一次、每台伺服器同時四次、每次最多 5 秒)、
   每個請求與每個工作的時間上限，以及 AI 伺服器回傳資料量的上限。
 - 特製的郵件或 AI 回答不能拖慢伺服器：HTML 以單次掃描處理，所有正規表示式都經過特製長字串測試。
 

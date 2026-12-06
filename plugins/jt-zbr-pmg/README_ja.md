@@ -13,7 +13,7 @@
   - Zimbra へのログイン直後にバックグラウンドで読み込むため、タブはすぐに開きます。認証中は進捗画面を表示します。
   - **PMG はユーザーの言語とテーマを自動で引き継ぎます**：Zimbra の表示言語（英語・繁体字中国語・日本語）とライト/ダークの外観を PMG に渡します。Modern Web クライアントでライト/ダークを切り替えると、PMG も切り替わります。
   - 前回タブを開いて以降に隔離エリアへ届いたメール数をタブに表示します。
-- **閲覧ウィンドウの判定バー**：PMG を経由したメールについて、迷惑メールスコアと判定、SPF の結果、送信サーバー (名前だけを表示し、クリックすると配送経路の全体と各経由の IP を表示)、PMG が付けた件名タグを表示し、該当したすべてのルールを展開して確認できます。新しいウィンドウで開いたメールにも表示します。
+- **閲覧ウィンドウの判定バー**：PMG を経由したメールについて、迷惑メールスコアと判定、SPF の結果、送信サーバー（名前だけを表示し、クリックすると配送経路の全体を表示：経由ごとの送信ホスト、逆引き名、IP、受信ホスト、プロトコル、時刻、遅延）、PMG が付けた件名タグを表示し、該当したすべてのルールを展開して確認できます。新しいウィンドウで開いたメールにも表示します。
 - **送信者の信頼/ブロック**：送信者またはドメイン全体を、ユーザー自身の PMG 許可リスト/ブロックリストに追加できます。判定バーのボタン、メール一覧の右クリックメニュー（**Proxmox MG**）、または Zimlet パネルの「Proxmox MG」へのドラッグで操作します。
   - どの操作も先に確認します。「キャンセル」にフォーカスがあるため、誤操作しても変更されません。
   - 判定バーには送信者やドメインがすでに信頼/ブロック済みかを表示し、ボタンは「**信頼を解除**」「**ブロックを解除**」に変わります。アドレスが一方のリストからもう一方へ移る場合は、確認画面で説明します。
@@ -250,6 +250,42 @@ Zimbra では zimlet（すべての COS から）と extension を削除し、PM
 | `client.name` | `mail.example.com` | 新しく生成するクライアント証明書の名前 |
 | `client.validityDays` / `client.rotateDaysBefore` | `365` / `30` | クライアント証明書の有効期間と、期限の何日前にローテーションするか |
 | `zimlet.name` | `jt_zbr_pmg` | この zimlet が有効なアカウントだけが統合機能を利用可能 |
+
+### コマンドライン
+
+インストーラーが設定する項目は、root でコマンドラインから確認・変更できます。
+
+**PMG ホスト**：プログラム `jt-zbr-pmg`（`/usr/local/sbin`）
+
+| コマンド | 内容 |
+|---|---|
+| `jt-zbr-pmg check` | インストールを確認します：ソケット、許可リスト、登録済み Zimbra サーバーと鍵の有効期限、リレードメイン、LDAP プロファイル、判定バーに必要なヘッダールール、TLS 証明書、SPF。修正が必要な問題があると終了コード 1 |
+| `jt-zbr-pmg list` | 登録済み Zimbra サーバー：名前、鍵のフィンガープリント（SHA-256）、有効期限、古い鍵が無効になる日時 |
+| `jt-zbr-pmg token [--ttl=秒数]` | 別の Zimbra サーバー用の一度きりの登録トークンを表示します（既定 1 時間）。インストーラーの `--token` と組み合わせて使います |
+| `jt-zbr-pmg revoke <フィンガープリント\|名前>` | Zimbra サーバーの鍵を削除します。そのサーバーは PMG を呼び出せなくなります |
+| `jt-zbr-pmg add-header` | `X-SPAM-LEVEL` を設定している PMG の受信ルールに `X-PMG-Spam-Info` を追加します（そのルールがなければ作成）。追加だけで、削除はしません。Zimbra の迷惑メール対策が `X-Spam-*` ヘッダーを削除する場合に必要です |
+| `jt-zbr-pmg version` | プログラムのバージョン |
+
+設定を変えるコマンドはすべて syslog（タグ `jt-zbr-pmg`）に記録されます。
+
+`/etc/jt-zbr-pmg/jt-zbr-pmg.conf` は接続ごとに読み込まれます（systemd が接続ごとに短命なプロセスを起動）。変更は次のリクエストから有効で、再起動は不要です。変更後は `jt-zbr-pmg check` を実行してください。2 つのポートは systemd のソケットユニットにも設定されていて、プログラムは `api_port` で API と SSO の接続を区別します。`sso_port` や `api_port` を変えるときは、設定ファイルとソケットを一緒に変更します：
+```
+systemctl edit jt-zbr-pmg.socket        # [Socket]  ListenStream=  ListenStream=9007  ListenStream=9008
+systemctl restart jt-zbr-pmg.socket
+```
+その後、各 Zimbra サーバーの `sso.baseUrl` と `pmg.api.url` も変更します。
+
+**Zimbra サーバー**
+
+- `/opt/zimbra/conf/jt-zbr-pmg/config.properties` は zimbra ユーザーのファイルです。zimbra として編集してください（例：`su - zimbra -c 'vi /opt/zimbra/conf/jt-zbr-pmg/config.properties'`）。ファイルが変わると extension が自動で読み直すため、mailboxd の再起動は不要です。
+- プラグインを使えるユーザーは COS ごとに設定します。インストーラーを `--cos <名前>`（複数指定可）または `--all-cos` 付きで再実行すると、指定した COS が以前の選択と置き換わります。`zmprov` でも設定できます：
+  ```
+  su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg"           # Classic Web クライアント
+  su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"    # Modern Web クライアント（Network Edition）
+  su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"           # COS から外す
+  su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg" # 1 アカウント
+  ```
+  ユーザーが Web クライアントを再読み込みすると反映されます。
 
 ## セキュリティ
 

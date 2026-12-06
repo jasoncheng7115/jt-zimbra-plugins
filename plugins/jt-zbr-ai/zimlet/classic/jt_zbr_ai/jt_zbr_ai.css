@@ -140,3 +140,19 @@ button.JtZbrAi-pill { cursor: pointer; }
 .JtZbrAi-trSubject { font-weight: bold; margin-bottom: 4px; overflow-wrap: anywhere; }
 .JtZbrAi-trText { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; margin-bottom: 6px; }
 .JtZbrAi-code { font-family: Menlo, Consolas, monospace; font-size: 11px; padding: 0 4px; border-radius: 3px; background: rgba(0,0,0,.06); overflow-wrap: anywhere; }
+.JtZbrAi-ico-history { background-image: url("img/history.svg"); }
+.JtZbrAi-k-h { border-left-color: #64748b; }
+.JtZbrAi-hist { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.JtZbrAi-histAddr { display: flex; flex-direction: column; gap: 3px; }
+.JtZbrAi-histHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.JtZbrAi-histRole { font-weight: bold; }
+.JtZbrAi-histCount { font-weight: bold; }
+.JtZbrAi-histNone { color: #8a5a00; background: #fdf3dc; border-radius: 3px; padding: 2px 6px; align-self: flex-start; }
+.JtZbrAi-histList { margin: 2px 0; padding-left: 4px; list-style: none; }
+.JtZbrAi-histList li { display: flex; gap: 8px; align-items: baseline; margin: 1px 0; min-width: 0; }
+.JtZbrAi-histDate { flex: none; font-family: Menlo, Consolas, monospace; font-size: 11px; color: #5f6b76; }
+.JtZbrAi-histDir { flex: none; font-size: 11px; border-radius: 3px; padding: 0 5px; }
+.JtZbrAi-histDir-in { background: #e7f0fb; color: #1d4f8a; }
+.JtZbrAi-histDir-out { background: #e6f4ea; color: #1d6b3d; }
+.JtZbrAi-histSubj { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.JtZbrAi-histSearch { align-self: flex-start; font-size: 12px; }

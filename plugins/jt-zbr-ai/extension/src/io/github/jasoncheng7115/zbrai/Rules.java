@@ -150,6 +150,23 @@ final class Rules {
     // ------------------------------------------------------------------ authentication
 
     private static void auth(JSONObject ev, List<JSONObject> out) throws Exception {
+        Set<String> failed = authFailures(ev);
+        for (String x : failed) {
+            String k = x.substring(0, x.indexOf('=')), v = x.substring(x.indexOf('=') + 1);
+            boolean hard = (k.equals("spf") && v.equals("fail")) || k.equals("dmarc");
+            out.add(f("auth_fail", hard ? HIGH : WARN, "check", k.toUpperCase(Locale.ROOT), "result", v));
+        }
+        Matcher p = PMG_SCORE.matcher(ev.optString("pmg_spam_info", ""));
+        if (p.find()) {
+            double score = Double.parseDouble(p.group(1));
+            if (score >= 3) {
+                out.add(f("pmg_score", score >= 5 ? HIGH : WARN, "score", p.group(1)));
+            }
+        }
+    }
+
+    /** Failed sender authentication ("spf=fail", "dkim=fail", ...) from Authentication-Results and the topmost Received-SPF. */
+    static Set<String> authFailures(JSONObject ev) {
         Set<String> failed = new LinkedHashSet<>();
         Matcher m = AUTH.matcher(ev.optString("authentication_results", ""));
         while (m.find()) {
@@ -166,18 +183,7 @@ final class Rules {
                 failed.add("spf=" + v);
             }
         }
-        for (String x : failed) {
-            String k = x.substring(0, x.indexOf('=')), v = x.substring(x.indexOf('=') + 1);
-            boolean hard = (k.equals("spf") && v.equals("fail")) || k.equals("dmarc");
-            out.add(f("auth_fail", hard ? HIGH : WARN, "check", k.toUpperCase(Locale.ROOT), "result", v));
-        }
-        Matcher p = PMG_SCORE.matcher(ev.optString("pmg_spam_info", ""));
-        if (p.find()) {
-            double score = Double.parseDouble(p.group(1));
-            if (score >= 3) {
-                out.add(f("pmg_score", score >= 5 ? HIGH : WARN, "score", p.group(1)));
-            }
-        }
+        return failed;
     }
 
     // ------------------------------------------------------------------ links

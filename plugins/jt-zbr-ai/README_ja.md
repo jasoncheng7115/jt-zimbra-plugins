@@ -1,4 +1,4 @@
-# jt-zbr-ai v0.1.1
+# jt-zbr-ai v0.1.2
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -24,6 +24,12 @@
     疑われるメールを特定します。
 - **スレッドの要約**：概要、決定事項、未解決の問題、やること（誰が・何を・いつまでに）、期限。各項目にどのメールから来たかの
   番号が付きます。長いスレッドは部分ごとに要約してからまとめます。銀行口座の変更や新しい・似た送信者など、普段と違う点も指摘します。
+- **送信者とのやり取り**：ユーザー自身のメールボックス（迷惑メールとごみ箱を除く）から、この送信者とのこのスレッド以外の
+  やり取りを検索します。受信・送信の通数、最初と最新の日付、最近の他のスレッド、同じドメインの他の送信者を表示します。
+  異なる返信先（Reply-To）も検索します。支払いの依頼や振込先の変更では「このアドレスとのやり取りはありません」が有用な
+  注意になります。送信済みフォルダーのメールだけを送信として数えます。送信者欄は偽装できるため、このメールの
+  SPF / DKIM / DMARC の失敗や、ユーザー本人からと称するメールは目立つように表示します。メールサーバーが直接検索し、
+  AI サーバーは使わず、1 日の AI 回数にも数えません。
 - **メールの翻訳**：メールの件名と新しく書かれた部分を、ユーザーが選んだ言語（繁体字・簡体字中国語、英語、日本語、韓国語、
   ベトナム語、タイ語、インドネシア語、ドイツ語、フランス語、スペイン語）に翻訳します。改行を保ち、長いメールは分割して翻訳し、
   元のメールにないリンクは削除します。
@@ -64,6 +70,10 @@
 **メールの翻訳（翻訳先の言語を選択）**
 
 ![メールの翻訳（翻訳先の言語を選択）](docs/screenshots/translate-ja.png)
+
+**送信者とのやり取り：このスレッド以外での送信者とのやり取りと、同じドメインの他の送信者**
+
+![送信者とのやり取り：このスレッド以外での送信者とのやり取りと、同じドメインの他の送信者](docs/screenshots/history-ja.png)
 
 **返信の下書き：口調・言語・指示。編集して下書き保存**
 
@@ -130,7 +140,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.1/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.2/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、zimlet
@@ -149,7 +159,7 @@ bash jt-zbr-ai-install.sh --cos default
 
 ## 設定
 
-すべて管理コンソールの設定ページで行います。ユーザーは変更できません。
+すべて管理コンソールの設定ページ、またはコマンドラインツール `jt-zbr-ai-config`（下記）で設定します。ユーザーは変更できません。
 
 | 設定 | 既定値 | 説明 |
 |---|---|---|
@@ -163,9 +173,42 @@ bash jt-zbr-ai-install.sh --cos default
 | 同時実行数 | 2 | メールボックスサーバーごと。超えた分は待ち行列へ |
 | 入力文字数の上限 | 40000 | 1 回のリクエストで AI に送る文字数 |
 | スレッド判定で AI が読む通数 | 10 | 固定ルールは常にスレッドの全メールを確認します |
+| 送信者とのやり取り | オン | AI サーバーは不要。COS で限定可能。1 ユーザー 1 日 300 回まで |
 
 統計はメールボックスサーバーごとに `/opt/zimbra/conf/jt-zbr-ai/stats.json` に保存します（件数のみ、120 日間）。設定のコピーは
 `/opt/zimbra/conf/jt-zbr-ai/settings.json` に保存され、再インストール後に自動で復元されます。
+
+### コマンドラインでの設定
+
+インストーラーは `/usr/local/sbin/jt-zbr-ai-config` を追加します（メールボックスサーバーで root として実行）。管理コンソールの
+設定ページと同じ確認を行い、API キーも同じ方法で暗号化し、変更はすべてシステムログ（タグ `jt-zbr-ai`）に記録します。設定は
+すべてのメールボックスサーバーで共有され、実行中のサーバーには再起動なしで 1 分以内に反映されます。
+
+```
+jt-zbr-ai-config show                                   # すべての設定を JSON で表示（API キーは "hasKey" のみ）
+jt-zbr-ai-config set "features.*.think=none"            # すべての機能で思考モードをオフ
+jt-zbr-ai-config set features.translate.enabled=true features.translate.server=local features.translate.model=gemma4:26b
+jt-zbr-ai-config set servers.local.url=http://192.0.2.20:11434/v1 servers.local.name=Ollama
+printf '%s\n' "$API_KEY" | jt-zbr-ai-config set servers.cloud.key=-     # API キーは標準入力から
+jt-zbr-ai-config set servers.cloud.key=                 # 保存済みのキーを削除
+jt-zbr-ai-config unset servers.cloud                    # サーバーを削除
+jt-zbr-ai-config set history.cos=default,sales limits.perUserDaily=200
+jt-zbr-ai-config show > settings.json; jt-zbr-ai-config import settings.json   # エクスポート・インポート（キーは保存済みのまま）
+```
+
+| キー | 値 |
+|---|---|
+| `servers.<id>.name` / `.url` / `.key` | 名前、`/v1` で終わる URL、API キー（`-` は標準入力から、空は削除）。新しい id はサーバーを追加します |
+| `allowExternal` | `true` / `false` |
+| `features.<名前>.<キー>` | `<名前>`：`verdict`、`summary`、`translate`、`reply`、すべては `*`。`<キー>`：`enabled`、`server`、`model`、`think`（空、`none`、`low`、`medium`、`high`）、`maxTokens`、`timeoutSec`、`external`、`cos`（カンマ区切り） |
+| `history.enabled` / `history.cos` | 送信者とのやり取りのオン・オフ、COS の一覧（空はすべて） |
+| `limits.<キー>` | `perUserDaily`、`maxConcurrent`、`maxInputChars`、`threadMessages` |
+
+`set` は指定したすべての値をまとめて適用し、1 つでも不正なら何も保存しません。API キーはコマンドラインに直接書けません（シェルの
+履歴に残るため）。入力を求められたとき（表示なし）に入力するか、パイプで渡します。その間に設定が変更されていた場合（管理
+コンソールや別のコマンド）は保存しません。管理コンソールもコマンドラインでの変更を上書きしません。このツールは設定処理を
+zimbra ユーザーとして実行し、root の端末には触れません。`import` のファイルは root が読み込みます。zimlet を表示する COS は、インストーラー（`--cos <名前>`、`--all-cos`）または
+`zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_ai` で設定します。
 
 ## アップグレード
 
@@ -194,6 +237,7 @@ zimlet（すべての COS から）、管理コンソールの設定ページ、
 - **ログイン中のユーザー自身のメールボックスのみ。** メールは番号でユーザーのメールボックスから読み込み、Zimbra 自身の
   権限チェックを通ります。共有フォルダーの`<アカウント>:<番号>` 形式、他人のメールボックス、存在しない番号は拒否します。
   スレッド全体の判定、要約、返信は同じメールボックスの同じスレッドだけを使います（迷惑メールとごみ箱は含みません）。
+  送信者とのやり取りも同じメールボックスだけを検索し（共有フォルダーは含みません）、結果は 1 件ずつ実際の送信者と宛先で確認します。
 - **代理ログインは拒否します。** 管理者の「メールを表示」による代理ログインのセッションは AI を使えないため、管理者が
   この方法で AI にユーザーのメールを読ませることもできません。
 - **ジョブはアカウントに属します。** AI のジョブは開始したアカウントに属し、ID は 128 ビットの乱数です。確認、取り消し、
@@ -235,7 +279,7 @@ zimlet（すべての COS から）、管理コンソールの設定ページ、
 ### 悪用とリソースの制限
 
 - リクエストサイズ、JSON の深さ、1 ユーザーにつき同時 1 リクエスト、サーバーごとの同時実行数と待ち行列、1 日の回数、
-  1 日の下書き保存数（100）、リクエストごととジョブごとの時間上限、AI サーバーが返せるデータ量の上限。
+  1 日の下書き保存数（100）、1 日のやり取り検索数（300、1 ユーザー同時 1 回、サーバーごとに同時 4 回、1 回 5 秒まで）、リクエストごととジョブごとの時間上限、AI サーバーが返せるデータ量の上限。
 - 細工したメールや AI の回答でサーバーを遅くすることはできません。HTML は 1 回の走査で読み、すべての正規表現を細工した
   長い入力でテストしています。
 

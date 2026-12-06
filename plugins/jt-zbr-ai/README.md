@@ -1,4 +1,4 @@
-# jt-zbr-ai v0.1.1
+# jt-zbr-ai v0.1.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -31,6 +31,13 @@ sent or deleted by the AI.
 - **Translation** — the subject and newly written text of a message in the language the user picks (Traditional or
   Simplified Chinese, English, Japanese, Korean, Vietnamese, Thai, Indonesian, German, French, Spanish); line breaks are
   kept, long mail is translated in parts, and links that are not in the original are removed.
+- **Correspondence history** — has the user exchanged mail with this sender before? A search of the user's own mailbox
+  (not Junk or Trash) for mail from and to the sender outside this conversation: how many received and sent, the first
+  and latest date, the latest other conversations, other senders of the same domain. A differing Reply-To is looked up
+  as well; "no earlier mail with this address" is a useful warning for payment requests and changed bank details. Only
+  mail in Sent counts as sent. The sender field can be forged, so failed SPF / DKIM / DMARC of the message and a message
+  that claims to come from the user are pointed out. Done by the mail server, no AI server involved, and it does not
+  count towards the daily AI requests.
 - **Reply draft** — choose the tone (formal, friendly, concise), the language (same as the message, or Traditional
   Chinese, English, Japanese) and give a short instruction ("decline politely, suggest next week"). The text can be
   edited, then saved as a **draft** and opened in the reply window. In a reply window, **AI draft** writes the text
@@ -70,6 +77,10 @@ sent or deleted by the AI.
 **Translation, with the target language**
 
 ![Translation, with the target language](docs/screenshots/translate-en.png)
+
+**Correspondence history: earlier mail with the sender outside this conversation, other senders of the same domain**
+
+![Correspondence history: earlier mail with the sender outside this conversation, other senders of the same domain](docs/screenshots/history-en.png)
 
 **Reply draft: tone, language and an instruction; edit, then save as a draft**
 
@@ -138,7 +149,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.1/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.2/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration
@@ -156,7 +167,8 @@ Then, in the **Administration Console → Home → Configure → jt-zbr-ai**:
 
 ## Configuration
 
-Everything is set in the Administration Console page; users cannot change it.
+Everything is set in the Administration Console page or with the command line tool `jt-zbr-ai-config` (see below); users
+cannot change it.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -170,9 +182,44 @@ Everything is set in the Administration Console page; users cannot change it.
 | Requests at once | 2 | per mailbox server; more wait in a queue |
 | Input characters | 40000 | text sent to the AI per request |
 | Messages the AI reads in a thread | 10 | the fixed checks cover the whole thread |
+| Correspondence history | on | no AI server needed; can be limited to COS; at most 300 searches per user and day |
 
 Statistics are kept per mailbox server in `/opt/zimbra/conf/jt-zbr-ai/stats.json` (counts only, 120 days). A copy of the
 settings is kept in `/opt/zimbra/conf/jt-zbr-ai/settings.json` and restored automatically after a reinstall.
+
+### Command line
+
+The installer adds `/usr/local/sbin/jt-zbr-ai-config` (run as root on a mailbox server). It applies the same checks as
+the Administration Console page, encrypts API keys the same way, and writes every change to the system log (tag
+`jt-zbr-ai`). The settings are shared by all mailbox servers; running servers use a change within a minute, without a
+restart.
+
+```
+jt-zbr-ai-config show                                   # all settings as JSON (API keys only as "hasKey")
+jt-zbr-ai-config set "features.*.think=none"            # thinking mode off for every feature
+jt-zbr-ai-config set features.translate.enabled=true features.translate.server=local features.translate.model=gemma4:26b
+jt-zbr-ai-config set servers.local.url=http://192.0.2.20:11434/v1 servers.local.name=Ollama
+printf '%s\n' "$API_KEY" | jt-zbr-ai-config set servers.cloud.key=-     # API key from standard input
+jt-zbr-ai-config set servers.cloud.key=                 # remove a stored key
+jt-zbr-ai-config unset servers.cloud                    # remove a server
+jt-zbr-ai-config set history.cos=default,sales limits.perUserDaily=200
+jt-zbr-ai-config show > settings.json; jt-zbr-ai-config import settings.json   # export / import (keys stay as stored)
+```
+
+| Key | Values |
+|---|---|
+| `servers.<id>.name` / `.url` / `.key` | name; URL ending in `/v1`; API key (`-` = read from standard input, empty = remove). A new id adds a server |
+| `allowExternal` | `true` / `false` |
+| `features.<name>.<key>` | `<name>`: `verdict`, `summary`, `translate`, `reply` or `*` for all; `<key>`: `enabled`, `server`, `model`, `think` (empty, `none`, `low`, `medium`, `high`), `maxTokens`, `timeoutSec`, `external`, `cos` (comma-separated) |
+| `history.enabled` / `history.cos` | correspondence history on or off; COS list (empty = all) |
+| `limits.<key>` | `perUserDaily`, `maxConcurrent`, `maxInputChars`, `threadMessages` |
+
+`set` changes all given values together; if one is invalid nothing is saved. An API key is not accepted on the command
+line itself (it would end up in the shell history): it is asked for without echo, or read from a pipe. If the settings
+were changed in the meantime (in the console or by another command), nothing is saved; the console page likewise refuses
+to save over a change made on the command line. The tool runs the settings code as the zimbra user without access to
+root's terminal; `import` reads the file as root. Which COS see the zimlet at all is set with the installer
+(`--cos <name>`, `--all-cos`) or with `zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_ai`.
 
 ## Upgrade
 
@@ -201,7 +248,9 @@ later install.
   as the signed-in user.
 - **Only the signed-in user's own mailbox.** Messages are read by number from the user's mailbox, with Zimbra's own
   permission checks; the `<account>:<id>` form of shared folders, other mailboxes and unknown numbers are refused. Whole
-  thread, summary and reply use only the same thread in the same mailbox (Junk and Trash do not count).
+  thread, summary and reply use only the same thread in the same mailbox (Junk and Trash do not count). The
+  correspondence history searches the same mailbox only (no shared folders), and every hit is checked again against
+  the real sender and recipients.
 - **Delegated sessions are refused.** An administrator's "view mail" session cannot use the AI, so an administrator
   cannot have the AI read a user's mail that way either.
 - **Jobs belong to their account.** Each AI job belongs to the account that started it and has a 128-bit random id;
@@ -245,7 +294,7 @@ later install.
 ### Abuse and resource limits
 
 - Request size, JSON depth, one request per user at a time, requests at once and a queue per server, a daily limit per
-  user, saved drafts per day (100), time limits per request and per job, and a cap on what an AI server may send back.
+  user, saved drafts per day (100), correspondence-history searches per day (300, one at a time per user, four at once per server, 5 seconds each), time limits per request and per job, and a cap on what an AI server may send back.
 - Crafted mail or AI answers cannot stall the server: HTML is read in one pass, and every regular expression is tested
   with long hostile inputs.
 

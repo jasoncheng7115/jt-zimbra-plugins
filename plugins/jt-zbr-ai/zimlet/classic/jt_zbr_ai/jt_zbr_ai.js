@@ -2,7 +2,7 @@
  * jt-zbr-ai - Classic UI zimlet: AI check, thread summary and reply draft.
  *
  * Above each message body: the AI bar. Below it, one bar per extra result of that message: "t:" whole-thread check,
- * "s:" thread summary, "r:" reply draft. In the compose window: "AI draft" ("c:" key) writes reply text into the mail.
+ * "s:" thread summary, "h:" correspondence history, "x:" translation, "r:" reply draft. In the compose window: "AI draft" ("c:" key) writes reply text into the mail.
  * Click -> POST /service/extension/jt-zbr-ai {action: submit} (Zimbra session + CSRF token) -> background job on the
  * mail server -> poll every second (live progress) -> result.
  * The AI server is set up by the administrator; this script never talks to it. Nothing is ever sent: a reply draft is
@@ -26,7 +26,7 @@ JtZbrAi.LONG_WAIT_S = 60;
 JtZbrAi.ITEM_ID = /^[1-9][0-9]{0,9}$/;
 JtZbrAi.OP = "JT_ZBR_AI_VERDICT";
 JtZbrAi.OP_COMPOSE = "JT_ZBR_AI_COMPOSE";
-JtZbrAi.SUB = ["t", "s", "x", "r"];   // order of the extra bars below a message (x: translation)
+JtZbrAi.SUB = ["t", "h", "s", "x", "r"];   // order of the extra bars below a message (h: correspondence history, x: translation)
 
 JtZbrAi.prototype.init = function() {
 	this._info = null;      // {version, features: {verdict: bool, summary: bool, reply: bool}, remaining}
@@ -50,14 +50,14 @@ JtZbrAi.prototype.init = function() {
 
 /* ---- keys ------------------------------------------------------------------------------------------------------- */
 
-/* "123" verdict, "t:123" whole thread, "s:123" summary, "x:123" translation, "r:123" reply draft, "c:123" draft in compose */
+/* "123" verdict, "t:123" whole thread, "h:123" history, "s:123" summary, "x:123" translation, "r:123" reply draft, "c:123" draft in compose */
 JtZbrAi.kind = function(key) {
-	var m = /^([tsrcx]):/.exec(key);
+	var m = /^([tsrcxh]):/.exec(key);
 	return m ? m[1] : "v";
 };
 
 JtZbrAi.msgOf = function(key) {
-	return key.replace(/^[tsrcx]:/, "");
+	return key.replace(/^[tsrcxh]:/, "");
 };
 
 /* ---- server calls ----------------------------------------------------------------------------------------------- */
@@ -97,7 +97,7 @@ JtZbrAi.prototype._feature = function(name) {
 };
 
 JtZbrAi.prototype._anyFeature = function() {
-	return !this._info || this._feature("verdict") || this._feature("summary") || this._feature("reply") || this._feature("translate");   // unknown yet: shown
+	return !this._info || this._feature("verdict") || this._feature("summary") || this._feature("reply") || this._feature("translate") || this._feature("history");   // unknown yet: shown
 };
 
 /* ---- message bars --------------------------------------------------------------------------------------------------- */
@@ -121,7 +121,7 @@ JtZbrAi.prototype._showBar = function(msg, msgView) {
 	}
 	var barId = msgView._htmlElId + "_jtZbrAi";
 	var old = document.getElementById(barId);
-	while (old && old.nextSibling && old.nextSibling.getAttribute && /^[tsrx]:/.test(old.nextSibling.getAttribute("data-msg") || "")) {
+	while (old && old.nextSibling && old.nextSibling.getAttribute && /^[tsrxh]:/.test(old.nextSibling.getAttribute("data-msg") || "")) {
 		old.parentNode.removeChild(old.nextSibling);
 	}
 	if (old) {
@@ -220,7 +220,7 @@ JtZbrAi.convSize = function(msg) {
 JtZbrAi.prototype._subBar = function(anchor, key) {
 	var id = JtZbrAi.msgOf(key), mine = JtZbrAi.SUB.indexOf(JtZbrAi.kind(key));
 	var after = anchor, n = anchor.nextSibling;
-	while (n && n.getAttribute && /^[tsrx]:/.test(n.getAttribute("data-msg") || "") && JtZbrAi.msgOf(n.getAttribute("data-msg")) === id) {
+	while (n && n.getAttribute && /^[tsrxh]:/.test(n.getAttribute("data-msg") || "") && JtZbrAi.msgOf(n.getAttribute("data-msg")) === id) {
 		if (n.getAttribute("data-msg") === key) {
 			return n;
 		}
@@ -297,7 +297,8 @@ JtZbrAi.prototype.onActionMenuInitialized = function(controller, menu) {
 	var root = menu.createMenuItem(JtZbrAi.OP, { text: this._t("menuAi"), image: "JtZbrAi-icon" }, Dwt.getNextId("JtZbrAiMenu_"));
 	var sub = new ZmPopupMenu(root);
 	root.setMenu(sub);
-	var items = [["msg", "chooseMsg"], ["thread", "menuThread"], ["summary", "menuSummary"], ["translate", "menuTranslate"], ["reply", "chooseReply"]];
+	var items = [["msg", "chooseMsg"], ["thread", "menuThread"], ["history", "menuHistory"], ["summary", "menuSummary"], ["translate", "menuTranslate"],
+		["reply", "chooseReply"]];
 	for (var i = 0; i < items.length; i++) {
 		var mi = sub.createMenuItem(JtZbrAi.OP + "_" + items[i][0].toUpperCase(), { text: this._t(items[i][1]), image: "JtZbrAi-icon" },
 			Dwt.getNextId("JtZbrAiMenuItem_"));
@@ -353,6 +354,9 @@ JtZbrAi.prototype._opAction = function(controller, scope, button) {
 				choices.push(["thread", this._t("chooseThread", { 0: convN })]);
 			}
 		}
+		if (this._feature("history")) {
+			choices.push(["history", this._t("menuHistory")]);
+		}
 		if (this._feature("summary")) {
 			choices.push(["summary", convN > 1 ? this._t("chooseSummary", { 0: convN }) : this._t("chooseSummaryOne")]);
 		}
@@ -372,7 +376,7 @@ JtZbrAi.prototype._opAction = function(controller, scope, button) {
 		}
 	}
 	var key = scope === "thread" ? "t:" + id : scope === "summary" ? "s:" + id : scope === "reply" ? "r:" + id
-		: scope === "translate" ? "x:" + id : id;
+		: scope === "translate" ? "x:" + id : scope === "history" ? "h:" + id : id;
 	var st = this._state[key];
 	if (scope === "reply") {
 		if (!st) {
@@ -519,9 +523,24 @@ JtZbrAi.prototype._defaultForm = function() {
 
 JtZbrAi.prototype._start = function(key) {
 	var me = this, kind = JtZbrAi.kind(key), old = this._state[key];
-	var st = { phase: "running", view: { progress: "queued", elapsed: 0 }, form: old && old.form, controller: old && old.controller };
+	var st = { phase: "running", view: { progress: kind === "h" ? "searching" : "queued", elapsed: 0 }, form: old && old.form, controller: old && old.controller };
 	this._state[key] = st;
 	this._refresh(key);
+	if (kind === "h") {   // a mailbox search on the mail server, answered directly (no AI job)
+		this._api({ action: "history", msgId: JtZbrAi.msgOf(key) }, function(status, data) {
+			if (me._state[key] !== st || st.phase !== "running") {
+				return;
+			}
+			if (status === 200 && data && data.addresses) {
+				st.phase = "done";
+				st.result = data;
+				me._refresh(key);
+			} else {
+				me._fail(key, data && data.error ? data.error : (status ? "internal" : "network"), 0);
+			}
+		});
+		return;
+	}
 	var body = { action: "submit", msgId: JtZbrAi.msgOf(key), lang: this._lang() };
 	if (kind === "v" || kind === "t") {
 		body.feature = "verdict";
@@ -722,6 +741,9 @@ JtZbrAi.prototype._stepText = function(v, kind) {
 	if (v.progress === "part") {
 		return this._t("stepPart", { 0: v.part || 1, 1: v.parts || 1, 2: v.elapsed || 0 });
 	}
+	if (v.progress === "searching") {
+		return this._t("stepSearching");
+	}
 	return v.progress === "thinking" ? this._t("stepThinking", { 0: v.elapsed || 0, 1: lv.think || 0 })
 		: v.progress === "writing" ? this._t("stepWriting", { 0: v.elapsed || 0, 1: (lv.think || 0) + (lv.answer || 0) })
 		: v.progress === "waiting_model" ? this._t("stepWaitingModel", { 0: v.elapsed || 0 })
@@ -750,7 +772,8 @@ JtZbrAi.prototype._render = function(bar, key) {
 	brand.appendChild(el("span", "JtZbrAi-logo"));
 	var title = kind === "t" ? this._t("barTitleThread", { 0: convN })
 		: kind === "s" ? this._t(convN > 1 ? "barTitleSummary" : "barTitleSummaryOne", { 0: convN })
-		: kind === "r" || kind === "c" ? this._t("barTitleReply") : kind === "x" ? this._t("barTitleTranslate") : this._t("barTitle");
+		: kind === "r" || kind === "c" ? this._t("barTitleReply") : kind === "x" ? this._t("barTitleTranslate")
+		: kind === "h" ? this._t("barTitleHistory") : this._t("barTitle");
 	brand.appendChild(document.createTextNode(title));
 	row.appendChild(brand);
 	var actions = el("span", "JtZbrAi-actions");   // buttons on the right, as in the jt-zbr-pmg info bar
@@ -778,7 +801,9 @@ JtZbrAi.prototype._render = function(bar, key) {
 				row.appendChild(el("span", "JtZbrAi-pill JtZbrAi-pill-" + r.verdict, this._t("verdict_" + r.verdict)));
 			}
 		}
-		model();
+		if (kind !== "h") {
+			model();
+		}
 		if (r.cached) {
 			row.appendChild(el("span", "JtZbrAi-hint", this._t("cachedNote")));
 		}
@@ -786,7 +811,8 @@ JtZbrAi.prototype._render = function(bar, key) {
 			row.appendChild(el("span", "JtZbrAi-ok", st.notice));
 		}
 		if (!st.hidden) {
-			var again = kind === "s" ? "btnAgainSummary" : kind === "r" || kind === "c" ? "btnAgainReply" : kind === "x" ? "btnAgainTranslate" : "btnAgain";
+			var again = kind === "s" ? "btnAgainSummary" : kind === "r" || kind === "c" ? "btnAgainReply" : kind === "x" ? "btnAgainTranslate"
+				: kind === "h" ? "btnAgainHistory" : "btnAgain";
 			actions.appendChild(this._button("", this._t(again), null, function() {
 				if (kind === "r" || kind === "c") {
 					st.phase = "form";   // change the options, then generate again
@@ -799,10 +825,11 @@ JtZbrAi.prototype._render = function(bar, key) {
 		} else {
 			actions.appendChild(this._button("", this._t("btnExpand"), null, expand, "expand"));
 		}
-	} else if (verdictKind || kind === "s" || kind === "x") {
+	} else if (verdictKind || kind === "s" || kind === "x" || kind === "h") {
 		if (kind !== "v" || this._feature("verdict")) {
 			var main = kind === "t" ? ["btnThread", "btnThreadTip"] : kind === "s" ? ["btnSummaryGo", "btnSummaryTip"]
-				: kind === "x" ? ["btnTranslateGo", "btnTranslateTip"] : ["btnVerdict", "btnVerdictTip"];
+				: kind === "x" ? ["btnTranslateGo", "btnTranslateTip"] : kind === "h" ? ["btnHistoryGo", "btnHistoryTip"]
+				: ["btnVerdict", "btnVerdictTip"];
 			actions.appendChild(this._button("JtZbrAi-btn-main", this._t(main[0], { 0: convN }), this._t(main[1]), function() { me._start(key); }, "ai"));
 		}
 	}
@@ -837,6 +864,9 @@ JtZbrAi.prototype._render = function(bar, key) {
 		if (this._feature("verdict") && convN > 1 && !this._state["t:" + id]) {
 			actions.appendChild(this._button("", this._t("btnThread", { 0: convN }), this._t("btnThreadTip"), open("t"), "ai"));
 		}
+		if (this._feature("history") && !this._state["h:" + id]) {
+			actions.appendChild(this._button("", this._t("btnHistory"), this._t("btnHistoryTip"), open("h"), "history"));
+		}
 		if (this._feature("summary") && !this._state["s:" + id]) {
 			actions.appendChild(this._button("", this._t("btnSummary"), this._t("btnSummaryTip"), open("s"), "summary"));
 		}
@@ -867,7 +897,7 @@ JtZbrAi.prototype._render = function(bar, key) {
 	}
 	if (phase === "done" && !st.hidden && st.result) {
 		bar.appendChild(verdictKind ? this._resultBody(r, st.view || {}) : kind === "s" ? this._summaryBody(r, st.view || {})
-			: kind === "x" ? this._translateBody(key, st) : this._replyBody(key, st));
+			: kind === "x" ? this._translateBody(key, st) : kind === "h" ? this._historyBody(r) : this._replyBody(key, st));
 	}
 };
 
@@ -1024,6 +1054,83 @@ JtZbrAi.prototype._summaryBody = function(r, view) {
 };
 
 JtZbrAi.TARGETS = ["zh_TW", "en", "ja", "ko", "zh_CN", "vi", "th", "id", "de", "fr", "es"];
+
+/* correspondence history: per address, mail outside this conversation in the user's own mailbox */
+JtZbrAi.ADDRESS = /^[a-z0-9._%+'=-]{1,64}@[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63}){1,20}$/;
+
+JtZbrAi.prototype._historyBody = function(r) {
+	var me = this, el = JtZbrAi.el, box = el("div", "JtZbrAi-hist");
+	var day = function(ms) {
+		return ms ? new AjxDateFormat("yyyy-MM-dd").format(new Date(ms)) : "";
+	};
+	var list = r.addresses || [];
+	if (r.authFailed && r.authFailed.length) {
+		box.appendChild(el("div", "JtZbrAi-histNone", this._t("histAuthFail", { 0: r.authFailed.join(", ") })));
+	}
+	if (r.ownFromNotSent) {
+		box.appendChild(el("div", "JtZbrAi-histNone", this._t("histOwnFrom")));
+	}
+	if (!list.length && !r.ownFromNotSent) {
+		box.appendChild(el("div", "JtZbrAi-hint", this._t("histSelf")));
+	}
+	for (var i = 0; i < list.length; i++) {
+		var a = list[i], sec = el("div", "JtZbrAi-histAddr");
+		var head = el("div", "JtZbrAi-histHead");
+		head.appendChild(el("span", "JtZbrAi-histRole", this._t("histRole_" + a.role)));
+		head.appendChild(el("span", "JtZbrAi-code", a.address));
+		if (a.ownDomain) {
+			head.appendChild(el("span", "JtZbrAi-hint", this._t("histOwnDomain")));
+		}
+		sec.appendChild(head);
+		var total = (a.received || 0) + (a.sent || 0);
+		if (a.unsupported) {
+			sec.appendChild(el("div", "JtZbrAi-hint", this._t("histUnsupported")));
+		} else if (!total) {
+			sec.appendChild(el("div", "JtZbrAi-histNone", this._t(a.role === "replyTo" ? "histNoneReplyTo" : "histNone")));
+		} else {
+			sec.appendChild(el("div", "JtZbrAi-histCount", this._t(a.capped ? "histCountMore" : "histCount", { 0: a.received || 0, 1: a.sent || 0 })));
+			sec.appendChild(el("div", "JtZbrAi-hint", this._t("histDates", { 0: day(a.first), 1: day(a.last) })));
+			var ul = el("ul", "JtZbrAi-histList");
+			for (var k = 0; k < (a.recent || []).length; k++) {
+				var m = a.recent[k], li = el("li");
+				li.appendChild(el("span", "JtZbrAi-histDate", day(m.date)));
+				li.appendChild(el("span", "JtZbrAi-histDir JtZbrAi-histDir-" + (m.dir === "out" ? "out" : "in"), this._t(m.dir === "out" ? "histOut" : "histIn")));
+				li.appendChild(el("span", "JtZbrAi-histSubj", m.subject || this._t("histNoSubject")));
+				ul.appendChild(li);
+			}
+			sec.appendChild(ul);
+		}
+		if (a.domain) {
+			sec.appendChild(el("div", "JtZbrAi-hint", a.domain.messages
+				? this._t("histDomain", { 0: a.domain.name, 1: a.domain.senders, 2: a.domain.messages })
+				: this._t("histDomainNone", { 0: a.domain.name })));
+		}
+		if (total && JtZbrAi.ADDRESS.test(a.address) && !appCtxt.isChildWindow) {
+			sec.appendChild(this._searchLink(a.address));
+		}
+		box.appendChild(sec);
+	}
+	var foot = el("div", "JtZbrAi-foot");
+	foot.appendChild(el("span", "JtZbrAi-disclaimer", this._t("histNote")));
+	box.appendChild(foot);
+	return box;
+};
+
+/* "Search the mailbox" for one address: a normal Zimbra mail search, shown in the message list */
+JtZbrAi.prototype._searchLink = function(addr) {
+	var a = JtZbrAi.el("a", "JtZbrAi-histSearch", this._t("histSearch"));
+	a.href = "#";
+	a.onclick = function() {
+		try {
+			appCtxt.getSearchController().search({ query: "from:\"" + addr + "\" OR to:\"" + addr + "\" OR cc:\"" + addr + "\"",
+				searchFor: ZmId.SEARCH_MAIL, userText: true });
+		} catch (e) {
+			// the search is a convenience; the numbers above stay
+		}
+		return false;
+	};
+	return a;
+};
 
 /* translation: the target language (changing it translates again) */
 JtZbrAi.prototype._translateTarget = function(key, st) {

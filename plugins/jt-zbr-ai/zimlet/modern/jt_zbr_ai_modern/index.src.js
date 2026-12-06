@@ -136,14 +136,22 @@ zimlet(function (context) {
 	function fail(id, st, code, status) {
 		setState(id, { phase: 'error', error: String(code), status: status || 0, view: st && st.view });
 	}
-	/* keys: "123" verdict, "t:123" whole thread, "s:123" summary, "r:123" reply draft */
-	function kindOf(key) { var m = /^([tsrx]):/.exec(key); return m ? m[1] : 'v'; }
-	function msgOf(key) { return key.replace(/^[tsrx]:/, ''); }
+	/* keys: "123" verdict, "t:123" whole thread, "h:123" correspondence history, "s:123" summary, "x:123" translation, "r:123" reply draft */
+	function kindOf(key) { var m = /^([tsrxh]):/.exec(key); return m ? m[1] : 'v'; }
+	function msgOf(key) { return key.replace(/^[tsrxh]:/, ''); }
 	function defaultForm() { return { tone: 'formal', replyLang: 'auto', instruction: '' }; }
 	function feature(name) { return !!(info && info.features && info.features[name]); }
 	function start(id) {
-		var st = { phase: 'running', view: { progress: 'queued', elapsed: 0 } };
+		var st = { phase: 'running', view: { progress: kindOf(id) === 'h' ? 'searching' : 'queued', elapsed: 0 } };
 		setState(id, st);
+		if (kindOf(id) === 'h') {   // a mailbox search on the mail server, answered directly (no AI job)
+			api({ action: 'history', msgId: msgOf(id) }).then(function (r) {
+				if (states[id] !== st) { return; }
+				if (r.status === 200 && r.data && r.data.addresses) { setState(id, { phase: 'done', result: r.data }); }
+				else { fail(id, st, r.data && r.data.error ? r.data.error : (r.status ? 'internal' : 'network')); }
+			});
+			return;
+		}
 		var kind = kindOf(id), body = { action: 'submit', msgId: msgOf(id), lang: lang() };
 		if (kind === 's') { body.feature = 'summary'; }
 		else if (kind === 'x') { body.feature = 'translate'; body.target = (st.form && st.form.target) || lang(); }
@@ -203,7 +211,8 @@ zimlet(function (context) {
 	}
 	function stepText(v) {
 		var lv = v.live || {};
-		return v.progress === 'thinking' ? t('stepThinking', { 0: v.elapsed || 0, 1: lv.think || 0 })
+		return v.progress === 'searching' ? t('stepSearching')
+			: v.progress === 'thinking' ? t('stepThinking', { 0: v.elapsed || 0, 1: lv.think || 0 })
 			: v.progress === 'writing' ? t('stepWriting', { 0: v.elapsed || 0, 1: (lv.think || 0) + (lv.answer || 0) })
 			: v.progress === 'waiting_model' ? t('stepWaitingModel', { 0: v.elapsed || 0 })
 			: v.progress === 'part' ? t('stepPart', { 0: v.part || 1, 1: v.parts || 1, 2: v.elapsed || 0 })
@@ -332,6 +341,41 @@ zimlet(function (context) {
 			h('div', { class: 'jtzbrai-formRow' }, btn('', t('btnCopy'), null, copy, 'copy')),
 			foot(r, st.view || {}, 'trDisclaimer'));
 	}
+	/* correspondence history: per address, mail outside this conversation in the user's own mailbox */
+	function day(ms) {
+		if (!ms) { return ''; }
+		var d = new Date(ms), p = function (n) { return (n < 10 ? '0' : '') + n; };
+		return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+	}
+	function HistoryBody(props) {
+		var r = props.result || {}, list = r.addresses || [];
+		return h('div', { class: 'jtzbrai-body jtzbrai-hist' },
+			r.authFailed && r.authFailed.length ? h('div', { class: 'jtzbrai-note' }, t('histAuthFail', { 0: r.authFailed.join(', ') })) : null,
+			r.ownFromNotSent ? h('div', { class: 'jtzbrai-note' }, t('histOwnFrom')) : null,
+			!list.length && !r.ownFromNotSent ? h('div', { class: 'jtzbrai-muted' }, t('histSelf')) : null,
+			list.map(function (a, i) {
+				var total = (a.received || 0) + (a.sent || 0);
+				return h('div', { key: i, class: 'jtzbrai-histAddr' },
+					h('div', { class: 'jtzbrai-histHead' },
+						h('b', null, t('histRole_' + a.role) || a.role),
+						h('code', { class: 'jtzbrai-code' }, a.address),
+						a.ownDomain ? h('span', { class: 'jtzbrai-muted' }, t('histOwnDomain')) : null),
+					a.unsupported ? h('div', { class: 'jtzbrai-muted' }, t('histUnsupported'))
+						: !total ? h('div', { class: 'jtzbrai-note' }, t(a.role === 'replyTo' ? 'histNoneReplyTo' : 'histNone'))
+						: [h('div', { key: 'c', class: 'jtzbrai-histCount' }, t(a.capped ? 'histCountMore' : 'histCount', { 0: a.received || 0, 1: a.sent || 0 })),
+							h('div', { key: 'd', class: 'jtzbrai-muted' }, t('histDates', { 0: day(a.first), 1: day(a.last) })),
+							h('ul', { key: 'l', class: 'jtzbrai-histList' }, (a.recent || []).map(function (m, k) {
+								return h('li', { key: k },
+									h('span', { class: 'jtzbrai-histDate' }, day(m.date)),
+									h('span', { class: 'jtzbrai-histDir jtzbrai-histDir-' + (m.dir === 'out' ? 'out' : 'in') }, t(m.dir === 'out' ? 'histOut' : 'histIn')),
+									h('span', { class: 'jtzbrai-histSubj', title: m.subject || '' }, m.subject || t('histNoSubject')));
+							}))],
+					a.domain ? h('div', { class: 'jtzbrai-muted' }, a.domain.messages
+						? t('histDomain', { 0: a.domain.name, 1: a.domain.senders, 2: a.domain.messages })
+						: t('histDomainNone', { 0: a.domain.name })) : null);
+			}),
+			h('div', { class: 'jtzbrai-foot' }, h('span', null, t('histNote'))));
+	}
 	function ResultBody(props) {
 		var r = props.result || {}, view = props.view || {}, ai = r.ai || {};
 		var order = { high: 0, warn: 1, info: 2 };
@@ -387,7 +431,7 @@ zimlet(function (context) {
 		var setHidden = function (v) { setState(key, Object.assign({}, st, { hidden: v })); };
 		var actions = [];   // buttons on the right, as in the jt-zbr-pmg info bar
 		var title = kind === 't' ? withN('barTitleThread') : kind === 's' ? (many ? withN('barTitleSummary') : t('barTitleSummaryOne'))
-			: kind === 'r' ? t('barTitleReply') : kind === 'x' ? t('barTitleTranslate') : t('barTitle');
+			: kind === 'r' ? t('barTitleReply') : kind === 'x' ? t('barTitleTranslate') : kind === 'h' ? t('barTitleHistory') : t('barTitle');
 		var row = [h('span', { class: 'jtzbrai-brand' }, h('span', { class: 'jtzbrai-logo', 'aria-hidden': 'true' }), title)];
 		var model = function () { row.push(h('span', { class: 'jtzbrai-model' }, t('modelTag', { 0: r.model || (st.view || {}).model || '?' }))); };
 		if (st.phase === 'running') {
@@ -400,20 +444,20 @@ zimlet(function (context) {
 				row.push(hidden ? btn('jtzbrai-pill jtzbrai-pill-' + r.verdict, t('verdict_' + r.verdict), t('btnExpand'), function () { setHidden(false); })
 					: h('span', { class: 'jtzbrai-pill jtzbrai-pill-' + r.verdict }, t('verdict_' + r.verdict)));
 			}
-			model();
+			if (kind !== 'h') { model(); }
 			if (r.cached) { row.push(h('span', { class: 'jtzbrai-hint' }, t('cachedNote'))); }
 			if (st.notice) { row.push(h('span', { class: 'jtzbrai-ok' }, st.notice)); }
 			if (!hidden) {
-				actions.push(btn('', t(kind === 's' ? 'btnAgainSummary' : kind === 'r' ? 'btnAgainReply' : kind === 'x' ? 'btnAgainTranslate' : 'btnAgain'), null, function () {
+				actions.push(btn('', t(kind === 's' ? 'btnAgainSummary' : kind === 'r' ? 'btnAgainReply' : kind === 'x' ? 'btnAgainTranslate' : kind === 'h' ? 'btnAgainHistory' : 'btnAgain'), null, function () {
 					if (kind === 'r') { setState(key, Object.assign({}, st, { phase: 'form' })); } else { start(key); }
 				}, 'again'), btn('', t('btnCollapse'), null, function () { setHidden(true); }, 'collapse'));
 			} else {
 				actions.push(btn('', t('btnExpand'), null, function () { setHidden(false); }, 'expand'));
 			}
-		} else if (verdictKind || kind === 's' || kind === 'x') {
+		} else if (verdictKind || kind === 's' || kind === 'x' || kind === 'h') {
 			if (kind !== 'v' || feature('verdict')) {
 				var main = kind === 't' ? ['btnThread', 'btnThreadTip'] : kind === 's' ? ['btnSummaryGo', 'btnSummaryTip']
-					: kind === 'x' ? ['btnTranslateGo', 'btnTranslateTip'] : ['btnVerdict', 'btnVerdictTip'];
+					: kind === 'x' ? ['btnTranslateGo', 'btnTranslateTip'] : kind === 'h' ? ['btnHistoryGo', 'btnHistoryTip'] : ['btnVerdict', 'btnVerdictTip'];
 				actions.push(btn('jtzbrai-btn-main', kind === 't' ? withN(main[0]) : t(main[0]), t(main[1]), function () { start(key); }, 'ai'));
 			}
 		}
@@ -423,6 +467,9 @@ zimlet(function (context) {
 			if (info.version && info.version !== VERSION) { row.push(h('span', { class: 'jtzbrai-hint' }, t('reload'))); }
 			if (feature('verdict') && many && !states['t:' + id]) {
 				actions.push(btn('', withN('btnThread'), t('btnThreadTip'), function () { start('t:' + id); }, 'ai'));
+			}
+			if (feature('history') && !states['h:' + id]) {
+				actions.push(btn('', t('btnHistory'), t('btnHistoryTip'), function () { start('h:' + id); }, 'history'));
 			}
 			if (feature('summary') && !states['s:' + id]) {
 				actions.push(btn('', t('btnSummary'), t('btnSummaryTip'), function () { start('s:' + id); }, 'summary'));
@@ -444,7 +491,7 @@ zimlet(function (context) {
 		var body = null;
 		if (st.phase === 'done' && !hidden) {
 			body = verdictKind ? h(ResultBody, { result: st.result, view: st.view }) : kind === 's' ? h(SummaryBody, { result: st.result, view: st.view })
-				: kind === 'x' ? h(TranslateBody, { k: key }) : h(ReplyBody, { k: key });
+				: kind === 'x' ? h(TranslateBody, { k: key }) : kind === 'h' ? h(HistoryBody, { result: st.result }) : h(ReplyBody, { k: key });
 		} else if (kind === 'r' && (st.phase === 'form' || st.phase === 'error' || st.phase === 'cancelled')) {
 			body = h(ReplyForm, { k: key });
 		}
@@ -468,10 +515,10 @@ zimlet(function (context) {
 			return function () { listeners = listeners.filter(function (g) { return g !== f; }); };
 		}, [id]);
 		var draft = msg.flags && String(msg.flags).indexOf('d') >= 0;
-		if (!info || !(feature('verdict') || feature('summary') || feature('reply') || feature('translate')) || !ITEM_ID.test(id) || draft) { return null; }
+		if (!info || !(feature('verdict') || feature('summary') || feature('reply') || feature('translate') || feature('history')) || !ITEM_ID.test(id) || draft) { return null; }
 		var n = convSize(msg);
 		return h('div', { class: 'jtzbrai-bars' }, block(id, n),
-			['t', 's', 'x', 'r'].map(function (k) { return states[k + ':' + id] ? block(k + ':' + id, n) : null; }));
+			['t', 'h', 's', 'x', 'r'].map(function (k) { return states[k + ':' + id] ? block(k + ':' + id, n) : null; }));
 	}
 
 	/* ---- "AI check" in the message "more" menu: starts the check, or expands an earlier result -------------- */
@@ -492,6 +539,7 @@ zimlet(function (context) {
 			items.push(h(zc.ActionMenuItem, { icon: icon(), onClick: function () { runFromMenu(id); } }, t('btnVerdict')));
 			if (convSize(msg) !== 1) { items.push(h(zc.ActionMenuItem, { icon: icon(), onClick: function () { runFromMenu('t:' + id); } }, t('menuThread'))); }
 		}
+		if (feature('history')) { items.push(h(zc.ActionMenuItem, { icon: icon(), onClick: function () { runFromMenu('h:' + id); } }, t('menuHistory'))); }
 		if (feature('summary')) { items.push(h(zc.ActionMenuItem, { icon: icon(), onClick: function () { runFromMenu('s:' + id); } }, t('menuSummary'))); }
 		if (feature('translate')) { items.push(h(zc.ActionMenuItem, { icon: icon(), onClick: function () { runFromMenu('x:' + id); } }, t('menuTranslate'))); }
 		if (feature('reply')) { items.push(h(zc.ActionMenuItem, { icon: icon(), onClick: function () { runFromMenu('r:' + id); } }, t('chooseReply'))); }

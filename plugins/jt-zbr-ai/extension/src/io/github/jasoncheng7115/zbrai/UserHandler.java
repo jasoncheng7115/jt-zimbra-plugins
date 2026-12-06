@@ -23,6 +23,8 @@ import com.zimbra.cs.extension.ExtensionHttpHandler;
  *   poll   {"job"}                        → {"state", "progress", "result" | "error", ...}
  *   cancel {"job"}                        → {"ok": true}
  *   draft {"msgId", "body", "all"}        → {"draftId"}           saves a reply as a draft (never sent)
+ *   history {"msgId"}                     → {"addresses": [...]}   earlier mail with the sender outside the conversation
+ *                                                                   (own mailbox only, no AI server)
  *
  * Who the user is comes only from the Zimbra session. Every action requires: valid session, not a
  * delegated (admin view-mail) session, CSRF token + marker header, active account, the jt_zbr_ai
@@ -76,6 +78,9 @@ public class UserHandler extends ExtensionHttpHandler {
                 case "draft":
                     draft(acct, body, resp);
                     return;
+                case "history":
+                    history(acct, body, resp);
+                    return;
                 case "cancel":
                     if (!Jobs.cancel(acct.getId(), body.optString("job", null))) {
                         throw new Http.Reject(404, "job");
@@ -125,6 +130,9 @@ public class UserHandler extends ExtensionHttpHandler {
             case "draft_limit":
                 Anomalies.record("draft_limit", Anomalies.WARN, user, ip, "");
                 break;
+            case "history_limit":
+                Anomalies.record("history_limit", Anomalies.WARN, user, ip, "");
+                break;
             case "queue":
                 Anomalies.record("queue_full", Anomalies.INFO, user, ip, "");
                 break;
@@ -137,11 +145,21 @@ public class UserHandler extends ExtensionHttpHandler {
     private static final java.util.Map<String, int[]> DRAFTS = new java.util.concurrent.ConcurrentHashMap<>();
     static final int DRAFTS_PER_DAY = 100;
 
+    /** Correspondence-history lookups per account and day: each one searches the mailbox. */
+    private static final java.util.Map<String, int[]> HISTORY = new java.util.concurrent.ConcurrentHashMap<>();
+    static final int HISTORY_PER_DAY = 300;
+    private static final java.util.Set<String> HISTORY_RUNNING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.concurrent.Semaphore HISTORY_SLOTS = new java.util.concurrent.Semaphore(4);
+
     private static boolean draftAllowed(String accountId) {
+        return perDay(DRAFTS, accountId, DRAFTS_PER_DAY);
+    }
+
+    private static boolean perDay(java.util.Map<String, int[]> map, String accountId, int max) {
         int today = (int) java.time.LocalDate.now().toEpochDay();
-        int[] c = DRAFTS.compute(accountId, (k, v) -> v == null || v[0] != today ? new int[] { today, 0 } : v);
+        int[] c = map.compute(accountId, (k, v) -> v == null || v[0] != today ? new int[] { today, 0 } : v);
         synchronized (c) {
-            if (c[1] >= DRAFTS_PER_DAY) {
+            if (c[1] >= max) {
                 return false;
             }
             c[1]++;
@@ -155,6 +173,7 @@ public class UserHandler extends ExtensionHttpHandler {
         for (String f : Settings.FEATURES) {
             feats.put(f, Feature.allowed(cfg, f, acct));
         }
+        feats.put("history", Feature.allowed(cfg, "history", acct));
         Http.sendJson(resp, 200, new JSONObject().put("version", JtZbrAiExtension.version()).put("features", feats)
             .put("remaining", Jobs.remainingToday(acct.getId())));
     }
@@ -226,6 +245,44 @@ public class UserHandler extends ExtensionHttpHandler {
         }
         Http.sendJson(resp, 200, new JSONObject().put("ok", true).put("draftId", id));
     }
+
+    /** Earlier mail with the sender outside the conversation. Quick (a mailbox search), so answered directly. */
+    private void history(Account acct, JSONObject body, HttpServletResponse resp) throws Exception {
+        if (!Feature.allowed(Settings.get(), "history", acct)) {
+            throw new Http.Reject(403, "feature_disabled");
+        }
+        String msgId = body.optString("msgId", "");
+        if (!MailReader.ITEM_ID.matcher(msgId).matches()) {
+            throw new Http.Reject(400, "message_id");
+        }
+        if (!HISTORY_RUNNING.add(acct.getId())) {
+            throw new Http.Reject(409, "active");   // one lookup at a time per account
+        }
+        try {
+            if (!HISTORY_SLOTS.tryAcquire()) {
+                throw new Http.Reject(503, "queue");   // a few at once per mailbox server
+            }
+            try {
+                if (!perDay(HISTORY, acct.getId(), HISTORY_PER_DAY)) {
+                    throw new Http.Reject(429, "history_limit");
+                }
+                Anomalies.record("burst", Anomalies.WARN, acct.getName(), "", "", 60);
+                JSONObject r;
+                try {
+                    r = History.run(acct, msgId);
+                } catch (Feature.UserError e) {
+                    throw new Http.Reject(404, e.code);
+                }
+                Audit.user(acct.getName(), "history lookup");
+                Http.sendJson(resp, 200, r);
+            } finally {
+                HISTORY_SLOTS.release();
+            }
+        } finally {
+            HISTORY_RUNNING.remove(acct.getId());
+        }
+    }
+
 
     private static boolean zimletEnabled(Account acct) {
         for (String v : acct.getMultiAttr(Provisioning.A_zimbraZimletAvailableZimlets)) {

@@ -13,7 +13,7 @@
   - 登入 Zimbra 後即在背景載入，切換到頁籤時立即可用；認證期間會顯示進度畫面。
   - **PMG 自動帶入使用者的語言與主題**：Zimbra 的介面語言 (英文、繁體中文、日文) 與淺色/深色外觀會傳給 PMG；在 Modern 網頁版切換淺色/深色時，PMG 也會跟著切換。
   - 頁籤上會顯示自上次開啟後，隔離區新增的郵件數量。
-- **讀信時顯示判定資訊列**：經過 PMG 的郵件會顯示垃圾郵件分數與等級、SPF 結果、寄件伺服器 (只顯示名稱，點一下顯示完整寄件路徑與每一站的 IP)、PMG 加上的主旨標記，並可展開查看所有命中的規則。在新視窗開啟的郵件也會顯示。
+- **讀信時顯示判定資訊列**：經過 PMG 的郵件會顯示垃圾郵件分數與等級、SPF 結果、寄件伺服器 (只顯示名稱，點一下顯示完整寄件路徑：每一站的寄件主機、反解名稱、IP、收件主機、協定、時間與延遲)、PMG 加上的主旨標記，並可展開查看所有命中的規則。在新視窗開啟的郵件也會顯示。
 - **信任/封鎖寄件者**：可將寄件者或整個網域加入使用者自己在 PMG 的允許名單或封鎖清單。操作方式有三種：判定資訊列上的按鈕、郵件清單右鍵選單 (**Proxmox MG**)，或把郵件拖曳到 Zimlet 面板的「Proxmox MG」。
   - 每個動作都會先確認，預設停在「取消」，誤按也不會變更。
   - 判定資訊列會顯示寄件者或其網域是否已信任或已封鎖，按鈕也會變成「**取消信任**」、「**解除封鎖**」。地址要從一份清單移到另一份時，確認視窗會說明。
@@ -250,6 +250,42 @@ bash jt-zbr-pmg-install.sh --uninstall           # 加上 --purge 會一併刪�
 | `client.name` | `mail.example.com` | 新產生的用戶端憑證中的名稱 |
 | `client.validityDays` / `client.rotateDaysBefore` | `365` / `30` | 用戶端憑證效期，以及到期前幾天輪替 |
 | `zimlet.name` | `jt_zbr_pmg` | 只有啟用此 zimlet 的帳號才能使用整合功能 |
+
+### 指令列
+
+安裝程式設定的項目，都可以用 root 在指令列查看與變更。
+
+**PMG 主機**：程式 `jt-zbr-pmg` (位於 `/usr/local/sbin`)
+
+| 指令 | 用途 |
+|---|---|
+| `jt-zbr-pmg check` | 檢查安裝狀態：socket、允許清單、已登記的 Zimbra 伺服器與金鑰效期、轉送網域、LDAP 設定檔、判定資訊列需要的標頭規則、TLS 憑證、SPF。有必須修正的問題時結束代碼為 1 |
+| `jt-zbr-pmg list` | 已登記的 Zimbra 伺服器：名稱、金鑰指紋 (SHA-256)、有效期限、舊金鑰何時停用 |
+| `jt-zbr-pmg token [--ttl=秒數]` | 產生給另一台 Zimbra 伺服器使用的一次性登記代碼 (預設一小時)，搭配安裝程式的 `--token` |
+| `jt-zbr-pmg revoke <指紋\|名稱>` | 移除某台 Zimbra 伺服器的金鑰，該伺服器之後無法再呼叫 PMG |
+| `jt-zbr-pmg add-header` | 在 PMG 設定 `X-SPAM-LEVEL` 的進站規則加上 `X-PMG-Spam-Info` (沒有這種規則時會新增一條)，只會新增、不會刪除。Zimbra 的防垃圾郵件功能會移除 `X-Spam-*` 標頭時需要 |
+| `jt-zbr-pmg version` | 程式版本 |
+
+會變更設定的指令都會記錄到 syslog (tag `jt-zbr-pmg`)。
+
+`/etc/jt-zbr-pmg/jt-zbr-pmg.conf` 在每個連線都會重新讀取 (systemd 每個連線啟動一個短暫的程序)，所以修改後從下一個請求開始生效，不需要重新啟動。改完請執行 `jt-zbr-pmg check`。兩個連接埠也設定在 systemd 的 socket 單元裡，程式以 `api_port` 分辨 API 與 SSO 連線。要變更 `sso_port` 或 `api_port` 時，設定檔與 socket 要一起改：
+```
+systemctl edit jt-zbr-pmg.socket        # [Socket]  ListenStream=  ListenStream=9007  ListenStream=9008
+systemctl restart jt-zbr-pmg.socket
+```
+接著再修改每台 Zimbra 伺服器的 `sso.baseUrl` 與 `pmg.api.url`。
+
+**Zimbra 伺服器**
+
+- `/opt/zimbra/conf/jt-zbr-pmg/config.properties` 屬於 zimbra 使用者，請以 zimbra 身分編輯，例如 `su - zimbra -c 'vi /opt/zimbra/conf/jt-zbr-pmg/config.properties'`。檔案變更後 extension 會自動重新讀取，不需要重新啟動 mailboxd。
+- 哪些使用者可以用這個外掛，依 COS 設定。可以再執行一次安裝程式並加上 `--cos <名稱>` (可重複) 或 `--all-cos`，指定的 COS 會取代原本的選擇。也可以用 `zmprov`：
+  ```
+  su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg"           # Classic 網頁版
+  su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"    # Modern 網頁版 (Network Edition)
+  su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"           # 從 COS 移除
+  su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg" # 單一帳號
+  ```
+  使用者重新載入網頁版後生效。
 
 ## 安全性
 

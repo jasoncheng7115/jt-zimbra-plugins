@@ -110,6 +110,14 @@
     <figure><a class="shotlink" href="shots/en/modern-confirm.webp" data-shot="modern-confirm" data-cap="sm_confirm"><img src="shots/en/modern-confirm.webp" alt="" loading="lazy"></a><figcaption data-t="sm_confirm"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/modern-menu.webp" data-shot="modern-menu" data-cap="sm_menu"><img src="shots/en/modern-menu.webp" alt="" loading="lazy"></a><figcaption data-t="sm_menu"></figcaption></figure>
   </div>
+
+  <div class="two top flowshot" id="path">
+    <div>
+      <h3 data-t="p_h"></h3><p data-t="p_d"></p>
+      <ul class="ticks"><li data-t="p1"></li><li data-t="p2"></li><li data-t="p3"></li><li data-t="p4"></li></ul>
+    </div>
+    <a class="shotlink" href="shots/en/delivery-path.webp" data-shot="delivery-path" data-cap="p_cap"><img class="shot whole" src="shots/en/delivery-path.webp" alt="" loading="lazy"></a>
+  </div>
 </div></section>
 
 <section id="how"><div class="wrap">
@@ -241,6 +249,26 @@ bash jt-zbr-pmg-install.sh</pre></div>
       <ul class="ticks"><li data-t="x1"></li></ul>
     </div>
   </div>
+  <h3 class="shots-h" id="cli" style="margin-top:44px" data-t="cli_h"></h3>
+  <p class="sub" data-t="cli_d"></p>
+  <div class="inst">
+    <div class="iblock c-upgrade" style="grid-column: 1 / -1">
+      <div class="ihead"><span class="ic">$</span><div><h3 data-t="cli_p_h"></h3><p data-th="cli_p_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>jt-zbr-pmg check
+jt-zbr-pmg list
+jt-zbr-pmg token --ttl=3600
+jt-zbr-pmg revoke mail.example.com
+jt-zbr-pmg add-header</pre></div>
+      <ul class="ticks"><li data-th="cli_p1"></li><li data-th="cli_p2"></li><li data-th="cli_p3"></li><li data-th="cli_p4"></li></ul>
+    </div>
+    <div class="iblock c-upgrade" style="grid-column: 1 / -1">
+      <div class="ihead"><span class="ic">$</span><div><h3 data-t="cli_z_h"></h3><p data-t="cli_z_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>su - zimbra -c 'vi /opt/zimbra/conf/jt-zbr-pmg/config.properties'
+su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg"
+su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"</pre></div>
+      <ul class="ticks"><li data-th="cli_z1"></li><li data-th="cli_z2"></li><li data-t="cli_z3"></li></ul>
+    </div>
+  </div>
   <p class="guide-note" style="margin-top:22px"><span data-t="in_more"></span> <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-pmg/README.md" data-doc="plugins/jt-zbr-pmg/README" data-t="in_more_link"></a></p>
 </div></section>
 
@@ -295,6 +323,22 @@ const T = {
   s_clean: 'Verdict bar of a clean message, with Trust / Block / Block domain',
   s_details: 'Verdict bar of a suspicious message, with the rule details expanded',
   s_menu: 'Message list context menu → Proxmox MG',
+  p_h: 'Delivery path of a message', p_d: 'The verdict bar shows the sending server by name only. A click on it opens the whole route of the message, read from its Received headers, in the Classic and the Modern web client.',
+  p1: 'For each hop: the sending host (the name it gave), its reverse DNS when that differs, IP address, receiving host, protocol, time, and the delay since the previous hop',
+  p2: 'Oldest hop first; hand-overs inside one server (localhost) are grey',
+  p3: 'The hop that delivered the message to the mail gateway is highlighted, together with its SPF result',
+  p4: 'Received headers written before the message reached your own servers can be forged by the sender, and the dialog says so. Every value is shown as plain text.',
+  p_cap: 'Delivery path dialog (Classic web client)',
+  cli_h: 'Command line', cli_d: 'Everything the installer sets up can be checked and changed from the command line, as root.',
+  cli_p_h: 'PMG host', cli_p_d: 'The program <code>jt-zbr-pmg</code>',
+  cli_p1: '<code>check</code> tests the installation: socket, allow lists, enrolled Zimbra servers and key validity, relay domains, LDAP profiles, header rule, TLS certificate, SPF',
+  cli_p2: '<code>list</code> shows the enrolled Zimbra servers, <code>token</code> creates a one-time enrolment token, <code>revoke</code> removes a server\'s keys',
+  cli_p3: '<code>/etc/jt-zbr-pmg/jt-zbr-pmg.conf</code> is read by every connection: a change applies from the next request, without a restart. The ports are also set in <code>jt-zbr-pmg.socket</code> (see the README)',
+  cli_p4: 'Commands that change something are written to syslog (tag <code>jt-zbr-pmg</code>)',
+  cli_z_h: 'Zimbra server', cli_z_d: 'Settings file and COS selection, as root.',
+  cli_z1: '<code>/opt/zimbra/conf/jt-zbr-pmg/config.properties</code> belongs to the zimbra user and is re-read when it changes; no mailboxd restart',
+  cli_z2: 'COS: run the installer again with <code>--cos &lt;name&gt;</code> or <code>--all-cos</code> (replaces the earlier selection), or use <code>zmprov</code>; the Modern web client zimlet is <code>jt_zbr_pmg_modern</code>',
+  cli_z3: 'Users see the change after reloading the web client',
   h_h: 'How it works', h_sub: 'The integration has no more rights in PMG than the user.',
   h1_h: 'Zimbra session', h1: 'The browser calls the Zimbra extension with the user\'s Zimbra session and CSRF token.',
   h2_h: 'Mutual TLS to PMG', h2: 'The extension asks PMG (port 8008) for a quarantine-user ticket or a one-time SSO code for exactly that account.',
@@ -436,6 +480,22 @@ const T = {
   s_clean: '正常郵件的判定資訊列，右側為信任/封鎖/封鎖網域',
   s_details: '可疑郵件的判定資訊列，已展開詳細規則',
   s_menu: '郵件清單右鍵選單 → Proxmox MG',
+  p_h: '郵件的寄件路徑', p_d: '判定資訊列只顯示寄件伺服器的名稱。點一下會依郵件的 Received 標頭顯示整條傳遞路徑，Classic 與 Modern 網頁版都有。',
+  p1: '每一站：寄出主機 (對方自稱的名稱)、與名稱不同時的反解名稱、IP 位址、收件主機、協定、時間，以及與上一站相隔的時間',
+  p2: '由舊到新排列；同一台伺服器內部的轉交 (localhost) 以灰色顯示',
+  p3: '把郵件送到郵件閘道的那一站會標示出來，並顯示 SPF 結果',
+  p4: '進入自家伺服器之前的 Received 標頭可能是寄件者偽造的，對話框中也有說明。所有內容都以純文字顯示。',
+  p_cap: '寄件路徑對話框 (Classic 網頁版)',
+  cli_h: '指令列', cli_d: '安裝程式設定的項目，都可以用 root 在指令列查看與變更。',
+  cli_p_h: 'PMG 主機', cli_p_d: '程式 <code>jt-zbr-pmg</code>',
+  cli_p1: '<code>check</code> 檢查安裝狀態：socket、允許清單、已登記的 Zimbra 伺服器與金鑰效期、轉送網域、LDAP 設定檔、標頭規則、TLS 憑證、SPF',
+  cli_p2: '<code>list</code> 列出已登記的 Zimbra 伺服器，<code>token</code> 產生一次性登記代碼，<code>revoke</code> 移除某台伺服器的金鑰',
+  cli_p3: '<code>/etc/jt-zbr-pmg/jt-zbr-pmg.conf</code> 每個連線都會重新讀取，修改後從下一個請求開始生效，不需要重新啟動。連接埠也設定在 <code>jt-zbr-pmg.socket</code> (詳見 README)',
+  cli_p4: '會變更設定的指令都會記錄到 syslog (tag <code>jt-zbr-pmg</code>)',
+  cli_z_h: 'Zimbra 伺服器', cli_z_d: '設定檔與 COS 選擇，以 root 執行。',
+  cli_z1: '<code>/opt/zimbra/conf/jt-zbr-pmg/config.properties</code> 屬於 zimbra 使用者，檔案變更後會自動重新讀取，不需要重新啟動 mailboxd',
+  cli_z2: 'COS：再執行一次安裝程式並加上 <code>--cos &lt;名稱&gt;</code> 或 <code>--all-cos</code> (取代原本的選擇)，或使用 <code>zmprov</code>；Modern 網頁版的 zimlet 是 <code>jt_zbr_pmg_modern</code>',
+  cli_z3: '使用者重新載入網頁版後生效',
   h_h: '運作方式', h_sub: '整合在 PMG 的權限不超過使用者本人。',
   h1_h: 'Zimbra 工作階段', h1: '瀏覽器以使用者的 Zimbra 工作階段與 CSRF token 呼叫 Zimbra 擴充。',
   h2_h: '雙向 TLS 連到 PMG', h2: '擴充向 PMG (8008 埠) 只為這個帳號取得隔離區使用者 ticket 或一次性 SSO 代碼。',
@@ -577,6 +637,22 @@ const T = {
   s_clean: '正常なメールの判定バーと「信頼/ブロック/ドメインをブロック」',
   s_details: '疑わしいメールの判定バー（ルールの詳細を展開）',
   s_menu: 'メール一覧の右クリックメニュー → Proxmox MG',
+  p_h: 'メールの配送経路', p_d: '判定バーには送信サーバーの名前だけを表示します。クリックすると、メールの Received ヘッダーから配送経路の全体を表示します。Classic と Modern の両方の Web クライアントで使えます。',
+  p1: '経由ごとに：送信ホスト（送信側が名乗った名前）、名前と異なる場合の逆引き名、IP アドレス、受信ホスト、プロトコル、時刻、前の経由からの遅延',
+  p2: '古い順に表示し、同じサーバー内の受け渡し（localhost）は灰色で表示',
+  p3: 'メールゲートウェイへ配送したサーバーを強調表示し、SPF の結果も表示',
+  p4: '自社サーバーに届く前の Received ヘッダーは送信者が偽造できます。ダイアログにもその旨を表示します。値はすべてテキストとして表示します。',
+  p_cap: '配送経路のダイアログ（Classic Web クライアント）',
+  cli_h: 'コマンドライン', cli_d: 'インストーラーが設定する項目は、root でコマンドラインから確認・変更できます。',
+  cli_p_h: 'PMG ホスト', cli_p_d: 'プログラム <code>jt-zbr-pmg</code>',
+  cli_p1: '<code>check</code> でインストールを確認：ソケット、許可リスト、登録済み Zimbra サーバーと鍵の有効期限、リレードメイン、LDAP プロファイル、ヘッダールール、TLS 証明書、SPF',
+  cli_p2: '<code>list</code> で登録済み Zimbra サーバーを表示、<code>token</code> で一度きりの登録トークンを作成、<code>revoke</code> でサーバーの鍵を削除',
+  cli_p3: '<code>/etc/jt-zbr-pmg/jt-zbr-pmg.conf</code> は接続ごとに読み込まれるため、変更は次のリクエストから有効で、再起動は不要です。ポートは <code>jt-zbr-pmg.socket</code> にも設定されています（README を参照）',
+  cli_p4: '設定を変えるコマンドは syslog（タグ <code>jt-zbr-pmg</code>）に記録されます',
+  cli_z_h: 'Zimbra サーバー', cli_z_d: '設定ファイルと COS の選択を root で行います。',
+  cli_z1: '<code>/opt/zimbra/conf/jt-zbr-pmg/config.properties</code> は zimbra ユーザーのファイルで、変更されると自動で読み直します。mailboxd の再起動は不要です',
+  cli_z2: 'COS：インストーラーを <code>--cos &lt;名前&gt;</code> または <code>--all-cos</code> 付きで再実行（以前の選択と置き換え）、または <code>zmprov</code>。Modern Web クライアントの zimlet は <code>jt_zbr_pmg_modern</code>',
+  cli_z3: 'ユーザーが Web クライアントを再読み込みすると反映されます',
   h_h: '仕組み', h_sub: 'PMG での権限がユーザー本人を超えることはありません。',
   h1_h: 'Zimbra セッション', h1: 'ブラウザーはユーザーの Zimbra セッションと CSRF トークンで Zimbra 拡張を呼び出します。',
   h2_h: 'PMG へ相互 TLS', h2: '拡張は PMG（8008 番ポート）に、そのアカウント専用の隔離エリアユーザーチケットまたはワンタイム SSO コードを要求します。',
