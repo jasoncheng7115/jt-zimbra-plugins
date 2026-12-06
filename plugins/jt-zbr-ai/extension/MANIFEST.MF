@@ -1,4 +1,4 @@
 Manifest-Version: 1.0
 Zimbra-Extension-Class: io.github.jasoncheng7115.zbrai.JtZbrAiExtension
 Implementation-Title: jt-zbr-ai
-Implementation-Version: 0.1.0
+Implementation-Version: 0.1.1

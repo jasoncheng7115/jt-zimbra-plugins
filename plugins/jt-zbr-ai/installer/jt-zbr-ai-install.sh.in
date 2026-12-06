@@ -69,7 +69,7 @@ restart_mailboxd() {   # restart_mailboxd <reason>
     if [ "$YES" != 1 ]; then
         read -r -p "Restart mailboxd now ($1)? Webmail, IMAP and ActiveSync stop for 1-2 minutes. [y/N] " ans </dev/tty || ans=n
     fi
-    if [[ "$ans" =~ ^[Yy] ]]; then say "Restarting mailboxd"; zm "zmmailboxdctl restart" >/dev/null && rm -f "$PENDING"
+    if [[ "$ans" =~ ^[Yy] ]]; then say "Restarting mailboxd"; zm "zmmailboxdctl restart" >/dev/null && zm "rm -f $PENDING"
     else warn "restart mailboxd later ($1):  su - zimbra -c 'zmmailboxdctl restart'"; fi
 }
 deployed() { zm "zmzimletctl listZimlets" 2>/dev/null | grep -qw "$1"; }
@@ -87,7 +87,7 @@ if [ "$UNINSTALL" = 1 ]; then
         say "Extension removed"
         restart_mailboxd "to unload the extension"
     fi
-    if [ "$PURGE" = 1 ]; then rm -rf "$CONF"; say "Settings backup deleted"
+    if [ "$PURGE" = 1 ]; then zm "rm -rf $CONF"; say "Settings backup deleted"
     elif [ -d "$CONF" ]; then say "Kept $CONF (settings come back on a later install; --purge deletes them)"; fi
     say "Done. Users no longer see the AI bar after reloading the web client."
     exit 0
@@ -138,16 +138,19 @@ print(h.hexdigest())
 PY
 }
 NEED_RESTART=0; WHY=""
-# $CONF is inside a directory owned by zimbra: never follow a planted symlink as root
+# $CONF is inside a directory owned by zimbra: never follow a planted symlink, and write there only as zimbra
+# (a check followed by a write as root could be raced by a symlink swap)
 for p in "$CONF" "$PENDING"; do [ -L "$p" ] && die "$p is a symbolic link - refusing to continue (check the server)"; done
-install -d -o zimbra -g zimbra -m 0700 "$CONF"
+zm "mkdir -p $CONF && chmod 0700 $CONF" || die "could not create $CONF"
 if [ -f "$PENDING" ]; then NEED_RESTART=1; WHY="the previous installation was not restarted yet"; fi
 
 # --- extension (replaced only when its classes changed)
-install -d -o zimbra -g zimbra -m 0755 "$EXT"
+[ -L "$EXT" ] && die "$EXT is a symbolic link - refusing to continue (check the server)"
+install -d -o root -g root -m 0755 "$EXT"   # root's, like Zimbra's own extensions
 if [ ! -f "$EXT/jt-zbr-ai.jar" ] || [ "$(content "$PKG/zimbra/jt-zbr-ai.jar")" != "$(content "$EXT/jt-zbr-ai.jar")" ]; then
-    touch "$PENDING"
-    install -o zimbra -g zimbra -m 0644 "$PKG/zimbra/jt-zbr-ai.jar" "$EXT/jt-zbr-ai.jar"
+    zm "touch $PENDING"
+    rm -f "$EXT/jt-zbr-ai.jar"   # never write through a file left there by an older (zimbra-owned) directory
+    install -o root -g root -m 0644 "$PKG/zimbra/jt-zbr-ai.jar" "$EXT/jt-zbr-ai.jar"
     NEED_RESTART=1; WHY="to load the new extension"
     say "Installed the extension"
 else
@@ -159,11 +162,17 @@ fi
 cp "$PKG/zimbra/jt_zbr_ai_admin.zip" "$WORK/"; chmod 0644 "$WORK/jt_zbr_ai_admin.zip"
 ADMIN_RE='\.(js|properties)$'
 if [ "$(content "$WORK/jt_zbr_ai_admin.zip" "$ADMIN_RE")" != "$(dircontent "$DEPLOYED/jt_zbr_ai_admin" "$ADMIN_RE")" ]; then
-    touch "$PENDING"
+    zm "touch $PENDING"
     NEED_RESTART=1; WHY="${WHY:-for the new Administration Console page}"
 fi
 zm "zmzimletctl deploy $WORK/jt_zbr_ai_admin.zip" >/dev/null 2>&1 || die "settings page (admin zimlet) deployment failed"
-ALLCOS=$(zm "zmprov -l gac")
+# COS names come from LDAP and end up in "su -c" command lines: only plain names are used
+ALLCOS=""
+while IFS= read -r c; do
+    [ -z "$c" ] && continue
+    if [[ "$c" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then ALLCOS+="$c"$'\n'
+    else warn "skipping a COS with an unusual name: $(printf '%q' "$c")"; fi
+done <<< "$(zm "zmprov -l gac")"
 for c in $ALLCOS; do   # an admin zimlet belongs to no user COS
     for v in $(zm "zmprov -l gc $c zimbraZimletAvailableZimlets" | sed -n -E 's/^zimbraZimletAvailableZimlets: ([+!-]?jt_zbr_ai_admin)$/\1/p'); do
         zm "zmprov mc $c -zimbraZimletAvailableZimlets '$v'" >/dev/null 2>&1 || warn "could not remove the settings page from COS $c"
@@ -177,6 +186,7 @@ FIRST=1; deployed jt_zbr_ai && FIRST=0
 BEFORE=(); if [ $FIRST = 0 ]; then for c in $ALLCOS; do had_cos "$c" && BEFORE+=("$c"); done; fi
 cp "$PKG/zimbra/jt_zbr_ai.zip" "$WORK/"; chmod 0644 "$WORK/jt_zbr_ai.zip"
 zm "zmzimletctl deploy $WORK/jt_zbr_ai.zip" >/dev/null 2>&1 || die "zimlet deployment failed"
+# shellcheck disable=SC2206  # names checked above: no spaces or glob characters
 if [ "$ALL_COS" = 1 ]; then WANT=($ALLCOS)
 elif [ ${#COS_LIST[@]} -gt 0 ]; then WANT=("${COS_LIST[@]}")
 else WANT=("${BEFORE[@]}"); fi

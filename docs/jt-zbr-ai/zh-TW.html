@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>jt-zbr-ai — Zimbra 郵件的 AI 助理</title>
-<meta name="description" content="Zimbra 網頁版 (Classic 與 Modern) 的 AI 助理：判讀是否為釣魚信、摘要長郵件串、產生回信草稿。使用你自己的 AI 伺服器，永遠不會自動寄出。">
+<meta name="description" content="Zimbra 網頁版 (Classic 與 Modern) 的 AI 助理：判讀是否為釣魚信、摘要長郵件串、產生回信草稿。使用你自己的 AI 伺服器，不會自動寄出。">
 <link rel="canonical" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/zh-TW.html">
 <link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/">
 <link rel="alternate" hreflang="zh-TW" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/zh-TW.html">
@@ -13,7 +13,7 @@
 <link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/">
 <meta property="og:url" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/zh-TW.html">
 <meta property="og:title" content="jt-zbr-ai — Zimbra 郵件的 AI 助理">
-<meta property="og:description" content="Zimbra 網頁版 (Classic 與 Modern) 的 AI 助理：判讀是否為釣魚信、摘要長郵件串、產生回信草稿。使用你自己的 AI 伺服器，永遠不會自動寄出。">
+<meta property="og:description" content="Zimbra 網頁版 (Classic 與 Modern) 的 AI 助理：判讀是否為釣魚信、摘要長郵件串、產生回信草稿。使用你自己的 AI 伺服器，不會自動寄出。">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:locale:alternate" content="ja_JP">
@@ -54,7 +54,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-ai <span class="ver">v0.1.0</span></h1>
+    <h1>jt-zbr-ai <span class="ver">v0.1.1</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -150,7 +150,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">0.1.0</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">0.1.1</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default</pre></div>
       <ul class="ticks"><li data-t="i1a"></li><li data-th="i1b"></li><li data-t="i1c"></li></ul>
     </div>
@@ -160,7 +160,7 @@ bash jt-zbr-ai-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">0.1.0</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">0.1.1</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -185,7 +185,11 @@ bash jt-zbr-ai-install.sh</pre></div>
     <div class="card"><h3><span class="ic">⏱</span><span data-t="sec6_h"></span></h3><p data-t="sec6"></p></div>
     <div class="card"><h3><span class="ic">▤</span><span data-t="sec7_h"></span></h3><p data-th="sec7"></p></div>
     <div class="card"><h3><span class="ic">◇</span><span data-t="sec8_h"></span></h3><p data-t="sec8"></p></div>
+    <div class="card"><h3><span class="ic">⚑</span><span data-t="sec9_h"></span></h3><p data-th="sec9"></p></div>
+    <div class="card"><h3><span class="ic">✉</span><span data-t="sec10_h"></span></h3><p data-t="sec10"></p></div>
   </div>
+  <h3 data-t="ver_h"></h3>
+  <ul class="ticks"><li data-t="ver1"></li><li data-t="ver2"></li><li data-t="ver3"></li><li data-t="ver4"></li><li data-t="ver5"></li><li data-t="ver6"></li><li data-t="ver7"></li></ul>
 </div></section>
 
 <footer><div class="wrap">
@@ -213,14 +217,14 @@ const T = {
   nav_req: 'Requirements',
   nav_install: 'Install',
   nav_security: 'Security',
-  lead: 'An AI assistant in the Zimbra web client, Classic and Modern: is this message phishing, what is this long thread about, what does a foreign-language mail say, and a first draft of the reply. It uses an AI server you run; nothing happens unless the user clicks, and the AI never sends or deletes anything.',
+  lead: 'An AI assistant in the Zimbra web client, Classic and Modern: is this message phishing, what is this long thread about, what does a foreign-language mail say, and a first draft of the reply. It uses an AI server you run; nothing happens unless the user clicks, and the AI does not send or delete mail.',
   get_started: 'Install',
   releases: 'Releases',
   changelog: 'Changelog',
   chip_zimbra: 'Zimbra 10.1 OSE / NE',
   chip_ai: 'Your own AI server (Ollama, OpenAI-compatible)',
   chip_ui: 'Classic and Modern web client',
-  chip_send: 'Never sends mail',
+  chip_send: 'Does not send mail',
   car_prev: 'Previous picture',
   car_next: 'Next picture',
   f_h: 'Features',
@@ -234,7 +238,7 @@ const T = {
   f4_h: 'Thread summary',
   f4: 'Overview, decisions, open questions, action items and deadlines, each with the number of the message it comes from. Long threads in parts, then merged; unusual things are pointed out.',
   f5_h: 'Reply draft',
-  f5: 'Tone, language and a short instruction. Edit the text, save it as a draft and open it; or "AI draft" in the reply window. Nothing is ever sent.',
+  f5: 'Tone, language and a short instruction. Edit the text, save it as a draft and open it; or "AI draft" in the reply window. Nothing is sent automatically.',
   f6_h: 'Live progress',
   f6: 'Waiting for the AI server, thinking or writing, with seconds and tokens and the text as it is written. Cancel at any time.',
   f7_h: 'Everywhere in the web client',
@@ -260,7 +264,7 @@ const T = {
   sa_jobs: 'Running requests, with Stop',
   sa_stats: 'Statistics',
   h_h: 'How it works',
-  h_sub: 'The browser never talks to the AI server.',
+  h_sub: 'The browser does not connect to the AI server directly.',
   h1_h: 'Click',
   h1: 'The user clicks AI check, Summary or AI reply. Every call needs the Zimbra session and its CSRF token.',
   h2_h: 'Read and check',
@@ -274,8 +278,8 @@ const T = {
   q_sub: 'Tested on Zimbra 10.1 OSE and NE.',
   q1_h: 'Software',
   q1a: 'Zimbra 10.1, Open Source or Network Edition (tested: OSE 10.1.21, NE 10.1.22). The Modern part is installed only on Network Edition.',
-  q1b: 'An AI server with an OpenAI-compatible API (<code>/v1/chat/completions</code>, <code>/v1/models</code>): Ollama, vLLM, llama.cpp, LM Studio or a cloud service.',
-  q1c: 'Tested with Ollama and gemma4:26b. For Chinese and Japanese, models of the Gemma 4 and Qwen 3 families or newer are recommended.',
+  q1b: 'An AI server with an OpenAI-compatible API (<code>/v1/chat/completions</code>, <code>/v1/models</code>): on-premises Ollama, vLLM, llama.cpp, LM Studio or a cloud service.',
+  q1c: 'Tested with Ollama and gemma4:26b.',
   q1d: 'Structured answers (<code>response_format</code> json_schema) when the server supports them, otherwise plain JSON.',
   q2_h: 'Network',
   q_from: 'From',
@@ -308,23 +312,35 @@ const T = {
   in_more: 'All options, the settings table and limits:',
   in_more_link: 'README',
   sec_h: 'Security and privacy',
-  sec_sub: 'Every release gets an independent security review of the code.',
+  sec_sub: 'Before every release: source code scans, security tests and an independent review of the code.',
   sec1_h: 'Your AI server',
   sec1: 'Mail goes only to the AI servers the administrator added; cloud servers must be allowed explicitly.',
   sec2_h: 'Only on click',
-  sec2: 'Nothing is sent to the AI in the background and new mail is never checked automatically.',
+  sec2: 'Nothing is sent to the AI in the background and new mail is not checked automatically.',
   sec3_h: 'The AI cannot act',
-  sec3: 'Answers are only shown, or saved as a draft when the user asks. No sending, forwarding, deleting or moving; draft recipients come from the original only.',
+  sec3: 'Answers are only shown, or saved as a draft when the user asks. No sending, forwarding, deleting or moving.',
   sec4_h: 'Own mailbox only',
-  sec4: 'Zimbra session and CSRF token on every call; delegated sessions refused; the administration endpoints are for global administrators on the admin port.',
+  sec4: 'The user comes only from the Zimbra session, never from the request. Messages are read by number from the signed-in user\'s own mailbox; shared folders, other mailboxes, delegated (view-mail) sessions and other users\' jobs are refused. A shared server does not reveal its other domains.',
   sec5_h: 'Prompt injection expected',
-  sec5: 'Mail content is untrusted data; hidden text and instructions to the AI are reported; made-up links are removed.',
+  sec5: 'The AI reads what the user sees (the HTML part); instructions hidden in tiny or white text, off-screen, in CSS classes, in invisible Unicode characters, in quotes, names or file names are reported. Links, addresses and phone or account numbers in an answer must be in the mail, and the advice contains none at all.',
   sec6_h: 'Limits',
   sec6: 'Request size, one request per user, requests at once, a daily limit, time limits per request and per job, and a cap on what an AI server may send back.',
   sec7_h: 'Audit without content',
   sec7: '<code>mailbox.log</code> records who, which feature, model, time, tokens and outcome. No mail content, prompts or answers are logged or stored.',
   sec8_h: 'Encrypted keys',
-  sec8: 'API keys are stored encrypted and never shown again; the settings copy and statistics files are readable by zimbra only.',
+  sec8: 'API keys are stored encrypted and not shown again; the settings copy and statistics files are readable by zimbra only.',
+  sec9_h: 'Unusual use',
+  sec9: 'Requests the web client never sends, foreign message ids, refused sessions, limits reached and bursts are written to the system log (<code>syslog</code>, tag <code>jt-zbr-ai</code>) and listed in the Administration Console with user and address.',
+  sec10_h: 'Safe reply drafts',
+  sec10: 'The recipients are shown before saving, and a Reply-To that is not the sender is pointed out. When the sender was not in the thread before, earlier messages are not used, so a stranger who joins a thread cannot get them written into the reply.',
+  ver_h: 'Checked for every release',
+  ver1: 'Unit tests of the fixed checks, the mail reader and the answer checks (109), including crafted and hidden-instruction mail.',
+  ver2: 'Tests on a test server: streaming, limits and cancelling (27), summary, translation and reply (19), security and unusual use (24), the web clients and the Administration Console.',
+  ver3: 'A hostile AI server: endless streams, deeply nested JSON, no answer at all; the server stays responsive.',
+  ver4: 'Every regular expression against long hostile inputs: no stack overflow, nothing slower than 2 seconds.',
+  ver5: 'Source code scans with Semgrep (Java, JavaScript, secrets, security audit), SpotBugs with FindSecBugs, ShellCheck, and GitHub CodeQL on every change.',
+  ver6: 'An independent security review of the whole plugin: access control, prompt injection, cross-site scripting, request forgery, abuse.',
+  ver7: 'Installed and verified on a production mail server before it is published; the installer checks the package\'s SHA-256.',
   sec_policy: 'Security policy',
   lb_open: 'Open full size',
   close: 'Close',
@@ -336,7 +352,7 @@ const T = {
   f10_h: '郵件翻譯', f10: '把主旨與新寫的內容翻成使用者選的語言：中文、英文、日文、韓文、越南文、泰文、印尼文、德文、法文、西班牙文。保留換行，長信分段翻譯。',
   s_translate: '郵件翻譯，可選擇翻成哪種語言',
   title: 'jt-zbr-ai — Zimbra 郵件的 AI 助理',
-  meta_desc: 'Zimbra 網頁版 (Classic 與 Modern) 的 AI 助理：判讀是否為釣魚信、摘要長郵件串、產生回信草稿。使用你自己的 AI 伺服器，永遠不會自動寄出。',
+  meta_desc: 'Zimbra 網頁版 (Classic 與 Modern) 的 AI 助理：判讀是否為釣魚信、摘要長郵件串、產生回信草稿。使用你自己的 AI 伺服器，不會自動寄出。',
   all_plugins: '← 所有外掛',
   nav_features: '功能',
   nav_screens: '畫面',
@@ -344,14 +360,14 @@ const T = {
   nav_req: '需求',
   nav_install: '安裝',
   nav_security: '資安',
-  lead: 'Zimbra 網頁版 (Classic 與 Modern) 裡的 AI 助理：這封信是不是釣魚、這串長信在談什麼、外文信在說什麼、回信先打個草稿。使用你自己架設的 AI 伺服器；使用者不按就不會動作，AI 也永遠不會寄出或刪除任何郵件。',
+  lead: 'Zimbra 網頁版 (Classic 與 Modern) 裡的 AI 助理：這封信是不是釣魚、這串長信在談什麼、外文信在說什麼、回信先打個草稿。使用你自己架設的 AI 伺服器；使用者不按就不會動作，AI 不會寄出或刪除郵件。',
   get_started: '安裝',
   releases: '發行版本',
   changelog: '變更記錄',
   chip_zimbra: 'Zimbra 10.1 OSE / NE',
   chip_ai: '自己的 AI 伺服器 (Ollama、OpenAI 相容)',
   chip_ui: 'Classic 與 Modern 網頁版',
-  chip_send: '永遠不會寄出郵件',
+  chip_send: '不會自動寄信',
   car_prev: '上一張',
   car_next: '下一張',
   f_h: '功能',
@@ -365,7 +381,7 @@ const T = {
   f4_h: '郵件串摘要',
   f4: '概要、已決定的事、待解問題、待辦與期限，每一點標出來自第幾封信。長郵件串分段摘要再彙整，不尋常的地方會特別指出。',
   f5_h: '回信草稿',
-  f5: '選語氣、語言，加一句指示。修改內容後存成草稿並開啟；也可以在回覆視窗按「AI 擬稿」。永遠不會自動寄出。',
+  f5: '選語氣、語言，加一句指示。修改內容後存成草稿並開啟；也可以在回覆視窗按「AI 擬稿」。不會自動寄出。',
   f6_h: '即時進度',
   f6: '等待 AI 伺服器、思考中或撰寫中，附秒數、token 數與正在寫的內容。隨時可以取消。',
   f7_h: '網頁版各處都能用',
@@ -405,8 +421,8 @@ const T = {
   q_sub: '已在 Zimbra 10.1 OSE 與 NE 測試。',
   q1_h: '軟體',
   q1a: 'Zimbra 10.1，Open Source 或 Network Edition (已測試：OSE 10.1.21、NE 10.1.22)。Modern 的部分只裝在 Network Edition。',
-  q1b: '提供 OpenAI 相容 API 的 AI 伺服器 (<code>/v1/chat/completions</code>、<code>/v1/models</code>)：Ollama、vLLM、llama.cpp、LM Studio 或雲端服務。',
-  q1c: '已用 Ollama 與 gemma4:26b 測試。中文與日文建議用 Gemma 4、Qwen 3 系列或更新的模型。',
+  q1b: '提供 OpenAI 相容 API 的 AI 伺服器 (<code>/v1/chat/completions</code>、<code>/v1/models</code>)：地端 Ollama、vLLM、llama.cpp、LM Studio 或雲端服務。',
+  q1c: '已用 Ollama 與 gemma4:26b 測試。',
   q1d: '伺服器支援時使用結構化回答 (<code>response_format</code> json_schema)，不支援時改用一般 JSON。',
   q2_h: '網路',
   q_from: '來源',
@@ -439,23 +455,35 @@ const T = {
   in_more: '所有選項、設定表與限制：',
   in_more_link: 'README',
   sec_h: '資安與隱私',
-  sec_sub: '每一版都經過獨立的程式碼資安審查。',
+  sec_sub: '每一版發佈前都會做原始碼掃描、資安測試，並由獨立審查檢視程式碼。',
   sec1_h: '你自己的 AI 伺服器',
   sec1: '郵件只會送到管理員新增的 AI 伺服器；雲端伺服器必須明確允許。',
   sec2_h: '只在按下時送出',
   sec2: '不會在背景把郵件送給 AI，也不會自動判讀新郵件。',
   sec3_h: 'AI 不能採取動作',
-  sec3: '回答只會顯示，或在使用者要求時存成草稿。不會寄出、轉寄、刪除或移動郵件；草稿收件者只取自原信。',
+  sec3: '回答只會顯示出來，或在使用者要求時存成草稿；不會寄出、轉寄、刪除或移動郵件。',
   sec4_h: '只能讀自己的信箱',
-  sec4: '每個請求都需要 Zimbra 工作階段與 CSRF token；拒絕代理登入的工作階段；管理功能只開放給全域管理員，且只能從管理連接埠使用。',
+  sec4: '使用者身分只來自 Zimbra 登入工作階段，請求內容無法指定帳號。郵件只以編號從登入者自己的信箱讀取；共用資料夾、別人的信箱、管理員代理登入的工作階段，以及別人的工作都會被拒絕。共用主機上也不會透露其他網域的名稱。',
   sec5_h: '預期會有提示注入',
-  sec5: '郵件內容是不可信資料；隱藏文字與寫給 AI 的指示會被列出；編造的連結會被刪除。',
+  sec5: 'AI 讀的是使用者看到的內容 (HTML 版本)。藏在極小字、白底白字、移出畫面、CSS class、隱形 Unicode 字元、引用段落、名稱或檔名裡寫給 AI 的指示都會被列出。回答裡的連結、地址、電話與帳號必須出自原信；建議中完全不放這些資料。',
   sec6_h: '限制',
   sec6: '請求大小、每人一個請求、同時請求數、每日次數、每個請求與每個工作的時間上限，以及 AI 伺服器回傳資料量的上限。',
   sec7_h: '稽核不含內容',
   sec7: '<code>mailbox.log</code> 記錄誰、哪個功能、模型、耗時、token 數與結果。不記錄也不保存郵件內容、提示與回答。',
   sec8_h: '金鑰加密',
   sec8: 'API 金鑰加密保存，存好後不再顯示；設定副本與統計檔只有 zimbra 能讀。',
+  sec9_h: '異常使用',
+  sec9: '網頁版不會送出的請求、不屬於自己的郵件編號、被拒絕的工作階段、達到上限與短時間大量請求，都會寫入系統記錄 (<code>syslog</code>，標記 <code>jt-zbr-ai</code>)，並連同使用者與來源 IP 列在管理主控台。',
+  sec10_h: '回信草稿的保護',
+  sec10: '存成草稿前會顯示收件者；Reply-To 與寄件者不同時會提醒。寄件者先前不在這串郵件裡時，不參考較早的信件，陌生人加入郵件串也拿不到先前的內容。',
+  ver_h: '每一版都做的檢查',
+  ver1: '固定規則、郵件讀取與回答檢查的單元測試 (109 項)，包含特製郵件與隱藏指示。',
+  ver2: '測試主機上的整合測試：串流、限制與取消 (27 項)；摘要、翻譯與回信 (19 項)；資安與異常使用 (24 項)；網頁版與管理主控台畫面。',
+  ver3: '模擬惡意 AI 伺服器：無止盡的串流、層層巢狀的 JSON、完全不回應；伺服器仍然正常運作。',
+  ver4: '每一個正規表示式都以特製的長字串測試：不會堆疊溢位，也沒有超過 2 秒的情況。',
+  ver5: '原始碼掃描：Semgrep (Java、JavaScript、機密資訊、資安稽核規則)、SpotBugs 加 FindSecBugs、ShellCheck，每次變更也由 GitHub CodeQL 掃描。',
+  ver6: '獨立的資安審查檢視整個外掛：存取控制、提示詞注入、跨站腳本、請求偽造與濫用。',
+  ver7: '發佈前先安裝在正式郵件伺服器上驗證；安裝程式會核對安裝包的 SHA-256。',
   sec_policy: '資安政策',
   lb_open: '開啟原圖',
   close: '關閉',
@@ -536,8 +564,8 @@ const T = {
   q_sub: 'Zimbra 10.1 OSE と NE でテスト済み。',
   q1_h: 'ソフトウェア',
   q1a: 'Zimbra 10.1（Open Source Edition または Network Edition。テスト済み：OSE 10.1.21、NE 10.1.22）。Modern 用の部分は Network Edition のみ。',
-  q1b: 'OpenAI 互換 API の AI サーバー（<code>/v1/chat/completions</code>、<code>/v1/models</code>）：Ollama、vLLM、llama.cpp、LM Studio、またはクラウド。',
-  q1c: 'Ollama と gemma4:26b でテスト済み。中国語・日本語には Gemma 4、Qwen 3 系列以降のモデルを推奨します。',
+  q1b: 'OpenAI 互換 API の AI サーバー（<code>/v1/chat/completions</code>、<code>/v1/models</code>）：オンプレミスの Ollama、vLLM、llama.cpp、LM Studio、またはクラウド。',
+  q1c: 'Ollama と gemma4:26b でテスト済み。',
   q1d: 'サーバーが対応していれば構造化回答（<code>response_format</code> json_schema）、なければ通常の JSON。',
   q2_h: 'ネットワーク',
   q_from: '送信元',
@@ -570,23 +598,35 @@ const T = {
   in_more: 'すべてのオプション、設定表、制限：',
   in_more_link: 'README',
   sec_h: 'セキュリティとプライバシー',
-  sec_sub: '毎回のリリースでコードの独立したセキュリティレビューを行います。',
+  sec_sub: '毎回のリリース前に、ソースコードのスキャン、セキュリティテスト、コードの独立したレビューを行います。',
   sec1_h: 'ご自身の AI サーバー',
   sec1: 'メールは管理者が追加した AI サーバーにのみ送られます。クラウドは明示的な許可が必要です。',
   sec2_h: 'クリックしたときだけ',
   sec2: 'バックグラウンドでメールを AI に送ることも、新着メールを自動判定することもありません。',
   sec3_h: 'AI は何も実行できない',
-  sec3: '回答は表示されるか、求められたときに下書き保存されるだけです。送信・転送・削除・移動はしません。下書きの宛先は元のメールからのみ。',
+  sec3: '回答は表示されるか、ユーザーが求めたときに下書き保存されるだけです。送信・転送・削除・移動は行いません。',
   sec4_h: '本人のメールボックスのみ',
-  sec4: 'すべての呼び出しに Zimbra セッションと CSRF トークン。代理ログインのセッションは拒否。管理機能はグローバル管理者が管理ポートからのみ。',
+  sec4: 'ユーザーは Zimbra のログインセッションだけで決まり、リクエストでアカウントを指定することはできません。メールはログイン中のユーザー自身のメールボックスから番号で読み込みます。共有フォルダー、他人のメールボックス、管理者の代理ログインのセッション、他人のジョブは拒否します。共有サーバーでも他のドメイン名は表示しません。',
   sec5_h: 'プロンプトインジェクション前提',
-  sec5: 'メールの内容は信頼できないデータ。隠しテキストや AI 宛ての指示を検出し、捏造リンクは削除します。',
+  sec5: 'AI はユーザーに見える内容 (HTML 部分) を読みます。極小の文字、白地に白、画面外、CSS クラス、見えない Unicode 文字、引用、名前やファイル名に隠した AI 向けの指示は報告します。回答のリンク、アドレス、電話番号、口座番号はメール内にあるものだけで、アドバイスには一切含めません。',
   sec6_h: '制限',
   sec6: 'リクエストサイズ、ユーザーごとに 1 件、同時実行数、1 日の回数、リクエストごと・ジョブごとの時間上限、AI サーバーから受け取るデータ量の上限。',
   sec7_h: '内容を含まない監査',
-  sec7: '<code>mailbox.log</code> に誰が、どの機能、モデル、所要時間、トークン数、結果を記録します。メールの内容、プロンプト、回答は記録も保存もしません。',
+  sec7: '<code>mailbox.log</code> に、誰が、どの機能、モデル、時間、トークン数、結果を記録します。メール本文、プロンプト、回答は記録も保存もしません。',
   sec8_h: 'キーの暗号化',
   sec8: 'API キーは暗号化して保存し、保存後は表示しません。設定のコピーと統計ファイルは zimbra のみ読めます。',
+  sec9_h: '異常な利用',
+  sec9: 'Web クライアントが送らないリクエスト、自分のものではないメール番号、拒否したセッション、上限到達、短時間の大量リクエストはシステムログ (<code>syslog</code>、タグ <code>jt-zbr-ai</code>) に書き込み、ユーザーと送信元 IP とともに管理コンソールに一覧表示します。',
+  sec10_h: '安全な返信の下書き',
+  sec10: '保存前に宛先を表示し、Reply-To が差出人と異なる場合は注意を表示します。差出人がこれまでスレッドに参加していない場合は以前のメールを参照しないため、スレッドに割り込んだ第三者が以前の内容を返信に書き込ませることはできません。',
+  ver_h: 'リリースごとの確認',
+  ver1: '固定ルール、メールの読み込み、回答チェックの単体テスト (109 件)。細工したメールや隠し指示を含みます。',
+  ver2: 'テストサーバーでのテスト：ストリーミング・制限・取り消し (27 件)、要約・翻訳・返信 (19 件)、セキュリティと異常な利用 (24 件)、Web クライアントと管理コンソール。',
+  ver3: '悪意のある AI サーバーの模擬：終わらないストリーム、深い入れ子の JSON、無応答。サーバーは正常に動作し続けます。',
+  ver4: 'すべての正規表現を細工した長い入力でテスト：スタックオーバーフローなし、2 秒を超えるものなし。',
+  ver5: 'ソースコードのスキャン：Semgrep (Java、JavaScript、機密情報、セキュリティ監査)、SpotBugs と FindSecBugs、ShellCheck。変更ごとに GitHub CodeQL も実行します。',
+  ver6: 'プラグイン全体の独立したセキュリティレビュー：アクセス制御、プロンプトインジェクション、クロスサイトスクリプティング、リクエスト偽造、濫用。',
+  ver7: '公開前に本番のメールサーバーにインストールして確認します。インストーラーはパッケージの SHA-256 を検証します。',
   sec_policy: 'セキュリティポリシー',
   lb_open: '原寸で開く',
   close: '閉じる',

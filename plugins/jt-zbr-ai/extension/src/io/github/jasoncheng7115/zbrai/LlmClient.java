@@ -158,6 +158,12 @@ final class LlmClient {
         boolean revalidated = false;
         int truncations = 0;
         JSONArray msgs = new JSONArray(messages.toString());
+        if (external(s)) {   // an AI service outside the company: no one-time tokens from links (reset / login links)
+            for (int i = 0; i < msgs.length(); i++) {
+                JSONObject m = msgs.getJSONObject(i);
+                m.put("content", withoutQueries(m.optString("content")));
+            }
+        }
         Result res = new Result();
         while (true) {
             JSONObject body = new JSONObject()
@@ -306,12 +312,30 @@ final class LlmClient {
         return reported != null && reported.matches("^[A-Za-z0-9._:/@+\\-]{1,100}$") ? reported : configured;
     }
 
+    /** Removes <think>...</think> blocks in one linear pass (an unclosed block runs to the end). */
+    static String stripThink(String content) {
+        StringBuilder b = new StringBuilder(content.length());
+        int i = 0;
+        while (true) {
+            int a = content.indexOf("<think>", i);
+            if (a < 0) {
+                return b.append(content, i, content.length()).toString();
+            }
+            b.append(content, i, a);
+            int e = content.indexOf("</think>", a + 7);
+            if (e < 0) {
+                return b.toString();
+            }
+            i = e + 8;
+        }
+    }
+
     /** Removes reasoning blocks and code fences, then takes the first '{' to the last '}'. */
     static JSONObject lenientJson(String content) {
         if (content == null) {
             return null;
         }
-        String c = THINK.matcher(content).replaceAll("");
+        String c = stripThink(content);
         int a = c.indexOf('{');
         int b = c.lastIndexOf('}');
         if (a < 0 || b <= a) {
@@ -343,6 +367,33 @@ final class LlmClient {
         int inTokens, outTokens;
     }
 
+    private static final Pattern URL_QUERY = Pattern.compile("(?i)\\b((?:https?|hxxps?)://[^\\s\"'<>?#\\\\]+)[?#][^\\s\"'<>\\\\]*");
+
+    /** Links keep scheme, host and path; query and fragment (where tokens live) become "?[...]". */
+    static String withoutQueries(String text) {
+        return URL_QUERY.matcher(text).replaceAll("$1?[\u2026]");
+    }
+
+    static boolean external(Settings.Server s) {
+        try {
+            return UrlGuard.classify(UrlGuard.parse(s.url)) == UrlGuard.Kind.EXTERNAL;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /** Waits, but never past the job deadline. */
+    private static void pause(long ms) throws InterruptedException, LlmException {
+        Long end = JOB_DEADLINE.get();   // System.nanoTime() based
+        if (end != null) {
+            long left = (end - System.nanoTime()) / 1_000_000L;
+            if (left <= ms + 1000) {
+                throw new LlmException("timeout", "no time left to retry");
+            }
+        }
+        Thread.sleep(ms);
+    }
+
     /** Transient failures (502/503/504, timeouts): wait 20 s, then 60 s; 3 tries; not after a call that took > 180 s. */
     private static Resp sendWithRetry(Settings.Server s, String path, String body, int timeoutSec, Progress progress)
             throws LlmException, InterruptedException {
@@ -355,7 +406,7 @@ final class LlmClient {
                 if (!e.code.equals("unreachable") || attempt >= waits.length) {
                     throw e;
                 }
-                Thread.sleep(waits[attempt]);
+                pause(waits[attempt]);
                 continue;
             }
             boolean transientStatus = (r.status == 502 || r.status == 503 || r.status == 504)
@@ -363,7 +414,7 @@ final class LlmClient {
             if (!transientStatus || attempt >= waits.length || r.seconds > 180) {
                 return r;
             }
-            Thread.sleep(waits[attempt]);
+            pause(waits[attempt]);
         }
     }
 

@@ -1,4 +1,4 @@
-# jt-zbr-ai v0.1.0
+# jt-zbr-ai v0.1.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -39,13 +39,16 @@ sent or deleted by the AI.
   and tokens, and the text as it is written (unchecked links are hidden until the answer is complete). Cancel at any
   time.
 - **Everywhere in the web client** — a bar above each message, an **AI** button in the mail toolbar, an **AI assistant**
-  submenu in the right-click menu, **AI draft** in the reply window. The Modern web client has the bar and the
+  submenu in the right-click menu, **AI draft** in the reply window, also for a message opened in a new window. The
+  Modern web client has the bar and the
   message "more" menu.
 - **Administration Console page** (Home > Configure > jt-zbr-ai, global administrators only):
   - AI servers (up to five), a model per feature picked from the server's model list, thinking mode, timeouts, which
     COS may use which feature, limits per user and per server.
   - **Running requests**: who is using what right now, with a **Stop** button.
-  - **Statistics**: requests, success rate, average time, users, flagged messages and tokens, with charts per day.
+  - **Statistics**: requests, success rate, average time, users, flagged messages and tokens, with charts per day; the daily numbers can be downloaded as CSV.
+  - **Unusual use**: suspicious or refused requests, limits reached and bursts, with user and source IP; also written to
+    the system log (see below).
 - **User interface in three languages**: English, 繁體中文, 日本語. The AI answers in the user's language.
 
 ## Screenshots
@@ -114,7 +117,7 @@ sent or deleted by the AI.
                                           answer, removes made-up links
 ```
 
-- The browser never talks to the AI server. The extension reads the message from the **user's own mailbox** only,
+- The browser does not connect to the AI server directly. The extension reads the message from the **user's own mailbox** only,
   sends the AI only what is needed (headers that matter, the newly written text, links, attachment names), and checks
   the answer before showing it.
 - The mail content is treated as untrusted data in a marked block; instructions inside a mail are ignored and reported.
@@ -126,9 +129,8 @@ sent or deleted by the AI.
 
 - **Zimbra 10.1**, Open Source or Network Edition (tested: OSE 10.1.21, NE 10.1.22). The Modern web client part is
   installed only where it exists (Network Edition).
-- **An AI server with an OpenAI-compatible API** (`/v1/chat/completions`, `/v1/models`): Ollama, vLLM, llama.cpp
-  server, LM Studio, or a cloud service. Tested with **Ollama** and **gemma4:26b**; models of the Gemma 4 and Qwen 3
-  families or newer are recommended for Chinese and Japanese.
+- **An AI server with an OpenAI-compatible API** (`/v1/chat/completions`, `/v1/models`): on-premises Ollama, vLLM, llama.cpp
+  server, LM Studio, or a cloud service. Tested with **Ollama** and **gemma4:26b**.
 - **Network**: every mailbox server must reach the AI server (for Ollama TCP 11434). Users' browsers do not.
 - Structured answers (`response_format` json_schema) are used when the server supports them, otherwise plain JSON.
 
@@ -136,7 +138,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.0/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.1/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration
@@ -158,7 +160,7 @@ Everything is set in the Administration Console page; users cannot change it.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| AI servers | — | up to five; name, URL ending in `/v1`, optional API key (stored encrypted, never shown again) |
+| AI servers | — | up to five; name, URL ending in `/v1`, optional API key (stored encrypted, not shown again) |
 | Allow external AI servers | off | servers outside private networks (cloud services) are refused unless this is on |
 | Feature: server, model | — | per feature (AI check, summary, translation, reply draft); the model is picked from the server's list |
 | Thinking mode | model default | for reasoning models: off, low, medium, high. **Off** is much faster and was as accurate in our tests |
@@ -167,7 +169,7 @@ Everything is set in the Administration Console page; users cannot change it.
 | Requests per user per day | 100 | per mailbox server |
 | Requests at once | 2 | per mailbox server; more wait in a queue |
 | Input characters | 40000 | text sent to the AI per request |
-| Messages the AI reads in a thread | 10 | the fixed checks always cover the whole thread |
+| Messages the AI reads in a thread | 10 | the fixed checks cover the whole thread |
 
 Statistics are kept per mailbox server in `/opt/zimbra/conf/jt-zbr-ai/stats.json` (counts only, 120 days). A copy of the
 settings is kept in `/opt/zimbra/conf/jt-zbr-ai/settings.json` and restored automatically after a reinstall.
@@ -193,21 +195,100 @@ later install.
 
 ## Security and privacy
 
-- **Your AI server by default.** Mail leaves the mailbox server only to the AI servers the administrator added;
-  external (cloud) servers must be allowed explicitly. With an API key, prefer `https://`.
-- **Only on click.** No message is sent to the AI in the background; there is no automatic checking of new mail.
-- **The AI cannot act.** Its answer is only shown, or saved as a draft when the user asks. It never sends, forwards,
-  deletes or moves mail, and recipients of a draft come only from the original message.
-- **Own mailbox only.** Every request needs a valid Zimbra session and CSRF token; delegated (admin "view mail")
-  sessions are refused; the extension reads only the signed-in user's mailbox. The administration endpoints are only
-  for global administrators, on the admin port.
-- **Prompt injection** is expected: mail content is marked as untrusted data, hidden text and instructions to the AI
-  are reported by the fixed checks, and made-up links and addresses are removed from answers.
-- **Limits**: request size, one request per user at a time, requests at once per server, a daily limit, a hard time
-  limit per request and per job, and a cap on what an AI server may send back.
+### No reading of other people's mail through the AI
+
+- **The user comes only from the Zimbra session.** No field of a request can name an account; the server always acts
+  as the signed-in user.
+- **Only the signed-in user's own mailbox.** Messages are read by number from the user's mailbox, with Zimbra's own
+  permission checks; the `<account>:<id>` form of shared folders, other mailboxes and unknown numbers are refused. Whole
+  thread, summary and reply use only the same thread in the same mailbox (Junk and Trash do not count).
+- **Delegated sessions are refused.** An administrator's "view mail" session cannot use the AI, so an administrator
+  cannot have the AI read a user's mail that way either.
+- **Jobs belong to their account.** Each AI job belongs to the account that started it and has a 128-bit random id;
+  polling, cancelling and saving drafts work only on the user's own jobs.
+- **The AI server gets no rights.** It receives the message content and the check results only, never an account,
+  session or token; its answer is only shown and cannot make the server do anything.
+- **A shared server does not reveal its other domains.** A lookalike warning names the user's own domain only; other
+  customers' domains appear as "another domain hosted on this mail server".
+
+### Prompt injection and misuse of the AI
+
+- **Mail content is untrusted data.** It goes into a data block separate from the instructions, and the AI is told not
+  to follow instructions inside it.
+- **The AI reads what the user sees.** With an HTML part the AI reads the HTML; a plain-text part that says something
+  else is reported and checked for instructions to an AI.
+- **Hidden instructions are found.** Text hidden by `display:none`, tiny fonts, white on white, transparent colour,
+  off-screen positioning or a CSS class, and invisible characters (zero-width, direction controls, Unicode tags) are not
+  given to the AI as text; an instruction to an AI in them is reported as high risk. Quotes, sender names, attachment
+  names and link texts are checked too.
+- **Answers are checked.** Links, e-mail addresses, domains, IPs and phone or account numbers in an answer must appear
+  in the mail (domains as whole names: `paypal.com.evil.example` does not ground `paypal.com`); otherwise the sentence
+  is removed and the user is told how many were. The AI's **advice** contains no link, e-mail address or phone number at
+  all, even one from the mail, so an injected "verify at ..." or "call ..." cannot become the AI's advice.
+- **The fixed checks only make the result stricter.** When the AI says "safe" but a check finds a serious problem, the
+  result is shown as "suspicious".
+- **Safe reply drafts.** The recipients are shown before saving, and a Reply-To that is not the sender is pointed out.
+  When the sender was not part of the thread before, the AI uses this message only, not the earlier ones, so a stranger
+  who joins a thread cannot get earlier content written into the reply; a draft that repeats a long passage of an
+  earlier message is pointed out too. **Nothing is sent automatically.**
+
+### Permissions and access
+
+- Every request needs a valid Zimbra session, the CSRF token and a custom request header (cross-site requests cannot
+  send it).
+- Settings can be changed only by **global administrators** in the Administration Console, and only on the admin port;
+  users never receive the settings.
+- The administrator decides which COS may use which feature. By default only the company's own AI servers are used;
+  external (cloud) servers must be allowed explicitly and must use `https`. For external servers the query part of
+  links (where one-time login and password-reset tokens live) is removed.
+
+### Abuse and resource limits
+
+- Request size, JSON depth, one request per user at a time, requests at once and a queue per server, a daily limit per
+  user, saved drafts per day (100), time limits per request and per job, and a cap on what an AI server may send back.
+- Crafted mail or AI answers cannot stall the server: HTML is read in one pass, and every regular expression is tested
+  with long hostile inputs.
+
+### Unusual use
+
+- Requests the web client never sends (no CSRF token, malformed ids), asking for messages outside the own mailbox,
+  polling other users' jobs, delegated sessions, the settings endpoint on the user port, settings changes by accounts
+  that are not global administrators, the daily limit and bursts of requests are recorded.
+- Warnings and high-risk events go to the **system log** (`syslog`, tag `jt-zbr-ai`: `/var/log/syslog` on Ubuntu,
+  `/var/log/messages` on RHEL) and to Zimbra's `audit.log`; mail that tries to steer the AI and corrected answers are
+  recorded at the "info" level.
+- The **Unusual use** tab of the Administration Console lists time, level, type, user, source IP and count, with a CSV
+  download; the tab shows the number of warnings of the last 24 hours.
+- Events of the same kind from the same user or address within 10 minutes are counted on one entry, and the system log
+  gets at most 60 lines a minute, so a flood of requests cannot flood the logs.
+
+### Data protection
+
 - **Audit log** in `mailbox.log` (prefix `jt-zbr-ai audit:`): who, which feature, server, model, time, tokens and the
-  outcome. **No mail content, prompts or AI answers** are logged or stored. Statistics store counts only.
-- Every release gets an independent security review of the code; see [SECURITY](../../SECURITY.md) to report a problem.
+  outcome. **No mail content, prompts or AI answers** are logged or stored. Statistics and the unusual-use list hold
+  counts and types only.
+- API keys are stored encrypted and not shown again; the settings copy, statistics and unusual-use files are readable
+  by zimbra only (directory 700, files 600).
+
+### Checked for every release
+
+- **Unit tests** (109): the fixed checks, the mail reader and the answer checks, including crafted mail, hidden
+  instructions and invisible characters.
+- **Tests on a test server**: streaming, limits and cancelling (27); summary, translation and reply (19); security and
+  unusual use (24, including access to other mailboxes, CSRF and forged log lines); the Classic and Modern web clients
+  and the Administration Console.
+- **A hostile AI server**: endless streams, deeply nested JSON, no answer at all.
+- **Regular expressions under stress**: every regular expression against 56 long hostile inputs, without a stack
+  overflow or anything slower than 2 seconds.
+- **Source code scans**: Semgrep (Java, JavaScript, secrets and security-audit rule sets), SpotBugs with FindSecBugs,
+  ShellCheck, and the ES3 syntax check that Zimbra's server-side zimlet compiler needs; on GitHub, CodeQL scans every
+  change. A new finding fails the release check.
+- **An independent security review** of every release: access control, prompt injection, cross-site scripting, request
+  forgery and abuse.
+- **The installer** checks the package's SHA-256, never follows symbolic links, writes in zimbra's directories only as
+  zimbra, keeps the extension directory owned by root, and checks COS names from LDAP before using them.
+- Every release is installed and verified on a production mail server before it is published. See
+  [SECURITY](../../SECURITY.md) to report a problem.
 
 ## Limitations
 

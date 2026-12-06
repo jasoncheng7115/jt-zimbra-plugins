@@ -56,7 +56,13 @@ final class MailReader {
     static final Pattern FORWARD_SUBJECT = Pattern.compile("(?i)^\\s*(?:fwd?|轉寄|转发|転送)\\s*[:：]");
     static final int QUOTE_EXCERPT = 3000;
 
-    static final Pattern INVISIBLE = Pattern.compile("[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff\\u00ad]");
+    /**
+     * Zero-width, text-direction, filler, variation-selector and Unicode "tag" characters (used to smuggle text that
+     * the reader does not see): removed from what the model reads.
+     */
+    static final Pattern INVISIBLE = Pattern.compile("[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff\\u00ad\\u034f"
+        + "\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180e\\u2028\\u2029\\u3164\\ufe00-\\ufe0f\\uffa0\\ufff9-\\ufffb"
+        + "\\x{E0000}-\\x{E007F}\\x{E0100}-\\x{E01EF}\\x{1D173}-\\x{1D17A}]");
     private static final Pattern PMG_FORMAT = Pattern.compile("(?i)results:\\s*-?\\d");
     private static final Pattern NUM_ENTITY = Pattern.compile("&#([xX][0-9a-fA-F]{1,6}|[0-9]{1,7});");
 
@@ -173,7 +179,16 @@ final class MailReader {
 
         Collect c = new Collect();
         walk(mm, c, 0);
-        String text = c.plain.length() > 0 ? c.plain.toString() : c.htmlText.toString();
+        // the model reads what the user sees: the HTML part when there is one (Zimbra shows it), else the plain text.
+        // A plain-text alternative that says something else is reported, and checked for instructions to an AI.
+        boolean hasHtml = c.htmlText.toString().replace(String.valueOf(QUOTE_MARK), "").trim().length() > 0;
+        String text = hasHtml ? c.htmlText.toString() : c.plain.toString();
+        if (hasHtml && c.plain.length() > 0 && altDiffers(c.plain.toString(), c.htmlText.toString())) {
+            ev.put("alt_text_differs", true);
+            if (c.hidden.length() < 20000) {
+                c.hidden.append(clip(c.plain.toString(), 20000)).append(' ');
+            }
+        }
         text = INVISIBLE.matcher(text).replaceAll("");
         text = text.replaceAll("[ \\t\\x0B\\f\\r]+", " ").replaceAll("\\n\\s*\\n+", "\n\n").trim();
         // the quoted history of a reply is not what the user is asked about: the newly written part goes first,
@@ -220,6 +235,36 @@ final class MailReader {
         return ev;
     }
 
+    /**
+     * True when the plain-text alternative is mostly text that the HTML part (what the user sees) does not contain:
+     * compares 8-character pieces of both, letters and digits only, so formatting differences do not count.
+     */
+    static boolean altDiffers(String plain, String html) {
+        String p = norm(plain), h = norm(html);
+        if (p.length() < 200) {
+            return false;
+        }
+        Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i + 8 <= h.length(); i += 1) {
+            seen.add(h.substring(i, i + 8));
+        }
+        int total = 0, found = 0;
+        for (int i = 0; i + 8 <= p.length(); i += 8) {
+            total++;
+            if (seen.contains(p.substring(i, i + 8))) {
+                found++;
+            }
+        }
+        return total > 0 && found * 10 < total * 5;   // less than half of the plain text appears in the HTML
+    }
+
+    private static String norm(String s) {
+        StringBuilder b = new StringBuilder();
+        String t = INVISIBLE.matcher(clip(s, 60000)).replaceAll("");
+        t.codePoints().filter(Character::isLetterOrDigit).forEach(cp -> b.appendCodePoint(Character.toLowerCase(cp)));
+        return b.toString();
+    }
+
     /** Key of the full link list: for the rules and the grounding check, removed before the model sees the evidence. */
     static final String ALL_LINKS = "_all_links";
 
@@ -247,6 +292,7 @@ final class MailReader {
         final Set<String> quotedLinks = new java.util.HashSet<>();   // HTML links after the quote marker
         final JSONArray attachments = new JSONArray();
         final StringBuilder hidden = new StringBuilder();   // invisible HTML text: never shown to the model
+        final Set<String> hiddenClasses = new java.util.HashSet<>();   // CSS classes that hide text
     }
 
     private static void walk(Part p, Collect c, int depth) throws Exception {
@@ -294,8 +340,22 @@ final class MailReader {
     private static final Set<String> BLOCK = Set.of("br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6",
         "table", "blockquote", "ul", "ol", "hr");
     private static final Pattern STYLE_ATTR = Pattern.compile("(?i)\\bstyle\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
-    private static final Pattern HIDDEN_STYLE = Pattern.compile("(?i)(?:^|[;\\s])(?:display\\s*:\\s*none|visibility\\s*:\\s*hidden"
-        + "|(?:font-size|opacity|max-height|height|width|max-width)\\s*:\\s*0(?:\\.0+)?(?:px|pt|em|rem|%)?\\s*(?:!important\\s*)?(?:;|$))");
+    private static final Pattern HIDDEN_STYLE = Pattern.compile("(?i)(?:^|[;\\s{])(?:display\\s*:\\s*none|visibility\\s*:\\s*hidden"
+        + "|(?:font-size|opacity|max-height|height|width|max-width|line-height)\\s*:\\s*0(?:\\.0+)?(?:px|pt|em|rem|%)?\\s*(?:!important\\s*)?(?:;|$|})"
+        // tiny text: font-size up to 2px / 2pt / 0.2em
+        + "|font-size\\s*:\\s*(?:[0-2](?:\\.\\d+)?(?:px|pt)|0?\\.[0-2]\\d*(?:em|rem))"
+        + "|opacity\\s*:\\s*0?\\.0\\d*"
+        + "|color\\s*:\\s*transparent|color\\s*:\\s*rgba\\([^)]*,\\s*0(?:\\.0+)?\\s*\\)"
+        // moved off the screen or clipped away
+        + "|(?:left|top|right|text-indent|margin-left|margin-top)\\s*:\\s*-\\d{3,}"
+        + "|clip\\s*:\\s*rect\\(\\s*0[^)]*\\)|clip-path\\s*:\\s*inset\\(\\s*50%"
+        + "|transform\\s*:\\s*scale\\(\\s*0(?:\\.0+)?\\s*\\))");
+    /** Same text and background colour in one style: white on white and the like. */
+    private static final Pattern FG = Pattern.compile("(?i)(?:^|[;\\s{])color\\s*:\\s*([#a-z0-9]{3,20})");
+    private static final Pattern BG = Pattern.compile("(?i)(?:^|[;\\s{])background(?:-color)?\\s*:\\s*([#a-z0-9]{3,20})");
+    private static final Pattern CLASS_ATTR = Pattern.compile("(?i)\\bclass\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+))");
+    private static final Pattern CSS_RULE = Pattern.compile("([^{}]{1,300})\\{([^{}]{0,2000})\\}");
+    private static final Pattern CSS_CLASS = Pattern.compile("\\.([A-Za-z_][A-Za-z0-9_-]{0,60})\\s*(?:,|$)");
     private static final Pattern HIDDEN_ATTR = Pattern.compile("(?i)(?:^|\\s)hidden(?:\\s|=|/|$)");
     private static final Pattern HREF = Pattern.compile("(?i)\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+))");
     private static final Pattern QUOTE_TAG = Pattern.compile("(?i)^blockquote\\b|gmail_quote|divRplyFwdMsg|\\bid\\s*=\\s*[\"']?zwchr|yahoo_quoted|moz-cite-prefix");
@@ -363,6 +423,9 @@ final class MailReader {
                 while (j >= 0 && !h.regionMatches(true, j + 2, name, 0, name.length())) {
                     j = h.indexOf("</", j + 2);
                 }
+                if (name.equals("style")) {   // classes that hide text (.x {display:none}, white on white ...)
+                    hiddenClasses(h.substring(i, j < 0 ? Math.min(n, i + 20000) : Math.min(j, i + 20000)), c.hiddenClasses);
+                }
                 int close = j < 0 ? -1 : h.indexOf('>', j);
                 i = close < 0 ? n : close + 1;
                 continue;
@@ -380,7 +443,7 @@ final class MailReader {
                 if (name.equals(hiddenName) && !selfClosing) {
                     hiddenDepth += closing ? -1 : 1;
                 }
-            } else if (!closing && !selfClosing && isHidden(attrs)) {
+            } else if (!closing && !selfClosing && isHidden(attrs, c.hiddenClasses)) {
                 hiddenName = name;
                 hiddenDepth = 1;
             }
@@ -408,18 +471,65 @@ final class MailReader {
         }
     }
 
-    private static boolean isHidden(String attrs) {
+    private static boolean isHidden(String attrs, Set<String> hiddenClasses) {
         if (HIDDEN_ATTR.matcher(attrs).find()) {
             return true;
         }
         Matcher m = STYLE_ATTR.matcher(attrs);
         while (m.find()) {
             String style = m.group(1) != null ? m.group(1) : m.group(2);
-            if (HIDDEN_STYLE.matcher(style).find()) {
+            if (hiddenStyle(style)) {
                 return true;
             }
         }
+        if (!hiddenClasses.isEmpty()) {
+            Matcher cm = CLASS_ATTR.matcher(attrs);
+            if (cm.find()) {
+                String cls = cm.group(1) != null ? cm.group(1) : cm.group(2) != null ? cm.group(2) : cm.group(3);
+                for (String one : cls.trim().split("\\s+")) {
+                    if (hiddenClasses.contains(one)) {
+                        return true;
+                    }
+                }
+            }
+        }
         return false;
+    }
+
+    static boolean hiddenStyle(String style) {
+        if (HIDDEN_STYLE.matcher(style).find()) {
+            return true;
+        }
+        Matcher f = FG.matcher(style), b = BG.matcher(style);
+        return f.find() && b.find() && colour(f.group(1)).equals(colour(b.group(1)));
+    }
+
+    /** #fff, #ffffff and white are the same colour; anything else compares as written. */
+    private static String colour(String c) {
+        String s = c.toLowerCase(java.util.Locale.ROOT);
+        if (s.matches("#[0-9a-f]{3}")) {
+            s = "#" + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2) + s.charAt(3) + s.charAt(3);
+        }
+        switch (s) {
+            case "white": return "#ffffff";
+            case "black": return "#000000";
+            default: return s;
+        }
+    }
+
+    private static void hiddenClasses(String css, Set<String> out) {
+        Matcher r = CSS_RULE.matcher(css);
+        while (r.find() && out.size() < 200) {
+            if (!hiddenStyle(r.group(2))) {
+                continue;
+            }
+            for (String sel : r.group(1).split(",")) {
+                Matcher cm = CSS_CLASS.matcher(sel.trim());
+                if (cm.find() && cm.start() == sel.trim().lastIndexOf('.')) {
+                    out.add(cm.group(1));
+                }
+            }
+        }
     }
 
     private static void addLink(Collect c, String shown, String href, boolean afterQuote) {

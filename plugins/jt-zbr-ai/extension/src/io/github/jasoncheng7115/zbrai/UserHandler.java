@@ -39,8 +39,10 @@ public class UserHandler extends ExtensionHttpHandler {
 
     @Override
     public void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException, ServletException {
+        String user = "";
         try {
             AuthToken at = Http.authenticate(req, false);
+            user = Http.name(at);
             Provisioning prov = Provisioning.getInstance();
             Account acct;
             try {
@@ -84,10 +86,66 @@ public class UserHandler extends ExtensionHttpHandler {
                     throw new Http.Reject(400, "action");
             }
         } catch (Http.Reject r) {
+            unusual(r.code, user, req);
             Http.sendError(resp, r.status, r.code);
         } catch (Exception e) {
             ZimbraLog.extensions.warn("%s: request failed: %s", JtZbrAiExtension.NAME, e.getClass().getSimpleName());
             Http.sendError(resp, 500, "internal");
+        }
+    }
+
+    /**
+     * Refusals that the web client does not cause (or only rarely) are unusual use: logged by {@link Anomalies}.
+     * delegated and csrf are recorded where they are checked ({@link Http#authenticate}).
+     */
+    private static void unusual(String code, String user, HttpServletRequest req) {
+        String ip = Anomalies.ip(req);
+        switch (code) {
+            case "session":
+                Anomalies.record("no_session", Anomalies.WARN, "", ip, "", 20);
+                break;
+            case "not_enabled":
+                Anomalies.record("not_enabled", Anomalies.WARN, user, ip, "");
+                break;
+            case "body": case "too_large": case "action": case "feature": case "message_id": case "instruction":
+                Anomalies.record("bad_request", Anomalies.WARN, user, ip, code);
+                break;
+            case "message_not_found":
+                Anomalies.record("item_not_found", Anomalies.WARN, user, ip, "", 3);
+                break;
+            case "job":
+                Anomalies.record("unknown_job", Anomalies.WARN, user, ip, "", 10);
+                break;
+            case "feature_disabled":
+                Anomalies.record("feature_disabled", Anomalies.WARN, user, ip, "", 3);
+                break;
+            case "daily":
+                Anomalies.record("daily_limit", Anomalies.WARN, user, ip, "");
+                break;
+            case "draft_limit":
+                Anomalies.record("draft_limit", Anomalies.WARN, user, ip, "");
+                break;
+            case "queue":
+                Anomalies.record("queue_full", Anomalies.INFO, user, ip, "");
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** Saved drafts per account and day (in memory): a script cannot fill a mailbox with drafts. */
+    private static final java.util.Map<String, int[]> DRAFTS = new java.util.concurrent.ConcurrentHashMap<>();
+    static final int DRAFTS_PER_DAY = 100;
+
+    private static boolean draftAllowed(String accountId) {
+        int today = (int) java.time.LocalDate.now().toEpochDay();
+        int[] c = DRAFTS.compute(accountId, (k, v) -> v == null || v[0] != today ? new int[] { today, 0 } : v);
+        synchronized (c) {
+            if (c[1] >= DRAFTS_PER_DAY) {
+                return false;
+            }
+            c[1]++;
+            return true;
         }
     }
 
@@ -129,6 +187,8 @@ public class UserHandler extends ExtensionHttpHandler {
         }
         final String instruction = instr;
         final String target = Translate.TARGETS.containsKey(body.optString("target")) ? body.optString("target") : lang;
+        // many requests in a row (each within 10 minutes of the last): scripted use
+        Anomalies.record("burst", Anomalies.WARN, acct.getName(), "", "", 60);
         Jobs.Job job;
         try {
             job = Jobs.submit(acct.getId(), acct.getName().toLowerCase(Locale.ROOT), feature,
@@ -154,6 +214,9 @@ public class UserHandler extends ExtensionHttpHandler {
         String text = body.optString("body", "");
         if (text.trim().isEmpty() || text.length() > Drafts.MAX_BODY) {
             throw new Http.Reject(400, "body");
+        }
+        if (!draftAllowed(acct.getId())) {
+            throw new Http.Reject(429, "draft_limit");
         }
         int id;
         try {

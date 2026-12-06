@@ -271,6 +271,9 @@ final class Jobs {
             job.errorStatus = e.status;
             finish(job, State.error, null, e.code);
         } catch (Feature.UserError e) {
+            if ("message_not_found".equals(e.code) || "message_id".equals(e.code)) {
+                Anomalies.record("item_not_found", Anomalies.WARN, job.user, "", "", 3);
+            }
             finish(job, State.error, null, e.code);
         } catch (Throwable e) {   // also Errors (e.g. StackOverflowError): the job must end, or the user stays locked out
             ZimbraLog.extensions.warn("%s: %s job failed for %s: %s", JtZbrAiExtension.NAME, job.feature, job.user,

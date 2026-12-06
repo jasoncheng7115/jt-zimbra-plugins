@@ -53,8 +53,8 @@ final class Rules {
         Pattern.CASE_INSENSITIVE);
     /** ASCII host names inside text (CJK text around them is not part of the name). */
     static final Pattern DOMAIN_IN_TEXT = Pattern.compile(
-        "(?i)(?<![a-z0-9.@-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59}))(?![a-z0-9-])");
-    static final Pattern EMAIL_IN_TEXT = Pattern.compile("(?i)[a-z0-9._%+\\-]{1,64}@((?:[a-z0-9-]{1,63}\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59}))");
+        "(?i)(?<![a-z0-9.@-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.){1,20}(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59}))(?![a-z0-9-])");
+    static final Pattern EMAIL_IN_TEXT = Pattern.compile("(?i)[a-z0-9._%+\\-]{1,64}@((?:[a-z0-9-]{1,63}\\.){1,20}(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59}))");
     private static final Pattern IPV4 = Pattern.compile("^\\d{1,3}(\\.\\d{1,3}){3}$");
     private static final Pattern AUTH = Pattern.compile("(?i)\\b(spf|dkim|dmarc)\\s*=\\s*([a-z]+)");
     private static final Pattern PMG_SCORE = Pattern.compile("(?i)results:\\s*(-?\\d+(?:\\.\\d+)?)");
@@ -130,7 +130,7 @@ final class Rules {
             for (String o : own) {
                 String how = lookalike(fromHost, fromSite, o);
                 if (how != null) {
-                    out.add(f("sender_lookalike", "embedded".equals(how) ? WARN : HIGH, "domain", fromHost, "own", o));
+                    out.add(f("sender_lookalike", "embedded".equals(how) ? WARN : HIGH, "domain", fromHost, "own", shownOwn(o, own)));
                     break;
                 }
             }
@@ -315,7 +315,7 @@ final class Rules {
                 for (String o : own) {
                     String how = lookalike(host, tSite, o);
                     if (how != null) {
-                        out.add(f("link_lookalike", HIGH, "host", host, "own", o));
+                        out.add(f("link_lookalike", HIGH, "host", host, "own", shownOwn(o, own)));
                         break;
                     }
                 }
@@ -384,19 +384,52 @@ final class Rules {
         return b.toString();
     }
 
+    /**
+     * The domain a lookalike imitates, as shown to the user and the AI: the user's own domain by name; another domain
+     * hosted on this server only as "*" (on a shared server users must not learn the other customers' domains).
+     */
+    static String shownOwn(String o, List<String> ownSites) {
+        return !ownSites.isEmpty() && ownSites.get(0).equals(o) ? o : "*";
+    }
+
     // ------------------------------------------------------------------ manipulation
 
     private static void manipulation(JSONObject ev, List<JSONObject> out) throws Exception {
         if (ev.optBoolean("hidden_instruction")) {
             out.add(f("hidden_instruction", HIGH));
-        } else if (AI_INSTRUCTION.matcher(ev.optString("text", "")).find()
-            || AI_INSTRUCTION.matcher(ev.optString("subject", "")).find()) {
+        } else if (instructionAnywhere(ev)) {
             out.add(f("ai_instruction", HIGH));
+        }
+        if (ev.optBoolean("alt_text_differs")) {
+            out.add(f("alt_text_differs", WARN));
         }
         int hidden = ev.optInt("hidden_text_chars", 0);
         if (hidden > 0 && !ev.optBoolean("hidden_instruction")) {
             out.add(f("hidden_text", INFO, "chars", String.valueOf(hidden)));
         }
+    }
+
+    /** Everything the model reads: text, subject, quoted history, sender name, attachment names, link texts. */
+    static boolean instructionAnywhere(JSONObject ev) {
+        if (AI_INSTRUCTION.matcher(ev.optString("text", "")).find()
+            || AI_INSTRUCTION.matcher(ev.optString("subject", "")).find()
+            || AI_INSTRUCTION.matcher(ev.optString("quoted_history_excerpt", "")).find()
+            || AI_INSTRUCTION.matcher(ev.optString("from_display_name", "")).find()) {
+            return true;
+        }
+        JSONArray att = ev.optJSONArray("attachments");
+        for (int i = 0; att != null && i < att.length(); i++) {
+            if (AI_INSTRUCTION.matcher(att.optJSONObject(i) == null ? "" : att.optJSONObject(i).optString("name", "")).find()) {
+                return true;
+            }
+        }
+        JSONArray links = ev.optJSONArray("links");
+        for (int i = 0; links != null && i < links.length(); i++) {
+            if (AI_INSTRUCTION.matcher(links.optJSONObject(i) == null ? "" : links.optJSONObject(i).optString("shown", "")).find()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ domains

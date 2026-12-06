@@ -68,6 +68,9 @@ final class Feature {
         if (kind == UrlGuard.Kind.EXTERNAL && !(cfg.allowExternal() && f.external)) {
             throw new UserError("external_not_allowed");
         }
+        if (kind == UrlGuard.Kind.EXTERNAL && !s.url.toLowerCase(Locale.ROOT).startsWith("https://")) {
+            throw new UserError("external_needs_https");   // mail and API key never cross the Internet unencrypted
+        }
         return s;
     }
 

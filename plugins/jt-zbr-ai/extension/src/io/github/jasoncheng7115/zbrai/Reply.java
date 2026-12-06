@@ -38,6 +38,70 @@ final class Reply {
         "en", "English",
         "ja", "Japanese");
 
+    /**
+     * True when every address the reply would go to (Reply-To, else From) is one of the user's own domains or already
+     * took part (as sender or recipient) in an older message of the same conversation.
+     */
+    static boolean knownCorrespondent(Account acct, Message msg) throws Exception {
+        String ownDomain = acct.getDomainName() == null ? "" : acct.getDomainName().toLowerCase(java.util.Locale.ROOT);
+        Set<String> seen = new java.util.HashSet<>();
+        java.util.List<Message> conv = MailReader.conversation(acct, msg, 50);
+        if (conv != null) {
+            for (Message m : conv) {
+                if (m.getId() == msg.getId() || m.getDate() > msg.getDate()) {
+                    continue;   // only older messages count
+                }
+                javax.mail.internet.MimeMessage mm = m.getMimeMessage();
+                for (javax.mail.Address[] list : new javax.mail.Address[][] { mm.getFrom(),
+                    mm.getRecipients(javax.mail.Message.RecipientType.TO), mm.getRecipients(javax.mail.Message.RecipientType.CC) }) {
+                    for (int i = 0; list != null && i < list.length; i++) {
+                        if (list[i] instanceof javax.mail.internet.InternetAddress) {
+                            seen.add(String.valueOf(((javax.mail.internet.InternetAddress) list[i]).getAddress()).toLowerCase(java.util.Locale.ROOT));
+                        }
+                    }
+                }
+            }
+        }
+        javax.mail.Address[] rt = Drafts.replyTo(msg.getMimeMessage());
+        if (rt == null || rt.length == 0) {
+            return false;
+        }
+        for (javax.mail.Address a : rt) {
+            String addr = a instanceof javax.mail.internet.InternetAddress
+                ? String.valueOf(((javax.mail.internet.InternetAddress) a).getAddress()).toLowerCase(java.util.Locale.ROOT) : "";
+            boolean colleague = !ownDomain.isEmpty() && addr.endsWith("@" + ownDomain);
+            if (!colleague && !seen.contains(addr)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String firstAddress(javax.mail.Address[] a) {
+        return a != null && a.length > 0 && a[0] instanceof javax.mail.internet.InternetAddress
+            ? MailReader.clip(String.valueOf(((javax.mail.internet.InternetAddress) a[0]).getAddress()), 254) : "";
+    }
+
+    /** The draft repeats a long passage (about 80 characters or more) of an earlier message word for word. */
+    static boolean copiedFrom(String body, String earlier) {
+        String b = squash(body), e = squash(earlier);
+        if (b.length() < 60 || e.length() < 60) {
+            return false;
+        }
+        for (int i = 0; i + 60 <= b.length(); i += 15) {
+            if (e.contains(b.substring(i, i + 60))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String squash(String s) {
+        StringBuilder b = new StringBuilder();
+        s.codePoints().filter(Character::isLetterOrDigit).forEach(cp -> b.appendCodePoint(Character.toLowerCase(cp)));
+        return b.toString();
+    }
+
     static JSONObject run(Jobs.Job job, Account acct, String itemId, String uiLang, String tone, String replyLang,
                           String instruction) throws Exception {
         Settings cfg = Settings.get();
@@ -46,17 +110,22 @@ final class Reply {
         job.progress("reading");
         Message msg = MailReader.message(acct, itemId);
         List<JSONObject> thread = MailReader.thread(acct, msg, Math.max(2, cfg.limit("threadMessages")), 3000);
+        // earlier messages are context only when the people the reply goes to were already in the conversation (or are
+        // colleagues): a stranger's mail that joins a thread must not get the earlier content written into a reply to him
+        boolean known = knownCorrespondent(acct, msg);
         JSONObject target = null;
         JSONArray earlier = new JSONArray();
+        StringBuilder earlierText = new StringBuilder();
         for (int i = thread.size() - 1; i >= 0; i--) {   // newest first
             JSONObject m = thread.get(i);
             if (m.getInt("id") == msg.getId()) {
                 target = m;
-            } else if (earlier.length() < 10) {
+            } else if (known && earlier.length() < 10) {
                 JSONObject e = new JSONObject(m.toString());
                 e.remove("id");
                 e.put("text", LlmClient.clip(e.optString("text"), 1500));
                 earlier.put(e);
+                earlierText.append(e.optString("text")).append('\n');
             }
         }
         if (target == null) {   // the message is not in the visible conversation (e.g. in Trash): use it alone
@@ -117,7 +186,22 @@ final class Reply {
         if ("zh_TW".equals(replyLang)) {
             body = Verdict.wording(body, "zh_TW");
         }
-        return new JSONObject().put("body", body).put("removed", removed[0]).put("tone", tone).put("replyLang", replyLang)
+        // who the draft goes to, shown before it is saved; a Reply-To that is not the sender is pointed out
+        java.util.List<javax.mail.Address> to = new java.util.ArrayList<>(), cc = new java.util.ArrayList<>();
+        Drafts.recipients(acct, msg.getMimeMessage(), false, to, cc);
+        JSONObject out = new JSONObject().put("to", new JSONArray(Drafts.addresses(to)));
+        String from = firstAddress(msg.getMimeMessage().getFrom());
+        String rt = firstAddress(Drafts.replyTo(msg.getMimeMessage()));
+        if (!rt.isEmpty() && !rt.equalsIgnoreCase(from)) {
+            out.put("replyTo", rt).put("sender", from);
+        }
+        if (!known && thread.size() > 1) {
+            out.put("contextLimited", true);
+        }
+        if (copiedFrom(body, earlierText.toString())) {
+            out.put("copiedEarlier", true);
+        }
+        return out.put("body", body).put("removed", removed[0]).put("tone", tone).put("replyLang", replyLang)
             .put("subject", LlmClient.clip(msg.getSubject(), 300)).put("lang", uiLang)
             .put("model", r.model).put("seconds", Math.round(r.seconds * 10) / 10.0);
     }

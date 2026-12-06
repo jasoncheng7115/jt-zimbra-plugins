@@ -56,11 +56,14 @@ public class AdminHandler extends ExtensionHttpHandler {
             Provisioning prov = Provisioning.getInstance();
             int adminPort = prov.getLocalServer().getIntAttr(Provisioning.A_zimbraAdminPort, 7071);
             if (req.getLocalPort() != adminPort) {
+                Anomalies.record("admin_wrong_port", Anomalies.HIGH, "", Anomalies.ip(req), "", 3);
                 throw new Http.Reject(404, "not_found");
             }
             AuthToken at = Http.authenticate(req, true);
             Account admin = prov.getAccountById(at.getAccountId());
             if (!at.isAdmin() || admin == null || !admin.getBooleanAttr(Provisioning.A_zimbraIsAdminAccount, false)) {
+                Anomalies.record("admin_denied", Anomalies.HIGH, Http.name(at), Anomalies.ip(req),
+                    "");
                 throw new Http.Reject(403, "global_admin_only");
             }
             JSONObject body = Http.readJson(req, 65536);
@@ -90,6 +93,10 @@ public class AdminHandler extends ExtensionHttpHandler {
                     Http.sendJson(resp, 200, new JSONObject().put("ok", true));
                     return;
                 }
+                case "anomalies":
+                    Http.sendJson(resp, 200, Anomalies.list(Math.max(1, Math.min(30, body.optInt("days", 7))))
+                        .put("server", prov.getLocalServer().getName()));
+                    return;
                 case "stats":
                     Http.sendJson(resp, 200, Stats.range(body.optInt("days", 30)).put("server", prov.getLocalServer().getName()));
                     return;
@@ -195,6 +202,10 @@ public class AdminHandler extends ExtensionHttpHandler {
         }
         if (kind == UrlGuard.Kind.EXTERNAL && !body.optBoolean("allowExternal", false)) {
             out.put("ok", false).put("error", "external_not_allowed");
+            return null;
+        }
+        if (kind == UrlGuard.Kind.EXTERNAL && !url.toLowerCase(java.util.Locale.ROOT).startsWith("https://")) {
+            out.put("ok", false).put("error", "external_needs_https");
             return null;
         }
         out.put("external", kind == UrlGuard.Kind.EXTERNAL);

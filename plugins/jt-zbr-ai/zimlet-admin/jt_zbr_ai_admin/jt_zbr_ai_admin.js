@@ -115,10 +115,11 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
 
         // --- tabs: settings / running requests / statistics
         var pane = el("div", { cls: "jtai-pane" });
-        this.panes = { settings: pane, jobs: el("div", { cls: "jtai-pane" }), stats: el("div", { cls: "jtai-pane" }) };
+        this.panes = { settings: pane, jobs: el("div", { cls: "jtai-pane" }), stats: el("div", { cls: "jtai-pane" }),
+            anomalies: el("div", { cls: "jtai-pane" }) };
         this.tabBtns = {};
         var bar = el("div", { cls: "jtai-tabs", role: "tablist" });
-        ["settings", "jobs", "stats"].forEach(function (k) {
+        ["settings", "jobs", "stats", "anomalies"].forEach(function (k) {
             self.tabBtns[k] = el("button", { type: "button", cls: "jtai-tab", role: "tab", text: t("tab_" + k),
                 on: { click: function () { self.showTab(k); } } });
             bar.appendChild(self.tabBtns[k]);
@@ -127,6 +128,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         this.root.appendChild(this.panes.settings);
         this.root.appendChild(this.panes.jobs);
         this.root.appendChild(this.panes.stats);
+        this.root.appendChild(this.panes.anomalies);
+        this.loadAnomalyBadge();
 
         // --- servers
         var srvBox = el("div", { cls: "jtai-section" }, [el("h2", { text: t("servers") }), el("p", { cls: "jtai-hint", text: t("servers_hint") })]);
@@ -204,6 +207,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             }, 3000);
         } else if (k === "stats") {
             this.loadStats(this.statsDays || 30);
+        } else if (k === "anomalies") {
+            this.loadAnomalies(this.anomalyDays || 7);
         }
     };
 
@@ -218,7 +223,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         var self = this, pane = this.panes.jobs;
         call({ action: "jobs" }, function (st, r) {
             pane.textContent = "";
-            pane.appendChild(el("p", { cls: "jtai-hint", text: t("jobs_hint").replace("{0}", r.server || "") }));
+            pane.appendChild(el("p", { cls: "jtai-hint", text: t("jobs_hint").replace("{0}", function () { return String(r.server || ""); }) }));
             if (st !== 200) { pane.appendChild(el("div", { cls: "jtai-err", text: t("err_generic") + " (" + (r.error || st) + ")" })); return; }
             var jobs = r.jobs || [];
             if (!jobs.length) { pane.appendChild(el("div", { cls: "jtai-muted", text: t("jobs_none") })); return; }
@@ -230,10 +235,10 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
                       + (j.error && j.state !== "done" && !j.killedBy ? " (" + (t("jerr_" + j.error) !== "jerr_" + j.error ? t("jerr_" + j.error) : j.error) + ")" : "");
                 var tokens = j.inTokens + j.outTokens > 0 ? j.inTokens + " / " + j.outTokens
                     : (j.think + j.answer > 0 ? "~" + (j.think + j.answer) : "");
-                var act = el("td");
+                var act = el("td", { cls: "jtai-act" });
                 if (active) {
                     act.appendChild(el("button", { type: "button", cls: "jtai-danger", text: t("jobs_kill"), on: { click: function (ev) {
-                        if (!window.confirm(t("jobs_kill_confirm").replace("{0}", j.user))) { return; }
+                        if (!window.confirm(t("jobs_kill_confirm").replace("{0}", function () { return String(j.user); }))) { return; }
                         ev.target.disabled = true;
                         call({ action: "kill", job: j.job }, function () { self.loadJobs(); });
                     } } }));
@@ -241,7 +246,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
                 tb.appendChild(el("tr", { cls: active ? "jtai-active" : "jtai-done" }, [
                     el("td", { text: j.user }),
                     el("td", { text: t("feat_" + j.feature) }),
-                    el("td", { text: prog + (j.killedBy ? " - " + t("jobs_by").replace("{0}", j.killedBy) : "") }),
+                    el("td", { text: prog + (j.killedBy ? " - " + t("jobs_by").replace("{0}", function () { return String(j.killedBy); }) : "") }),
                     el("td", { cls: "jtai-num", text: fmtTime(j.started) }),
                     el("td", { cls: "jtai-num", text: String(j.elapsed) }),
                     el("td", { text: j.model || "" }),
@@ -249,9 +254,9 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
                     act
                 ]));
             });
-            pane.appendChild(el("table", { cls: "jtai-table" }, [
+            pane.appendChild(el("table", { cls: "jtai-table jtai-jobs" }, [
                 el("thead", {}, [el("tr", {}, ["jobs_user", "jobs_feature", "jobs_state", "jobs_started", "jobs_secs", "jobs_model", "jobs_tokens", ""]
-                    .map(function (k) { return el("th", { text: k ? t(k) : "" }); }))]),
+                    .map(function (k) { return el("th", { cls: /started|secs|tokens/.test(k) ? "jtai-num" : "", text: k ? t(k) : "" }); }))]),
                 tb
             ]));
         });
@@ -304,11 +309,11 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         // range filter, one row above everything
         var sel = el("select", { on: { change: function () { self.loadStats(parseInt(sel.value, 10)); } } });
         [7, 30, 90].forEach(function (d) {
-            var o = el("option", { value: String(d), text: t("stats_days").replace("{0}", d) });
+            var o = el("option", { value: String(d), text: t("stats_days").replace("{0}", function () { return String(d); }) });
             if (d === days) { o.selected = true; }
             sel.appendChild(o);
         });
-        pane.appendChild(el("div", { cls: "jtai-filter" }, [sel, el("span", { cls: "jtai-hint", text: t("stats_hint").replace("{0}", r.server || "") })]));
+        pane.appendChild(el("div", { cls: "jtai-filter" }, [sel, el("span", { cls: "jtai-hint", text: t("stats_hint").replace("{0}", function () { return String(r.server || ""); }) })]));
 
         var rows = (r.days || []).map(function (d) { var s = sumDay(d); s.date = d.date; s.users = d.users; return s; });
         var tot = rows.reduce(function (a, s) {
@@ -363,6 +368,12 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         // the same numbers as a table
         var det = el("details", { cls: "jtai-details" }, [el("summary", { text: t("st_table") })]);
         var cols = ["date", "n", "v_safe", "v_suspicious", "v_malicious", "other_done", "error", "cancelled", "users"];
+        var csvRows = [cols.map(function (c) { return t("col_" + c); })].concat(rows.map(function (s) {
+            return cols.map(function (c) { return c === "date" ? s.date : String(s[c] || 0); });
+        }));
+        det.appendChild(el("div", { cls: "jtai-csvbar" }, [el("button", { type: "button", text: t("st_csv"), on: { click: function () {
+            saveCsv("jt-zbr-ai-stats-" + (r.server || "server").replace(/[^A-Za-z0-9.-]/g, "_") + "-" + days + "d-" + todayStamp() + ".csv", csvRows);
+        } } })]));
         det.appendChild(el("table", { cls: "jtai-table" }, [
             el("thead", {}, [el("tr", {}, cols.map(function (c) { return el("th", { text: t("col_" + c) }); }))]),
             el("tbody", {}, rows.slice().reverse().map(function (s) {
@@ -370,6 +381,87 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             }))
         ]));
         pane.appendChild(det);
+    };
+
+    /* CSV for Excel: UTF-8 with BOM, CRLF, every cell quoted; a cell that a spreadsheet would read as a formula gets a leading ' */
+    function csvCell(v) {
+        v = String(v == null ? "" : v);
+        if (v.length > 1 && /^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v)) { v = "'" + v; }
+        return '"' + v.replace(/"/g, '""') + '"';
+    }
+    function saveCsv(name, rows) {
+        var text = "\ufeff" + rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n") + "\r\n";
+        var blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+        if (window.navigator && window.navigator.msSaveOrOpenBlob) { window.navigator.msSaveOrOpenBlob(blob, name); return; }
+        var url = URL.createObjectURL(blob), a = el("a", { href: url });
+        a.download = name;
+        a.style.display = "none";
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1000);
+    }
+    function todayStamp() {
+        var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+        return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate());
+    }
+
+    /* ------------------------------------------------------------ unusual use */
+
+    /* number of warnings in the last 24 hours on the tab */
+    Page.prototype.loadAnomalyBadge = function () {
+        var self = this;
+        call({ action: "anomalies", days: 1 }, function (st, r) {
+            var b = self.tabBtns.anomalies;
+            b.textContent = t("tab_anomalies");
+            if (st === 200 && r.last24h > 0) {
+                b.appendChild(el("span", { cls: "jtai-badge", text: String(r.last24h), title: t("an_badge") }));
+            }
+        });
+    };
+
+    Page.prototype.loadAnomalies = function (days) {
+        var self = this, pane = this.panes.anomalies;
+        this.anomalyDays = days;
+        pane.textContent = "";
+        pane.appendChild(el("div", { cls: "jtai-loading", text: t("loading") }));
+        call({ action: "anomalies", days: days }, function (st, r) {
+            pane.textContent = "";
+            var sel = el("select", { on: { change: function () { self.loadAnomalies(parseInt(sel.value, 10)); } } });
+            [1, 7, 30].forEach(function (d) {
+                var o = el("option", { value: String(d), text: t("stats_days").replace("{0}", function () { return String(d); }) });
+                if (d === days) { o.selected = true; }
+                sel.appendChild(o);
+            });
+            pane.appendChild(el("div", { cls: "jtai-filter" }, [sel,
+                el("span", { cls: "jtai-hint", text: t("an_hint").replace("{0}", function () { return String(r.server || ""); }) })]));
+            if (st !== 200) { pane.appendChild(el("div", { cls: "jtai-err", text: t("err_generic") + " (" + (r.error || st) + ")" })); return; }
+            var list = r.entries || [];
+            self.loadAnomalyBadge();
+            if (!list.length) { pane.appendChild(el("div", { cls: "jtai-muted", text: t("an_none") })); return; }
+            var typeText = function (k) { return t("an_t_" + k) !== "an_t_" + k ? t("an_t_" + k) : k; };
+            var sevText = function (k) { return t("an_s_" + k) !== "an_s_" + k ? t("an_s_" + k) : k; };
+            var stamp = function (ms) {
+                var d = new Date(ms), p = function (n) { return (n < 10 ? "0" : "") + n; };
+                return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+            };
+            var cols = ["an_last", "an_sev", "an_type", "jobs_user", "an_ip", "an_count", "an_detail"];
+            var rows = list.map(function (e) {
+                return [stamp(e.last), sevText(e.severity), typeText(e.type), e.user || "-", e.ip || "-", String(e.count), e.detail || ""];
+            });
+            pane.appendChild(el("div", { cls: "jtai-csvbar" }, [el("button", { type: "button", text: t("st_csv"), on: { click: function () {
+                saveCsv("jt-zbr-ai-unusual-" + String(r.server || "server").replace(/[^A-Za-z0-9.-]/g, "_") + "-" + days + "d-" + todayStamp() + ".csv",
+                    [cols.map(function (c) { return t(c); })].concat(rows));
+            } } })]));
+            pane.appendChild(el("table", { cls: "jtai-table jtai-anomalies" }, [
+                el("thead", {}, [el("tr", {}, cols.map(function (c) { return el("th", { cls: c === "an_count" ? "jtai-num" : "", text: t(c) }); }))]),
+                el("tbody", {}, list.map(function (e, i) {
+                    return el("tr", { cls: "jtai-sev-" + (/^(high|warn|info)$/.test(e.severity) ? e.severity : "info") }, rows[i].map(function (v, k) {
+                        return el("td", { cls: k === 1 ? "jtai-sev" : k === 5 ? "jtai-num" : k === 6 ? "jtai-wrap" : "", text: v });
+                    }));
+                }))
+            ]));
+            pane.appendChild(el("p", { cls: "jtai-hint", text: t("an_note") }));
+        });
     };
 
     /* tooltip shared by both charts */
@@ -668,7 +760,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         r.modelState.className = "jtai-hint" + (m.state === "err" ? " jtai-err" : "");
         r.modelState.textContent = m.state === "loading" ? t("model_loading")
             : m.state === "err" ? t("model_list_failed") + ": " + llmError(m.error)
-            : t("model_count").replace("{0}", list.length);
+            : t("model_count").replace("{0}", function () { return String(list.length); });
     };
 
     function modelOf(r) {
@@ -705,9 +797,9 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
                 row.result.textContent = t("test_fail") + ": " + (t("llm_" + r.error) !== "llm_" + r.error ? t("llm_" + r.error) : r.error);
                 return;
             }
-            var lines = [t("test_models").replace("{0}", r.models ? r.models.length : 0)];
+            var lines = [t("test_models").replace("{0}", function () { return String(r.models ? r.models.length : 0); })];
             if (model) {
-                lines.push(r.modelFound === false ? t("test_model_missing").replace("{0}", model) : t("test_json_ok").replace("{0}", r.model || model).replace("{1}", r.seconds).replace("{2}", r.schemaMode));
+                lines.push(r.modelFound === false ? t("test_model_missing").replace("{0}", function () { return String(model); }) : t("test_json_ok").replace("{0}", function () { return String(r.model || model); }).replace("{1}", r.seconds).replace("{2}", r.schemaMode));
             } else {
                 lines.push(t("test_no_model"));
             }

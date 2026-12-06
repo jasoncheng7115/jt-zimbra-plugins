@@ -1,4 +1,4 @@
-<zimlet name="jt_zbr_ai" version="__VERSION__" label="${msg.label}" description="${msg.description}">
+<zimlet name="jt_zbr_ai" version="__VERSION__" target="main compose-window view-window" label="${msg.label}" description="${msg.description}">
     <include>jt_zbr_ai.js</include>
     <includeCSS>jt_zbr_ai.css</includeCSS>
     <handlerObject>jt_zbr_ai_HandlerObject</handlerObject>

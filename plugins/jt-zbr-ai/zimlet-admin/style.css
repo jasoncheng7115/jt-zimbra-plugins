@@ -34,6 +34,10 @@
 .jtai-num { text-align: right !important; font-variant-numeric: tabular-nums; }
 .jtai-done td { color: #888; }
 .jtai-danger { color: #b3261e; border: 1px solid #e0a39f; background: #fff; border-radius: 3px; padding: 2px 10px; cursor: pointer; }
+.jtai-jobs td { vertical-align: middle; height: 30px; padding-top: 0; padding-bottom: 0; }
+.jtai-jobs td.jtai-num, .jtai-jobs td.jtai-act { white-space: nowrap; }
+.jtai-jobs td.jtai-act { padding-right: 0; }
+.jtai-jobs .jtai-danger { box-sizing: border-box; height: 24px; line-height: 20px; padding: 0 10px; margin: 0; font: inherit; vertical-align: middle; }
 .jtai-muted { color: #777; }
 .jtai-filter { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; }
 .jtai-tiles { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
@@ -51,5 +55,16 @@
 .jtai-breaks { display: flex; flex-wrap: wrap; gap: 8px 40px; }
 .jtai-details { margin-top: 12px; }
 .jtai-details summary { cursor: pointer; color: #335; }
+.jtai-csvbar { margin: 8px 0 4px; }
+.jtai-csvbar button { padding: 3px 12px; cursor: pointer; }
 .jtai-pane > .jtai-hint, .jtai-filter .jtai-hint { margin-left: 0; }
 .jtai-small { font-size: 12px; margin: 4px 0; }
+
+/* unusual use */
+.jtai-badge { display: inline-block; min-width: 16px; margin-left: 6px; padding: 0 5px; border-radius: 8px; background: #c62828; color: #fff; font-size: 11px; font-weight: bold; line-height: 16px; text-align: center; }
+.jtai-anomalies td { vertical-align: top; }
+.jtai-anomalies td.jtai-wrap { white-space: normal; max-width: 420px; overflow-wrap: anywhere; }
+.jtai-sev-high td.jtai-sev { color: #b3261e; font-weight: bold; }
+.jtai-sev-warn td.jtai-sev { color: #8a5a00; font-weight: bold; }
+.jtai-sev-info td { color: #666; }
+.jtai-anomalies th, .jtai-anomalies td { white-space: nowrap; }

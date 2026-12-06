@@ -124,3 +124,5 @@ html.jtzbrai-dark .jtzbrai-ico-translate { background-image: url("data:image/svg
 .jtzbrai-target { margin: 6px 0 2px; }
 .jtzbrai-trSubject { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
 .jtzbrai-trText { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; margin-bottom: 6px; }
+.jtzbrai-code { font-family: Menlo, Consolas, monospace; font-size: 11px; padding: 0 4px; border-radius: 3px; background: rgba(0,0,0,.06); overflow-wrap: anywhere; }
+html.jtzbrai-dark .jtzbrai-code { background: rgba(255,255,255,.12); }

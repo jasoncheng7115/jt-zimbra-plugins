@@ -31,6 +31,29 @@ zimlet(function (context) {
 	var useState = hooks.useState, useEffect = hooks.useEffect;
 	var zc = shims['@zimbra-client/components'] || {};
 
+	/* inline Markdown that models put in plain-text answers: `code` and **bold**; a leading "- " or "# " is dropped.
+	   Returns [kind, text] pieces; kind "" | "code" | "b". Unpaired marks stay as they are. Never HTML. */
+	var mdParts = function(text) {
+		var s = String(text == null ? "" : text).replace(/^\s*(?:#{1,6}\s+|[-*\u2022]\s+)/, "");
+		var out = [], re = /`([^`\n]+)`|\*\*([^*\n]+)\*\*/g, last = 0, m;
+		while ((m = re.exec(s))) {
+			if (m.index > last) {
+				out.push(["", s.slice(last, m.index)]);
+			}
+			out.push(m[1] !== undefined ? ["code", m[1]] : ["b", m[2]]);
+			last = re.lastIndex;
+		}
+		if (last < s.length) {
+			out.push(["", s.slice(last)]);
+		}
+		return out;
+	};
+	function md(text) {
+		return mdParts(text).map(function (p, i) {
+			return p[0] ? h(p[0] === 'code' ? 'code' : 'b', { key: i, class: p[0] === 'code' ? 'jtzbrai-code' : null }, p[1]) : p[1];
+		});
+	}
+
 	var ENDPOINT = '/service/extension/jt-zbr-ai';
 	var SOURCE_URL = 'https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-ai';
 	var VERSION = '__VERSION__';
@@ -219,11 +242,11 @@ zimlet(function (context) {
 				h('ul', { class: 'jtzbrai-points' }, list.map(function (it, i) {
 					var text = sec[0] === 'actions' ? (it.who ? (it.who === 'you' ? t('whoYou') : it.who) + t('colon') : '') + it.what + (it.due ? ' ' + t('dueTag', { 0: it.due }) : '')
 						: sec[0] === 'deadlines' ? it.date + t('colon') + it.what : it.text;
-					return h('li', { key: i }, text, (it.msgs || []).map(function (no) { return [' ', chip(r, no)]; }));
+					return h('li', { key: i }, md(text), (it.msgs || []).map(function (no) { return [' ', chip(r, no)]; }));
 				})));
 		});
 		return h('div', { class: 'jtzbrai-body' },
-			s.overview ? h('div', { class: 'jtzbrai-overview' }, s.overview) : null,
+			s.overview ? h('div', { class: 'jtzbrai-overview' }, md(s.overview)) : null,
 			parts,
 			!s.overview && !any ? h('div', { class: 'jtzbrai-muted' }, t('sum_none')) : null,
 			h('div', { class: 'jtzbrai-muted' }, t(th.total > 1 ? 'coverSummary' : 'coverSummaryOne', { 0: th.total || 1, 1: th.read || th.total || 1 })),
@@ -272,6 +295,10 @@ zimlet(function (context) {
 			h('textarea', { class: 'jtzbrai-draft', rows: Math.min(18, Math.max(6, String(text).split('\n').length + 1)), value: text,
 				onInput: function (e) { st.edited = e.target.value; } }),
 			r.removed ? h('div', { class: 'jtzbrai-muted' }, t('replyRemoved', { 0: r.removed })) : null,
+			r.copiedEarlier ? h('div', { class: 'jtzbrai-note' }, t('replyCopied')) : null,
+			r.replyTo ? h('div', { class: 'jtzbrai-note' }, t('replyToDiffers', { 0: r.replyTo, 1: r.sender || '?' })) : null,
+			r.contextLimited ? h('div', { class: 'jtzbrai-muted' }, t('replyContextLimited')) : null,
+			r.to && r.to.length ? h('div', { class: 'jtzbrai-muted' }, t('replyRecipients', { 0: r.to.join(', ') })) : null,
 			st.saveError ? h('div', { class: 'jtzbrai-error' }, t('e_' + st.saveError) || t('e_internal')) : null,
 			h('div', { class: 'jtzbrai-formRow' },
 				btn('jtzbrai-btn-main', t('btnSaveDraftModern'), t('btnSaveDraftTipModern'), save(false), 'reply'),
@@ -321,15 +348,15 @@ zimlet(function (context) {
 					return h('li', { key: i, class: 'jtzbrai-f' },
 						h('span', { class: 'jtzbrai-lvl jtzbrai-lvl-' + f.level }, t('lvl_' + f.level) || f.level),
 						f.msg ? h('span', { class: 'jtzbrai-fmsg' }, msgLabel(r, f.msg)) : null,
-						h('span', { class: 'jtzbrai-ftext' }, (t('f_' + f.id, f.args || {}) || f.id) + (f.args && f.args.quoted ? ' ' + t('inQuote') : '')));
+						h('span', { class: 'jtzbrai-ftext' }, (t('f_' + f.id + (f.args && f.args.own === '*' ? '_hosted' : ''), f.args || {}) || f.id) + (f.args && f.args.quoted ? ' ' + t('inQuote') : '')));
 				})) : null),
 			h('div', { class: 'jtzbrai-sec' },
 				h('div', { class: 'jtzbrai-hrow' },
 					h('span', { class: 'jtzbrai-h' }, t('aiTitle')),
 					h('span', { class: 'jtzbrai-aiv jtzbrai-aiv-' + ai.verdict },
 						t('aiVerdict', { 0: t('verdict_' + ai.verdict), 1: t('conf_' + ai.confidence) }))),
-				ai.reasons && ai.reasons.length ? h('ul', { class: 'jtzbrai-reasons' }, ai.reasons.map(function (x, i) { return h('li', { key: i }, x); })) : null,
-				ai.advice ? h('div', { class: 'jtzbrai-advice' }, h('b', null, t('aiAdvice') + ' '), ai.advice) : null,
+				ai.reasons && ai.reasons.length ? h('ul', { class: 'jtzbrai-reasons' }, ai.reasons.map(function (x, i) { return h('li', { key: i }, md(x)); })) : null,
+				ai.advice ? h('div', { class: 'jtzbrai-advice' }, h('b', null, t('aiAdvice') + ' '), md(ai.advice)) : null,
 				ai.removed ? h('div', { class: 'jtzbrai-muted' }, t('aiRemoved', { 0: ai.removed })) : null,
 				r.thread ? h('div', { class: 'jtzbrai-muted' }, t('coverThread', { 0: r.thread.total, 1: r.thread.aiRead }))
 					: r.quotedChars ? h('div', { class: 'jtzbrai-muted' }, t('coverQuoted', { 0: r.quotedChars })) : null,

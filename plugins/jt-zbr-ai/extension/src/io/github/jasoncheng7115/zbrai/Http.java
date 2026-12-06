@@ -51,13 +51,27 @@ final class Http {
             throw new Reject(401, "session");
         }
         if (at.isDelegatedAuth()) {
+            Anomalies.record(admin ? "admin_delegated_session" : "delegated_session", Anomalies.HIGH, name(at), Anomalies.ip(req),
+                "");
             throw new Reject(403, "delegated");
         }
         String csrf = req.getHeader(CSRF_HEADER);
         if (!"1".equals(req.getHeader(MARKER_HEADER)) || csrf == null || !CsrfUtil.isValidCsrfToken(csrf, at)) {
+            Anomalies.record(admin ? "admin_csrf" : "csrf", Anomalies.HIGH, name(at), Anomalies.ip(req),
+                csrf == null ? "no token" : "invalid token or header");
             throw new Reject(403, "csrf");
         }
         return at;
+    }
+
+    /** Account name of a session (its id when the account cannot be looked up). */
+    static String name(AuthToken at) {
+        try {
+            com.zimbra.cs.account.Account a = com.zimbra.cs.account.Provisioning.getInstance().getAccountById(at.getAccountId());
+            return a != null ? a.getName() : at.getAccountId();
+        } catch (Exception e) {
+            return String.valueOf(at.getAccountId());
+        }
     }
 
     static JSONObject readJson(HttpServletRequest req, int max) throws Reject {

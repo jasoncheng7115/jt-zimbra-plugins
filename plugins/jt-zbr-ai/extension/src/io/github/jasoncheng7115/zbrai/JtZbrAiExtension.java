@@ -42,6 +42,7 @@ public class JtZbrAiExtension implements ZimbraExtension {
         Jobs.shutdown();
         LlmClient.shutdown();
         Stats.flush();
+        Anomalies.flush();
         ExtensionDispatcherServlet.unregister(this);
     }
 }

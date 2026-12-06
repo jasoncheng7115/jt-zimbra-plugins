@@ -21,14 +21,44 @@ final class Grounding {
 
     private static final Pattern URL = Pattern.compile("(?i)\\b(?:https?|hxxps?)://[^\\s<>\"'()\\[\\]{}，。、；：！？「」]+");
     private static final Pattern IPV4 = Pattern.compile("(?<![\\d.])\\d{1,3}(?:\\.\\d{1,3}){3}(?![\\d.])");
+    /** Phone and account numbers: 8 or more digits with the usual separators (dates and IPs are excluded). */
+    static final Pattern PHONE = Pattern.compile("(?<![\\w.+/-])\\+?\\(?\\d[\\d \\-()]{6,22}\\d(?![\\w.]*\\d)");
+    private static final Pattern DATE_LIKE = Pattern.compile("^\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}$|^\\d{1,2}[-/]\\d{1,2}[-/]\\d{4}$");
     private static final Pattern SENTENCE = Pattern.compile("(?<=[。！？!?])|(?<=\\.)\\s+");
 
     private final String hay;
+    private final java.util.Set<String> numbers = new java.util.HashSet<>();   // digits of every number in the evidence
 
     Grounding(JSONObject evidence) {
         StringBuilder b = new StringBuilder();
         collect(evidence, b);
         hay = norm(b.toString());
+        Matcher m = PHONE.matcher(hay);
+        while (m.find()) {
+            numbers.add(m.group().replaceAll("\\D", ""));
+        }
+        Matcher d = Pattern.compile("\\d{6,}").matcher(hay);
+        while (d.find()) {
+            numbers.add(d.group());
+        }
+    }
+
+    /** Phone or account numbers in text (8+ digits), not dates. */
+    static List<String> numbersIn(String text) {
+        List<String> out = new ArrayList<>();
+        Matcher m = PHONE.matcher(text);
+        while (m.find()) {
+            String g = m.group().trim();
+            String digits = g.replaceAll("\\D", "");
+            if (digits.length() >= 8 && !DATE_LIKE.matcher(g).matches()) {
+                out.add(g);
+            }
+        }
+        return out;
+    }
+
+    private boolean numberFound(String n) {
+        return numbers.contains(n.replaceAll("\\D", ""));
     }
 
     private static void collect(Object o, StringBuilder b) {
@@ -84,9 +114,17 @@ final class Grounding {
             }
         }
         Matcher ip = IPV4.matcher(r);
+        StringBuffer rest3 = new StringBuffer();
         while (ip.find()) {
             if (!found(ip.group())) {
                 bad.add(ip.group());
+            }
+            ip.appendReplacement(rest3, " ");
+        }
+        ip.appendTail(rest3);
+        for (String n : numbersIn(rest3.toString())) {   // phone and account numbers must be in the mail too
+            if (!numberFound(n)) {
+                bad.add(n);
             }
         }
         return bad;
@@ -119,6 +157,31 @@ final class Grounding {
         return b.toString().trim();
     }
 
+    /**
+     * The advice tells the user what to do: it must not point anywhere, even to a link, address or number that is in
+     * the mail (an injected "verify at ..." or "call ..." would otherwise reach the user as the AI's advice).
+     * Sentences with a link, an e-mail address or a phone / account number are removed; removed[0] counts them.
+     */
+    static String dropContacts(String text, int[] removed) {
+        if (!hasContact(text)) {
+            return text;
+        }
+        StringBuilder b = new StringBuilder();
+        for (String s : SENTENCE.split(text)) {
+            if (hasContact(s)) {
+                removed[0]++;
+            } else {
+                b.append(s).append(s.matches(".*[。！？]$") ? "" : " ");
+            }
+        }
+        return b.toString().trim();
+    }
+
+    static boolean hasContact(String s) {
+        String t = norm(s);
+        return URL.matcher(t).find() || Rules.EMAIL_IN_TEXT.matcher(t).find() || !numbersIn(IPV4.matcher(t).replaceAll(" ")).isEmpty();
+    }
+
     static final String MASK = "[\u2026]";
 
     /**
@@ -138,6 +201,7 @@ final class Grounding {
             return h.contains("\u2026") || !Rules.isDomain(h) || found(h) || found(idn(h, true)) || found(idn(h, false));
         }, t);
         t = replace(IPV4.matcher(t), 0, m -> found(m), t);
+        t = replace(PHONE.matcher(t), 0, m -> m.replaceAll("\\D", "").length() < 8 || DATE_LIKE.matcher(m.trim()).matches() || numberFound(m), t);
         return t;
     }
 
@@ -159,8 +223,27 @@ final class Grounding {
         return b.append(text, last, text.length()).toString();
     }
 
+    /**
+     * s appears in the evidence as a whole name, not as part of a longer one: "paypal.com" is not grounded by
+     * "paypal.com.evil.example" or "evil-paypal.com" (a sub-domain such as "login.paypal.com" does ground it).
+     */
     private boolean found(String s) {
-        return !s.isEmpty() && hay.contains(s);
+        if (s.isEmpty()) {
+            return false;
+        }
+        for (int i = hay.indexOf(s); i >= 0; i = hay.indexOf(s, i + 1)) {
+            char before = i == 0 ? ' ' : hay.charAt(i - 1);
+            int end = i + s.length();
+            char after = end >= hay.length() ? ' ' : hay.charAt(end);
+            char after2 = end + 1 >= hay.length() ? ' ' : hay.charAt(end + 1);
+            boolean leftOk = !(Character.isLetterOrDigit(before) || before == '-' || before == '_');
+            boolean rightOk = !(Character.isLetterOrDigit(after) || after == '-' || after == '_' || after == '@'
+                || (after == '.' && Character.isLetterOrDigit(after2)));
+            if (leftOk && rightOk) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String trim(String s) {

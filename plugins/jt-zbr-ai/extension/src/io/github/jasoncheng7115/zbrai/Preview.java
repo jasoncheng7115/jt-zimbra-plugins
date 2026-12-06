@@ -74,15 +74,29 @@ final class Preview {
         return out.length() > max ? out.substring(0, max) : out.toString();
     }
 
-    private static final java.util.regex.Pattern PARTIAL = java.util.regex.Pattern.compile(
-        "[A-Za-z0-9._%+@:/?=&#~-]*(?:[@:/]|\\.[A-Za-z0-9])[A-Za-z0-9._%+@:/?=&#~-]*$");
+    private static final String ADDRESS_CHARS = "._%+@:/?=&#~-";
+
+    private static boolean addressChar(char c) {
+        return c < 128 && (Character.isLetterOrDigit(c) || ADDRESS_CHARS.indexOf(c) >= 0);
+    }
 
     /**
      * The text still being written may end in half an address ("192.0.2", "https://secure-lo"): masking cannot judge a
      * fragment, so a trailing run that looks like the start of an address is held back until it is complete.
      */
     static String withoutPartialAddress(String s) {
-        java.util.regex.Matcher m = PARTIAL.matcher(s);
-        return m.find() ? s.substring(0, m.start()) : s;
+        // one pass from the end (a regex here was quadratic on a long run without spaces)
+        int start = s.length();
+        while (start > 0 && addressChar(s.charAt(start - 1))) {
+            start--;
+        }
+        for (int i = start; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '@' || c == ':' || c == '/'
+                || (c == '.' && i + 1 < s.length() && s.charAt(i + 1) < 128 && Character.isLetterOrDigit(s.charAt(i + 1)))) {
+                return s.substring(0, start);
+            }
+        }
+        return s;
     }
 }

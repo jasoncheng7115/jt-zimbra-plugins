@@ -35,31 +35,11 @@ final class Drafts {
     static int save(Account acct, String itemId, String text, boolean all) throws Exception {
         Message orig = MailReader.message(acct, itemId);
         MimeMessage om = orig.getMimeMessage();
-        Set<String> mine = new LinkedHashSet<>();
-        mine.add(acct.getName().toLowerCase(Locale.ROOT));
-        for (String a : acct.getMailAlias()) {
-            mine.add(a.toLowerCase(Locale.ROOT));
-        }
-
         MimeMessage mm = new MimeMessage(javax.mail.Session.getInstance(new java.util.Properties()));
         String display = acct.getDisplayName();
         mm.setFrom(new InternetAddress(acct.getName(), display == null ? "" : display, "UTF-8"));
-        Address[] replyTo;
-        try {
-            replyTo = om.getHeader("Reply-To") != null ? om.getReplyTo() : om.getFrom();
-        } catch (javax.mail.MessagingException e) {   // unparsable Reply-To: answer the sender
-            replyTo = om.getFrom();
-        }
         List<Address> to = new ArrayList<>(), cc = new ArrayList<>();
-        Set<String> seen = new LinkedHashSet<>(mine);
-        add(to, replyTo, seen);
-        if (all) {
-            add(to, om.getRecipients(RecipientType.TO), seen);
-            add(cc, om.getRecipients(RecipientType.CC), seen);
-        }
-        if (to.isEmpty() && !cc.isEmpty()) {
-            to.add(cc.remove(0));
-        }
+        recipients(acct, om, all, to, cc);
         if (!to.isEmpty()) {
             mm.setRecipients(RecipientType.TO, to.toArray(new Address[0]));
         }
@@ -94,6 +74,44 @@ final class Drafts {
             String.valueOf(orig.getId()), MailSender.MSGTYPE_REPLY, null, null, 0);
         Audit.user(acct.getName(), "saved a reply draft " + draft.getId() + " (never sent)");
         return draft.getId();
+    }
+
+    /** Recipients of the reply, as the draft will have them (the same rule as Zimbra's own "Reply" / "Reply all"). */
+    static void recipients(Account acct, MimeMessage om, boolean all, List<Address> to, List<Address> cc) throws Exception {
+        Set<String> seen = new LinkedHashSet<>(own(acct));
+        add(to, replyTo(om), seen);
+        if (all) {
+            add(to, om.getRecipients(RecipientType.TO), seen);
+            add(cc, om.getRecipients(RecipientType.CC), seen);
+        }
+        if (to.isEmpty() && !cc.isEmpty()) {
+            to.add(cc.remove(0));
+        }
+    }
+
+    static Address[] replyTo(MimeMessage om) throws Exception {
+        try {
+            return om.getHeader("Reply-To") != null ? om.getReplyTo() : om.getFrom();
+        } catch (javax.mail.MessagingException e) {   // unparsable Reply-To: answer the sender
+            return om.getFrom();
+        }
+    }
+
+    static Set<String> own(Account acct) {
+        Set<String> mine = new LinkedHashSet<>();
+        mine.add(acct.getName().toLowerCase(Locale.ROOT));
+        for (String a : acct.getMailAlias()) {
+            mine.add(a.toLowerCase(Locale.ROOT));
+        }
+        return mine;
+    }
+
+    static List<String> addresses(List<Address> in) {
+        List<String> out = new ArrayList<>();
+        for (Address a : in) {
+            out.add(MailReader.clip(((InternetAddress) a).getAddress(), 254));
+        }
+        return out;
     }
 
     private static final java.util.regex.Pattern MSG_ID = java.util.regex.Pattern.compile("<[\\x21-\\x3b\\x3d\\x3f-\\x7e]{1,250}>");

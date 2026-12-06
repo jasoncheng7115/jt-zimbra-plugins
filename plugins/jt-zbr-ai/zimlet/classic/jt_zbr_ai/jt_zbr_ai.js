@@ -35,6 +35,9 @@ JtZbrAi.prototype.init = function() {
 	this._ops = [];          // toolbar buttons and context menu items, hidden when no feature is on
 	this._composeOps = [];   // "AI draft" buttons of compose windows
 	var me = this;
+	if (window.addEventListener) {
+		window.addEventListener("resize", JtZbrAi.fitSoon);
+	}
 	this._api({ action: "info" }, function(status, data) {
 		me._info = status === 200 && data ? data : { features: {} };
 		me._applyAvailability();
@@ -148,7 +151,59 @@ JtZbrAi.prototype._showBar = function(msg, msgView) {
 		if (this._state[JtZbrAi.SUB[i] + ":" + id]) {
 			this._subBar(bar, JtZbrAi.SUB[i] + ":" + id);
 		}
+	}	JtZbrAi.fitSoon();
+};
+
+/*
+ * Keep the bars inside the visible part of the reading pane. For some HTML mails Zimbra fixes the width of the message
+ * box in pixels when it first shows it and does not shrink it when the window or the pane gets narrower; the bars would
+ * then run off the right edge. Each bar gets a max-width up to the right edge of the nearest clipping ancestor,
+ * recomputed whenever that ancestor is resized.
+ */
+JtZbrAi.fitBars = function() {
+	var bars = document.querySelectorAll(".JtZbrAi");
+	for (var i = 0; i < bars.length; i++) {
+		JtZbrAi.fitBar(bars[i]);
 	}
+};
+
+JtZbrAi.fitBar = function(bar) {
+	if (!bar.offsetParent || bar.getAttribute("data-dlg")) {
+		return;
+	}
+	var right = Infinity, clip = null;
+	for (var p = bar.parentElement; p && p !== document.body; p = p.parentElement) {
+		var ov = window.getComputedStyle(p).overflowX;
+		if (ov !== "visible" && p.clientWidth) {
+			var r = p.getBoundingClientRect().left + p.clientLeft + p.clientWidth;
+			if (r < right) {
+				right = r;
+				clip = p;
+			}
+		}
+	}
+	if (!clip) {
+		bar.style.maxWidth = "";
+		return;
+	}
+	var w = Math.floor(right - bar.getBoundingClientRect().left - 6);
+	bar.style.maxWidth = w > 200 ? w + "px" : "";
+	if (window.ResizeObserver && !clip.__jtZbrAiFit) {
+		clip.__jtZbrAiFit = true;
+		JtZbrAi._fitObserver = JtZbrAi._fitObserver || new ResizeObserver(function() { JtZbrAi.fitSoon(); });
+		JtZbrAi._fitObserver.observe(clip);
+	}
+};
+
+JtZbrAi.fitSoon = function() {
+	if (JtZbrAi._fitPending) {
+		return;
+	}
+	JtZbrAi._fitPending = true;
+	(window.requestAnimationFrame || window.setTimeout)(function() {
+		JtZbrAi._fitPending = false;
+		JtZbrAi.fitBars();
+	});
 };
 
 /* number of messages in the conversation of msg (1 when unknown) */
@@ -183,6 +238,7 @@ JtZbrAi.prototype._subBar = function(anchor, key) {
 	}
 	anchor.parentNode.insertBefore(sb, after.nextSibling);
 	this._render(sb, key);
+	JtZbrAi.fitSoon();
 	return sb;
 };
 
@@ -607,6 +663,37 @@ JtZbrAi.el = function(tag, cls, text) {
 	return e;
 };
 
+/* inline Markdown that models put in plain-text answers: `code` and **bold**; a leading "- " or "# " is dropped.
+   Returns [kind, text] pieces; kind "" | "code" | "b". Unpaired marks stay as they are. Never HTML. */
+JtZbrAi.mdParts = function(text) {
+	var s = String(text == null ? "" : text).replace(/^\s*(?:#{1,6}\s+|[-*\u2022]\s+)/, "");
+	var out = [], re = /`([^`\n]+)`|\*\*([^*\n]+)\*\*/g, last = 0, m;
+	while ((m = re.exec(s))) {
+		if (m.index > last) {
+			out.push(["", s.slice(last, m.index)]);
+		}
+		out.push(m[1] !== undefined ? ["code", m[1]] : ["b", m[2]]);
+		last = re.lastIndex;
+	}
+	if (last < s.length) {
+		out.push(["", s.slice(last)]);
+	}
+	return out;
+};
+
+/* element with the text of an AI answer, inline Markdown shown as <code> / <b> (DOM only) */
+JtZbrAi.md = function(tag, cls, text) {
+	var e = JtZbrAi.el(tag, cls);
+	JtZbrAi.mdInto(e, text);
+	return e;
+};
+JtZbrAi.mdInto = function(e, text) {
+	JtZbrAi.mdParts(text).forEach(function(p) {
+		e.appendChild(p[0] ? JtZbrAi.el(p[0] === "code" ? "code" : "b", p[0] === "code" ? "JtZbrAi-code" : null, p[1]) : document.createTextNode(p[1]));
+	});
+	return e;
+};
+
 /* bordered button with an icon (like the jt-zbr-pmg info bar) */
 JtZbrAi.prototype._button = function(cls, label, title, onclick, icon) {
 	var b = JtZbrAi.el("button", "JtZbrAi-btn " + cls);
@@ -840,8 +927,9 @@ JtZbrAi.prototype._resultBody = function(r, view) {
 			if (f.msg) {   // thread: which message
 				li.appendChild(me._msgChip(r, f.msg, true));
 			}
-			var text = me._t("f_" + f.id, f.args || {});
-			text = (text === "f_" + f.id ? f.id : text) + (f.args && f.args.quoted ? " " + me._t("inQuote") : "");
+			var fkey = "f_" + f.id + (f.args && f.args.own === "*" ? "_hosted" : "");
+			var text = me._t(fkey, f.args || {});
+			text = (text === fkey ? f.id : text) + (f.args && f.args.quoted ? " " + me._t("inQuote") : "");
 			li.appendChild(el("span", "JtZbrAi-ftext", text));
 			ul.appendChild(li);
 		});
@@ -859,13 +947,13 @@ JtZbrAi.prototype._resultBody = function(r, view) {
 	col.appendChild(ah);
 	if (ai.reasons && ai.reasons.length) {
 		var rl = el("ul", "JtZbrAi-reasons");
-		ai.reasons.forEach(function(x) { rl.appendChild(el("li", null, x)); });
+		ai.reasons.forEach(function(x) { rl.appendChild(JtZbrAi.md("li", null, x)); });
 		col.appendChild(rl);
 	}
 	if (ai.advice) {
 		var adv = el("div", "JtZbrAi-advice");
 		adv.appendChild(el("b", null, this._t("aiAdvice") + " "));
-		adv.appendChild(document.createTextNode(ai.advice));
+		JtZbrAi.mdInto(adv, ai.advice);
 		col.appendChild(adv);
 	}
 	if (ai.removed) {
@@ -892,7 +980,7 @@ JtZbrAi.prototype._summaryBody = function(r, view) {
 	var el = JtZbrAi.el, me = this, s = r.summary || {};
 	var box = el("div", "JtZbrAi-body");
 	if (s.overview) {
-		box.appendChild(el("div", "JtZbrAi-overview", s.overview));
+		box.appendChild(JtZbrAi.md("div", "JtZbrAi-overview", s.overview));
 	}
 	var sections = [["decisions", "sum_decisions"], ["open_questions", "sum_open_questions"], ["actions", "sum_actions"], ["deadlines", "sum_deadlines"]];
 	var any = false;
@@ -909,7 +997,7 @@ JtZbrAi.prototype._summaryBody = function(r, view) {
 			var li = el("li");
 			var text = sec[0] === "actions" ? (it.who ? (it.who === "you" ? me._t("whoYou") : it.who) + me._t("colon") : "") + it.what + (it.due ? " " + me._t("dueTag", { 0: it.due }) : "")
 				: sec[0] === "deadlines" ? it.date + me._t("colon") + it.what : it.text;
-			li.appendChild(el("span", null, text));
+			li.appendChild(JtZbrAi.md("span", null, text));
 			(it.msgs || []).forEach(function(no) {
 				li.appendChild(document.createTextNode(" "));
 				li.appendChild(me._msgChip(r, no, false));
@@ -1050,6 +1138,18 @@ JtZbrAi.prototype._replyBody = function(key, st) {
 	box.appendChild(ta);
 	if (r.removed) {
 		box.appendChild(el("div", "JtZbrAi-muted", this._t("replyRemoved", { 0: r.removed })));
+	}
+	if (r.copiedEarlier) {
+		box.appendChild(el("div", "JtZbrAi-note", this._t("replyCopied")));
+	}
+	if (r.replyTo) {
+		box.appendChild(el("div", "JtZbrAi-note", this._t("replyToDiffers", { 0: r.replyTo, 1: r.sender || "?" })));
+	}
+	if (r.contextLimited) {
+		box.appendChild(el("div", "JtZbrAi-muted", this._t("replyContextLimited")));
+	}
+	if (JtZbrAi.kind(key) !== "c" && r.to && r.to.length) {
+		box.appendChild(el("div", "JtZbrAi-muted", this._t("replyRecipients", { 0: r.to.join(", ") })));
 	}
 	var row = el("div", "JtZbrAi-formRow");
 	var notice = function(text) {
