@@ -12,12 +12,14 @@ with other systems. Every plugin has its own folder, documentation, changelog an
 | Plugin | Description | Web client | Version |
 |---|---|---|---|
 | [jt-zbr-pmg](plugins/jt-zbr-pmg/README.md) | Proxmox Mail Gateway integration: the user's own spam quarantine inside Zimbra with single sign-on, a PMG verdict bar in the reading pane, trust / block senders | Classic, Modern | 0.5.4 |
+| [jt-zbr-ai](plugins/jt-zbr-ai/README.md) | AI assistant: is this mail phishing (fixed checks plus your own AI server), thread summary, translation, reply draft — never sent automatically | Classic, Modern | 0.1.0 |
 
 ## Compatibility
 
 | Plugin | Zimbra | Other systems |
 |---|---|---|
 | jt-zbr-pmg | 10.1 (tested: OSE 10.1.21; NE 10.1.21 and 10.1.22) | Proxmox Mail Gateway 9.x (tested 9.1.4 and 9.1.9) |
+| jt-zbr-ai | 10.1 (tested: OSE 10.1.21; NE 10.1.22) | an OpenAI-compatible AI server (tested: Ollama with gemma4:26b) |
 
 ## Repository layout
 

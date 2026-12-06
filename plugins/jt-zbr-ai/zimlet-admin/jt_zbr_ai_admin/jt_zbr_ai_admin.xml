@@ -1,0 +1,3 @@
+<zimlet name="jt_zbr_ai_admin" version="0.1.0" label="jt-zbr-ai" description="${msg.description}" extension="true">
+    <include>jt_zbr_ai_admin.js</include>
+</zimlet>

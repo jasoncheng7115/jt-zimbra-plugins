@@ -1,0 +1,504 @@
+package io.github.jasoncheng7115.zbrai;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.mail.BodyPart;
+import javax.mail.Multipart;
+import javax.mail.Part;
+import javax.mail.internet.InternetAddress;
+import javax.mail.internet.MimeMessage;
+import javax.mail.internet.MimeUtility;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import com.zimbra.cs.account.Account;
+import com.zimbra.cs.mailbox.Mailbox;
+import com.zimbra.cs.mailbox.MailboxManager;
+import com.zimbra.cs.mailbox.Message;
+import com.zimbra.cs.mailbox.OperationContext;
+
+/**
+ * Reads one message from the signed-in user's OWN mailbox and turns it into evidence for the AI:
+ * selected headers, plain text, links (shown text + real target), attachment names.
+ *
+ * Only plain local item ids are accepted, and the mailbox is always the authenticated account's,
+ * so shared folders, other accounts and admin "view mail" sessions are out of reach.
+ * Nothing is written to disk.
+ */
+final class MailReader {
+
+    static final Pattern ITEM_ID = Pattern.compile("^[1-9][0-9]{0,9}$");
+    private static final int MAX_PART = 2 * 1024 * 1024;
+    private static final int MAX_HTML = 512 * 1024;
+    private static final Pattern URL = Pattern.compile("(?i)\\bhttps?://[^\\s<>\"')\\]]+");
+    /** Zero-width and text-direction characters: removed from what the model reads. */
+    /** Marks where quoted history starts in HTML text (never taken from the mail: see {@link #html} and entities). */
+    static final char QUOTE_MARK = '\uE000';
+    /**
+     * Where the quoted history of a reply starts in plain text: "On ... wrote:", "----- Original Message -----",
+     * an Outlook header block (From:/Sent:), Chinese and Japanese equivalents, or two lines starting with "&gt;".
+     */
+    static final Pattern QUOTE_START = Pattern.compile("(?m)"
+        + "^[ \\t]*On [^\\n]{1,200}(?:\\n[^\\n]{0,120})?wrote:[ \\t]*$"
+        + "|^[ \\t]*-{2,}[ \\t]*(?:Original Message|原始郵件|原始邮件|元のメッセージ|Ursprüngliche Nachricht)[ \\t]*-{2,}"
+        + "|^[ \\t]*(?:From|寄件者|發件人|发件人|差出人)[ \\t]*[:：][^\\n]*\\n(?:[^\\n]*\\n){0,2}[ \\t]*(?:Sent|Date|寄件日期|日期|發送時間|发送时间|送信日時)[ \\t]*[:：]"
+        + "|^[ \\t]*(?:於|在)[^\\n]{1,160}(?:寫道|写道)[:：]?[ \\t]*$"
+        + "|^[^\\n]{1,160}(?:さんは書きました|wrote)[:：][ \\t]*$"
+        + "|^>[^\\n]*\\n>");
+    /** A forwarded message is the content itself, not history. */
+    static final Pattern FORWARD = Pattern.compile("(?i)Forwarded message|Begin forwarded message|轉寄的郵件|转发的邮件|転送されたメッセージ|轉寄郵件");
+    static final Pattern FORWARD_SUBJECT = Pattern.compile("(?i)^\\s*(?:fwd?|轉寄|转发|転送)\\s*[:：]");
+    static final int QUOTE_EXCERPT = 3000;
+
+    static final Pattern INVISIBLE = Pattern.compile("[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff\\u00ad]");
+    private static final Pattern PMG_FORMAT = Pattern.compile("(?i)results:\\s*-?\\d");
+    private static final Pattern NUM_ENTITY = Pattern.compile("&#([xX][0-9a-fA-F]{1,6}|[0-9]{1,7});");
+
+    private MailReader() {
+    }
+
+    static Message message(Account acct, String itemId) throws Exception {
+        if (itemId == null || !ITEM_ID.matcher(itemId).matches()) {
+            throw new Feature.UserError("message_id");
+        }
+        Mailbox mbox = MailboxManager.getInstance().getMailboxByAccount(acct);
+        try {
+            return mbox.getMessageById(new OperationContext(acct), Integer.parseInt(itemId));
+        } catch (com.zimbra.common.service.ServiceException e) {
+            throw new Feature.UserError("message_not_found");
+        }
+    }
+
+    /** The conversation of msg, newest first, without drafts and without what is in Trash or Junk; null for a single message. */
+    static java.util.List<Message> conversation(Account acct, Message msg, int max) throws Exception {
+        int cid = msg.getConversationId();
+        if (cid <= 0) {
+            return null;   // a message alone has a virtual (negative) conversation id
+        }
+        Mailbox mbox = MailboxManager.getInstance().getMailboxByAccount(acct);
+        java.util.List<Message> all = mbox.getMessagesByConversation(new OperationContext(acct), cid,
+            com.zimbra.cs.index.SortBy.DATE_DESC, -1);
+        java.util.List<Message> out = new java.util.ArrayList<>();
+        for (Message m : all) {
+            if (m.isDraft() || m.getFolderId() == Mailbox.ID_FOLDER_TRASH || m.getFolderId() == Mailbox.ID_FOLDER_SPAM) {
+                continue;
+            }
+            out.add(m);
+            if (out.size() >= max) {
+                break;
+            }
+        }
+        return out;
+    }
+
+    private static final Pattern SIGNATURE = Pattern.compile("(?m)^-- ?$");
+
+    /** The newly written text without the signature ("-- " line and below). */
+    static String withoutSignature(String text) {
+        Matcher m = SIGNATURE.matcher(text);
+        int at = -1;
+        while (m.find()) {
+            at = m.start();   // the last delimiter: forwarded parts may contain earlier ones
+        }
+        return at > 0 && text.length() - at < 3000 ? text.substring(0, at).trim() : text;
+    }
+
+    /**
+     * The messages of the conversation of msg (or msg alone), oldest first, numbered from 1, each with sender, date,
+     * subject, attachment names and its newly written text (quoted history and signature removed). At most max messages:
+     * the newest ones.
+     */
+    static java.util.List<JSONObject> thread(Account acct, Message msg, int max, int perMsg) throws Exception {
+        java.util.List<Message> conv = conversation(acct, msg, max);
+        if (conv == null || conv.isEmpty()) {
+            conv = java.util.List.of(msg);
+        }
+        java.util.List<JSONObject> out = new java.util.ArrayList<>();
+        int n = conv.size();
+        for (int i = n - 1; i >= 0; i--) {   // conversation() is newest first
+            Message m = conv.get(i);
+            JSONObject e = evidence(m, perMsg);
+            JSONArray att = new JSONArray();
+            JSONArray a = e.optJSONArray("attachments");
+            for (int k = 0; a != null && k < a.length(); k++) {
+                att.put(a.getJSONObject(k).optString("name"));
+            }
+            out.add(new JSONObject().put("no", n - i).put("id", m.getId()).put("from", e.optString("from_address"))
+                .put("name", e.optString("from_display_name")).put("date", e.optString("date")).put("subject", e.optString("subject"))
+                .put("text", withoutSignature(e.optString("text"))).put("attachments", att)
+                .put("sent_by_you", e.optBoolean("sent_by_you", false)));
+        }
+        return out;
+    }
+
+    /** Evidence for one message; text is cut to maxChars. */
+    static JSONObject evidence(Message msg, int maxChars) throws Exception {
+        JSONObject ev = evidence(msg.getMimeMessage(), msg.getSubject(), maxChars);
+        if (msg.isFromMe()) {
+            ev.put("sent_by_you", true);   // the user's own outgoing mail
+        }
+        return ev;
+    }
+
+    static JSONObject evidence(MimeMessage mm, String subject, int maxChars) throws Exception {
+        JSONObject ev = new JSONObject();
+        ev.put("from", header(mm, "From", 300));
+        ev.put("reply_to", header(mm, "Reply-To", 300));
+        ev.put("return_path", header(mm, "Return-Path", 300));
+        ev.put("subject", clip(subject, 300));
+        ev.put("date", header(mm, "Date", 80));
+        ev.put("authentication_results", header(mm, "Authentication-Results", 1000));
+        ev.put("received_spf", header(mm, "Received-SPF", 400));
+        String pmg = header(mm, "X-PMG-Spam-Info", 1500);
+        if (!PMG_FORMAT.matcher(pmg).find()) {
+            String level = header(mm, "X-SPAM-LEVEL", 1500);   // PMG's default header (amavis' own is "***")
+            pmg = PMG_FORMAT.matcher(level).find() ? level : "";
+        }
+        ev.put("pmg_spam_info", pmg);
+        try {
+            InternetAddress[] from = (InternetAddress[]) mm.getFrom();
+            if (from != null && from.length > 0) {
+                ev.put("from_address", clip(from[0].getAddress(), 254));
+                ev.put("from_display_name", clip(utf8Fix(from[0].getPersonal()), 200));
+            }
+        } catch (Exception ignored) {
+            // unparsable From: the raw header above is still there
+        }
+
+        Collect c = new Collect();
+        walk(mm, c, 0);
+        String text = c.plain.length() > 0 ? c.plain.toString() : c.htmlText.toString();
+        text = INVISIBLE.matcher(text).replaceAll("");
+        text = text.replaceAll("[ \\t\\x0B\\f\\r]+", " ").replaceAll("\\n\\s*\\n+", "\n\n").trim();
+        // the quoted history of a reply is not what the user is asked about: the newly written part goes first,
+        // the history only as a short excerpt (so content hidden in a "quote" is not invisible to the model)
+        int cut = quoteStart(text, subject);
+        String fresh = cut < 0 ? text : text.substring(0, cut).trim();
+        String quoted = cut < 0 ? "" : text.substring(cut).replace(String.valueOf(QUOTE_MARK), "").trim();
+        fresh = fresh.replace(String.valueOf(QUOTE_MARK), "");
+        ev.put("text", clip(fresh, maxChars));
+        ev.put("text_truncated", fresh.length() > maxChars);
+        ev.put("text_chars", fresh.length());
+        if (!quoted.isEmpty()) {
+            int room = Math.max(0, Math.min(QUOTE_EXCERPT, maxChars - Math.min(fresh.length(), maxChars)));
+            ev.put("quoted_history_chars", quoted.length());
+            ev.put("quoted_history_excerpt", clip(quoted, Math.max(room, 800)));
+        }
+        // the model gets 40 links; the fixed rules check all of them (up to 200)
+        JSONArray links = new JSONArray();
+        JSONArray all = new JSONArray();
+        for (String l : c.links) {
+            int i = l.indexOf('\u0000');
+            String shown = l.substring(0, i), target = l.substring(i + 1);
+            JSONObject o = new JSONObject().put("shown", clip(shown, 200)).put("target", clip(target, 500));
+            // in the quoted history: after the HTML quote marker, or (plain text) found only below the cut
+            if (cut >= 0 && (c.quotedLinks.contains(l)
+                || (!fresh.contains(target) && quoted.contains(target))
+                || (!shown.isEmpty() && shown.length() > 3 && !fresh.contains(shown) && quoted.contains(shown) && !fresh.contains(target)))) {
+                o.put("quoted", true);
+            }
+            all.put(o);
+            if (links.length() < 40) {
+                links.put(o);
+            }
+        }
+        ev.put("links", links);
+        if (all.length() > links.length()) {
+            ev.put("links_total", all.length());
+        }
+        ev.put(ALL_LINKS, all);
+        ev.put("attachments", c.attachments);
+        String hidden = INVISIBLE.matcher(c.hidden.toString()).replaceAll("").replaceAll("\\s+", " ").trim();
+        ev.put("hidden_text_chars", hidden.length());
+        ev.put("hidden_instruction", Rules.AI_INSTRUCTION.matcher(hidden).find());
+        return ev;
+    }
+
+    /** Key of the full link list: for the rules and the grounding check, removed before the model sees the evidence. */
+    static final String ALL_LINKS = "_all_links";
+
+    /** Where the quoted history starts, or -1 (no quote, a forward, or nothing written above the quote). */
+    static int quoteStart(String text, String subject) {
+        if (subject != null && FORWARD_SUBJECT.matcher(subject).find()) {
+            return -1;
+        }
+        int at = text.indexOf(QUOTE_MARK);
+        Matcher m = QUOTE_START.matcher(text);
+        if (m.find() && (at < 0 || m.start() < at)) {
+            at = m.start();
+        }
+        if (at <= 0 || text.substring(0, at).trim().isEmpty()) {
+            return -1;
+        }
+        String after = text.substring(at, Math.min(text.length(), at + 400));
+        return FORWARD.matcher(after).find() ? -1 : at;
+    }
+
+    private static final class Collect {
+        final StringBuilder plain = new StringBuilder();
+        final StringBuilder htmlText = new StringBuilder();
+        final Set<String> links = new LinkedHashSet<>();   // shown \0 target
+        final Set<String> quotedLinks = new java.util.HashSet<>();   // HTML links after the quote marker
+        final JSONArray attachments = new JSONArray();
+        final StringBuilder hidden = new StringBuilder();   // invisible HTML text: never shown to the model
+    }
+
+    private static void walk(Part p, Collect c, int depth) throws Exception {
+        if (depth > 10) {
+            return;
+        }
+        String disp = p.getDisposition();
+        String fileName = null;
+        try {
+            fileName = p.getFileName() == null ? null : MimeUtility.decodeText(p.getFileName());
+        } catch (Exception ignored) {
+            fileName = p.getFileName();
+        }
+        if (p.isMimeType("multipart/*")) {
+            Multipart mp = (Multipart) p.getContent();
+            for (int i = 0; i < mp.getCount() && i < 100; i++) {
+                BodyPart bp = mp.getBodyPart(i);
+                walk(bp, c, depth + 1);
+            }
+            return;
+        }
+        boolean attachment = Part.ATTACHMENT.equalsIgnoreCase(disp) || fileName != null || p.isMimeType("message/rfc822");
+        if (attachment) {
+            if (c.attachments.length() < 20) {
+                String type = p.getContentType() == null ? "" : p.getContentType().split(";")[0].trim();
+                c.attachments.put(new JSONObject().put("name", clip(fileName == null ? "" : utf8Fix(fileName), 200)).put("type", clip(type, 100)));
+            }
+            return;
+        }
+        if (p.isMimeType("text/plain")) {
+            String t = text(p);
+            c.plain.append(t).append('\n');
+            Matcher m = URL.matcher(t);
+            while (m.find()) {
+                c.links.add(m.group() + '\u0000' + m.group());
+            }
+        } else if (p.isMimeType("text/html")) {
+            html(clip(text(p), MAX_HTML), c);
+        }
+    }
+
+    private static final Set<String> SKIP = Set.of("script", "style", "head", "title", "noscript", "template");
+    private static final Set<String> VOID = Set.of("br", "img", "input", "meta", "link", "hr", "wbr", "col", "area", "base",
+        "source", "track", "embed", "param");
+    private static final Set<String> BLOCK = Set.of("br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6",
+        "table", "blockquote", "ul", "ol", "hr");
+    private static final Pattern STYLE_ATTR = Pattern.compile("(?i)\\bstyle\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
+    private static final Pattern HIDDEN_STYLE = Pattern.compile("(?i)(?:^|[;\\s])(?:display\\s*:\\s*none|visibility\\s*:\\s*hidden"
+        + "|(?:font-size|opacity|max-height|height|width|max-width)\\s*:\\s*0(?:\\.0+)?(?:px|pt|em|rem|%)?\\s*(?:!important\\s*)?(?:;|$))");
+    private static final Pattern HIDDEN_ATTR = Pattern.compile("(?i)(?:^|\\s)hidden(?:\\s|=|/|$)");
+    private static final Pattern HREF = Pattern.compile("(?i)\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+))");
+    private static final Pattern QUOTE_TAG = Pattern.compile("(?i)^blockquote\\b|gmail_quote|divRplyFwdMsg|\\bid\\s*=\\s*[\"']?zwchr|yahoo_quoted|moz-cite-prefix");
+    private static final Pattern TAG_NAME = Pattern.compile("^/?([a-zA-Z][a-zA-Z0-9]{0,15})");
+
+    /**
+     * One linear pass over the HTML (no backtracking regex over the whole body, so crafted mail cannot stall it):
+     * visible text, links (shown text + target), invisible text (display:none, size 0, hidden ...) kept apart,
+     * comments dropped (those talking to an AI are kept apart for the rules), script / style skipped.
+     */
+    static void html(String h, Collect c) {
+        StringBuilder vis = new StringBuilder();
+        StringBuilder hidden = new StringBuilder();
+        String hiddenName = null;
+        int hiddenDepth = 0;
+        String href = null;
+        StringBuilder linkText = null;
+        boolean quoteMarked = false;
+        boolean linkQuoted = false;
+        h = h.replace(QUOTE_MARK, ' ');   // the marker is ours only
+        int i = 0, n = h.length();
+        while (i < n) {
+            int lt = h.indexOf('<', i);
+            String seg = h.substring(i, lt < 0 ? n : lt);
+            if (!seg.isEmpty()) {
+                if (hiddenDepth > 0) {
+                    if (hidden.length() < 20000) {
+                        hidden.append(seg);
+                    }
+                } else {
+                    vis.append(seg);
+                }
+                if (linkText != null && linkText.length() < 4000) {
+                    linkText.append(seg);
+                }
+            }
+            if (lt < 0) {
+                break;
+            }
+            if (h.startsWith("<!--", lt)) {
+                int end = h.indexOf("-->", lt + 4);
+                String body = h.substring(lt + 4, end < 0 ? n : end);
+                if (c.hidden.length() < 20000 && Rules.AI_INSTRUCTION.matcher(clip(body, 20000)).find()) {
+                    c.hidden.append(clip(body, 20000)).append(' ');
+                }
+                i = end < 0 ? n : end + 3;
+                continue;
+            }
+            int gt = h.indexOf('>', lt + 1);
+            if (gt < 0) {
+                break;   // unclosed tag: the rest is not text
+            }
+            String tag = h.substring(lt + 1, gt);
+            i = gt + 1;
+            Matcher nm = TAG_NAME.matcher(tag);
+            if (!nm.find()) {
+                continue;   // <!DOCTYPE>, <?xml?>, stray "<"
+            }
+            String name = nm.group(1).toLowerCase(java.util.Locale.ROOT);
+            boolean closing = tag.startsWith("/");
+            boolean selfClosing = tag.endsWith("/") || VOID.contains(name);
+            String attrs = clip(tag.substring(nm.end()), 4000);
+            if (!closing && SKIP.contains(name)) {   // skip to </name>
+                int j = h.indexOf("</", i);
+                while (j >= 0 && !h.regionMatches(true, j + 2, name, 0, name.length())) {
+                    j = h.indexOf("</", j + 2);
+                }
+                int close = j < 0 ? -1 : h.indexOf('>', j);
+                i = close < 0 ? n : close + 1;
+                continue;
+            }
+            if (!closing && hiddenDepth == 0 && !quoteMarked && QUOTE_TAG.matcher(name + " " + attrs).find()) {
+                vis.append('\n').append(QUOTE_MARK);
+                quoteMarked = true;
+            }
+            if (BLOCK.contains(name)) {
+                (hiddenDepth > 0 ? hidden : vis).append('\n');
+            } else {
+                (hiddenDepth > 0 ? hidden : vis).append(' ');
+            }
+            if (hiddenDepth > 0) {
+                if (name.equals(hiddenName) && !selfClosing) {
+                    hiddenDepth += closing ? -1 : 1;
+                }
+            } else if (!closing && !selfClosing && isHidden(attrs)) {
+                hiddenName = name;
+                hiddenDepth = 1;
+            }
+            if (name.equals("a")) {
+                if (linkText != null) {
+                    addLink(c, linkText.toString(), href, linkQuoted);
+                    linkText = null;
+                }
+                if (!closing) {
+                    Matcher hm = HREF.matcher(attrs);
+                    if (hm.find()) {
+                        href = hm.group(1) != null ? hm.group(1) : hm.group(2) != null ? hm.group(2) : hm.group(3);
+                        linkText = new StringBuilder();
+                        linkQuoted = quoteMarked;
+                    }
+                }
+            }
+        }
+        if (linkText != null) {
+            addLink(c, linkText.toString(), href, linkQuoted);
+        }
+        c.htmlText.append(entities(vis.toString())).append('\n');
+        if (c.hidden.length() < 20000) {
+            c.hidden.append(entities(hidden.toString())).append(' ');
+        }
+    }
+
+    private static boolean isHidden(String attrs) {
+        if (HIDDEN_ATTR.matcher(attrs).find()) {
+            return true;
+        }
+        Matcher m = STYLE_ATTR.matcher(attrs);
+        while (m.find()) {
+            String style = m.group(1) != null ? m.group(1) : m.group(2);
+            if (HIDDEN_STYLE.matcher(style).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void addLink(Collect c, String shown, String href, boolean afterQuote) {
+        if (href == null || c.links.size() >= 200) {
+            return;
+        }
+        String s = INVISIBLE.matcher(entities(shown)).replaceAll("").replaceAll("\\s+", " ").trim();
+        String key = clip(s, 300) + '\u0000' + clip(entities(href).trim(), 1000);
+        c.links.add(key);
+        if (afterQuote) {
+            c.quotedLinks.add(key);
+        }
+    }
+
+    private static String text(Part p) throws Exception {
+        if (p.getSize() > MAX_PART) {
+            return "";
+        }
+        try {
+            Object o = p.getContent();
+            if (o instanceof String) {
+                return (String) o;
+            }
+        } catch (java.io.UnsupportedEncodingException e) {
+            // unknown charset: fall through to raw UTF-8
+        }
+        try (InputStream in = p.getInputStream()) {
+            return new String(in.readNBytes(MAX_PART), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static String entities(String s) {
+        s = NUM_ENTITY.matcher(s).replaceAll(mr -> {
+            try {
+                String n = mr.group(1);
+                int cp = n.startsWith("x") || n.startsWith("X") ? Integer.parseInt(n.substring(1), 16) : Integer.parseInt(n);
+                return Matcher.quoteReplacement(cp > 0 && cp < 0x110000 && cp != QUOTE_MARK ? new String(Character.toChars(cp)) : " ");
+            } catch (NumberFormatException e) {
+                return " ";
+            }
+        });
+        return s.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+            .replace("&#39;", "'").replace("&amp;", "&");
+    }
+
+    private static String header(MimeMessage mm, String name, int max) {
+        try {
+            String[] v = mm.getHeader(name);
+            if (v == null || v.length == 0) {
+                return "";
+            }
+            String joined = String.join(" | ", v);
+            try {
+                joined = MimeUtility.decodeText(joined);
+            } catch (Exception ignored) {
+                // keep the raw value
+            }
+            return clip(utf8Fix(joined).replaceAll("\\s+", " "), max);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Raw 8-bit UTF-8 in a header (common in Asian mail) arrives as ISO-8859-1 characters: decode it again. */
+    static String utf8Fix(String s) {
+        if (s == null || s.chars().noneMatch(ch -> ch > 0x7f) || s.chars().anyMatch(ch -> ch > 0xff)) {
+            return s;
+        }
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(s.getBytes(StandardCharsets.ISO_8859_1))).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return s;   // really Latin-1
+        }
+    }
+
+    static String clip(String s, int max) {
+        return s == null ? "" : s.length() <= max ? s : s.substring(0, max);
+    }
+}

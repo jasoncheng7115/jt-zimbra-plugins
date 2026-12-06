@@ -1,0 +1,55 @@
+.jtai-page { padding: 16px 24px 40px; max-width: 900px; font-size: 13px; color: #222; }
+.jtai-head h1 { display: inline-block; margin: 0 8px 0 0; font-size: 20px; }
+.jtai-ver { color: #777; }
+.jtai-intro { margin: 6px 0 12px; color: #444; }
+.jtai-section { border-top: 1px solid #ddd; padding: 12px 0; }
+.jtai-section h2 { font-size: 15px; margin: 0 0 6px; }
+.jtai-feature { border: 1px solid #e3e3e3; border-radius: 4px; padding: 8px 12px; margin: 8px 0; }
+.jtai-feature h3 { font-size: 14px; margin: 0 0 4px; }
+.jtai-server { border: 1px solid #e3e3e3; border-radius: 4px; padding: 8px 12px; margin: 8px 0; background: #fafafa; }
+.jtai-field { margin: 6px 0; }
+.jtai-field label { display: inline-block; min-width: 170px; vertical-align: top; padding-top: 3px; }
+.jtai-field input[type=text], .jtai-field input[type=password], .jtai-field select { width: 360px; }
+.jtai-field input[type=number] { width: 100px; }
+.jtai-hint { color: #777; font-size: 12px; margin: 2px 0 0 174px; }
+.jtai-section > .jtai-hint, .jtai-feature > .jtai-hint { margin-left: 0; }
+.jtai-check { display: block; margin: 6px 0; cursor: pointer; }
+.jtai-check input { margin-right: 6px; }
+.jtai-row button, .jtai-section > button, .jtai-actions button { margin: 4px 8px 4px 0; padding: 3px 12px; }
+.jtai-primary { font-weight: bold; }
+.jtai-warn { background: #fff4e5; border: 1px solid #f0b46b; padding: 6px 10px; border-radius: 4px; }
+.jtai-test { margin-top: 4px; font-size: 12px; }
+.jtai-status { display: inline-block; margin-left: 8px; }
+.jtai-ok { color: #1e7b34; }
+.jtai-err { color: #b3261e; }
+.jtai-field select.jtai-model { width: 360px; }
+.jtai-field input.jtai-model-custom { display: block; margin: 4px 0 0 174px; width: 360px; }
+.jtai-tabs { display: flex; gap: 2px; border-bottom: 1px solid #ccc; margin: 4px 0 8px; }
+.jtai-tab { border: 1px solid transparent; border-bottom: 0; background: none; padding: 6px 14px; cursor: pointer; font-size: 13px; color: #335; border-radius: 4px 4px 0 0; }
+.jtai-tab:hover { background: #f0f2f8; }
+.jtai-tab-on { border-color: #ccc; background: #fff; font-weight: bold; margin-bottom: -1px; }
+.jtai-table { border-collapse: collapse; margin: 6px 0; font-size: 12px; }
+.jtai-table th, .jtai-table td { border-bottom: 1px solid #e7e7e7; padding: 4px 10px 4px 0; text-align: left; vertical-align: top; }
+.jtai-table th { color: #555; font-weight: bold; }
+.jtai-num { text-align: right !important; font-variant-numeric: tabular-nums; }
+.jtai-done td { color: #888; }
+.jtai-danger { color: #b3261e; border: 1px solid #e0a39f; background: #fff; border-radius: 3px; padding: 2px 10px; cursor: pointer; }
+.jtai-muted { color: #777; }
+.jtai-filter { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; }
+.jtai-tiles { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.jtai-tile { border: 1px solid #e3e3e3; border-radius: 6px; padding: 8px 14px; min-width: 110px; }
+.jtai-tile-v { font-size: 20px; font-weight: bold; color: #222; font-variant-numeric: tabular-nums; }
+.jtai-tile-k { font-size: 12px; color: #666; }
+.jtai-pane h3 { font-size: 13px; margin: 14px 0 4px; }
+.jtai-chart { position: relative; max-width: 840px; }
+.jtai-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: #333; margin-bottom: 4px; }
+.jtai-lg { display: inline-flex; align-items: center; gap: 5px; }
+.jtai-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.jtai-tip { position: absolute; display: none; pointer-events: none; background: #fff; border: 1px solid rgba(11, 11, 11, 0.15); border-radius: 4px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); padding: 6px 8px; font-size: 12px; color: #222; white-space: nowrap; z-index: 5; }
+.jtai-tip div { display: flex; align-items: center; gap: 5px; }
+.jtai-tip-h { font-weight: bold; margin-bottom: 2px; }
+.jtai-breaks { display: flex; flex-wrap: wrap; gap: 8px 40px; }
+.jtai-details { margin-top: 12px; }
+.jtai-details summary { cursor: pointer; color: #335; }
+.jtai-pane > .jtai-hint, .jtai-filter .jtai-hint { margin-left: 0; }
+.jtai-small { font-size: 12px; margin: 4px 0; }

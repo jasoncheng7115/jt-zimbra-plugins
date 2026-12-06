@@ -1,0 +1,1096 @@
+/*
+ * jt-zbr-ai - Classic UI zimlet: AI check, thread summary and reply draft.
+ *
+ * Above each message body: the AI bar. Below it, one bar per extra result of that message: "t:" whole-thread check,
+ * "s:" thread summary, "r:" reply draft. In the compose window: "AI draft" ("c:" key) writes reply text into the mail.
+ * Click -> POST /service/extension/jt-zbr-ai {action: submit} (Zimbra session + CSRF token) -> background job on the
+ * mail server -> poll every second (live progress) -> result.
+ * The AI server is set up by the administrator; this script never talks to it. Nothing is ever sent: a reply draft is
+ * saved as a draft or put into the editor only when the user asks.
+ * Everything from the server is put on the page as text (textContent / value), never as HTML.
+ * Source: https://github.com/jasoncheng7115/jt-zimbra-plugins (AGPL-3.0).
+ */
+
+function jt_zbr_ai_HandlerObject() {
+}
+jt_zbr_ai_HandlerObject.prototype = new ZmZimletBase();
+jt_zbr_ai_HandlerObject.prototype.constructor = jt_zbr_ai_HandlerObject;
+
+var JtZbrAi = jt_zbr_ai_HandlerObject;
+
+JtZbrAi.VERSION = "__VERSION__";   // set by build.py
+JtZbrAi.ENDPOINT = "/service/extension/jt-zbr-ai";
+JtZbrAi.SOURCE_URL = "https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-ai";
+JtZbrAi.POLL_MS = 1000;   // live progress: the server updates it while the answer streams
+JtZbrAi.LONG_WAIT_S = 60;
+JtZbrAi.ITEM_ID = /^[1-9][0-9]{0,9}$/;
+JtZbrAi.OP = "JT_ZBR_AI_VERDICT";
+JtZbrAi.OP_COMPOSE = "JT_ZBR_AI_COMPOSE";
+JtZbrAi.SUB = ["t", "s", "x", "r"];   // order of the extra bars below a message (x: translation)
+
+JtZbrAi.prototype.init = function() {
+	this._info = null;      // {version, features: {verdict: bool, summary: bool, reply: bool}, remaining}
+	this._state = {};       // key -> {phase: form|running|done|error|cancelled, job, view, result, error, status, hidden, form}
+	this._waiting = [];      // message views shown before "info" came back
+	this._ops = [];          // toolbar buttons and context menu items, hidden when no feature is on
+	this._composeOps = [];   // "AI draft" buttons of compose windows
+	var me = this;
+	this._api({ action: "info" }, function(status, data) {
+		me._info = status === 200 && data ? data : { features: {} };
+		me._applyAvailability();
+		var w = me._waiting.splice(0);
+		for (var i = 0; i < w.length; i++) {
+			me._showBar(w[i].msg, w[i].view);
+		}
+	});
+};
+
+/* ---- keys ------------------------------------------------------------------------------------------------------- */
+
+/* "123" verdict, "t:123" whole thread, "s:123" summary, "x:123" translation, "r:123" reply draft, "c:123" draft in compose */
+JtZbrAi.kind = function(key) {
+	var m = /^([tsrcx]):/.exec(key);
+	return m ? m[1] : "v";
+};
+
+JtZbrAi.msgOf = function(key) {
+	return key.replace(/^[tsrcx]:/, "");
+};
+
+/* ---- server calls ----------------------------------------------------------------------------------------------- */
+
+JtZbrAi.prototype._api = function(body, cb) {
+	var xhr = new XMLHttpRequest();
+	xhr.open("POST", JtZbrAi.ENDPOINT, true);
+	xhr.setRequestHeader("Content-Type", "application/json");
+	xhr.setRequestHeader("X-Zimbra-Csrf-Token", window.csrfToken || "");
+	xhr.setRequestHeader("X-JtZbrAi", "1");
+	xhr.timeout = 30000;
+	xhr.onreadystatechange = function() {
+		if (xhr.readyState !== 4) {
+			return;
+		}
+		var data = null;
+		try {
+			data = JSON.parse(xhr.responseText);
+		} catch (e) {
+			data = null;
+		}
+		cb(xhr.status, data);
+	};
+	xhr.send(JSON.stringify(body));
+};
+
+JtZbrAi.prototype._lang = function() {
+	var l = String((appCtxt.get(ZmSetting.LOCALE_NAME) || "en")).replace("-", "_").toLowerCase();
+	if (/^zh/.test(l)) {
+		return "zh_TW";
+	}
+	return /^ja/.test(l) ? "ja" : "en";
+};
+
+JtZbrAi.prototype._feature = function(name) {
+	return !!(this._info && this._info.features && this._info.features[name]);
+};
+
+JtZbrAi.prototype._anyFeature = function() {
+	return !this._info || this._feature("verdict") || this._feature("summary") || this._feature("reply") || this._feature("translate");   // unknown yet: shown
+};
+
+/* ---- message bars --------------------------------------------------------------------------------------------------- */
+
+JtZbrAi.prototype.onMsgView = function(msg, oldMsg, msgView) {
+	this._showBar(msg, msgView);
+};
+
+JtZbrAi.prototype.onMsgExpansion = function(msg, msgView) {
+	this._showBar(msg, msgView);
+};
+
+JtZbrAi.prototype._showBar = function(msg, msgView) {
+	if (!msg || !msgView) {
+		return;
+	}
+	if (!this._info) {   // info not back yet: shown when it arrives
+		this._waiting = this._waiting.filter(function(x) { return x.view !== msgView; });
+		this._waiting.push({ msg: msg, view: msgView });
+		return;
+	}
+	var barId = msgView._htmlElId + "_jtZbrAi";
+	var old = document.getElementById(barId);
+	while (old && old.nextSibling && old.nextSibling.getAttribute && /^[tsrx]:/.test(old.nextSibling.getAttribute("data-msg") || "")) {
+		old.parentNode.removeChild(old.nextSibling);
+	}
+	if (old) {
+		old.parentNode.removeChild(old);
+	}
+	// own mailbox only: plain numeric ids (shared folders have "<account id>:<item id>"); no drafts
+	var id = String(msg.id || "");
+	if (!this._anyFeature() || !JtZbrAi.ITEM_ID.test(id) || msg.isDraft) {
+		return;
+	}
+	var bar = document.createElement("div");
+	bar.id = barId;
+	bar.className = "JtZbrAi";
+	bar.setAttribute("data-msg", id);
+	bar.setAttribute("data-conv", String(JtZbrAi.convSize(msg)));
+	this._render(bar, id);
+	var body = msgView._msgBodyDivId && document.getElementById(msgView._msgBodyDivId);
+	if (body && body.parentNode) {
+		body.parentNode.insertBefore(bar, body);
+	} else {
+		var el = msgView.getHtmlElement && msgView.getHtmlElement();
+		if (el) {
+			el.insertBefore(bar, el.firstChild);
+		}
+	}
+	for (var i = 0; i < JtZbrAi.SUB.length; i++) {
+		if (this._state[JtZbrAi.SUB[i] + ":" + id]) {
+			this._subBar(bar, JtZbrAi.SUB[i] + ":" + id);
+		}
+	}
+};
+
+/* number of messages in the conversation of msg (1 when unknown) */
+JtZbrAi.convSize = function(msg) {
+	try {
+		var c = msg && msg.cid && appCtxt.getById(msg.cid);
+		return c && c.numMsgs ? c.numMsgs : 1;
+	} catch (e) {
+		return 1;
+	}
+};
+
+/* the bar of an extra result (thread check, summary, reply) below the bar of its message, in a fixed order */
+JtZbrAi.prototype._subBar = function(anchor, key) {
+	var id = JtZbrAi.msgOf(key), mine = JtZbrAi.SUB.indexOf(JtZbrAi.kind(key));
+	var after = anchor, n = anchor.nextSibling;
+	while (n && n.getAttribute && /^[tsrx]:/.test(n.getAttribute("data-msg") || "") && JtZbrAi.msgOf(n.getAttribute("data-msg")) === id) {
+		if (n.getAttribute("data-msg") === key) {
+			return n;
+		}
+		if (JtZbrAi.SUB.indexOf(JtZbrAi.kind(n.getAttribute("data-msg"))) < mine) {
+			after = n;
+		}
+		n = n.nextSibling;
+	}
+	var sb = document.createElement("div");
+	sb.className = "JtZbrAi";
+	sb.setAttribute("data-msg", key);
+	sb.setAttribute("data-conv", anchor.getAttribute("data-conv") || "");
+	if (anchor.getAttribute("data-dlg")) {
+		sb.setAttribute("data-dlg", "1");
+	}
+	anchor.parentNode.insertBefore(sb, after.nextSibling);
+	this._render(sb, key);
+	return sb;
+};
+
+/* ---- toolbar buttons and context menu ----------------------------------------------------------------------------- */
+
+JtZbrAi.prototype._applyAvailability = function() {
+	var on = this._anyFeature(), reply = !this._info || this._feature("reply");
+	this._ops = this._ops.filter(function(o) { return o && !o.isDisposed(); });
+	for (var i = 0; i < this._ops.length; i++) {
+		this._ops[i].setVisible(on);
+	}
+	this._composeOps = this._composeOps.filter(function(o) { return o && !o.isDisposed(); });
+	for (var k = 0; k < this._composeOps.length; k++) {
+		this._composeOps[k].setVisible(reply);
+	}
+};
+
+JtZbrAi.prototype.initializeToolbar = function(app, toolbar, controller, viewId) {
+	if (!toolbar || !toolbar.createOp) {
+		return;
+	}
+	if (window.ZmComposeController && controller instanceof ZmComposeController) {
+		this._composeButton(toolbar, controller);
+		return;
+	}
+	if (!window.ZmMailListController || !(controller instanceof ZmMailListController) || toolbar.getOp(JtZbrAi.OP)) {
+		return;
+	}
+	var index = toolbar.opList ? toolbar.opList.length : 0;   // after "Spam" when there is one
+	for (var i = 0; toolbar.opList && i < toolbar.opList.length; i++) {
+		if (toolbar.opList[i] === ZmOperation.SPAM) {
+			index = i + 1;
+			break;
+		}
+	}
+	// one "AI" button for the mail toolbars (message list, conversation list, conversation, message in a tab)
+	var b = toolbar.createOp(JtZbrAi.OP, { text: this._t("btnToolbar"), tooltip: this._t("btnToolbarTip"),
+		image: "JtZbrAi-icon", index: index });
+	b.addSelectionListener(new AjxListener(this, this._opAction, [controller, "ask", b]));
+	this._ops.push(b);
+	b.setVisible(this._anyFeature());
+};
+
+/* "AI" submenu in the mail list / conversation context menu. */
+JtZbrAi.prototype.onActionMenuInitialized = function(controller, menu) {
+	if (!menu || !menu.createMenuItem || !window.ZmMailListController || !(controller instanceof ZmMailListController)) {
+		return;
+	}
+	if (menu.getMenuItem && menu.getMenuItem(JtZbrAi.OP)) {
+		return;
+	}
+	if (menu.createSeparator) {
+		menu.createSeparator();
+	}
+	// the 3rd argument is the DOM id: unique per menu, or Dwt re-uses another menu's element
+	var root = menu.createMenuItem(JtZbrAi.OP, { text: this._t("menuAi"), image: "JtZbrAi-icon" }, Dwt.getNextId("JtZbrAiMenu_"));
+	var sub = new ZmPopupMenu(root);
+	root.setMenu(sub);
+	var items = [["msg", "chooseMsg"], ["thread", "menuThread"], ["summary", "menuSummary"], ["translate", "menuTranslate"], ["reply", "chooseReply"]];
+	for (var i = 0; i < items.length; i++) {
+		var mi = sub.createMenuItem(JtZbrAi.OP + "_" + items[i][0].toUpperCase(), { text: this._t(items[i][1]), image: "JtZbrAi-icon" },
+			Dwt.getNextId("JtZbrAiMenuItem_"));
+		mi.addSelectionListener(new AjxListener(this, this._opAction, [controller, items[i][0]]));
+		mi.setData("jtZbrAiFeature", items[i][0] === "msg" || items[i][0] === "thread" ? "verdict" : items[i][0]);
+	}
+	this._menus = (this._menus || []).concat([sub]);
+	this._ops.push(root);
+	root.setVisible(this._anyFeature());
+	var me = this;
+	if (sub.addPopupListener) sub.addPopupListener(new AjxListener(this, function() {   // only the features that are on
+		var its = sub.getItems ? sub.getItems() : [];
+		for (var k = 0; k < its.length; k++) {
+			var f = its[k].getData && its[k].getData("jtZbrAiFeature");
+			if (f) {
+				its[k].setVisible(!me._info || me._feature(f));
+			}
+		}
+	}));
+};
+
+/* scope: msg (check this message), thread (check the whole thread), summary, reply, or ask (toolbar: offer the choices) */
+JtZbrAi.prototype._opAction = function(controller, scope, button) {
+	var lv = controller.getListView && controller.getListView();
+	var sel = lv && lv.getSelection ? lv.getSelection() : [];
+	if (sel && sel.length > 1 && !(window.DwtMenu && DwtMenu.menuShowing())) {
+		appCtxt.setStatusMsg(this._t("selectOne"), ZmStatusView.LEVEL_WARNING);
+		return;
+	}
+	var msg = null;
+	try {
+		msg = controller.getMsg ? controller.getMsg() : null;   // conversation: its first matching message
+	} catch (e) {
+		msg = null;
+	}
+	var id = msg ? String(msg.id || "") : "";
+	if (!id) {
+		appCtxt.setStatusMsg(this._t("selectOne"), ZmStatusView.LEVEL_WARNING);
+		return;
+	}
+	if (!JtZbrAi.ITEM_ID.test(id) || msg.isDraft) {   // shared folders ("<account>:<id>") and drafts
+		appCtxt.setStatusMsg(this._t("notOwnMsg"), ZmStatusView.LEVEL_WARNING);
+		return;
+	}
+	var item = sel && sel.length ? sel[0] : null;
+	var isConv = !!(item && window.ZmItem && item.type === ZmItem.CONV);
+	var convN = isConv && item.numMsgs ? item.numMsgs : JtZbrAi.convSize(msg);
+	if (scope === "ask") {
+		var choices = [];
+		if (this._feature("verdict")) {
+			choices.push(["msg", isConv && convN > 1 ? this._t("chooseMsgNewest") : this._t("chooseMsg")]);
+			if (convN > 1) {
+				choices.push(["thread", this._t("chooseThread", { 0: convN })]);
+			}
+		}
+		if (this._feature("summary")) {
+			choices.push(["summary", convN > 1 ? this._t("chooseSummary", { 0: convN }) : this._t("chooseSummaryOne")]);
+		}
+		if (this._feature("translate")) {
+			choices.push(["translate", this._t("menuTranslate")]);
+		}
+		if (this._feature("reply")) {
+			choices.push(["reply", this._t("chooseReply")]);
+		}
+		if (choices.length === 1) {
+			scope = choices[0][0];
+		} else if (choices.length > 1) {
+			this._chooser(controller, button, choices);
+			return;
+		} else {
+			return;
+		}
+	}
+	var key = scope === "thread" ? "t:" + id : scope === "summary" ? "s:" + id : scope === "reply" ? "r:" + id
+		: scope === "translate" ? "x:" + id : id;
+	var st = this._state[key];
+	if (scope === "reply") {
+		if (!st) {
+			this._state[key] = { phase: "form", form: this._defaultForm() };
+		}
+	} else if (!st || (st.phase !== "running" && st.phase !== "done")) {
+		this._start(key);
+	}
+	st = this._state[key];
+	if (st && st.phase === "done" && st.hidden) {
+		st.hidden = false;
+		this._refresh(key);
+	}
+	// the message's bar is on screen (reading pane, conversation, tab): show the result there
+	var bars = document.querySelectorAll(".JtZbrAi");
+	for (var i = 0; i < bars.length; i++) {
+		if (bars[i].getAttribute("data-msg") === id && bars[i].offsetParent && !bars[i].getAttribute("data-dlg")) {
+			var target = key === id ? bars[i] : this._subBar(bars[i], key);
+			if (target.scrollIntoView) {
+				target.scrollIntoView({ block: "nearest" });
+			}
+			return;
+		}
+	}
+	this._dialog(key, msg, convN);
+};
+
+/* toolbar: the AI features for the selection */
+JtZbrAi.prototype._chooser = function(controller, button, choices) {
+	var m = new ZmPopupMenu(appCtxt.getShell());
+	for (var i = 0; i < choices.length; i++) {
+		var it = m.createMenuItem(Dwt.getNextId("JtZbrAiCh_"), { text: choices[i][1], image: "JtZbrAi-icon" });
+		it.addSelectionListener(new AjxListener(this, this._opAction, [controller, choices[i][0]]));
+	}
+	var x = 200, y = 120;
+	try {
+		var loc = Dwt.toWindow(button.getHtmlElement(), 0, 0);
+		x = loc.x;
+		y = loc.y + button.getSize().y;
+	} catch (e) {
+		// keep the default position
+	}
+	m.popup(0, x, y);
+};
+
+/* No bar on screen (reading pane off, or a conversation row): the same bar in a dialog. */
+JtZbrAi.prototype._dialog = function(key, msg, convN, title) {
+	var el = JtZbrAi.el;
+	var d = new DwtDialog({ parent: appCtxt.getShell(), title: AjxStringUtil.htmlEncode(title || this._t("dlgTitle")),
+		standardButtons: [DwtDialog.OK_BUTTON] });
+	var holder = Dwt.getNextId("JtZbrAiDlg_");
+	d.setContent("<div id='" + holder + "'></div>");
+	var box = document.getElementById(holder);
+	box.className = "JtZbrAi-dlg";
+	if (msg && msg.subject) {
+		box.appendChild(el("div", "JtZbrAi-dlgSubject", msg.subject));
+	}
+	var bar = document.createElement("div");
+	bar.className = "JtZbrAi";
+	bar.setAttribute("data-msg", key);
+	bar.setAttribute("data-dlg", "1");
+	bar.setAttribute("data-conv", String(convN || 1));
+	box.appendChild(bar);
+	this._render(bar, key);
+	d.setButtonListener(DwtDialog.OK_BUTTON, new AjxListener(this, function() {
+		d.popdown();
+		if (bar.parentNode) {
+			bar.parentNode.removeChild(bar);   // stops _refresh from updating a closed dialog
+		}
+		d.dispose();
+	}));
+	d.popup();
+	return d;
+};
+
+/* ---- compose window: "AI draft" -------------------------------------------------------------------------------------- */
+
+JtZbrAi.prototype._composeButton = function(toolbar, controller) {
+	if (toolbar.getOp(JtZbrAi.OP_COMPOSE)) {
+		return;
+	}
+	var b = toolbar.createOp(JtZbrAi.OP_COMPOSE, { text: this._t("btnCompose"), tooltip: this._t("btnComposeTip"),
+		image: "JtZbrAi-icon" });
+	b.addSelectionListener(new AjxListener(this, this._composeAction, [controller]));
+	this._composeOps.push(b);
+	b.setVisible(!this._info || this._feature("reply"));
+};
+
+JtZbrAi.prototype._composeAction = function(controller) {
+	var cv = controller._composeView;
+	// the message being replied to (_msg can be this reply's own auto-saved draft)
+	var orig = (cv && cv._origMsg) || (cv && cv._msg) || controller._msg;
+	var id = orig ? String(orig.id || "") : "";
+	var action = cv && cv._action;
+	var isReply = !window.ZmOperation || action === ZmOperation.REPLY || action === ZmOperation.REPLY_ALL;
+	if (!id || !JtZbrAi.ITEM_ID.test(id) || orig.isDraft || !isReply) {
+		appCtxt.setStatusMsg(this._t("replyOnly"), ZmStatusView.LEVEL_WARNING);
+		return;
+	}
+	var key = "c:" + id;
+	var st = this._state[key];
+	if (!st || st.phase === "running") {
+		st = st || { phase: "form", form: this._defaultForm() };
+		this._state[key] = st;
+	}
+	st.controller = controller;
+	this._dialog(key, orig, 1, this._t("btnCompose"));
+};
+
+/* the reply text at the top of the editor, above the quoted original */
+JtZbrAi.prototype._insertIntoCompose = function(controller, text) {
+	var cv = controller && controller._composeView;
+	var ed = cv && cv.getHtmlEditor && cv.getHtmlEditor();
+	if (!ed) {
+		return false;
+	}
+	var html = cv.getComposeMode && cv.getComposeMode() === Dwt.HTML;
+	var cur = ed.getContent() || "";
+	if (html) {
+		ed.setContent("<div>" + AjxStringUtil.htmlEncode(text).replace(/\n/g, "<br>") + "</div><br>" + cur);
+	} else {
+		ed.setContent(text + "\n\n" + cur);
+	}
+	return true;
+};
+
+/* open a saved draft in the compose window */
+JtZbrAi.prototype._openDraft = function(draftId) {
+	try {
+		var m = new ZmMailMsg(String(draftId));
+		m.load({ callback: new AjxCallback(this, function() {
+			AjxDispatcher.run("Compose", { action: ZmOperation.DRAFT, msg: m });
+		}) });
+	} catch (e) {
+		// the draft is in the Drafts folder either way
+	}
+};
+
+/* ---- jobs --------------------------------------------------------------------------------------------------------- */
+
+JtZbrAi.prototype._defaultForm = function() {
+	return { tone: "formal", replyLang: "auto", instruction: "" };
+};
+
+JtZbrAi.prototype._start = function(key) {
+	var me = this, kind = JtZbrAi.kind(key), old = this._state[key];
+	var st = { phase: "running", view: { progress: "queued", elapsed: 0 }, form: old && old.form, controller: old && old.controller };
+	this._state[key] = st;
+	this._refresh(key);
+	var body = { action: "submit", msgId: JtZbrAi.msgOf(key), lang: this._lang() };
+	if (kind === "v" || kind === "t") {
+		body.feature = "verdict";
+		body.scope = kind === "t" ? "thread" : "msg";
+	} else if (kind === "s") {
+		body.feature = "summary";
+	} else if (kind === "x") {
+		body.feature = "translate";
+		body.target = (st.form && st.form.target) || this._lang();
+	} else {
+		var f = st.form || this._defaultForm();
+		body.feature = "reply";
+		body.tone = f.tone;
+		body.replyLang = f.replyLang;
+		body.instruction = f.instruction;
+	}
+	this._api(body, function(status, data) {
+		if (me._state[key] !== st || st.phase !== "running") {
+			return;
+		}
+		if (status === 202 && data && data.job) {
+			st.job = data.job;
+			me._poll(key);
+		} else {
+			me._fail(key, data && data.error ? data.error : (status ? "internal" : "network"), 0);
+		}
+	});
+};
+
+JtZbrAi.prototype._poll = function(key) {
+	var me = this;
+	window.setTimeout(function() {
+		var st = me._state[key];
+		if (!st || st.phase !== "running" || !st.job) {
+			return;
+		}
+		me._api({ action: "poll", job: st.job }, function(status, data) {
+			var cur = me._state[key];
+			if (cur !== st || st.phase !== "running") {
+				return;   // cancelled or restarted meanwhile: this answer belongs to an old job
+			}
+			if (status !== 200 || !data) {
+				me._fail(key, data && data.error ? data.error : (status ? "internal" : "network"), 0);
+				return;
+			}
+			st.view = data;
+			if (data.state === "done") {
+				st.phase = "done";
+				st.result = data.result;
+				st.edited = null;
+			} else if (data.state === "error") {
+				me._fail(key, data.error || "internal", data.status || 0, data);
+				return;
+			} else if (data.state === "cancelled") {
+				st.phase = "cancelled";
+				st.byAdmin = !!data.byAdmin;
+			} else {
+				me._poll(key);
+			}
+			me._refresh(key);
+		});
+	}, JtZbrAi.POLL_MS);
+};
+
+JtZbrAi.prototype._cancel = function(key) {
+	var st = this._state[key];
+	if (!st) {
+		return;
+	}
+	var job = st.job;
+	st.phase = "cancelled";
+	this._refresh(key);
+	if (job) {
+		this._api({ action: "cancel", job: job }, function() { /* the result is "cancelled" either way */ });
+	}
+};
+
+JtZbrAi.prototype._fail = function(key, code, status, view) {
+	var st = this._state[key] || {};
+	st.phase = "error";
+	st.error = String(code);
+	st.status = status;
+	if (view) {
+		st.view = view;
+	}
+	this._state[key] = st;
+	this._refresh(key);
+};
+
+/* close an extra bar: its result is forgotten */
+JtZbrAi.prototype._close = function(key) {
+	var st = this._state[key];
+	if (st && st.phase === "running") {
+		this._cancel(key);
+	}
+	delete this._state[key];
+	var bars = document.querySelectorAll(".JtZbrAi");
+	for (var i = 0; i < bars.length; i++) {
+		if (bars[i].getAttribute("data-msg") === key && !bars[i].getAttribute("data-dlg")) {
+			bars[i].parentNode.removeChild(bars[i]);
+		}
+	}
+	this._refresh(JtZbrAi.msgOf(key));   // its button comes back on the message bar
+};
+
+/* Re-render every bar that shows this key (reading pane, separate window, conversation, dialog). */
+JtZbrAi.prototype._refresh = function(key) {
+	var bars = document.querySelectorAll(".JtZbrAi");
+	for (var i = 0; i < bars.length; i++) {
+		if (bars[i].getAttribute("data-msg") === key) {
+			this._render(bars[i], key);
+		}
+	}
+};
+
+/* ---- rendering (DOM + textContent only) ------------------------------------------------------------------------- */
+
+JtZbrAi.prototype._t = function(key, args) {
+	var s = this.getMessage(key);
+	if (!s || s === key) {
+		s = key;
+	}
+	if (args) {
+		s = s.replace(/\{([A-Za-z0-9_]+)\}/g, function(m, k) {
+			return args[k] !== undefined && args[k] !== null ? String(args[k]) : m;
+		});
+	}
+	return s;
+};
+
+JtZbrAi.el = function(tag, cls, text) {
+	var e = document.createElement(tag);
+	if (cls) {
+		e.className = cls;
+	}
+	if (text !== undefined && text !== null) {
+		e.textContent = String(text);
+	}
+	return e;
+};
+
+/* bordered button with an icon (like the jt-zbr-pmg info bar) */
+JtZbrAi.prototype._button = function(cls, label, title, onclick, icon) {
+	var b = JtZbrAi.el("button", "JtZbrAi-btn " + cls);
+	if (icon) {
+		b.appendChild(JtZbrAi.el("span", "JtZbrAi-ico JtZbrAi-ico-" + icon));
+	}
+	b.appendChild(JtZbrAi.el("span", "JtZbrAi-btnText", label));
+	b.type = "button";
+	if (title) {
+		b.title = title;
+	}
+	b.onclick = onclick;
+	return b;
+};
+
+JtZbrAi.prototype._errorText = function(st) {
+	var msg = this._t("e_" + st.error);
+	if (msg === "e_" + st.error) {
+		msg = this._t("e_internal");
+	}
+	return st.status ? msg + " " + this._t("e_status", { 0: st.status }) : msg;
+};
+
+JtZbrAi.prototype._stepText = function(v, kind) {
+	var lv = v.live || {};
+	if (v.progress === "part") {
+		return this._t("stepPart", { 0: v.part || 1, 1: v.parts || 1, 2: v.elapsed || 0 });
+	}
+	return v.progress === "thinking" ? this._t("stepThinking", { 0: v.elapsed || 0, 1: lv.think || 0 })
+		: v.progress === "writing" ? this._t("stepWriting", { 0: v.elapsed || 0, 1: (lv.think || 0) + (lv.answer || 0) })
+		: v.progress === "waiting_model" ? this._t("stepWaitingModel", { 0: v.elapsed || 0 })
+		: v.progress === "reading" ? this._t(kind === "s" || kind === "t" ? "stepReadingThread" : "stepReading")
+		: v.progress === "checking" ? this._t("stepChecking")
+		: v.progress === "running" ? this._t("stepRunning") : this._t("stepQueued");
+};
+
+JtZbrAi.prototype._render = function(bar, key) {
+	var me = this, el = JtZbrAi.el, st = this._state[key], kind = JtZbrAi.kind(key), id = JtZbrAi.msgOf(key);
+	while (bar.firstChild) {
+		bar.removeChild(bar.firstChild);
+	}
+	var phase = st ? st.phase : "idle";
+	var r = (st && st.result) || {};
+	var convN = parseInt(bar.getAttribute("data-conv") || "1", 10) || 1;
+	if (r.thread && r.thread.total) {
+		convN = r.thread.total;
+	}
+	var verdictKind = kind === "v" || kind === "t";
+	bar.className = "JtZbrAi JtZbrAi-" + phase + " JtZbrAi-k-" + kind + (kind === "t" ? " JtZbrAi-thread" : "")
+		+ (verdictKind && r.verdict ? " JtZbrAi-r-" + r.verdict : "");
+
+	var row = el("div", "JtZbrAi-row");
+	var brand = el("span", "JtZbrAi-brand");
+	brand.appendChild(el("span", "JtZbrAi-logo"));
+	var title = kind === "t" ? this._t("barTitleThread", { 0: convN })
+		: kind === "s" ? this._t(convN > 1 ? "barTitleSummary" : "barTitleSummaryOne", { 0: convN })
+		: kind === "r" || kind === "c" ? this._t("barTitleReply") : kind === "x" ? this._t("barTitleTranslate") : this._t("barTitle");
+	brand.appendChild(document.createTextNode(title));
+	row.appendChild(brand);
+	var actions = el("span", "JtZbrAi-actions");   // buttons on the right, as in the jt-zbr-pmg info bar
+	var model = function() {
+		row.appendChild(el("span", "JtZbrAi-model", me._t("modelTag", { 0: r.model || (st.view || {}).model || "?" })));
+	};
+	var collapse = function() {
+		actions.appendChild(me._button("", me._t("btnCollapse"), null, function() { st.hidden = true; me._refresh(key); }, "collapse"));
+	};
+	var expand = function() { st.hidden = false; me._refresh(key); };
+
+	if (phase === "running") {
+		row.appendChild(el("span", "JtZbrAi-spin"));
+		var v = st.view || {};
+		row.appendChild(el("span", "JtZbrAi-step", this._stepText(v, kind)));
+		if (v.progress === "waiting_model" && (v.elapsed || 0) >= JtZbrAi.LONG_WAIT_S) {
+			row.appendChild(el("span", "JtZbrAi-hint", this._t("stepWaitingLong")));
+		}
+		actions.appendChild(this._button("", this._t("btnCancel"), null, function() { me._cancel(key); }, "cancel"));
+	} else if (phase === "done") {
+		if (verdictKind) {
+			if (st.hidden) {
+				row.appendChild(this._button("JtZbrAi-pill JtZbrAi-pill-" + r.verdict, this._t("verdict_" + r.verdict), this._t("btnExpand"), expand));
+			} else {
+				row.appendChild(el("span", "JtZbrAi-pill JtZbrAi-pill-" + r.verdict, this._t("verdict_" + r.verdict)));
+			}
+		}
+		model();
+		if (r.cached) {
+			row.appendChild(el("span", "JtZbrAi-hint", this._t("cachedNote")));
+		}
+		if (st.notice) {
+			row.appendChild(el("span", "JtZbrAi-ok", st.notice));
+		}
+		if (!st.hidden) {
+			var again = kind === "s" ? "btnAgainSummary" : kind === "r" || kind === "c" ? "btnAgainReply" : kind === "x" ? "btnAgainTranslate" : "btnAgain";
+			actions.appendChild(this._button("", this._t(again), null, function() {
+				if (kind === "r" || kind === "c") {
+					st.phase = "form";   // change the options, then generate again
+					me._refresh(key);
+				} else {
+					me._start(key);
+				}
+			}, "again"));
+			collapse();
+		} else {
+			actions.appendChild(this._button("", this._t("btnExpand"), null, expand, "expand"));
+		}
+	} else if (verdictKind || kind === "s" || kind === "x") {
+		if (kind !== "v" || this._feature("verdict")) {
+			var main = kind === "t" ? ["btnThread", "btnThreadTip"] : kind === "s" ? ["btnSummaryGo", "btnSummaryTip"]
+				: kind === "x" ? ["btnTranslateGo", "btnTranslateTip"] : ["btnVerdict", "btnVerdictTip"];
+			actions.appendChild(this._button("JtZbrAi-btn-main", this._t(main[0], { 0: convN }), this._t(main[1]), function() { me._start(key); }, "ai"));
+		}
+	}
+	if (phase === "cancelled") {
+		row.appendChild(el("span", "JtZbrAi-hint", this._t(st.byAdmin ? "cancelledByAdmin" : "cancelled")));
+	}
+	if (phase === "error") {
+		row.appendChild(el("span", "JtZbrAi-error", this._errorText(st)));
+	}
+	if (kind === "v" && this._info && this._info.version && this._info.version !== JtZbrAi.VERSION) {
+		row.appendChild(el("span", "JtZbrAi-hint", this._t("reload")));
+	}
+	// the message bar offers the other features; each result gets its own bar below
+	if (kind === "v" && !bar.getAttribute("data-dlg")) {
+		var open = function(k) {
+			return function() {
+				if (k === "r") {
+					me._state["r:" + id] = { phase: "form", form: me._defaultForm() };
+				}
+				if (k === "x") {
+					me._state["x:" + id] = { phase: "idle", form: { target: me._lang() } };
+				}
+				me._subBar(bar, k + ":" + id);
+				if (k !== "r") {
+					me._start(k + ":" + id);
+				} else {
+					me._refresh("r:" + id);
+				}
+				me._render(bar, key);
+			};
+		};
+		if (this._feature("verdict") && convN > 1 && !this._state["t:" + id]) {
+			actions.appendChild(this._button("", this._t("btnThread", { 0: convN }), this._t("btnThreadTip"), open("t"), "ai"));
+		}
+		if (this._feature("summary") && !this._state["s:" + id]) {
+			actions.appendChild(this._button("", this._t("btnSummary"), this._t("btnSummaryTip"), open("s"), "summary"));
+		}
+		if (this._feature("translate") && !this._state["x:" + id]) {
+			actions.appendChild(this._button("", this._t("btnTranslate"), this._t("btnTranslateTip"), open("x"), "translate"));
+		}
+		if (this._feature("reply") && !this._state["r:" + id]) {
+			actions.appendChild(this._button("", this._t("btnReply"), this._t("btnReplyTip"), open("r"), "reply"));
+		}
+	}
+	if (kind !== "v" && !bar.getAttribute("data-dlg")) {
+		actions.appendChild(this._button("", this._t("btnClose"), null, function() { me._close(key); }, "close"));
+	}
+	row.appendChild(actions);
+	bar.appendChild(row);
+
+	if (phase === "running" && st.view && st.view.live && st.view.live.preview) {
+		var pv = el("div", "JtZbrAi-live");
+		pv.appendChild(el("div", "JtZbrAi-liveLabel", this._t("liveLabel")));
+		pv.appendChild(el("div", "JtZbrAi-liveText", st.view.live.preview));
+		bar.appendChild(pv);
+	}
+	if ((kind === "r" || kind === "c") && (phase === "form" || phase === "error" || phase === "cancelled")) {
+		bar.appendChild(this._replyForm(key, st));
+	}
+	if (kind === "x" && phase !== "running" && !(st && st.hidden)) {
+		bar.appendChild(this._translateTarget(key, st));
+	}
+	if (phase === "done" && !st.hidden && st.result) {
+		bar.appendChild(verdictKind ? this._resultBody(r, st.view || {}) : kind === "s" ? this._summaryBody(r, st.view || {})
+			: kind === "x" ? this._translateBody(key, st) : this._replyBody(key, st));
+	}
+};
+
+/* "#12 Name" for a point of a thread result; the full sender and date as tooltip */
+JtZbrAi.prototype._msgChip = function(r, no, withName) {
+	var m = null, list = (r.thread && r.thread.messages) || [];
+	for (var i = 0; i < list.length; i++) {
+		if (list[i].no === no) {
+			m = list[i];
+			break;
+		}
+	}
+	var who = m ? (m.name || m.from || "") : "";
+	var chip = JtZbrAi.el("span", "JtZbrAi-fmsg", this._t("msgNo", { 0: no }) + (withName && who ? " " + who : ""));
+	if (m) {
+		chip.title = (m.name ? m.name + " <" + m.from + ">" : m.from) + (m.date ? "  " + m.date : "");
+	}
+	return chip;
+};
+
+JtZbrAi.prototype._foot = function(r, view, disclaimerKey) {
+	var el = JtZbrAi.el;
+	var tokens = (view.inTokens || 0) + (view.outTokens || 0);
+	var foot = el("div", "JtZbrAi-foot");
+	foot.appendChild(el("span", "JtZbrAi-meta", this._t("meta", { 0: r.model || view.model || "?", 1: r.seconds || view.elapsed || 0, 2: tokens })));
+	foot.appendChild(el("span", "JtZbrAi-disclaimer", this._t(disclaimerKey)));
+	var src = el("a", "JtZbrAi-src", "AGPL-3.0");
+	src.href = JtZbrAi.SOURCE_URL;
+	src.target = "_blank";
+	src.rel = "noopener noreferrer";
+	src.title = this._t("projectSite");
+	foot.appendChild(src);
+	return foot;
+};
+
+JtZbrAi.prototype._resultBody = function(r, view) {
+	var el = JtZbrAi.el, me = this;
+	var box = el("div", "JtZbrAi-body");
+	if (r.raisedByRules) {
+		box.appendChild(el("div", "JtZbrAi-note", this._t("raisedByRules")));
+	}
+	// 1. fixed checks (program): one compact section; findings flow into two columns on wide screens
+	var rules = el("div", "JtZbrAi-sec");
+	var findings = r.findings || [];
+	var rh = el("div", "JtZbrAi-hrow");
+	rh.appendChild(el("span", "JtZbrAi-h", this._t("rulesTitle")));
+	if (!findings.length) {
+		rh.appendChild(el("span", "JtZbrAi-muted", this._t("rulesNone")));
+	}
+	rules.appendChild(rh);
+	if (findings.length) {
+		var ul = el("ul", "JtZbrAi-findings");
+		var order = { high: 0, warn: 1, info: 2 };
+		findings.slice().sort(function(a, b) { return (a.level in order ? order[a.level] : 3) - (b.level in order ? order[b.level] : 3); }).forEach(function(f) {
+			var li = el("li", "JtZbrAi-f JtZbrAi-f-" + f.level);
+			li.appendChild(el("span", "JtZbrAi-lvl JtZbrAi-lvl-" + f.level, me._t("lvl_" + f.level)));
+			if (f.msg) {   // thread: which message
+				li.appendChild(me._msgChip(r, f.msg, true));
+			}
+			var text = me._t("f_" + f.id, f.args || {});
+			text = (text === "f_" + f.id ? f.id : text) + (f.args && f.args.quoted ? " " + me._t("inQuote") : "");
+			li.appendChild(el("span", "JtZbrAi-ftext", text));
+			ul.appendChild(li);
+		});
+		rules.appendChild(ul);
+	}
+	box.appendChild(rules);
+
+	// 2. AI assessment, full width below
+	var ai = r.ai || {};
+	var col = el("div", "JtZbrAi-sec");
+	var ah = el("div", "JtZbrAi-hrow");
+	ah.appendChild(el("span", "JtZbrAi-h", this._t("aiTitle")));
+	ah.appendChild(el("span", "JtZbrAi-aiv JtZbrAi-aiv-" + ai.verdict,
+		this._t("aiVerdict", { 0: this._t("verdict_" + ai.verdict), 1: this._t("conf_" + ai.confidence) })));
+	col.appendChild(ah);
+	if (ai.reasons && ai.reasons.length) {
+		var rl = el("ul", "JtZbrAi-reasons");
+		ai.reasons.forEach(function(x) { rl.appendChild(el("li", null, x)); });
+		col.appendChild(rl);
+	}
+	if (ai.advice) {
+		var adv = el("div", "JtZbrAi-advice");
+		adv.appendChild(el("b", null, this._t("aiAdvice") + " "));
+		adv.appendChild(document.createTextNode(ai.advice));
+		col.appendChild(adv);
+	}
+	if (ai.removed) {
+		col.appendChild(el("div", "JtZbrAi-muted", this._t("aiRemoved", { 0: ai.removed })));
+	}
+	// what the AI read: the newly written part; quoted history only as an excerpt; the rules always check everything
+	if (r.thread) {
+		col.appendChild(el("div", "JtZbrAi-muted", this._t("coverThread", { 0: r.thread.total, 1: r.thread.aiRead })));
+	} else if (r.quotedChars) {
+		col.appendChild(el("div", "JtZbrAi-muted", this._t("coverQuoted", { 0: r.quotedChars })));
+	}
+	if (r.textTruncated) {
+		col.appendChild(el("div", "JtZbrAi-muted", this._t("coverTruncated", { 0: r.textSent, 1: r.textChars })));
+	}
+	if (r.linksTotal) {
+		col.appendChild(el("div", "JtZbrAi-muted", this._t("coverLinks", { 0: r.linksTotal })));
+	}
+	box.appendChild(col);
+	box.appendChild(this._foot(r, view, "disclaimer"));
+	return box;
+};
+
+JtZbrAi.prototype._summaryBody = function(r, view) {
+	var el = JtZbrAi.el, me = this, s = r.summary || {};
+	var box = el("div", "JtZbrAi-body");
+	if (s.overview) {
+		box.appendChild(el("div", "JtZbrAi-overview", s.overview));
+	}
+	var sections = [["decisions", "sum_decisions"], ["open_questions", "sum_open_questions"], ["actions", "sum_actions"], ["deadlines", "sum_deadlines"]];
+	var any = false;
+	sections.forEach(function(sec) {
+		var list = s[sec[0]] || [];
+		if (!list.length) {
+			return;
+		}
+		any = true;
+		var part = el("div", "JtZbrAi-sec");
+		part.appendChild(el("div", "JtZbrAi-h", me._t(sec[1])));
+		var ul = el("ul", "JtZbrAi-points");
+		list.forEach(function(it) {
+			var li = el("li");
+			var text = sec[0] === "actions" ? (it.who ? (it.who === "you" ? me._t("whoYou") : it.who) + me._t("colon") : "") + it.what + (it.due ? " " + me._t("dueTag", { 0: it.due }) : "")
+				: sec[0] === "deadlines" ? it.date + me._t("colon") + it.what : it.text;
+			li.appendChild(el("span", null, text));
+			(it.msgs || []).forEach(function(no) {
+				li.appendChild(document.createTextNode(" "));
+				li.appendChild(me._msgChip(r, no, false));
+			});
+			ul.appendChild(li);
+		});
+		part.appendChild(ul);
+		box.appendChild(part);
+	});
+	if (!s.overview && !any) {
+		box.appendChild(el("div", "JtZbrAi-muted", this._t("sum_none")));
+	}
+	var th = r.thread || {};
+	var cover = el("div", "JtZbrAi-muted", this._t(th.total > 1 ? "coverSummary" : "coverSummaryOne", { 0: th.total || 1, 1: th.read || th.total || 1 }));
+	box.appendChild(cover);
+	if (th.parts > 1) {
+		box.appendChild(el("div", "JtZbrAi-muted", this._t("coverParts", { 0: th.parts })));
+	}
+	if (r.removed) {
+		box.appendChild(el("div", "JtZbrAi-muted", this._t("sumRemoved", { 0: r.removed })));
+	}
+	box.appendChild(this._foot(r, view, "sumDisclaimer"));
+	return box;
+};
+
+JtZbrAi.TARGETS = ["zh_TW", "en", "ja", "ko", "zh_CN", "vi", "th", "id", "de", "fr", "es"];
+
+/* translation: the target language (changing it translates again) */
+JtZbrAi.prototype._translateTarget = function(key, st) {
+	var el = JtZbrAi.el, me = this;
+	st = st || (this._state[key] = { phase: "idle" });
+	var f = st.form = st.form || { target: this._lang() };
+	var row = el("div", "JtZbrAi-formRow JtZbrAi-target");
+	var l = el("label", "JtZbrAi-field");
+	l.appendChild(el("span", null, this._t("translateTo")));
+	var s = el("select");
+	JtZbrAi.TARGETS.forEach(function(c) {
+		var o = el("option", null, me._t("lang_" + c));
+		o.value = c;
+		if (c === f.target) {
+			o.selected = true;
+		}
+		s.appendChild(o);
+	});
+	s.onchange = function() {
+		f.target = s.value;
+		if (st.phase === "done") {
+			me._start(key);   // another language: translate again
+		}
+	};
+	l.appendChild(s);
+	row.appendChild(l);
+	return row;
+};
+
+JtZbrAi.prototype._translateBody = function(key, st) {
+	var el = JtZbrAi.el, me = this, r = st.result || {};
+	var box = el("div", "JtZbrAi-body");
+	if (r.subject) {
+		box.appendChild(el("div", "JtZbrAi-trSubject", r.subject));
+	}
+	var text = el("div", "JtZbrAi-trText", r.text || "");
+	box.appendChild(text);
+	if (r.source) {
+		box.appendChild(el("div", "JtZbrAi-muted", this._t("trSource", { 0: r.source })));
+	}
+	if (r.truncated) {
+		box.appendChild(el("div", "JtZbrAi-muted", this._t("trTruncated")));
+	}
+	if (r.removed) {
+		box.appendChild(el("div", "JtZbrAi-muted", this._t("trRemoved", { 0: r.removed })));
+	}
+	var row = el("div", "JtZbrAi-formRow");
+	row.appendChild(this._button("", this._t("btnCopy"), null, function() {
+		var v = (r.subject ? r.subject + "\n\n" : "") + (r.text || "");
+		var done = function() { st.notice = me._t("copied"); me._refresh(key); };
+		if (navigator.clipboard && navigator.clipboard.writeText) {
+			navigator.clipboard.writeText(v).then(done, function() {});
+		}
+	}, "copy"));
+	box.appendChild(row);
+	box.appendChild(this._foot(r, st.view || {}, "trDisclaimer"));
+	return box;
+};
+
+/* reply options: tone, language, the user's instruction */
+JtZbrAi.prototype._replyForm = function(key, st) {
+	var el = JtZbrAi.el, me = this;
+	var f = st.form = st.form || this._defaultForm();
+	var box = el("div", "JtZbrAi-body JtZbrAi-form");
+	var line = el("div", "JtZbrAi-formRow");
+	var sel = function(label, name, values) {
+		var s = el("select");
+		values.forEach(function(v) {
+			var o = el("option", null, me._t(v[1]));
+			o.value = v[0];
+			if (f[name] === v[0]) {
+				o.selected = true;
+			}
+			s.appendChild(o);
+		});
+		s.onchange = function() { f[name] = s.value; };
+		var l = el("label", "JtZbrAi-field");
+		l.appendChild(el("span", null, me._t(label)));
+		l.appendChild(s);
+		line.appendChild(l);
+	};
+	sel("tone", "tone", [["formal", "tone_formal"], ["friendly", "tone_friendly"], ["concise", "tone_concise"]]);
+	sel("replyLang", "replyLang", [["auto", "rl_auto"], ["zh_TW", "rl_zh_TW"], ["en", "rl_en"], ["ja", "rl_ja"]]);
+	box.appendChild(line);
+	var ta = el("textarea", "JtZbrAi-instr");
+	ta.maxLength = 500;
+	ta.rows = 2;
+	ta.placeholder = this._t("instructionPh");
+	ta.value = f.instruction || "";
+	ta.oninput = function() { f.instruction = ta.value; };
+	var l2 = el("label", "JtZbrAi-field JtZbrAi-fieldWide");
+	l2.appendChild(el("span", null, this._t("instruction")));
+	l2.appendChild(ta);
+	box.appendChild(l2);
+	var go = el("div", "JtZbrAi-formRow");
+	go.appendChild(this._button("JtZbrAi-btn-main", this._t("btnGenerate"), null, function() {
+		f.instruction = ta.value;
+		me._start(key);
+	}, "ai"));
+	box.appendChild(go);
+	return box;
+};
+
+/* the reply text, editable; then save as a draft (reading view) or put into the mail (compose window) */
+JtZbrAi.prototype._replyBody = function(key, st) {
+	var el = JtZbrAi.el, me = this, r = st.result || {};
+	var box = el("div", "JtZbrAi-body");
+	var ta = el("textarea", "JtZbrAi-draft");
+	ta.rows = Math.min(18, Math.max(6, String(r.body || "").split("\n").length + 1));
+	ta.value = st.edited !== null && st.edited !== undefined ? st.edited : (r.body || "");
+	ta.oninput = function() { st.edited = ta.value; };
+	box.appendChild(ta);
+	if (r.removed) {
+		box.appendChild(el("div", "JtZbrAi-muted", this._t("replyRemoved", { 0: r.removed })));
+	}
+	var row = el("div", "JtZbrAi-formRow");
+	var notice = function(text) {
+		st.notice = text;
+		me._refresh(key);
+	};
+	if (JtZbrAi.kind(key) === "c") {
+		row.appendChild(this._button("JtZbrAi-btn-main", this._t("btnInsert"), null, function() {
+			if (me._insertIntoCompose(st.controller, ta.value)) {
+				notice(me._t("inserted"));
+			}
+		}, "reply"));
+	} else {
+		var save = function(all) {
+			return function() {
+				me._api({ action: "draft", msgId: JtZbrAi.msgOf(key), body: ta.value, all: all }, function(status, data) {
+					if (status === 200 && data && data.draftId) {
+						notice(me._t("savedDraft"));
+						me._openDraft(data.draftId);
+					} else {
+						st.notice = null;
+						appCtxt.setStatusMsg(me._t("e_" + ((data && data.error) || "internal")), ZmStatusView.LEVEL_WARNING);
+					}
+				});
+			};
+		};
+		row.appendChild(this._button("JtZbrAi-btn-main", this._t("btnSaveDraft"), this._t("btnSaveDraftTip"), save(false), "reply"));
+		row.appendChild(this._button("", this._t("btnSaveDraftAll"), this._t("btnSaveDraftTip"), save(true), "reply"));
+	}
+	row.appendChild(this._button("", this._t("btnCopy"), null, function() {
+		ta.focus();
+		ta.select();
+		try {
+			if (document.execCommand("copy")) {
+				notice(me._t("copied"));
+			}
+		} catch (e) {
+			// selected: the user can copy it
+		}
+	}, "copy"));
+	box.appendChild(row);
+	box.appendChild(this._foot(r, st.view || {}, "replyDisclaimer"));
+	return box;
+};

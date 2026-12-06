@@ -1,0 +1,216 @@
+#!/bin/bash
+# jt-zbr-ai installer @VERSION@ - https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-ai
+#
+# AI assistant for Zimbra mail (check: safe / suspicious / malicious, thread summary, reply draft), using an AI server
+# the administrator sets up (local Ollama, or any OpenAI-compatible server). Downloads the release package, verifies its SHA-256, then
+# installs on THIS mailbox server: the server extension, the Administration Console settings page
+# (Home > Configure > jt-zbr-ai), the Classic web client zimlet and, where the Modern web client exists, its zimlet.
+# With several mailbox servers, run it on each of them.
+#
+#   Install / upgrade:  bash jt-zbr-ai-install.sh [--cos <name> ... | --all-cos] [--yes] [--no-restart] [--no-modern]
+#     The user zimlet is enabled only for the COS you name (none on a first install without --cos / --all-cos);
+#     an upgrade keeps the current COS selection unless you name COS again.
+#     After installing, set up the AI server in the Administration Console: Home > Configure > jt-zbr-ai.
+#
+#   Uninstall:          bash jt-zbr-ai-install.sh --uninstall [--purge]
+#     Settings are kept in /opt/zimbra/conf/jt-zbr-ai/settings.json (API keys encrypted) and come back on a later
+#     install; --purge deletes them.
+#
+# Options:  --package <file>   use a local package instead of downloading
+#           --yes              restart mailboxd without asking (needed when the extension or settings page changed)
+#           --no-restart       do not restart mailboxd (do it later yourself)
+#           --no-modern        Classic web client only
+#           -h, --help
+set -euo pipefail
+
+VERSION="@VERSION@"
+PKG_SHA256="@SHA256@"
+PKG_URL="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v${VERSION}/jt-zbr-ai-${VERSION}.tar.gz"
+
+say()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[33mWARNING:\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+COS_LIST=(); ALL_COS=0; YES=0; NO_RESTART=0; NO_MODERN=0; PACKAGE=""; UNINSTALL=0; PURGE=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --cos)        COS_LIST+=("${2:?}"); shift 2 ;;
+        --all-cos)    ALL_COS=1; shift ;;
+        --no-modern)  NO_MODERN=1; shift ;;
+        --yes|-y)     YES=1; shift ;;
+        --no-restart) NO_RESTART=1; shift ;;
+        --package)    PACKAGE="${2:?}"; shift 2 ;;
+        --uninstall)  UNINSTALL=1; shift ;;
+        --purge)      PURGE=1; shift ;;
+        -h|--help)    usage 0 ;;
+        *) die "unknown option: $1 (see --help)" ;;
+    esac
+done
+for c in "${COS_LIST[@]}"; do [[ "$c" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || die "--cos: invalid value '$c'"; done
+
+[ "$(id -u)" -eq 0 ] || die "run as root"
+[ -x /opt/zimbra/bin/zmcontrol ] || die "this is not a Zimbra server"
+zm() { su - zimbra -c "$*"; }
+[ -d /opt/zimbra/lib/ext ] && zm "zmprov -l gs \$(zmhostname) zimbraServiceEnabled" | grep -q 'zimbraServiceEnabled: mailbox' \
+    || die "this Zimbra server does not run the mailbox service - run the installer on the mailbox server(s)"
+
+ZB=/opt/zimbra
+EXT=$ZB/lib/ext/jt-zbr-ai
+CONF=$ZB/conf/jt-zbr-ai
+DEPLOYED=$ZB/zimlets-deployed
+PENDING=$CONF/.restart-pending   # new files installed, mailboxd not restarted yet (survives an aborted run)
+
+restart_mailboxd() {   # restart_mailboxd <reason>
+    if [ "$NO_RESTART" = 1 ]; then
+        warn "restart mailboxd later ($1):  su - zimbra -c 'zmmailboxdctl restart'"; return
+    fi
+    local ans=y
+    if [ "$YES" != 1 ]; then
+        read -r -p "Restart mailboxd now ($1)? Webmail, IMAP and ActiveSync stop for 1-2 minutes. [y/N] " ans </dev/tty || ans=n
+    fi
+    if [[ "$ans" =~ ^[Yy] ]]; then say "Restarting mailboxd"; zm "zmmailboxdctl restart" >/dev/null && rm -f "$PENDING"
+    else warn "restart mailboxd later ($1):  su - zimbra -c 'zmmailboxdctl restart'"; fi
+}
+deployed() { zm "zmzimletctl listZimlets" 2>/dev/null | grep -qw "$1"; }
+
+# ---------------------------------------------------------------- uninstall
+if [ "$UNINSTALL" = 1 ]; then
+    say "Removing jt-zbr-ai from $(zm zmhostname)"
+    if [ -f "$CONF/settings.json" ]; then say "Settings backup: $CONF/settings.json"; fi
+    for z in jt_zbr_ai jt_zbr_ai_modern jt_zbr_ai_admin; do
+        if deployed "$z"; then zm "zmzimletctl undeploy $z" >/dev/null 2>&1 && say "Zimlet $z removed" || warn "could not remove zimlet $z"; fi
+    done
+    zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+    if [ -d "$EXT" ]; then
+        rm -rf "$EXT"
+        say "Extension removed"
+        restart_mailboxd "to unload the extension"
+    fi
+    if [ "$PURGE" = 1 ]; then rm -rf "$CONF"; say "Settings backup deleted"
+    elif [ -d "$CONF" ]; then say "Kept $CONF (settings come back on a later install; --purge deletes them)"; fi
+    say "Done. Users no longer see the AI bar after reloading the web client."
+    exit 0
+fi
+
+# ---------------------------------------------------------------- package
+WORK=$(mktemp -d /tmp/jt-zbr-ai-install.XXXXXX)
+trap 'rm -rf "$WORK"' EXIT
+chmod 755 "$WORK"
+if [ -z "$PACKAGE" ]; then
+    say "Downloading jt-zbr-ai $VERSION"
+    curl -fsSL -o "$WORK/pkg.tar.gz" "$PKG_URL" || die "download failed: $PKG_URL"
+else   # a local file: check and extract our own copy, not a path someone could swap
+    cp -- "$PACKAGE" "$WORK/pkg.tar.gz" || die "cannot read $PACKAGE"
+fi
+echo "$PKG_SHA256  $WORK/pkg.tar.gz" | sha256sum -c --quiet - 2>/dev/null || die "SHA-256 mismatch for the package - not installing"
+tar xzf "$WORK/pkg.tar.gz" -C "$WORK"
+PKG="$WORK/jt-zbr-ai-$VERSION"
+[ -f "$PKG/VERSION" ] || die "unexpected package layout"
+chmod -R a+rX "$PKG"
+say "Zimbra server: $(zm zmhostname)"
+
+# Content of a jar / zip without timestamps: an unchanged build gives the same value.
+content() {  # content <zip> [name-regex]
+    python3 - "$@" <<'PY'
+import hashlib, re, sys, zipfile
+h = hashlib.sha256()
+pat = re.compile(sys.argv[2]) if len(sys.argv) > 2 else None
+with zipfile.ZipFile(sys.argv[1]) as z:
+    for n in sorted(z.namelist()):
+        if n.endswith('/') or (pat and not pat.search(n)) or n == 'META-INF/MANIFEST.MF':
+            continue
+        h.update(n.encode() + b'\0' + z.read(n) + b'\0')
+print(h.hexdigest())
+PY
+}
+dircontent() {  # dircontent <dir> <name-regex>: the same value for the deployed files of a zimlet
+    python3 - "$@" <<'PY'
+import hashlib, os, re, sys
+h = hashlib.sha256()
+d, pat = sys.argv[1], re.compile(sys.argv[2])
+if os.path.isdir(d):
+    for n in sorted(os.listdir(d)):
+        p = os.path.join(d, n)
+        if os.path.isfile(p) and pat.search(n):
+            h.update(n.encode() + b'\0' + open(p, 'rb').read() + b'\0')
+print(h.hexdigest())
+PY
+}
+NEED_RESTART=0; WHY=""
+# $CONF is inside a directory owned by zimbra: never follow a planted symlink as root
+for p in "$CONF" "$PENDING"; do [ -L "$p" ] && die "$p is a symbolic link - refusing to continue (check the server)"; done
+install -d -o zimbra -g zimbra -m 0700 "$CONF"
+if [ -f "$PENDING" ]; then NEED_RESTART=1; WHY="the previous installation was not restarted yet"; fi
+
+# --- extension (replaced only when its classes changed)
+install -d -o zimbra -g zimbra -m 0755 "$EXT"
+if [ ! -f "$EXT/jt-zbr-ai.jar" ] || [ "$(content "$PKG/zimbra/jt-zbr-ai.jar")" != "$(content "$EXT/jt-zbr-ai.jar")" ]; then
+    touch "$PENDING"
+    install -o zimbra -g zimbra -m 0644 "$PKG/zimbra/jt-zbr-ai.jar" "$EXT/jt-zbr-ai.jar"
+    NEED_RESTART=1; WHY="to load the new extension"
+    say "Installed the extension"
+else
+    say "Extension unchanged"
+fi
+
+# --- Administration Console settings page. Settings live in its LDAP entry and survive a redeploy.
+# The console caches zimlet scripts until mailboxd restarts, so a changed page needs a restart.
+cp "$PKG/zimbra/jt_zbr_ai_admin.zip" "$WORK/"; chmod 0644 "$WORK/jt_zbr_ai_admin.zip"
+ADMIN_RE='\.(js|properties)$'
+if [ "$(content "$WORK/jt_zbr_ai_admin.zip" "$ADMIN_RE")" != "$(dircontent "$DEPLOYED/jt_zbr_ai_admin" "$ADMIN_RE")" ]; then
+    touch "$PENDING"
+    NEED_RESTART=1; WHY="${WHY:-for the new Administration Console page}"
+fi
+zm "zmzimletctl deploy $WORK/jt_zbr_ai_admin.zip" >/dev/null 2>&1 || die "settings page (admin zimlet) deployment failed"
+ALLCOS=$(zm "zmprov -l gac")
+for c in $ALLCOS; do   # an admin zimlet belongs to no user COS
+    for v in $(zm "zmprov -l gc $c zimbraZimletAvailableZimlets" | sed -n -E 's/^zimbraZimletAvailableZimlets: ([+!-]?jt_zbr_ai_admin)$/\1/p'); do
+        zm "zmprov mc $c -zimbraZimletAvailableZimlets '$v'" >/dev/null 2>&1 || warn "could not remove the settings page from COS $c"
+    done
+done
+say "Settings page installed (Administration Console: Home > Configure > jt-zbr-ai)"
+
+# --- Classic web client zimlet (deploy enables it in COS default, so restore / apply the COS selection afterwards)
+had_cos() { zm "zmprov -l gc $1 zimbraZimletAvailableZimlets" | grep -Eq "[+!-]?${2:-jt_zbr_ai}\$"; }   # had_cos <cos> [zimlet]
+FIRST=1; deployed jt_zbr_ai && FIRST=0
+BEFORE=(); if [ $FIRST = 0 ]; then for c in $ALLCOS; do had_cos "$c" && BEFORE+=("$c"); done; fi
+cp "$PKG/zimbra/jt_zbr_ai.zip" "$WORK/"; chmod 0644 "$WORK/jt_zbr_ai.zip"
+zm "zmzimletctl deploy $WORK/jt_zbr_ai.zip" >/dev/null 2>&1 || die "zimlet deployment failed"
+if [ "$ALL_COS" = 1 ]; then WANT=($ALLCOS)
+elif [ ${#COS_LIST[@]} -gt 0 ]; then WANT=("${COS_LIST[@]}")
+else WANT=("${BEFORE[@]}"); fi
+for w in "${WANT[@]}"; do echo "$ALLCOS" | grep -qx "$w" || die "no such COS: $w"; done
+apply_cos() {  # apply_cos <zimlet>
+    local c on w
+    for c in $ALLCOS; do
+        on=0; for w in "${WANT[@]}"; do [ "$w" = "$c" ] && on=1; done
+        if [ $on = 1 ]; then had_cos "$c" "$1" || zm "zmprov mc $c +zimbraZimletAvailableZimlets +$1"
+        else had_cos "$c" "$1" && zm "zmprov mc $c -zimbraZimletAvailableZimlets +$1"; fi
+    done
+    return 0
+}
+apply_cos jt_zbr_ai
+if [ ${#WANT[@]} -gt 0 ]; then say "Zimlet $VERSION enabled for COS: ${WANT[*]}"
+else warn "zimlet deployed but enabled for no COS - re-run with --cos <name> or --all-cos when the AI server is set up"; fi
+
+# --- Modern web client zimlet: only where the Modern web client exists (Network Edition). The Open Source Edition
+# has none, so nothing is installed there and nothing can fail; a problem here never affects the Classic part.
+if [ "$NO_MODERN" = 1 ]; then
+    say "Modern web client zimlet skipped (--no-modern)"
+elif [ -d "$ZB/jetty_base/webapps/zimbra/modern" ] && [ -f "$PKG/zimbra/jt_zbr_ai_modern.zip" ]; then
+    cp "$PKG/zimbra/jt_zbr_ai_modern.zip" "$WORK/"; chmod 0644 "$WORK/jt_zbr_ai_modern.zip"
+    if zm "zmzimletctl deploy $WORK/jt_zbr_ai_modern.zip" >/dev/null 2>&1; then
+        apply_cos jt_zbr_ai_modern || true
+        say "Modern web client: zimlet $VERSION enabled for the same COS"
+    else
+        warn "Modern web client zimlet could not be deployed - the Classic web client is not affected"
+    fi
+else
+    say "No Modern web client on this server - Classic web client only"
+fi
+zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+
+[ "$NEED_RESTART" = 1 ] && restart_mailboxd "$WHY"
+say "Done. Next: Administration Console > Home > Configure > jt-zbr-ai: add the AI server, test it, enable the features."
+say "Users see the AI bar above each message after reloading the web client."

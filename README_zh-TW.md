@@ -11,12 +11,14 @@
 | 外掛 | 說明 | 網頁版 | 版本 |
 |---|---|---|---|
 | [jt-zbr-pmg](plugins/jt-zbr-pmg/README_zh-TW.md) | 整合 Proxmox Mail Gateway：在 Zimbra 內以單一登入開啟自己的垃圾郵件隔離區、讀信時顯示 PMG 判定資訊、信任/封鎖寄件者 | Classic、Modern | 0.5.4 |
+| [jt-zbr-ai](plugins/jt-zbr-ai/README_zh-TW.md) | AI 助理：判讀是否為釣魚信 (固定規則加上你自己的 AI 伺服器)、郵件串摘要、翻譯、回信草稿；永遠不會自動寄出 | Classic、Modern | 0.1.0 |
 
 ## 相容性
 
 | 外掛 | Zimbra | 其他系統 |
 |---|---|---|
 | jt-zbr-pmg | 10.1 (已測試：OSE 10.1.21；NE 10.1.21、10.1.22) | Proxmox Mail Gateway 9.x (已在 9.1.4、9.1.9 測試) |
+| jt-zbr-ai | 10.1 (已測試：OSE 10.1.21；NE 10.1.22) | OpenAI 相容的 AI 伺服器 (已測試：Ollama 與 gemma4:26b) |
 
 ## Repo 結構
 

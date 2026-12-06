@@ -234,7 +234,7 @@ details.tech { margin-top: 22px; background: #fff; border: 1px solid var(--borde
 details.tech summary { cursor: pointer; font-weight: 600; color: var(--blue-d); }
 details.tech[open] summary { margin-bottom: 10px; }
 /* requirements: the list and the network table one above the other, full width (short lines) */
-.req-stack { display: grid; gap: 18px; }
+.req-stack { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
 .req-stack .card ul.ticks { margin: 8px 0 0; }
 .req-stack .card ul.ticks li { margin: 7px 0; }
 .req-stack .card .tbl-wrap { margin-top: 8px; }
@@ -262,3 +262,8 @@ svg.arch .al-l { text-anchor: start; }
 /* screenshot groups (Classic / Modern) */
 .shots-h { margin: 26px 0 12px; font-size: 18px; color: var(--ink); }
 .shots-h:first-of-type { margin-top: 0; }
+
+/* narrow screens: cards and lists never get wider than the screen (long words, host names and code wrap) */
+.card, .grid > *, .inst > *, .req-stack > * { min-width: 0; }
+.card p, .card li, ul.ticks li, .card h3 { overflow-wrap: anywhere; }
+table.tbl code, p code, li code, .card code { overflow-wrap: anywhere; word-break: break-word; }

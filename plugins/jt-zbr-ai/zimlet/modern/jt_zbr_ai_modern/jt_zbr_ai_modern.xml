@@ -1,0 +1,3 @@
+<zimlet name="jt_zbr_ai_modern" version="__VERSION__" label="${msg.label}" description="${msg.description}" zimbraXZimletCompatibleSemVer="^4.0.0">
+	<include>index.js</include>
+</zimlet>
