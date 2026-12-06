@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.5.4
+# jt-zbr-pmg v0.8.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -18,7 +18,8 @@ without logging in to PMG a second time.
     changes light / dark.
   - The tab shows how many new messages arrived in the quarantine since it was last opened.
 - **Verdict bar in the reading pane** — for mail that passed through PMG: spam score and level, SPF result,
-  sending server, PMG subject tags, and an expandable list of every rule that fired.
+  sending server (its name only; a click shows the whole delivery path with the IP of every hop), PMG subject tags, and
+  an expandable list of every rule that fired. A message opened in a new window shows it too.
 - **Trust / block senders** — add a sender or a whole domain to the user's own PMG welcomelist or blocklist from
   the verdict bar, from the message list context menu (**Proxmox MG**), or by dragging mail onto the
   "Proxmox MG" item in the Zimlets panel.
@@ -84,7 +85,7 @@ Browser ─▶ Zimbra extension   POST /service/extension/jt-zbr-pmg   (Zimbra s
 iframe ─▶ PMG :8007 /sso?c=<one-time code> → PMG sets its login cookie → native quarantine page, already signed in
 ```
 
-The integration never has more rights in PMG than the user: it can only create quarantine-user (`quser`)
+The integration has no more rights in PMG than the user: it can only create quarantine-user (`quser`)
 tickets, and all list and quarantine operations use the user's own ticket through PMG's REST API.
 
 ## Requirements
@@ -121,7 +122,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.4/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -129,11 +130,11 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.4/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.1/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <fingerprint> --all-cos
 ```
-It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key never
-leaves the server), registers it on PMG with the token, installs
+It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key stays
+on the server), registers it on PMG with the token, installs
 the extension and the zimlet, enables the zimlet for every COS (or only `--cos <name>`), and asks before restarting
 mailboxd (webmail, IMAP and ActiveSync stop for one to two minutes).
 
@@ -185,7 +186,7 @@ mail released from the quarantine. Internal mail and sent mail have no PMG heade
 
 ## Authentication combinations
 
-**Does the plugin work when Zimbra signs in with Active Directory or LDAP? Yes.** The plugin never handles passwords:
+**Does the plugin work when Zimbra signs in with Active Directory or LDAP? Yes.** The plugin does not handle passwords:
 once a user is signed in to Zimbra, the plugin knows who it is, whether Zimbra checks the password itself, asks an AD /
 LDAP server, or uses preauth / SAML. The only thing you decide is whether **PMG** should also read your user directory
 (PMG GUI → Configuration → LDAP):
@@ -313,13 +314,21 @@ before restarting mailboxd. On PMG it removes the program and its systemd units;
   Zimbra server and registers it with the current key. PMG accepts the old key for 7 more days.
   Revoke a server at any time with `jt-zbr-pmg revoke <name>`.
 - **Least privilege**: only quarantine-user tickets can be issued, only for addresses in PMG relay domains, and only
-  for the account signed in to the enrolled Zimbra server. PMG's ticket signing key never leaves PMG.
+  for the account signed in to the enrolled Zimbra server. PMG's ticket signing key stays on PMG.
 - **Browser**: only ever receives a one-time code that is valid for 30 seconds. Every call to the extension needs a
   valid Zimbra session and CSRF token; delegated (admin "view mail") sessions are refused.
 - **Sandbox on PMG**: one short-lived process per connection, no Linux capabilities, read-only file system except
   its own state directories, system call filter.
 - **Audit log**: PMG logs every request, refusal, enrolment and key rotation to syslog (tag `jt-zbr-pmg`);
   Zimbra logs to `mailbox.log` (prefix `jt-zbr-pmg:`).
+- **Installer**: checks the package's SHA-256; in zimbra-owned directories it writes only as zimbra and refuses symbolic
+  links; the extension directory is owned by root; COS names from LDAP and values from the settings file are checked
+  before use.
+- **Checked for every release**: authentication matrix tests on a test trio (Zimbra, PMG, Samba AD: Zimbra's own
+  password, external LDAP, AD and PMG LDAP profiles in every combination); XSS tests with hostile mail headers; source
+  code scans (Semgrep, SpotBugs with FindSecBugs, ShellCheck, the ES3 syntax check Zimbra's server-side compiler needs);
+  a regular-expression stress test; CodeQL on every change on GitHub; an independent security review of every release,
+  which is installed and verified on a production server before it is published.
 
 ## Limitations
 

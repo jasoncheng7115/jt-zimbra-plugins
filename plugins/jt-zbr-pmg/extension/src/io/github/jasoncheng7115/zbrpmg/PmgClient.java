@@ -263,7 +263,8 @@ final class PmgClient {
             // Server certificate: the JVM truststore, or else the trust anchor the installer saved for this PMG
             // (self-signed certificate or company CA, verified against the fingerprint printed on PMG).
             // The host-name check (SanVerifier) applies in both cases, except for a pinned self-signed anchor.
-            SSLContext n = SSLContext.getInstance("TLS");
+            // TLS 1.3 context: offers TLS 1.3 and 1.2 only (older versions are disabled by the JDK as well)
+            SSLContext n = SSLContext.getInstance("TLSv1.3");
             n.init(kmf.getKeyManagers(), new TrustManager[] { trustManager(cfg) }, null);
             ctx = n;
             ctxStamp = stamp;

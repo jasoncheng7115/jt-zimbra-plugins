@@ -168,6 +168,108 @@ zimlet(function (context) {
 		}, function () { return { spam: null, spf: null }; });
 	}
 
+	// The delivery path: every Received header of one message, loaded only when the user asks for it.
+	function receivedHeaders(id) {
+		var req = { Header: { context: { _jsns: 'urn:zimbra', csrfToken: csrf() || undefined } },
+			Body: { GetMsgRequest: { _jsns: 'urn:zimbraMail', m: { id: id, max: 1, header: [{ n: 'Received' }] } } } };
+		return fetch(SOAP, {
+			method: 'POST', credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/json', 'X-Zimbra-Csrf-Token': csrf() },
+			body: JSON.stringify(req)
+		}).then(function (r) { return r.json(); }).then(function (j) {
+			var m = j && j.Body && j.Body.GetMsgResponse && j.Body.GetMsgResponse.m && j.Body.GetMsgResponse.m[0];
+			var v = m && m._attrs && m._attrs.Received;
+			return v ? (Array.isArray(v) ? v : [v]) : [];
+		});
+	}
+
+	/* Received headers (newest first) -> hops oldest first (same as the Classic zimlet). Headers are written by the
+	   sending side too: everything is shown as text and length-limited. */
+	function parseReceived(list) {
+		var hops = [];
+		var cut = function (s) { s = String(s || ''); return s.length > 200 ? s.slice(0, 200) + '...' : s; };
+		for (var i = 0; i < list.length && hops.length < 40; i++) {
+			var v = String(list[i] || '').replace(/\s+/g, ' ').trim();
+			if (!v) { continue; }
+			var semi = v.lastIndexOf(';');
+			var head = semi >= 0 ? v.slice(0, semi) : v;
+			var date = semi >= 0 ? v.slice(semi + 1).trim() : '';
+			var hop = { 'from': '', 'rdns': '', 'ip': '', 'by': '', 'with': '', 'date': date, 'time': NaN, 'local': false };
+			var fm = /^from\s+(\S+)(?:\s+\(([^)]*)\))?(?:\s+\(([^)]*)\))?/i.exec(head);
+			if (fm) {
+				hop.from = fm[1];
+				var paren = (fm[2] || '') + ' ' + (fm[3] || '');
+				var ipm = /\[(?:IPv6:)?([0-9A-Fa-f:.]+)\]/.exec(paren) || /(?:^|\s)\(?((?:\d{1,3}\.){3}\d{1,3})\)?(?:\s|$)/.exec(paren);
+				if (ipm) { hop.ip = ipm[1]; }
+				var rd = /([A-Za-z0-9][A-Za-z0-9.\-]*)\s+\[/.exec(paren);
+				if (rd && rd[1] !== hop.from) { hop.rdns = rd[1]; }
+			}
+			var outer = head, prev = null;
+			for (var r = 0; r < 5 && outer !== prev; r++) { prev = outer; outer = outer.replace(/\([^()]*\)/g, ' '); }
+			var bm = /(?:^|\s)by\s+(\S+)/i.exec(outer);
+			if (bm) { hop.by = bm[1]; }
+			var wm = /(?:^|\s)with\s+(\S+)/i.exec(outer);
+			if (wm) { hop['with'] = wm[1]; }
+			hop.time = date ? Date.parse(date.replace(/\s*\([^)]*\)\s*$/, '')) : NaN;
+			hop.local = /^(127\.|::1$)/.test(hop.ip) || (!hop.ip && /^localhost\b/i.test(hop.from));
+			Object.keys(hop).forEach(function (k) { if (typeof hop[k] === 'string') { hop[k] = cut(hop[k]); } });
+			hops.push(hop);
+		}
+		return hops.reverse();
+	}
+
+	function pathDelay(prev, hop) {
+		if (!prev || isNaN(prev.time) || isNaN(hop.time)) { return ''; }
+		var s = Math.round((hop.time - prev.time) / 1000);
+		if (s < 0) { return ''; }
+		return s < 60 ? s + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : Math.round(s / 360) / 10 + ' h';
+	}
+
+	function stamp(ms) {
+		var d = new Date(ms), p = function (n) { return (n < 10 ? '0' : '') + n; };
+		return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+	}
+
+	/* the delivery path in a window over the page; Esc or the button closes it */
+	function PathDialog(props) {
+		var hops = props.hops, spf = props.spf;
+		useEffect(function () {
+			var onKey = function (e) { if (e.key === 'Escape') { props.onClose(); } };
+			document.addEventListener('keydown', onKey);
+			return function () { document.removeEventListener('keydown', onKey); };
+		}, []);
+		var body;
+		if (hops === null) { body = h('div', { class: 'jtzbrpmg-p-hint' }, t('pathLoading')); }
+		else if (hops === false) { body = h('div', { class: 'jtzbrpmg-p-hint' }, t('pathError')); }
+		else if (!hops.length) { body = h('div', { class: 'jtzbrpmg-p-hint' }, t('pathNone')); }
+		else {
+			body = [h('div', { class: 'jtzbrpmg-p-hint' }, t('pathHint')),
+				h('table', { class: 'jtzbrpmg-p-table' },
+					h('thead', null, h('tr', null, ['#', t('pathFrom'), t('pathIp'), t('pathBy'), t('pathWith'), t('pathTime'), t('pathDelay')]
+						.map(function (x, i) { return h('th', { key: i }, x); }))),
+					h('tbody', null, hops.map(function (p, i) {
+						var cls = p.local ? 'jtzbrpmg-p-local' : (spf && spf.ip && p.ip === spf.ip ? 'jtzbrpmg-p-edge' : '');
+						return h('tr', { key: i, class: cls },
+							h('td', { class: 'jtzbrpmg-p-n' }, String(i + 1)),
+							h('td', { class: 'jtzbrpmg-mono' }, p.from || '-', p.rdns ? h('div', { class: 'jtzbrpmg-p-rdns' }, t('pathRdns') + ' ' + p.rdns) : null),
+							h('td', { class: 'jtzbrpmg-mono jtzbrpmg-p-nowrap' }, p.ip || '-'),
+							h('td', { class: 'jtzbrpmg-mono' }, p.by || '-'),
+							h('td', null, p['with'] || ''),
+							h('td', { class: 'jtzbrpmg-p-nowrap' }, isNaN(p.time) ? p.date : stamp(p.time)),
+							h('td', { class: 'jtzbrpmg-p-nowrap jtzbrpmg-p-num' }, pathDelay(hops[i - 1], p)));
+					}))),
+				h('div', { class: 'jtzbrpmg-p-hint' }, t('pathNote'))];
+		}
+		return h('div', { class: 'jtzbrpmg-p-bg', onClick: function (e) { if (e.target === e.currentTarget) { props.onClose(); } } },
+			h('div', { class: 'jtzbrpmg-p-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('pathTitle') },
+				h('div', { class: 'jtzbrpmg-p-head' }, h('b', null, t('pathTitle')),
+					h('button', { type: 'button', class: 'jtzbrpmg-p-close', title: 'Esc', onClick: props.onClose }, '\u00d7')),
+				spf && (spf.helo || spf.ip) ? h('div', { class: 'jtzbrpmg-p-sum' }, t('serverLabel'),
+					h('span', { class: 'jtzbrpmg-mono' }, spf.helo || '?'), spf.ip ? h('span', { class: 'jtzbrpmg-mono jtzbrpmg-p-dim' }, spf.ip) : null,
+					spf.result ? h('span', { class: 'jtzbrpmg-p-dim' }, 'SPF ' + spf.result) : null) : null,
+				h('div', { class: 'jtzbrpmg-p-scroll' }, body)));
+	}
+
 	/* ---- parsing (same as the Classic zimlet) ---------------------------------------------------------------- */
 	// PMG's text, from X-PMG-Spam-Info or else X-SPAM-LEVEL — only PMG's format (amavis' X-Spam-Level is "***").
 	function pickInfo(info, level) {
@@ -498,6 +600,7 @@ zimlet(function (context) {
 		var s1 = useState(null), hdrs = s1[0], setHdrs = s1[1];
 		var s2 = useState(false), open = s2[0], setOpen = s2[1];
 		var s3 = useState(null), status = s3[0], setStatus = s3[1];
+		var s4 = useState(undefined), path = s4[0], setPath = s4[1];   // undefined: closed; null: loading; false: error
 		var who = senderOf(msg);
 		useEffect(function () {
 			var alive = true;
@@ -511,7 +614,7 @@ zimlet(function (context) {
 		}, [who]);
 		useEffect(function () {
 			var alive = true;
-			setHdrs(null); setOpen(false);
+			setHdrs(null); setOpen(false); setPath(undefined);
 			if (id && !/^-/.test(String(id))) { pmgHeaders(id).then(function (x) { if (alive) { setHdrs(x); } }); }
 			return function () { alive = false; };
 		}, [id]);
@@ -531,8 +634,13 @@ zimlet(function (context) {
 			if (tag.re.test(msg.subject || '')) { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-' + tag.sev }, t(tag.key))); }
 		});
 		if (spf && (spf.helo || spf.ip)) {
-			chips.push(h('span', { class: 'jtzbrpmg-v-server', title: t('serverHelp') },
-				t('serverLabel'), h('span', { class: 'jtzbrpmg-mono' }, spf.helo || '?'), spf.ip ? h('span', { class: 'jtzbrpmg-v-ip' }, ' ' + spf.ip) : null));
+			// host name only; a click shows the whole delivery path with every address
+			chips.push(h('button', { type: 'button', class: 'jtzbrpmg-v-server jtzbrpmg-v-serverbtn', title: t('serverHelp') + '. ' + t('pathOpen'),
+				onClick: function () {
+					setPath(null);
+					receivedHeaders(id).then(function (list) { setPath(parseReceived(list)); }, function () { setPath(false); });
+				} },
+				t('serverLabel'), h('span', { class: 'jtzbrpmg-mono' }, spf.helo || spf.ip)));
 		}
 		var sender = senderOf(msg);
 		var dom = sender ? domainPattern(sender) : '';
@@ -565,7 +673,8 @@ zimlet(function (context) {
 						h('td', { class: 'jtzbrpmg-mono' }, r.name),
 						h('td', { class: 'jtzbrpmg-v-pts ' + (r.score >= 1 ? 'jtzbrpmg-v-pos' : r.score < 0 ? 'jtzbrpmg-v-neg' : '') }, (r.score > 0 ? '+' : '') + r.score),
 						h('td', null, r.desc));
-				}))) : null);
+				}))) : null,
+			path !== undefined ? h(PathDialog, { hops: path, spf: spf, onClose: function () { setPath(undefined); } }) : null);
 	}
 
 	/* ---- trust / block in the message "more" menu ----------------------------------------------------------- */

@@ -1,7 +1,8 @@
-<zimlet name="jt_zbr_pmg" version="0.5.4" label="${msg.label}" description="${msg.description}">
+<zimlet name="jt_zbr_pmg" version="0.8.1" target="main view-window" label="${msg.label}" description="${msg.description}">
     <include>jt_zbr_pmg.js</include>
     <include>jt_zbr_pmg_verdict.js</include>
     <include>jt_zbr_pmg_actions.js</include>
+    <include>jt_zbr_pmg_path.js</include>
     <includeCSS>jt_zbr_pmg.css</includeCSS>
     <handlerObject>jt_zbr_pmg_HandlerObject</handlerObject>
     <!-- Left "Zimlets" panel: click opens the Proxmox MG tab; drop mail here to block its sender. -->

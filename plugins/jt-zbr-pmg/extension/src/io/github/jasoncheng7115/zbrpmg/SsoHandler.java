@@ -41,7 +41,7 @@ import com.zimbra.cs.servlet.util.CsrfUtil;
 public class SsoHandler extends ExtensionHttpHandler {
 
     private static final Pattern EMAIL = Pattern.compile("^[a-z0-9._%+\\-]{1,64}@[a-z0-9.\\-]{1,190}$");
-    private static final Pattern SENDER = Pattern.compile("^(\\*|[a-z0-9._%+\\-]{1,64})@[a-z0-9\\-]+(\\.[a-z0-9\\-]+)+$");
+    private static final Pattern SENDER = Pattern.compile("^(\\*|[a-z0-9._%+\\-]{1,64})@[a-z0-9\\-]{1,63}(\\.[a-z0-9\\-]{1,63}){1,20}+$");
     private static final Pattern LANG = Pattern.compile("^[a-z]{2,3}(_[A-Z]{2,3})?$");
     private static final String CSRF_HEADER = "X-Zimbra-Csrf-Token";
     private static final String MARKER_HEADER = "X-JtZbrPmg";
@@ -173,7 +173,7 @@ public class SsoHandler extends ExtensionHttpHandler {
 
     private void doList(Config cfg, String email, String verb, String sender, HttpServletResponse resp) throws Exception {
         sender = sender.trim().toLowerCase(Locale.ROOT);
-        if (!SENDER.matcher(sender).matches() || sender.length() > 255) {
+        if (sender.length() > 255 || !SENDER.matcher(sender).matches()) {
             sendJson(resp, 400, "{\"error\":\"sender\"}");
             return;
         }
@@ -195,7 +195,7 @@ public class SsoHandler extends ExtensionHttpHandler {
     /** {"sender": "welcome|block|none", "domain": "welcome|block|none"} for one sender address. */
     private void doStatus(Config cfg, String email, String sender, HttpServletResponse resp) throws Exception {
         sender = sender.trim().toLowerCase(Locale.ROOT);
-        if (!SENDER.matcher(sender).matches() || sender.startsWith("*@") || sender.length() > 255) {
+        if (sender.length() > 255 || !SENDER.matcher(sender).matches() || sender.startsWith("*@")) {
             sendJson(resp, 400, "{\"error\":\"sender\"}");
             return;
         }

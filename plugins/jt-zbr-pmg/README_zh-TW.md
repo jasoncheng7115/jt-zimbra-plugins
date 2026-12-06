@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.5.4
+# jt-zbr-pmg v0.8.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -13,7 +13,7 @@
   - 登入 Zimbra 後即在背景載入，切換到頁籤時立即可用；認證期間會顯示進度畫面。
   - **PMG 自動帶入使用者的語言與主題**：Zimbra 的介面語言 (英文、繁體中文、日文) 與淺色/深色外觀會傳給 PMG；在 Modern 網頁版切換淺色/深色時，PMG 也會跟著切換。
   - 頁籤上會顯示自上次開啟後，隔離區新增的郵件數量。
-- **讀信時顯示判定資訊列**：經過 PMG 的郵件會顯示垃圾郵件分數與等級、SPF 結果、寄件伺服器、PMG 加上的主旨標記，並可展開查看所有命中的規則。
+- **讀信時顯示判定資訊列**：經過 PMG 的郵件會顯示垃圾郵件分數與等級、SPF 結果、寄件伺服器 (只顯示名稱，點一下顯示完整寄件路徑與每一站的 IP)、PMG 加上的主旨標記，並可展開查看所有命中的規則。在新視窗開啟的郵件也會顯示。
 - **信任/封鎖寄件者**：可將寄件者或整個網域加入使用者自己在 PMG 的允許名單或封鎖清單。操作方式有三種：判定資訊列上的按鈕、郵件清單右鍵選單 (**Proxmox MG**)，或把郵件拖曳到 Zimlet 面板的「Proxmox MG」。
   - 每個動作都會先確認，預設停在「取消」，誤按也不會變更。
   - 判定資訊列會顯示寄件者或其網域是否已信任或已封鎖，按鈕也會變成「**取消信任**」、「**解除封鎖**」。地址要從一份清單移到另一份時，確認視窗會說明。
@@ -74,7 +74,7 @@
 iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie → 已登入狀態的原生隔離區頁面
 ```
 
-這個整合在 PMG 中的權限永遠不會超過使用者本人：它只能簽發隔離區使用者 (`quser`) 的 ticket，所有名單與隔離區操作都透過 PMG REST API、以使用者自己的 ticket 進行。
+這個整合在 PMG 中的權限不超過使用者本人：它只能簽發隔離區使用者 (`quser`) 的 ticket，所有名單與隔離區操作都透過 PMG REST API、以使用者自己的 ticket 進行。
 
 ## 系統需求
 
@@ -104,14 +104,14 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.4/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.5.4/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。
@@ -257,10 +257,12 @@ bash jt-zbr-pmg-install.sh --uninstall           # 加上 --purge 會一併刪�
 - Zimbra 與 PMG 之間**不使用 SSH，也不儲存任何密碼**。兩台伺服器以雙向 TLS 的 HTTPS 溝通。
 - PMG 以**指紋固定**用戶端金鑰，並限制來源位址。過程中不使用憑證機構 (CA)，因此也不存在可能被濫用的 CA 金鑰。
 - **自動輪替金鑰**：用戶端憑證到期前 30 天，extension 會在 Zimbra 伺服器上產生新金鑰，並以目前的金鑰向 PMG 登記；舊金鑰在 PMG 上繼續有效 7 天。隨時可以用 `jt-zbr-pmg revoke <名稱>` 撤銷某台伺服器。
-- **最小權限**：只能簽發隔離區使用者的 ticket，地址必須屬於 PMG 的轉送網域，而且只能是已登記的 Zimbra 伺服器上目前登入的帳號。PMG 的 ticket 簽章金鑰永遠不會離開 PMG。
+- **最小權限**：只能簽發隔離區使用者的 ticket，地址必須屬於 PMG 的轉送網域，而且只能是已登記的 Zimbra 伺服器上目前登入的帳號。PMG 的 ticket 簽章金鑰不會離開 PMG。
 - **瀏覽器**：只會拿到 30 秒內有效、只能使用一次的代碼。每次呼叫 extension 都需要有效的 Zimbra 工作階段與 CSRF token；管理員代登入 (「檢視郵件」) 的工作階段一律拒絕。
 - **PMG 上的執行隔離**：每個連線一個短暫的程序，不具任何 Linux capability，除了自己的狀態目錄外檔案系統皆為唯讀，並限制系統呼叫。
 - **稽核記錄**：PMG 會把每一次請求、拒絕、登記與金鑰輪替記錄到 syslog (tag `jt-zbr-pmg`)；Zimbra 則記錄在 `mailbox.log` (前綴 `jt-zbr-pmg:`)。
+- **安裝程式**：核對安裝包的 SHA-256；在 zimbra 擁有的目錄中只以 zimbra 身分寫入，並拒絕符號連結；擴充程式目錄屬於 root；從 LDAP 取得的 COS 名稱與設定檔中的值先驗證再使用。
+- **每一版的驗證與測試**：測試主機 (Zimbra、PMG、Samba AD) 上的認證組合測試 (Zimbra 內建、外部 LDAP、AD 與 PMG LDAP 設定檔的各種組合)；惡意郵件標頭的 XSS 測試；原始碼掃描 (Semgrep、SpotBugs 加 FindSecBugs、ShellCheck、Zimbra 伺服器端編譯所需的 ES3 語法檢查)；正規表示式壓力測試；GitHub 上每次變更由 CodeQL 掃描；每一版都經過獨立的資安審查，並先安裝在正式環境驗證後才發佈。
 
 ## 限制
 

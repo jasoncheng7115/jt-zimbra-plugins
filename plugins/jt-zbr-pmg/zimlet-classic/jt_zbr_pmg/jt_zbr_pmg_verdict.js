@@ -33,6 +33,13 @@ JtZbrPmg.SUBJECT_TAGS = [
 /* Ask the server to include our headers whenever the client fetches a message. */
 JtZbrPmg.prototype._initVerdict = function() {
 	this._verdictCache = {};    // msgId → {spam, spf} (also caches "no PMG headers")
+	if (window.addEventListener) {
+		window.addEventListener("resize", function() {
+			if (JtZbrPmg.fitSoon) {
+				JtZbrPmg.fitSoon();
+			}
+		});
+	}
 	try {
 		AjxDispatcher.require("MailCore");
 		if (window.ZmMailMsg && ZmMailMsg.requestHeaders) {
@@ -185,10 +192,9 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 		}
 	}
 	if (spf && (spf.helo || spf.ip)) {
-		var serverText = (spf.helo || "?") + (spf.ip ? " (" + spf.ip + ")" : "");
-		html.push("<span class='JtZbrPmgV-server' title='", msgOf("serverHelp"), ": ", enc(serverText), "'>",
-			msgOf("serverLabel"), "<span class='JtZbrPmgV-mono'>", enc(spf.helo || "?"), "</span>",
-			spf.ip ? " <span class='JtZbrPmgV-ip'>" + enc(spf.ip) + "</span>" : "", "</span>");
+		// host name only; a click shows the whole delivery path with every address (jt_zbr_pmg_path.js)
+		html.push("<span class='JtZbrPmgV-server'><button type='button' class='JtZbrPmgV-serverBtn' title='", msgOf("serverHelp"), ". ",
+			msgOf("pathOpen"), "'>", msgOf("serverLabel"), "<span class='JtZbrPmgV-mono'>", enc(spf.helo || spf.ip), "</span></button></span>");
 	}
 	html.push("</div>");
 
@@ -237,6 +243,12 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 	if (this._wireVerdictActions) {
 		this._wireVerdictActions(bar, msg);
 	}
+	var serverBtn = bar.querySelector(".JtZbrPmgV-serverBtn");
+	if (serverBtn && this._showPath) {
+		serverBtn.onclick = function() {
+			me._showPath(msg, spf);
+		};
+	}
 
 	// Buttons show icon + text; only if row 2 really overflows do they collapse to icons
 	// (labels stay in the tooltips). Re-evaluated whenever the reading pane is resized.
@@ -265,4 +277,7 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 		}
 	}
 	fit();
+	if (JtZbrPmg.fitSoon) {
+		JtZbrPmg.fitSoon();
+	}
 };

@@ -91,7 +91,7 @@ if [ "$TOKEN" = "-" ]; then read -r TOKEN || true; fi
 # never through command-line arguments (other local users can read those in the process list).
 client_post() {  # client_post <url> <json> → prints the response body
     local t; t=$(umask 077; mktemp -d)
-    printf 'cert-type = "P12"\ncert = "%s:%s"\n' "$D/client.p12" "$(cat "$D/client.p12.pass")" > "$t/curl.conf"
+    printf 'cert-type = "P12"\ncert = "%s:%s"\n' "$D/client.p12" "$(su - zimbra -c "cat $D/client.p12.pass")" > "$t/curl.conf"
     printf '%s' "$2" > "$t/body"
     curl -s -m 15 "${CURL_TLS[@]}" -K "$t/curl.conf" -H 'Content-Type: application/json' --data-binary @"$t/body" "$1" || true
     rm -rf "$t"
@@ -129,7 +129,7 @@ if [ "$UNINSTALL" = 1 ]; then
         D=/opt/zimbra/conf/jt-zbr-pmg
         say "Removing jt-zbr-pmg from $(su - zimbra -c zmhostname)"
         if [ -f "$D/client.p12" ] && [ -f "$D/config.properties" ]; then
-            API=$(sed -n 's#^pmg\.api\.url=##p' "$D/config.properties")
+            API=$(su - zimbra -c "sed -n 's#^pmg\.api\.url=##p' $D/config.properties")
             pmg_tls "$D/pmg-ca.pem" "$(echo "$API" | sed -E 's#https://([^:/]+).*#\1#')"   # self-signed / company-CA PMG
             R=$(client_post "$API/unenroll" '{}')
             case "$R" in *'"ok":true'*) say "De-registered this server's key on PMG" ;;
@@ -144,7 +144,7 @@ if [ "$UNINSTALL" = 1 ]; then
             say "Extension removed"
             restart_mailboxd "to unload the extension"
         fi
-        if [ "$PURGE" = 1 ]; then rm -rf "$D"; say "Configuration and client key deleted"
+        if [ "$PURGE" = 1 ]; then su - zimbra -c "rm -rf $D"; say "Configuration and client key deleted"
         else say "Kept $D (use --purge to delete it)"; fi
         say "Done. Users no longer see the \"Proxmox MG\" tab after reloading the web client."
     fi
@@ -241,24 +241,30 @@ D=$ZB/conf/jt-zbr-pmg
 EXT=$ZB/lib/ext/jt-zbr-pmg
 KT=$ZB/common/lib/jvm/java/bin/keytool
 zm() { su - zimbra -c "$*"; }
+zmw() { su - zimbra -c "umask 027; cat > $1"; }   # zmw <file> < data: write a file as zimbra
 say "Zimbra server: $(zm zmhostname)"
-install -d -o zimbra -g zimbra -m 0700 "$D"
-install -d -o zimbra -g zimbra -m 0755 "$EXT"
+# $D is inside a directory owned by zimbra: never follow a planted symlink, and write there only as zimbra (a check
+# followed by a write as root could be raced by a symlink swap). The extension directory is root's, like Zimbra's own.
+for p in "$D" "$EXT"; do [ -L "$p" ] && die "$p is a symbolic link - refusing to continue (check the server)"; done
+zm "mkdir -p $D && chmod 0700 $D" || die "could not create $D"
+install -d -o root -g root -m 0755 "$EXT"
 
 # --- configuration
 CFG=$D/config.properties
 if [ ! -f "$CFG" ]; then
     [ -n "$PMG_HOST" ] || die "first installation: --pmg <pmg-host> is required"
     sed -e "s#pmg\.example\.com#$PMG_HOST#g" -e "s#^client\.name=.*#client.name=$(zm zmhostname)#" \
-        "$PKG/zimbra/config.properties" > "$CFG"
-    chown zimbra:zimbra "$CFG"; chmod 0640 "$CFG"
+        "$PKG/zimbra/config.properties" | zmw "$CFG" || die "could not write $CFG"
+    zm "chmod 0640 $CFG"
 elif [ -n "$PMG_HOST" ]; then
-    cp -a "$CFG" "$CFG.bak-$(date +%Y%m%d-%H%M%S)"
-    sed -i -E "s#^(pmg\.api\.url|pmg\.rest\.url|sso\.baseUrl)=https://[^:/]+#\1=https://$PMG_HOST#" "$CFG"
+    zm "cp -p $CFG $CFG.bak-$(date +%Y%m%d-%H%M%S)"
+    zm "sed -i -E 's#^(pmg\\.api\\.url|pmg\\.rest\\.url|sso\\.baseUrl)=https://[^:/]+#\\1=https://$PMG_HOST#' $CFG"
 fi
-API=$(sed -n 's#^pmg\.api\.url=##p' "$CFG")
-NAME=$(sed -n 's#^client\.name=##p' "$CFG")
+API=$(zm "sed -n 's#^pmg\\.api\\.url=##p' $CFG")
+NAME=$(zm "sed -n 's#^client\\.name=##p' $CFG")
+[[ "$NAME" =~ ^[A-Za-z0-9.-]{1,253}$ ]] || die "client.name in $CFG is not a host name"
 PMGH=$(echo "$API" | sed -E 's#https://([^:/]+).*#\1#')
+[[ "$PMGH" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] || die "pmg.api.url in $CFG does not name a host"
 
 # --- trust in PMG's certificate
 # Public CA (e.g. Let's Encrypt via PMG's ACME): nothing to do. Self-signed or company CA: the PMG installer
@@ -278,7 +284,7 @@ if [ -n "$PMG_FP" ]; then
     openssl x509 -in "$WORK/chain.pem" -out "$WORK/leaf.pem"
     openssl verify -partial_chain -CAfile "$WORK/anchor.pem" -untrusted "$WORK/chain.pem" "$WORK/leaf.pem" >/dev/null 2>&1 \
         || die "PMG's certificate chain does not verify against its own top certificate — interception? not installing"
-    install -o zimbra -g zimbra -m 0644 "$WORK/anchor.pem" "$ANCHOR"
+    zmw "$ANCHOR" < "$WORK/anchor.pem" && zm "chmod 0644 $ANCHOR" || die "could not write $ANCHOR"
     say "PMG certificate verified ($got); trust anchor saved"
 fi
 pmg_tls "$ANCHOR" "$PMGH"
@@ -325,7 +331,8 @@ print(next((l.split(":", 1)[1].strip() for l in m.splitlines() if l.startswith("
 NEED_RESTART=0
 NEWV=$(jarver "$PKG/zimbra/jt-zbr-pmg.jar"); OLDV=$(jarver "$EXT/jt-zbr-pmg.jar")
 if [ "$NEWV" != "$OLDV" ]; then
-    install -o zimbra -g zimbra -m 0644 "$PKG/zimbra/jt-zbr-pmg.jar" "$EXT/jt-zbr-pmg.jar"
+    rm -f "$EXT/jt-zbr-pmg.jar"   # never write through a file left there by an older (zimbra-owned) directory
+    install -o root -g root -m 0644 "$PKG/zimbra/jt-zbr-pmg.jar" "$EXT/jt-zbr-pmg.jar"
     NEED_RESTART=1
     say "Installed extension $NEWV${OLDV:+ (was $OLDV)}"
 else
@@ -333,11 +340,18 @@ else
 fi
 
 # --- zimlet (deploy re-enables it in COS default, so restore/apply the COS selection afterwards)
-ALLCOS=$(zm "zmprov -l gac")
+# COS names come from LDAP and end up in "su -c" command lines: only plain names are used
+ALLCOS=""
+while IFS= read -r c; do
+    [ -z "$c" ] && continue
+    if [[ "$c" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then ALLCOS+="$c"$'\n'
+    else warn "skipping a COS with an unusual name: $(printf '%q' "$c")"; fi
+done <<< "$(zm "zmprov -l gac")"
 had_cos() { zm "zmprov -l gc $1 zimbraZimletAvailableZimlets" | grep -q "[+!-]\\?${2:-jt_zbr_pmg}\$"; }   # had_cos <cos> [zimlet]
 BEFORE=(); for c in $ALLCOS; do had_cos "$c" && BEFORE+=("$c"); done
 cp "$PKG/zimbra/jt_zbr_pmg.zip" "$WORK/jt_zbr_pmg.zip"; chmod 0644 "$WORK/jt_zbr_pmg.zip"
 zm "zmzimletctl deploy $WORK/jt_zbr_pmg.zip" >/dev/null 2>&1 || die "zimlet deployment failed"
+# shellcheck disable=SC2206  # names checked above: no spaces or glob characters
 if [ "$ALL_COS" = 1 ]; then WANT=($ALLCOS)
 elif [ ${#COS_LIST[@]} -gt 0 ]; then WANT=("${COS_LIST[@]}")
 else WANT=("${BEFORE[@]}"); fi

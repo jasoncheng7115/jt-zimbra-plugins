@@ -15,7 +15,7 @@ jt_zbr_pmg_HandlerObject.prototype.constructor = jt_zbr_pmg_HandlerObject;
 
 var JtZbrPmg = jt_zbr_pmg_HandlerObject;
 
-JtZbrPmg.VERSION = "0.5.4";   // set by release.sh
+JtZbrPmg.VERSION = "0.8.1";   // set by release.sh
 JtZbrPmg.ENDPOINT = "/service/extension/jt-zbr-pmg";
 // HTML encoding for text AND attribute values. Zimbra's AjxStringUtil.htmlEncode only encodes < > &, so a quote in a
 // mail header (e.g. the HELO name) could end a quoted attribute and inject markup — always use this one.
@@ -27,6 +27,10 @@ JtZbrPmg.SOURCE_URL = "https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/
 JtZbrPmg.SSO_URL_RE = /^https:\/\/[A-Za-z0-9.\-]+(:\d+)?\/sso\?c=[0-9a-f]{64}$/;
 
 JtZbrPmg.prototype.init = function() {
+	if (appCtxt.isChildWindow) {   // message opened in a new window: only the verdict bar (no tab, no badge, no preload)
+		this._initVerdict();
+		return;
+	}
 	this._appName = this.createApp(this.getMessage("tabLabel"), "JtZbrPmg-tabIcon", this.getMessage("tabTooltip"));
 	this._hideLeftNav();
 	this._initVerdict();   // PMG verdict bar in the reading pane (jt_zbr_pmg_verdict.js)

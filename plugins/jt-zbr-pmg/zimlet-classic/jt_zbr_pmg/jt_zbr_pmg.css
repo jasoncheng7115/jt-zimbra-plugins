@@ -228,3 +228,30 @@
 
 /* plugin version in the tab toolbar, left of "Project website" */
 .JtZbrPmg-version { padding: 0 8px; color: #888; font-size: 12px; white-space: nowrap; }
+
+/* sending server: a link-like button that opens the delivery path */
+.JtZbrPmgV button.JtZbrPmgV-serverBtn {
+	-webkit-appearance: none; appearance: none; box-shadow: none; min-width: 0; height: auto; margin: 0;
+	padding: 0 2px; border: 0 !important; background: transparent !important; color: #777; font: inherit; line-height: 1.5;
+	max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; text-transform: none;
+}
+.JtZbrPmgV button.JtZbrPmgV-serverBtn:hover .JtZbrPmgV-mono { color: #0071bc; text-decoration: underline; }
+.JtZbrPmgV { box-sizing: border-box; }
+
+/* delivery path dialog */
+.JtZbrPmgP { max-width: 86vw; max-height: 64vh; overflow: auto; font-size: 12px; line-height: 1.5; color: #222; }
+.JtZbrPmgP-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; }
+.JtZbrPmgP-k { color: #555; }
+.JtZbrPmgP-ip { font-family: monospace; color: #555; }
+.JtZbrPmgP-spf { color: #555; }
+.JtZbrPmgP-hint, .JtZbrPmgP-note, .JtZbrPmgP-none { color: #666; margin: 4px 0; }
+.JtZbrPmgP-table { border-collapse: collapse; width: 100%; }
+.JtZbrPmgP-table th, .JtZbrPmgP-table td { border-bottom: 1px solid #e3e6ea; padding: 4px 8px 4px 0; text-align: left; vertical-align: top; }
+.JtZbrPmgP-table th { color: #555; font-weight: bold; white-space: nowrap; }
+.JtZbrPmgP-table td { overflow-wrap: anywhere; }
+.JtZbrPmgP-n, .JtZbrPmgP-num, .JtZbrPmgP-time { white-space: nowrap; }
+.JtZbrPmgP-num { text-align: right !important; }
+.JtZbrPmgP-ipc { white-space: nowrap; }
+.JtZbrPmgP-rdns { color: #777; font-size: 11px; }
+.JtZbrPmgP-local td { color: #999; }
+.JtZbrPmgP-edge td { background: #fff7e0; }

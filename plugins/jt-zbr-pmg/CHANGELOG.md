@@ -2,6 +2,27 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.1
+
+- **Sending server as a host name**: the verdict bar shows the sending server's name only, without the IP. A click opens
+  the **whole delivery path**: for each hop the sending host, reverse DNS, IP, receiving host, protocol, time and delay;
+  hand-overs inside one server are grey, and the hop that delivered the message to the mail gateway is highlighted.
+  Classic and Modern web clients.
+- **New window**: a message opened in a new window shows the PMG verdict bar too.
+- The bar shrinks to the visible width when the page or the reading pane gets narrower (Zimbra fixes the width of some
+  HTML mails).
+- **Security**:
+  - The installer now writes in the zimbra-owned settings directory (`/opt/zimbra/conf/jt-zbr-pmg`) only as zimbra and
+    refuses symbolic links (it wrote as root, so a compromised zimbra account could make an installation overwrite a
+    system file through a symbolic link); the extension directory is owned by root; COS names from LDAP are checked
+    before use; the PMG address and client name in the settings file are checked.
+  - The connection to PMG explicitly uses TLS 1.3 and 1.2 only; the sender check limits length and repetition.
+  - The release check runs Semgrep, SpotBugs + FindSecBugs, ShellCheck, an ES3 syntax check and a regular-expression
+    stress test.
+- The version jumps from 0.5.4 to 0.8.1.
+
+mailboxd needs a restart (new extension; the installer takes care of it).
+
 ## 0.5.4
 
 - Modern web client: the quarantine signed in in the background showed "No data" until reloaded (PMG's GUI does
