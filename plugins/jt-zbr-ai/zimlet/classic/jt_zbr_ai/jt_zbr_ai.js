@@ -535,7 +535,7 @@ JtZbrAi.prototype._defaultForm = function() {
 	return { tone: "formal", replyLang: "auto", instruction: "" };
 };
 
-JtZbrAi.prototype._start = function(key) {
+JtZbrAi.prototype._start = function(key, fresh) {
 	var me = this, kind = JtZbrAi.kind(key), old = this._state[key];
 	var st = { phase: "running", view: { progress: kind === "h" ? "searching" : "queued", elapsed: 0 }, form: old && old.form, controller: old && old.controller };
 	this._state[key] = st;
@@ -562,6 +562,9 @@ JtZbrAi.prototype._start = function(key) {
 		body.scope = kind === "t" ? "thread" : "msg";
 	} else if (kind === "s") {
 		body.feature = "summary";
+		if (fresh) {
+			body.fresh = true;   // "Summarize again": a new summary, not the one the server kept
+		}
 	} else if (kind === "x") {
 		body.feature = "translate";
 		body.target = (st.form && st.form.target) || this._lang();
@@ -920,7 +923,7 @@ JtZbrAi.prototype._render = function(bar, key) {
 					st.phase = "form";   // change the options, then generate again
 					me._refresh(key);
 				} else {
-					me._start(key);
+					me._start(key, true);
 				}
 			}, "again"));
 			collapse();

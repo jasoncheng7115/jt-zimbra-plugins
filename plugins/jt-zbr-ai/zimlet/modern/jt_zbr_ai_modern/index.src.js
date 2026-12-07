@@ -150,7 +150,7 @@ zimlet(function (context) {
 	function msgOf(key) { return key.replace(/^[tsrxh]:/, ''); }
 	function defaultForm() { return { tone: 'formal', replyLang: 'auto', instruction: '' }; }
 	function feature(name) { return !!(info && info.features && info.features[name]); }
-	function start(id) {
+	function start(id, fresh) {
 		var st = { phase: 'running', view: { progress: kindOf(id) === 'h' ? 'searching' : 'queued', elapsed: 0 } };
 		setState(id, st);
 		if (kindOf(id) === 'h') {   // a mailbox search on the mail server, answered directly (no AI job)
@@ -162,7 +162,7 @@ zimlet(function (context) {
 			return;
 		}
 		var kind = kindOf(id), body = { action: 'submit', msgId: msgOf(id), lang: lang() };
-		if (kind === 's') { body.feature = 'summary'; }
+		if (kind === 's') { body.feature = 'summary'; if (fresh) { body.fresh = true; } }
 		else if (kind === 'x') { body.feature = 'translate'; body.target = (st.form && st.form.target) || lang(); }
 		else if (kind === 'r') {
 			var f = st.form || defaultForm();
@@ -458,7 +458,7 @@ zimlet(function (context) {
 			if (st.notice) { row.push(h('span', { class: 'jtzbrai-ok' }, st.notice)); }
 			if (!hidden) {
 				actions.push(btn('', t(kind === 's' ? 'btnAgainSummary' : kind === 'r' ? 'btnAgainReply' : kind === 'x' ? 'btnAgainTranslate' : kind === 'h' ? 'btnAgainHistory' : 'btnAgain'), null, function () {
-					if (kind === 'r') { setState(key, Object.assign({}, st, { phase: 'form' })); } else { start(key); }
+					if (kind === 'r') { setState(key, Object.assign({}, st, { phase: 'form' })); } else { start(key, true); }
 				}, 'again'), btn('', t('btnCollapse'), null, function () { setHidden(true); }, 'collapse'));
 			} else {
 				actions.push(btn('', t('btnExpand'), null, function () { setHidden(false); }, 'expand'));

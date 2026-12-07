@@ -68,7 +68,7 @@ final class Preview {
                 if (out.length() > 0) {
                     out.append('\n');
                 }
-                out.append(str);
+                out.append(ModelText.clean(str.toString(), !closed));
             }
         }
         return out.length() > max ? out.substring(0, max) : out.toString();

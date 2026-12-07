@@ -2,6 +2,30 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.1.4
+
+**Security** (upgrade recommended):
+- Some models write a character they cannot spell as its bytes (for example `<0xE7><0xBC><0xB7>`). The server now turns
+  them back into text before it checks links, addresses and numbers, so a link spelled in bytes is checked too.
+- Invisible characters in AI answers (zero-width, bidi controls, fillers and the like) are removed first: they could hide
+  text or split a link so that the check missed it.
+- Phone and account numbers written in other digits (for example Arabic-Indic ٠١٢) are checked like ASCII digits.
+- Domains and e-mail addresses with non-English letters (for example `王@evil.com`, `例子.公司`) are checked against the
+  mail too.
+- Phone numbers with other separators (dashes, the Japanese long-vowel mark "ー", middle dots, dots) or with
+  variation selectors between the digits are recognized and checked.
+- Links with an ideographic full stop for the dot (`paypal-login。com`), very narrow spaces around the dot, and
+  `evil[.]com` are checked too.
+- The advice of an AI check no longer names domains or IP addresses (before: no links, e-mail addresses or phone
+  numbers). File names such as `invoice.zip` are not affected.
+- A link written right after Chinese text in the mail ("網址example.com") is no longer treated as missing from the mail.
+
+**Changes**:
+- "Summarize again" makes a new summary instead of returning the one kept for 30 minutes.
+- Admin console, Japanese: full-width parentheses.
+
+Needs a mailboxd restart (the installer handles it).
+
 ## 0.1.3
 
 - **Separate message window**: a message opened in its own window (Classic web client) shows the results already

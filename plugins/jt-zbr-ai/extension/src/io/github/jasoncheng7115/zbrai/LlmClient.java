@@ -242,6 +242,9 @@ final class LlmClient {
                 throw new LlmException("truncated", null);
             }
             JSONObject answer = lenientJson(content);
+            if (answer != null) {
+                ModelText.cleanJson(answer);   // byte tokens, invisible characters, digits: before any check sees it
+            }
             String problem;
             try {
                 problem = answer == null ? "the answer is not a JSON object" : validator.check(answer);

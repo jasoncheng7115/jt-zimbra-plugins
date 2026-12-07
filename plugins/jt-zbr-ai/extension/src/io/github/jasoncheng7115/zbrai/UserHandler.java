@@ -197,6 +197,7 @@ public class UserHandler extends ExtensionHttpHandler {
         }
         final String l = lang;
         final boolean thread = "thread".equals(body.optString("scope", ""));   // the whole conversation
+        final boolean fresh = body.optBoolean("fresh", false);   // "Summarize again": not the kept summary
         // reply options: fixed choices, and the user's own short instruction (control characters removed)
         final String tone = Reply.TONES.contains(body.optString("tone")) ? body.optString("tone") : "formal";
         final String replyLang = Reply.LANGS.contains(body.optString("replyLang")) ? body.optString("replyLang") : "auto";
@@ -211,7 +212,7 @@ public class UserHandler extends ExtensionHttpHandler {
         Jobs.Job job;
         try {
             job = Jobs.submit(acct.getId(), acct.getName().toLowerCase(Locale.ROOT), feature,
-                j -> feature.equals("summary") ? Summary.run(j, acct, msgId, l)
+                j -> feature.equals("summary") ? Summary.run(j, acct, msgId, l, fresh)
                     : feature.equals("reply") ? Reply.run(j, acct, msgId, l, tone, replyLang, instruction)
                     : feature.equals("translate") ? Translate.run(j, acct, msgId, l, target)
                     : Verdict.run(j, acct, msgId, l, thread));

@@ -11,7 +11,7 @@
 | プラグイン | 説明 | Web クライアント | バージョン |
 |---|---|---|---|
 | [jt-zbr-pmg](plugins/jt-zbr-pmg/README_ja.md) | Proxmox Mail Gateway 連携：自分の迷惑メール隔離エリアをシングルサインオンで Zimbra 内に表示、閲覧ウィンドウに PMG の判定バーを表示、送信者の信頼/ブロック | Classic・Modern | 0.8.2 |
-| [jt-zbr-ai](plugins/jt-zbr-ai/README_ja.md) | AI アシスタント：フィッシング判定（固定ルールとご自身の AI サーバー）、スレッドの要約、翻訳、返信の下書き。自動では送信しません | Classic、Modern | 0.1.3 |
+| [jt-zbr-ai](plugins/jt-zbr-ai/README_ja.md) | AI アシスタント：フィッシング判定（固定ルールとご自身の AI サーバー）、スレッドの要約、翻訳、返信の下書き。自動では送信しません | Classic、Modern | 0.1.4 |
 
 ## 互換性
 

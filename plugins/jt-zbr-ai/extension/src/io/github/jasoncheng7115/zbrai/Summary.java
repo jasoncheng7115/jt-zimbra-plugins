@@ -90,7 +90,7 @@ final class Summary {
 
     // ---------------------------------------------------------------- run
 
-    static JSONObject run(Jobs.Job job, Account acct, String itemId, String lang) throws Exception {
+    static JSONObject run(Jobs.Job job, Account acct, String itemId, String lang, boolean fresh) throws Exception {
         Settings cfg = Settings.get();
         Settings.Feature f = cfg.feature("summary");
         Settings.Server server = Feature.server(cfg, f);
@@ -100,7 +100,7 @@ final class Summary {
         int total = msgs.size();
         int newest = msgs.get(total - 1).getInt("id");
         String key = acct.getId() + "|" + msg.getConversationId() + "|" + newest + "|" + total + "|" + lang + "|" + f.model;
-        JSONObject hit = cached(key);
+        JSONObject hit = fresh ? null : cached(key);   // fresh: a new summary replaces the kept one
         job.server = server.name;
         job.model = f.model;
         if (hit != null) {
