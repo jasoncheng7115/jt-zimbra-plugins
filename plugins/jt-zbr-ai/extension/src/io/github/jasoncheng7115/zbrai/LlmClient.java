@@ -126,20 +126,20 @@ final class LlmClient {
     }
 
     /** A structured (JSON) answer that matches schema and passes validator. */
-    static Result chatJson(Settings.Server s, String model, JSONArray messages, String schemaName, JSONObject schema,
+    static Result chatJson(Settings.Server s, String model, JSONArray messages, String schemaName, Object schema,
                            int maxTokens, int timeoutSec, Validator validator) throws LlmException, InterruptedException {
         return chatJson(s, model, messages, schemaName, schema, maxTokens, timeoutSec, validator, null);
     }
 
     /** Same, streamed when progress is not null. */
-    static Result chatJson(Settings.Server s, String model, JSONArray messages, String schemaName, JSONObject schema,
+    static Result chatJson(Settings.Server s, String model, JSONArray messages, String schemaName, Object schema,
                            int maxTokens, int timeoutSec, Validator validator, Progress progress)
             throws LlmException, InterruptedException {
         return chatJson(s, model, messages, schemaName, schema, maxTokens, timeoutSec, validator, progress, "");
     }
 
     /** think: reasoning_effort (none, low, medium, high) or "" for the model's default. */
-    static Result chatJson(Settings.Server s, String model, JSONArray messages, String schemaName, JSONObject schema,
+    static Result chatJson(Settings.Server s, String model, JSONArray messages, String schemaName, Object schema,
                            int maxTokens, int timeoutSec, Validator validator, Progress progress, String think)
             throws LlmException, InterruptedException {
         try {
@@ -149,7 +149,7 @@ final class LlmClient {
         }
     }
 
-    private static Result chatJson0(Settings.Server s, String model, JSONArray messages, String schemaName, JSONObject schema,
+    private static Result chatJson0(Settings.Server s, String model, JSONArray messages, String schemaName, Object schema,
                            int maxTokens, int timeoutSec, Validator validator, Progress progress, String think)
             throws LlmException, InterruptedException, JSONException {
         long t0 = System.nanoTime();
@@ -270,12 +270,13 @@ final class LlmClient {
         }
     }
 
+    /**
+     * The request text. Not parsed again: a schema given as text (org.json.JSONString) keeps its key order, and the
+     * model writes the keys in that order.
+     */
     private static String streamBody(JSONObject body, boolean stream) throws JSONException {
-        JSONObject b = new JSONObject(body.toString()).put("stream", stream);
-        if (stream) {
-            b.put("stream_options", new JSONObject().put("include_usage", true));
-        }
-        return b.toString();
+        String b = body.toString();
+        return b.substring(0, b.length() - 1) + ",\"stream\":" + stream + (stream ? ",\"stream_options\":{\"include_usage\":true}" : "") + "}";
     }
 
     // ---------------------------------------------------------------- parsing

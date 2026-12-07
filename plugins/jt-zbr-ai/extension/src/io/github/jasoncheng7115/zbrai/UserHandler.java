@@ -22,7 +22,7 @@ import com.zimbra.cs.extension.ExtensionHttpHandler;
  *   submit {"feature", "msgId", "lang", "scope"} → {"job": id}     starts a background AI job (scope "thread": whole conversation)
  *   poll   {"job"}                        → {"state", "progress", "result" | "error", ...}
  *   cancel {"job"}                        → {"ok": true}
- *   draft {"msgId", "body", "all"}        → {"draftId"}           saves a reply as a draft (never sent)
+ *   draft {"msgId", "body", "all", "lang"} → {"draftId"}          saves a reply as a draft (never sent)
  *   history {"msgId"}                     → {"addresses": [...]}   earlier mail with the sender outside the conversation
  *                                                                   (own mailbox only, no AI server)
  *
@@ -240,7 +240,7 @@ public class UserHandler extends ExtensionHttpHandler {
         }
         int id;
         try {
-            id = Drafts.save(acct, msgId, text, body.optBoolean("all", false));
+            id = Drafts.save(acct, msgId, text, body.optBoolean("all", false), body.optString("lang", ""));
         } catch (Feature.UserError e) {
             throw new Http.Reject(404, e.code);
         }

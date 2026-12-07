@@ -500,19 +500,236 @@ JtZbrAi.prototype._composeAction = function(controller) {
 	this._dialog(key, orig, 1, this._t("btnCompose"));
 };
 
-/* the reply text at the top of the editor, above the quoted original */
+/* ---- reply text in the format of the mail ------------------------------------------------------------------------- */
+
+/*
+ * The AI's text is untrusted: everything is escaped first, then only fixed tags are added for the little Markdown models
+ * write (paragraphs, line breaks, `code`, **bold**, headings, lists). Links are never made. Same rules as the server's
+ * ReplyFormat.java (the "save as draft" path of the Modern web client).
+ */
+JtZbrAi.esc = function(s) {
+	return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+};
+JtZbrAi.MD_BULLET = /^[ \t]{0,6}(?:[-*+\u2022][ \t]+|\u30fb[ \t]*)(\S.*)$/;
+JtZbrAi.MD_NUMBER = /^[ \t]{0,6}(\d{1,4})[.)\uff0e][ \t]+(\S.*)$/;
+JtZbrAi.MD_HEADING = /^[ \t]{0,3}#{1,6}[ \t]+(.*?)[ \t#]*$/;
+JtZbrAi.MD_P = '<p style="margin:0 0 1em 0">';
+
+JtZbrAi.mdBold = function(escaped) {
+	return escaped.replace(/\*\*([^*\s](?:[^*\n]{0,498}?[^*\s])?)\*\*/g, "<b>$1</b>");
+};
+
+/* one line: escaped, `code` and **bold** marked */
+JtZbrAi.mdInline = function(line) {
+	var out = "", at = 0, m, re = /`([^`\n]{1,500})`/g;
+	while ((m = re.exec(line)) !== null) {
+		out += JtZbrAi.mdBold(JtZbrAi.esc(line.substring(at, m.index))) + "<code>" + JtZbrAi.esc(m[1]) + "</code>";
+		at = re.lastIndex;
+	}
+	return out + JtZbrAi.mdBold(JtZbrAi.esc(line.substring(at)));
+};
+
+/* the AI's text as an HTML fragment */
+JtZbrAi.mdHtml = function(text) {
+	var lines = String(text).replace(/\r/g, "").split("\n"), out = [], para = [], list = null;
+	var flush = function() {
+		if (para.length) {
+			out.push(JtZbrAi.MD_P + para.join("<br>") + "</p>");
+			para = [];
+		}
+	};
+	var close = function() {
+		if (list) {
+			out.push("</" + list + ">");
+		}
+		list = null;
+	};
+	for (var i = 0; i < lines.length; i++) {
+		var line = lines[i], hd = JtZbrAi.MD_HEADING.exec(line), b = JtZbrAi.MD_BULLET.exec(line), n = JtZbrAi.MD_NUMBER.exec(line);
+		if (!/\S/.test(line)) {
+			flush();
+			close();
+		} else if (hd) {
+			flush();
+			close();
+			out.push(JtZbrAi.MD_P + "<b>" + JtZbrAi.mdInline(hd[1]) + "</b></p>");
+		} else if (b || n) {
+			flush();
+			var want = b ? "ul" : "ol";
+			if (want !== list) {
+				close();
+				out.push("<" + want + (n && n[1] !== "1" ? ' start="' + parseInt(n[1], 10) + '"' : "") + ' style="margin:0 0 1em 0">');
+				list = want;
+			}
+			out.push("<li>" + JtZbrAi.mdInline(b ? b[1] : n[2]) + "</li>");
+		} else {
+			close();
+			para.push(JtZbrAi.mdInline(line.replace(/^[ \t]+/, "")));
+		}
+	}
+	flush();
+	close();
+	return out.join("");
+};
+
+/* the AI's text as plain text: Markdown marks a reader would see as noise removed */
+JtZbrAi.mdText = function(text) {
+	var lines = String(text).replace(/\r/g, "").split("\n");
+	for (var i = 0; i < lines.length; i++) {
+		var hd = JtZbrAi.MD_HEADING.exec(lines[i]);
+		lines[i] = (hd ? hd[1] : lines[i]).replace(/`([^`\n]{1,500})`/g, "$1").replace(/\*\*([^*\s](?:[^*\n]{0,498}?[^*\s])?)\*\*/g, "$1");
+	}
+	return lines.join("\n").replace(/\n+$/, "");
+};
+
+/* HTML when the original is HTML or the user writes HTML (and HTML compose is allowed) */
+JtZbrAi.prototype._wantHtml = function(orig) {
+	if (!appCtxt.get(ZmSetting.HTML_COMPOSE_ENABLED)) {
+		return false;
+	}
+	var isHtml = false;
+	try {
+		isHtml = !!(orig && orig.isHtmlMail && orig.isHtmlMail());
+	} catch (e) {
+		isHtml = false;
+	}
+	return isHtml || appCtxt.get(ZmSetting.COMPOSE_AS_FORMAT) === ZmSetting.COMPOSE_HTML;
+};
+
+/* quote again from the original (Zimbra's own include option), not keep what is in the editor */
+JtZbrAi.incOp = function(controller) {
+	var what = controller && controller._curIncOptions && controller._curIncOptions.what;
+	return (window.ZmComposeController && ZmComposeController.INC_OP && ZmComposeController.INC_OP[what]) || ZmOperation.INC_BODY;
+};
+
+/*
+ * The reply text into a reply window, through Zimbra's own compose view: the text becomes the first part of the body
+ * and Zimbra lays out the rest as for any reply (the selected signature where the signature style puts it, the quoted
+ * original as the user's settings say). An HTML original switches the window to HTML first, so the original is quoted
+ * as HTML. Text the user already typed is kept below the AI text; a quote the user edited is kept as it is.
+ */
 JtZbrAi.prototype._insertIntoCompose = function(controller, text) {
 	var cv = controller && controller._composeView;
 	var ed = cv && cv.getHtmlEditor && cv.getHtmlEditor();
-	if (!ed) {
+	if (!ed || !cv.resetBody) {
 		return false;
 	}
-	var html = cv.getComposeMode && cv.getComposeMode() === Dwt.HTML;
-	var cur = ed.getContent() || "";
-	if (html) {
-		ed.setContent("<div>" + AjxStringUtil.htmlEncode(text).replace(/\n/g, "<br>") + "</div><br>" + cur);
-	} else {
-		ed.setContent(text + "\n\n" + cur);
+	var orig = cv._origMsg || cv._msg;
+	var want = this._wantHtml(orig) ? Dwt.HTML : Dwt.TEXT;
+	// what the user typed above the quote, read before a format switch (the editor fills in later after one)
+	var user = cv.getUserText ? cv.getUserText() || "" : "";
+	var switched = false;
+	if (cv.getComposeMode() !== want) {
+		var wasHtml = cv.getComposeMode() === Dwt.HTML;
+		cv.setComposeMode(want);   // Zimbra's own switch (as the Format menu does)
+		switched = cv.getComposeMode() === want;
+		if (switched) {
+			controller._composeMode = want;
+			try {
+				controller._setOptionsMenu(want);   // the Format menu shows the new format
+			} catch (e) {
+				// only the menu check mark
+			}
+			user = want === Dwt.HTML ? (wasHtml ? user : AjxStringUtil.convertToHtml(user)) : AjxStringUtil.convertHtml2Text(user);
+		}
+	}
+	var htmlMode = cv.getComposeMode() === Dwt.HTML;
+	var ai = htmlMode ? JtZbrAi.mdHtml(text) : JtZbrAi.mdText(text);
+	if (htmlMode) {
+		user = JtZbrAi.balanceDivs(user);   // what precedes the first part can start with the editor's open font container
+	}
+	var typed = /\S/.test(htmlMode ? user.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ") : user);
+	var extra = typed ? ai + (htmlMode ? "<br>" : "\n\n") + user : ai;
+	var requote = switched || !(cv.componentContentChanged && cv.componentContentChanged(ZmComposeView.BC_QUOTED_TEXT));
+	cv.resetBody({ extraBodyText: extra, keepAttachments: true, op: requote ? JtZbrAi.incOp(controller) : null });
+	cv._isDirty = true;
+	return true;
+};
+
+/* HTML cut from the editor before its first marked part: open containers at the start are dropped, the rest closed */
+JtZbrAi.balanceDivs = function(html) {
+	var opens = (html.match(/<div\b/gi) || []).length, closes = (html.match(/<\/div\s*>/gi) || []).length;
+	while (opens > closes && /^\s*<div\b[^>]*>/i.test(html)) {
+		html = html.replace(/^\s*<div\b[^>]*>/i, "");
+		opens--;
+	}
+	for (; opens > closes; closes++) {
+		html += "</div>";
+	}
+	return html;
+};
+
+/* a word of the text (4+ letters or digits, else 2+): seen in the editor once Zimbra has put the body in */
+JtZbrAi.probe = function(text) {
+	var w = "[A-Za-z0-9\u00c0-\u024f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]";
+	var m = new RegExp(w + "{4,}").exec(String(text)) || new RegExp(w + "{2,}").exec(String(text));
+	return m ? m[0].substring(0, 12) : "";
+};
+
+/*
+ * "Save as draft" in the reading view: Zimbra's own reply window ("Reply" or "Reply all"), with the AI text as the
+ * first part of the body, so the draft is a reply exactly as Zimbra writes one (format, signature, quoted original,
+ * recipients); then saved as a draft. False when that is not possible here (a separate window, compose in a new
+ * window, the message not loaded): the caller then has the server save it.
+ */
+JtZbrAi.prototype._saveDraftNative = function(key, text, all, done, fallback) {
+	if (appCtxt.isChildWindow || !window.AjxDispatcher || !window.ZmOperation || !window.ZmMailMsg
+		|| appCtxt.get(ZmSetting.NEW_WINDOW_COMPOSE)) {
+		return false;
+	}
+	var me = this, orig = appCtxt.getById(JtZbrAi.msgOf(key));
+	if (!(orig instanceof ZmMailMsg)) {
+		orig = new ZmMailMsg(JtZbrAi.msgOf(key));
+	}
+	if (orig.isDraft) {
+		return false;
+	}
+	if (!orig._loaded) {   // the list was refreshed meanwhile: load the message, then the same
+		try {
+			orig.load({ callback: new AjxCallback(this, function() {
+				if (!orig._loaded || orig.isDraft || !me._nativeReply(orig, text, all, done)) {
+					fallback();
+				}
+			}), errorCallback: new AjxCallback(this, function() { fallback(); return true; }) });
+		} catch (e) {
+			return false;
+		}
+		return true;
+	}
+	return this._nativeReply(orig, text, all, done);
+};
+
+/* Zimbra's own reply window for orig with the text in it, then saved as a draft; false when it cannot be opened */
+JtZbrAi.prototype._nativeReply = function(orig, text, all, done) {
+	var me = this, htmlMode = this._wantHtml(orig), probe = JtZbrAi.probe(htmlMode ? text : JtZbrAi.mdText(text));
+	var cb = new AjxCallback(this, function(controller) {
+		var tries = 0;
+		var check = function() {
+			var cv = controller && controller._composeView, ed = cv && cv.getHtmlEditor && cv.getHtmlEditor();
+			var ready = false;
+			try {
+				ready = !!ed && (cv.getComposeMode() !== Dwt.HTML || ed.isHtmlModeInited()) && String(ed.getContent() || "").indexOf(probe) >= 0;
+			} catch (e) {
+				ready = false;
+			}
+			if (ready) {
+				window.setTimeout(function() {
+					controller.saveDraft(ZmComposeController.DRAFT_TYPE_MANUAL, null, null, new AjxCallback(me, function() { done(true); }));
+				}, 300);
+			} else if (++tries < 60) {
+				window.setTimeout(check, 250);
+			} else {
+				done(false);   // the reply window is open with the text: the user saves it
+			}
+		};
+		check();
+	});
+	try {
+		AjxDispatcher.run("Compose", { action: all ? ZmOperation.REPLY_ALL : ZmOperation.REPLY, msg: orig,
+			composeMode: htmlMode ? Dwt.HTML : Dwt.TEXT, extraBodyText: htmlMode ? JtZbrAi.mdHtml(text) : JtZbrAi.mdText(text),
+			inNewWindow: false, callback: cb });
+	} catch (e) {
+		return false;
 	}
 	return true;
 };
@@ -1339,6 +1556,45 @@ JtZbrAi.prototype._replyForm = function(key, st) {
 	return box;
 };
 
+/* expanded or collapsed, remembered in this browser */
+JtZbrAi.REF_KEY = "jtzbrai.replyReference";
+JtZbrAi.refOpen = function(set) {
+	try {
+		if (set !== undefined) {
+			window.localStorage.setItem(JtZbrAi.REF_KEY, set ? "1" : "0");
+		}
+		return window.localStorage.getItem(JtZbrAi.REF_KEY) !== "0";
+	} catch (e) {
+		return set === undefined ? true : set;
+	}
+};
+
+/* the AI's translation of the draft into the user's language: shown as text, for reading only (never in the draft) */
+JtZbrAi.prototype._referenceBox = function(text) {
+	var el = JtZbrAi.el, open = JtZbrAi.refOpen();
+	var wrap = el("div", "JtZbrAi-ref");
+	var head = el("button", "JtZbrAi-refHead");
+	head.type = "button";
+	head.title = this._t("replyReferenceTip");
+	var ico = el("span", "JtZbrAi-ico");
+	head.appendChild(ico);
+	head.appendChild(el("span", null, this._t("replyReference")));
+	var body = el("div", "JtZbrAi-refText", text);
+	var show = function() {
+		ico.className = "JtZbrAi-ico JtZbrAi-ico-" + (open ? "collapse" : "expand");
+		body.style.display = open ? "" : "none";
+		head.setAttribute("aria-expanded", open ? "true" : "false");
+	};
+	head.onclick = function() {
+		open = JtZbrAi.refOpen(!open);
+		show();
+	};
+	show();
+	wrap.appendChild(head);
+	wrap.appendChild(body);
+	return wrap;
+};
+
 /* the reply text, editable; then save as a draft (reading view) or put into the mail (compose window) */
 JtZbrAi.prototype._replyBody = function(key, st) {
 	var el = JtZbrAi.el, me = this, r = st.result || {};
@@ -1348,6 +1604,9 @@ JtZbrAi.prototype._replyBody = function(key, st) {
 	ta.value = st.edited !== null && st.edited !== undefined ? st.edited : (r.body || "");
 	ta.oninput = function() { st.edited = ta.value; };
 	box.appendChild(ta);
+	if (r.reference) {
+		box.appendChild(this._referenceBox(String(r.reference)));
+	}
 	if (r.removed) {
 		box.appendChild(el("div", "JtZbrAi-muted", this._t("replyRemoved", { 0: r.removed })));
 	}
@@ -1377,19 +1636,32 @@ JtZbrAi.prototype._replyBody = function(key, st) {
 	} else {
 		var save = function(all) {
 			return function() {
-				me._api({ action: "draft", msgId: JtZbrAi.msgOf(key), body: ta.value, all: all }, function(status, data) {
-					if (status === 200 && data && data.draftId) {
+				var text = ta.value;
+				var onServer = function() {
+					me._api({ action: "draft", msgId: JtZbrAi.msgOf(key), body: text, all: all, lang: me._lang() }, function(status, data) {
+						if (status === 200 && data && data.draftId) {
+							notice(me._t("savedDraft"));
+							me._openDraft(data.draftId);
+						} else {
+							st.notice = null;
+							appCtxt.setStatusMsg(me._t("e_" + ((data && data.error) || "internal")), ZmStatusView.LEVEL_WARNING);
+						}
+					});
+				};
+				var shown = function(saved) {
+					if (saved) {
 						notice(me._t("savedDraft"));
-						me._openDraft(data.draftId);
 					} else {
-						st.notice = null;
-						appCtxt.setStatusMsg(me._t("e_" + ((data && data.error) || "internal")), ZmStatusView.LEVEL_WARNING);
+						appCtxt.setStatusMsg(me._t("draftNotSaved"), ZmStatusView.LEVEL_WARNING);
 					}
-				});
+				};
+				if (!me._saveDraftNative(key, text, all, shown, onServer)) {
+					onServer();
+				}
 			};
 		};
 		row.appendChild(this._button("JtZbrAi-btn-main", this._t("btnSaveDraft"), this._t("btnSaveDraftTip"), save(false), "reply"));
-		row.appendChild(this._button("", this._t("btnSaveDraftAll"), this._t("btnSaveDraftTip"), save(true), "reply"));
+		row.appendChild(this._button("", this._t("btnSaveDraftAll"), this._t("btnSaveDraftAllTip"), save(true), "reply"));
 	}
 	row.appendChild(this._button("", this._t("btnCopy"), null, function() {
 		ta.focus();

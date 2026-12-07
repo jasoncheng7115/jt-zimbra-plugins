@@ -54,7 +54,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-ai <span class="ver">v0.1.4</span></h1>
+    <h1>jt-zbr-ai <span class="ver">v0.8.0</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -163,7 +163,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">0.1.4</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">0.8.0</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default</pre></div>
       <ul class="ticks"><li data-t="i1a"></li><li data-th="i1b"></li><li data-t="i1c"></li></ul>
     </div>
@@ -173,7 +173,7 @@ bash jt-zbr-ai-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">0.1.4</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">0.8.0</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -270,7 +270,7 @@ const T = {
   f4_h: 'Thread summary',
   f4: 'Overview, decisions, open questions, action items and deadlines, each with the number of the message it comes from. Long threads in parts, then merged; unusual things are pointed out.',
   f5_h: 'Reply draft',
-  f5: 'Tone, language and a short instruction. Edit the text, save it as a draft and open it; or "AI draft" in the reply window. Nothing is sent automatically.',
+  f5: 'Tone, language and a short instruction. Edit the text, then "Save draft: reply to sender" or "reply all"; or "AI draft" in the reply window. HTML mail gets an HTML reply with the user signature and the original quoted as in Zimbra; a reference translation is shown when the draft is in another language. Nothing is sent automatically.',
   f6_h: 'Live progress',
   f6: 'Waiting for the AI server, thinking or writing, with seconds and tokens and the text as it is written. Cancel at any time.',
   f7_h: 'Everywhere in the web client',
@@ -288,8 +288,8 @@ const T = {
   s_verdict_tax: 'A fake tax-office notice: PMG scores it 0 (clean); the AI calls it malicious and says why (free mailbox, a link outside the official domain, deadline pressure)',
   s_thread: 'The whole thread: the message from a lookalike sender is named (#4)',
   s_summary: 'Summary of a 10-message thread: decisions, open questions, action items and deadlines, each with the messages it comes from',
-  s_reply: 'Reply draft: tone, language and an instruction; edit, then save as a draft',
-  s_compose: '"AI draft" in a reply window',
+  s_reply: 'Reply draft: tone, language and an instruction; edit, then save as a draft (reply to sender or reply all)',
+  s_compose: '"AI draft" in a reply window: HTML text, the signature above the quoted original',
   s_menu: 'Right-click menu → AI assistant',
   sm_verdict: 'Modern web client: AI check above the message body',
   sm_summary: 'Modern web client: thread summary',
@@ -312,9 +312,9 @@ const T = {
   d_l2: 'only the text needed, marked as untrusted data',
   d_l3: 'answer, streamed',
   d_l4: 'checked result, only shown',
-  d_never: 'The browser does not connect to the AI server and does not get its address or API key.',
+  d_never: 'The user\'s Zimbra web client (the browser) does not connect to the AI server directly, and does not receive the AI server\'s address or API key.',
   d_mem: 'Results stay in the mailbox server\'s memory only (up to 30 minutes). A reply draft is saved to Drafts only when the user asks. No mail is sent, forwarded, deleted or moved.',
-  h_sub: 'The browser does not connect to the AI server directly.',
+  h_sub: 'The user\'s web client (the browser) does not connect to the AI server directly.',
   h1_h: 'Click',
   h1: 'The user clicks AI check, Summary or AI reply. Every call needs the Zimbra session and its CSRF token.',
   h2_h: 'Read and check',
@@ -440,7 +440,7 @@ const T = {
   f4_h: '郵件串摘要',
   f4: '概要、已決定的事、待解問題、待辦與期限，每一點標出來自第幾封信。長郵件串分段摘要再彙整，不尋常的地方會特別指出。',
   f5_h: '回信草稿',
-  f5: '選語氣、語言，加一句指示。修改內容後存成草稿並開啟；也可以在回覆視窗按「AI 擬稿」。不會自動寄出。',
+  f5: '選語氣、語言，加一句指示。修改後按「存成草稿：回覆寄件者」或「全部回覆」；也可以在回覆視窗按「AI 擬稿」。HTML 郵件以 HTML 回覆，帶入使用者的簽名檔，原信依 Zimbra 的方式引用；草稿為其他語言時顯示中文參考翻譯。不會自動寄出。',
   f6_h: '即時進度',
   f6: '等待 AI 伺服器、思考中或撰寫中，附秒數、token 數與正在寫的內容。隨時可以取消。',
   f7_h: '網頁版各處都能用',
@@ -458,8 +458,8 @@ const T = {
   s_verdict_tax: '仿冒國稅局的通知：PMG 給 0 分 (正常)，AI 判讀為惡意並說明原因 (免費信箱寄出、連結不是官方網域、以期限施壓)',
   s_thread: '整串判讀：指出來自相似網域的那一封 (#4)',
   s_summary: '10 封郵件串的摘要：已決定的事、待解問題、待辦與期限，每一點都標出來自第幾封',
-  s_reply: '回信草稿：語氣、語言與指示；修改後存成草稿',
-  s_compose: '回覆視窗中的「AI 擬稿」',
+  s_reply: '回信草稿：語氣、語言與指示，下方是中文參考翻譯；修改後存成草稿 (回覆寄件者或全部回覆)',
+  s_compose: '回覆視窗中的「AI 擬稿」：HTML 內容，簽名檔在引用的原信上方',
   s_menu: '右鍵選單 → AI 助理',
   sm_verdict: 'Modern 網頁版：郵件內容上方的 AI 判讀',
   sm_summary: 'Modern 網頁版：郵件串摘要',
@@ -482,9 +482,9 @@ const T = {
   d_l2: '只送需要的內容，標示為不可信資料',
   d_l3: '回答 (串流)',
   d_l4: '檢查過的結果，只顯示',
-  d_never: '瀏覽器不會連到 AI 伺服器，也拿不到它的位址與 API 金鑰。',
+  d_never: '使用者的 Zimbra Web Client (瀏覽器) 不會直接連到 AI 伺服器，也拿不到 AI 伺服器的位址與 API 金鑰。',
   d_mem: '結果只留在信箱伺服器的記憶體 (最多 30 分鐘)。回信草稿只在使用者按下時存到草稿匣。不會寄出、轉寄、刪除或搬移信件。',
-  h_sub: '瀏覽器不會直接連 AI 伺服器。',
+  h_sub: '使用者的 Web Client (瀏覽器) 不會直接連到 AI 伺服器。',
   h1_h: '按下',
   h1: '使用者按 AI 判讀、摘要或 AI 回信。每個請求都需要 Zimbra 工作階段與 CSRF token。',
   h2_h: '讀信與檢查',
@@ -610,7 +610,7 @@ const T = {
   f4_h: 'スレッドの要約',
   f4: '概要、決定事項、未解決の問題、やること、期限。各項目にメール番号。長いスレッドは部分ごとに要約してまとめ、普段と違う点を指摘します。',
   f5_h: '返信の下書き',
-  f5: '口調、言語、短い指示。編集して下書き保存し、開きます。返信画面の「AI 下書き」も使えます。自動では送信しません。',
+  f5: '口調、言語、短い指示。編集して「下書き保存：差出人に返信」または「全員に返信」。返信画面の「AI 下書き」も使えます。HTML メールには HTML で返信し、ユーザーの署名を入れ、元のメールを Zimbra と同じ形で引用します。下書きが別の言語のときは日本語の参考訳を表示します。自動では送信しません。',
   f6_h: 'リアルタイムの進捗',
   f6: 'AI サーバー待ち、考え中、作成中。秒数、トークン数、作成中の本文を表示。いつでも取り消せます。',
   f7_h: 'Web クライアントのどこからでも',
@@ -628,8 +628,8 @@ const T = {
   s_verdict_tax: '国税局を装った通知：PMG は 0 点（正常）、AI は悪意ありと判定して理由を表示（フリーメールからの送信、公式ドメイン以外へのリンク、期限で急がせる手口）',
   s_thread: 'スレッド全体：類似ドメインからのメールを特定（#4）',
   s_summary: '10 通のスレッドの要約：決定事項、未解決の問題、やること、期限。各項目に元のメール番号付き',
-  s_reply: '返信の下書き：口調・言語・指示。編集して下書き保存',
-  s_compose: '返信画面の「AI 下書き」',
+  s_reply: '返信の下書き：口調・言語・指示、下に日本語の参考訳。編集して下書き保存（差出人または全員に返信）',
+  s_compose: '返信画面の「AI 下書き」：HTML の本文、引用の上に署名',
   s_menu: '右クリックメニュー → AI アシスタント',
   sm_verdict: 'Modern Web クライアント：本文の上の AI 判定',
   sm_summary: 'Modern Web クライアント：スレッドの要約',
@@ -652,9 +652,9 @@ const T = {
   d_l2: '必要な内容だけを、信頼できないデータとして',
   d_l3: '回答（ストリーミング）',
   d_l4: '確認済みの結果を表示するだけ',
-  d_never: 'ブラウザは AI サーバーに接続せず、そのアドレスや API キーも受け取りません。',
+  d_never: 'ユーザーの Zimbra Web クライアント（ブラウザ）は AI サーバーに直接接続せず、AI サーバーのアドレスや API キーも受け取りません。',
   d_mem: '結果はメールボックスサーバーのメモリにだけ残ります（最大 30 分）。返信の下書きはユーザーが保存したときだけ下書きフォルダーに保存します。メールの送信・転送・削除・移動は行いません。',
-  h_sub: 'ブラウザが AI サーバーに直接接続することはありません。',
+  h_sub: 'ユーザーの Web クライアント（ブラウザ）が AI サーバーに直接接続することはありません。',
   h1_h: 'クリック',
   h1: 'ユーザーが AI 判定・要約・AI 返信を押します。すべてのリクエストに Zimbra セッションと CSRF トークンが必要です。',
   h2_h: '読み込みと確認',

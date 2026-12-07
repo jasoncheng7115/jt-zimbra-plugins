@@ -1,4 +1,4 @@
-# jt-zbr-ai v0.1.4
+# jt-zbr-ai v0.8.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -42,15 +42,19 @@ sent or deleted by the AI.
   count towards the daily AI requests.
 - **Reply draft** — choose the tone (formal, friendly, concise), the language (same as the message, or Traditional
   Chinese, English, Japanese) and give a short instruction ("decline politely, suggest next week"). The text can be
-  edited, then saved as a **draft** and opened in the reply window. In a reply window, **AI draft** writes the text
-  at the top of the mail. **Nothing is ever sent**: the user checks and sends it.
+  edited, then saved with **Save draft: reply to sender** or **Save draft: reply all** and opened in the reply window.
+  In a reply window, **AI draft** writes the text at the top of the mail. The draft follows the mail's format: a reply
+  to an HTML mail (or when the user writes HTML) is in HTML, with the AI's lists, `code` and bold formatted, the original
+  quoted the way Zimbra quotes replies, and the user's **reply signature** above or below the quote as the signature
+  style says. When the draft is in another language than the web client, a **reference translation** in the user's
+  language is shown below it (it is not part of the draft). **Nothing is ever sent**: the user checks and sends it.
 - **Live progress** — the bar shows whether the AI server is still busy, the AI is thinking or writing, with seconds
   and tokens, and the text as it is written (unchecked links are hidden until the answer is complete). Cancel at any
   time.
 - **Everywhere in the web client** — a bar above each message, an **AI** button in the mail toolbar, an **AI assistant**
   submenu in the right-click menu, **AI draft** in the reply window, also for a message opened in a new window. The
   Modern web client has the bar and the
-  message "more" menu.
+  message "more" menu. The zimlet is listed as **AI Mail Assistant**.
 - **Administration Console page** (Home > Configure > jt-zbr-ai, global administrators only):
   - AI servers (up to five), a model per feature picked from the server's model list, thinking mode, timeouts, which
     COS may use which feature, limits per user and per server.
@@ -88,13 +92,13 @@ sent or deleted by the AI.
 
 ![Correspondence history: earlier mail with the sender outside this conversation, other senders of the same domain](docs/screenshots/history-en.png)
 
-**Reply draft: tone, language and an instruction; edit, then save as a draft**
+**Reply draft: tone, language and an instruction; edit, then save as a draft (reply to sender or reply all)**
 
-![Reply draft: tone, language and an instruction; edit, then save as a draft](docs/screenshots/reply-en.png)
+![Reply draft: tone, language and an instruction; edit, then save as a draft (reply to sender or reply all)](docs/screenshots/reply-en.png)
 
-**"AI draft" in a reply window**
+**"AI draft" in a reply window: HTML text, the signature above the quoted original**
 
-![AI draft in a reply window](docs/screenshots/compose-en.png)
+![AI draft in a reply window: HTML text, the signature above the quoted original](docs/screenshots/compose-en.png)
 
 **Right-click menu → AI assistant**
 
@@ -134,7 +138,7 @@ sent or deleted by the AI.
                                           answer, removes made-up links
 ```
 
-- The browser does not connect to the AI server directly. The extension reads the message from the **user's own mailbox** only,
+- The user's web client (the browser) does not connect to the AI server directly. The extension reads the message from the **user's own mailbox** only,
   sends the AI only what is needed (headers that matter, the newly written text, links, attachment names), and checks
   the answer before showing it.
 - The mail content is treated as untrusted data in a marked block; instructions inside a mail are ignored and reported.
@@ -155,7 +159,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.4/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.8.0/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration
@@ -285,7 +289,9 @@ later install.
 - **Safe reply drafts.** The recipients are shown before saving, and a Reply-To that is not the sender is pointed out.
   When the sender was not part of the thread before, the AI uses this message only, not the earlier ones, so a stranger
   who joins a thread cannot get earlier content written into the reply; a draft that repeats a long passage of an
-  earlier message is pointed out too. **Nothing is sent automatically.**
+  earlier message is pointed out too. The AI's text never goes into a draft as HTML: it is escaped, and only fixed tags
+  are added for lists, `code` and bold. The quoted original is cleaned by Zimbra's own HTML cleaner, and its remote
+  images are left out of a draft saved by the server. **Nothing is sent automatically.**
 
 ### Permissions and access
 

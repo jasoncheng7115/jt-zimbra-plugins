@@ -130,7 +130,7 @@ final class Grounding {
 
     /** For comparing: no invisible characters, ASCII digits, NFKC, lower case (the evidence and the answer alike). */
     private static String norm(String s) {
-        String t = NARROW_SPACE.matcher(ModelText.plain(s)).replaceAll("");
+        String t = NARROW_SPACE.matcher(ModelText.plain(withoutMarks(s))).replaceAll("");
         t = fullwidthStops(VARIATION.matcher(t).replaceAll(""));
         t = Normalizer.normalize(t, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
         t = MARKS.matcher(t).replaceAll("");                 // variation selectors; marks on digits
@@ -138,6 +138,24 @@ final class Grounding {
         t = IDEO_DOT.matcher(t).replaceAll(".");             // paypal-login。com (a dot in host names)
         t = DEFANG_DOT.matcher(t).replaceAll(".");           // evil[.]com
         return DEFANG_AT.matcher(t).replaceAll("@");         // user[at]evil.com
+    }
+
+    /**
+     * Without the Markdown marks the web client and the draft render (`code`, **bold**): "evil**.**com" or
+     * "0912`345`678" is shown as a plain address or number, so it is checked as one.
+     */
+    static String withoutMarks(String s) {
+        if (s.indexOf('*') < 0 && s.indexOf('`') < 0) {
+            return s;
+        }
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c != '*' && c != '`') {
+                b.append(c);
+            }
+        }
+        return b.toString();
     }
 
     /**
@@ -694,7 +712,7 @@ final class Grounding {
      */
     String mask(String text) {
         Budget budget = new Budget();
-        String t = text;
+        String t = withoutMarks(text);   // the preview is shown without the marks, so what it would render is masked
         t = replace(URL.matcher(t), 0, m -> {
             String url = trim(norm(m)).replaceFirst("^hxxp", "http");
             return found(url) || found(url.replaceFirst("^https?://", ""));

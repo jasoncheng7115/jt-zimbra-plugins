@@ -1,5 +1,5 @@
 /* jt-zbr-ai - Modern UI zimlet styles (light; html.jtzbrai-dark for the dark mode) */
-.jtzbrai { margin: 6px 0 10px; padding: 8px 12px; border: 1px solid #d6d9e0; border-left: 4px solid #8a8fd8; border-radius: 6px;
+.jtzbrai { margin: 6px 8px 10px; padding: 8px 12px; border: 1px solid #d6d9e0; border-left: 4px solid #8a8fd8; border-radius: 6px;
 	background: #f7f8fc; font-size: 13px; line-height: 1.5; color: #222; }
 .jtzbrai-r-safe { border-left-color: #2e9e5b; }
 .jtzbrai-r-suspicious { border-left-color: #d99a00; background: #fffaf0; }
@@ -143,3 +143,9 @@ html.jtzbrai-dark .jtzbrai-ico-history { background-image: url("data:image/svg+x
 html.jtzbrai-dark .jtzbrai-histDir-in { background: #1e3350; color: #a9c9f0; }
 html.jtzbrai-dark .jtzbrai-histDir-out { background: #1d3b2a; color: #9fd8b2; }
 .jtzbrai-histSubj { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jtzbrai-ref { margin: 0 0 6px; padding: 4px 8px 6px; border-left: 3px solid #b8bdc9; background: #f6f7f9; border-radius: 0 4px 4px 0; }
+.jtzbrai-refHead { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: #555; font: inherit; font-weight: bold; cursor: pointer; }
+.jtzbrai-refText { margin-top: 4px; white-space: pre-wrap; color: #444; line-height: 1.5; }
+html.jtzbrai-dark .jtzbrai-ref { background: #262a33; border-left-color: #5a6070; }
+html.jtzbrai-dark .jtzbrai-refHead { color: #c3c7d4; }
+html.jtzbrai-dark .jtzbrai-refText { color: #d6d9e2; }

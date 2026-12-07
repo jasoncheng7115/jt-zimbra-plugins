@@ -2,6 +2,45 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.0
+
+The version number jumps from 0.1.4 to 0.8.0: a renumbering, not a breaking change. Settings and data are kept.
+The server extension changed: the installer restarts mailboxd.
+
+**AI reply drafts**:
+- Drafts follow the mail's format. A reply to an HTML mail (or when the user writes HTML) is written in HTML: the AI's
+  `code`, **bold**, headings and lists are formatted, and everything else is escaped. The original is quoted the way
+  Zimbra quotes replies (the user's include, prefix and header settings). Classic uses Zimbra's own reply window; a draft
+  saved by the server (Modern web client, or a message opened in a separate window) has a text and an HTML version.
+  Plain-text replies keep the text without Markdown marks.
+- The user's reply signature is added as in a normal reply: above the quote ("outlook" style) or below it
+  ("internet"), as HTML or as text.
+- "AI draft" in a reply window that Zimbra opened as plain text switches it to HTML for an HTML original and quotes the
+  original again as HTML; text the user already typed is kept.
+- The buttons are now "Save draft: reply to sender" and "Save draft: reply all", each with its own tooltip saying who
+  the reply goes to.
+- When the draft is in another language than the web client, a reference translation in the user's language is shown
+  below it, collapsible (the state is remembered in the browser). It comes from the same AI request, goes through the
+  same checks as the draft, and is never put into the draft, the mail or the copied text.
+
+**Other changes**:
+- The user zimlet is called "AI Mail Assistant" (zh-TW「AI 郵件助理」, ja「AI メールアシスタント」); the descriptions of
+  both zimlets start with "jt-zbr-ai:".
+- The AI bars keep 8 px from the pane edges in every layout (reading pane right or bottom, separate window).
+- AI answers in Traditional Chinese follow the Taiwan wording list (for example 記錄, 快取, 介面).
+- zh-TW: "Collapse" is now 「收合」.
+
+**Security** (upgrade recommended):
+- Markdown marks could hide a link, address or number from the check of AI answers: `evil**.**com` or ``0912`345`678``
+  passed the check but is shown as a plain address or number once the marks are rendered. The marks are now removed
+  before checking, in every feature (AI check, summary, translation, reply draft).
+- The AI's text and the original mail are untrusted: the HTML of a draft is written only through an escaping writer,
+  the quoted original is cleaned by Zimbra's own HTML cleaner, anything still active makes the plain text be quoted
+  instead, and the quoted original is rebuilt tag by tag from an allowlist: no remote images, backgrounds, `srcset` or
+  `poster`, no style declarations with `url()` or `image-set()` (also when written with character references or CSS
+  escapes), no event handlers or comments; only images of the message itself (`cid:`) or embedded images stay.
+  The HTML handling scans each text once (no regular expressions), so hostile mail cannot slow it down.
+
 ## 0.1.4
 
 **Security** (upgrade recommended):

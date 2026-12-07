@@ -291,13 +291,36 @@ zimlet(function (context) {
 			h('div', { class: 'jtzbrai-formRow' },
 				btn('jtzbrai-btn-main', t('btnGenerate'), null, function () { if (ta) { f.instruction = ta.value; } start(key); }, 'ai')));
 	}
+	/* the AI's translation of the draft into the user's language: text only, for reading (never in the draft);
+	   expanded or collapsed, remembered in this browser */
+	var REF_KEY = 'jtzbrai.replyReference';
+	function refOpen(set) {
+		try {
+			if (set !== undefined) { window.localStorage.setItem(REF_KEY, set ? '1' : '0'); }
+			return window.localStorage.getItem(REF_KEY) !== '0';
+		} catch (e) { return set === undefined ? true : set; }
+	}
+	function Reference(props) {
+		var open = refOpen(), body = null, ico = null, head = null;
+		var show = function () {
+			if (ico) { ico.className = 'jtzbrai-ico jtzbrai-ico-' + (open ? 'collapse' : 'expand'); }
+			if (body) { body.style.display = open ? '' : 'none'; }
+			if (head) { head.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+		};
+		return h('div', { class: 'jtzbrai-ref' },
+			h('button', { type: 'button', class: 'jtzbrai-refHead', title: t('replyReferenceTip'), 'aria-expanded': open ? 'true' : 'false',
+				ref: function (e) { head = e; }, onClick: function () { open = refOpen(!open); show(); } },
+				h('span', { class: 'jtzbrai-ico jtzbrai-ico-' + (open ? 'collapse' : 'expand'), 'aria-hidden': 'true', ref: function (e) { ico = e; } }),
+				h('span', null, t('replyReference'))),
+			h('div', { class: 'jtzbrai-refText', style: open ? undefined : 'display:none', ref: function (e) { body = e; } }, props.text));
+	}
 	function ReplyBody(props) {
 		var key = props.k, st = states[key] || {}, r = st.result || {};
 		var text = st.edited != null ? st.edited : (r.body || '');
 		var notice = function (msg) { setState(key, Object.assign({}, st, { notice: msg })); };
 		var save = function (all) {
 			return function () {
-				api({ action: 'draft', msgId: msgOf(key), body: st.edited != null ? st.edited : (r.body || ''), all: all }).then(function (res) {
+				api({ action: 'draft', msgId: msgOf(key), body: st.edited != null ? st.edited : (r.body || ''), all: all, lang: lang() }).then(function (res) {
 					if (res.status === 200 && res.data && res.data.draftId) { notice(t('savedDraft')); }
 					else { setState(key, Object.assign({}, st, { notice: null, saveError: (res.data && res.data.error) || 'internal' })); }
 				});
@@ -312,6 +335,7 @@ zimlet(function (context) {
 		return h('div', { class: 'jtzbrai-body' },
 			h('textarea', { class: 'jtzbrai-draft', rows: Math.min(18, Math.max(6, String(text).split('\n').length + 1)), value: text,
 				onInput: function (e) { st.edited = e.target.value; } }),
+			r.reference ? h(Reference, { text: String(r.reference) }) : null,
 			r.removed ? h('div', { class: 'jtzbrai-muted' }, t('replyRemoved', { 0: r.removed })) : null,
 			r.copiedEarlier ? h('div', { class: 'jtzbrai-note' }, t('replyCopied')) : null,
 			r.replyTo ? h('div', { class: 'jtzbrai-note' }, t('replyToDiffers', { 0: r.replyTo, 1: r.sender || '?' })) : null,
@@ -319,8 +343,8 @@ zimlet(function (context) {
 			r.to && r.to.length ? h('div', { class: 'jtzbrai-muted' }, t('replyRecipients', { 0: r.to.join(', ') })) : null,
 			st.saveError ? h('div', { class: 'jtzbrai-error' }, t('e_' + st.saveError) || t('e_internal')) : null,
 			h('div', { class: 'jtzbrai-formRow' },
-				btn('jtzbrai-btn-main', t('btnSaveDraftModern'), t('btnSaveDraftTipModern'), save(false), 'reply'),
-				btn('', t('btnSaveDraftAll'), t('btnSaveDraftTipModern'), save(true), 'reply'),
+				btn('jtzbrai-btn-main', t('btnSaveDraft'), t('btnSaveDraftTipModern'), save(false), 'reply'),
+				btn('', t('btnSaveDraftAll'), t('btnSaveDraftAllTipModern'), save(true), 'reply'),
 				btn('', t('btnCopy'), null, copy, 'copy')),
 			foot(r, st.view || {}, 'replyDisclaimer'));
 	}

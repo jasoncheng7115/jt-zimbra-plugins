@@ -544,6 +544,28 @@ final class MailReader {
         }
     }
 
+    /** The first HTML body part (not an attachment) of a message, at most 512 KB; null when there is none. */
+    static String firstHtml(Part p, int depth) throws Exception {
+        if (depth > 10) {
+            return null;
+        }
+        if (p.isMimeType("multipart/*")) {
+            Multipart mp = (Multipart) p.getContent();
+            for (int i = 0; i < mp.getCount() && i < 100; i++) {
+                String h = firstHtml(mp.getBodyPart(i), depth + 1);
+                if (h != null) {
+                    return h;
+                }
+            }
+            return null;
+        }
+        if (Part.ATTACHMENT.equalsIgnoreCase(p.getDisposition()) || p.getFileName() != null || !p.isMimeType("text/html")) {
+            return null;
+        }
+        String h = clip(text(p), MAX_HTML);
+        return h.trim().isEmpty() ? null : h;
+    }
+
     private static String text(Part p) throws Exception {
         if (p.getSize() > MAX_PART) {
             return "";

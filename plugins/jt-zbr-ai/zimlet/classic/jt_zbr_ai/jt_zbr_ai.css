@@ -1,7 +1,7 @@
 /* jt-zbr-ai - Classic UI zimlet styles */
 .JtZbrAi {
 	box-sizing: border-box;
-	margin: 6px 0 8px;
+	margin: 6px 8px 8px;   /* off the pane edges in every layout (reading pane right or bottom, conversation, separate window) */
 	padding: 6px 10px;
 	border: 1px solid #d6d9e0;
 	border-left: 4px solid #8a8fd8;
@@ -156,3 +156,6 @@ button.JtZbrAi-pill { cursor: pointer; }
 .JtZbrAi-histDir-out { background: #e6f4ea; color: #1d6b3d; }
 .JtZbrAi-histSubj { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .JtZbrAi-histSearch { align-self: flex-start; font-size: 12px; }
+.JtZbrAi-ref { margin: 0 0 6px; padding: 4px 8px 6px; border-left: 3px solid #b8bdc9; background: #f6f7f9; border-radius: 0 4px 4px 0; }
+.JtZbrAi-refHead { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: #555; font: inherit; font-weight: bold; cursor: pointer; }
+.JtZbrAi-refText { margin-top: 4px; white-space: pre-wrap; color: #444; line-height: 1.5; }
