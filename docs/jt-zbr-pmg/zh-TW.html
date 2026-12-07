@@ -54,7 +54,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-pmg <span class="ver">v0.8.1</span></h1>
+    <h1>jt-zbr-pmg <span class="ver">v0.8.2</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -322,7 +322,7 @@ const T = {
   s_h: 'Screenshots', s_sub: 'Click a picture to see it large.',
   s_tab: 'The "Proxmox MG" tab: the user\'s own PMG quarantine, already signed in',
   s_clean: 'Verdict bar of a clean message, with Trust / Block / Block domain',
-  s_details: 'Verdict bar of a suspicious message, with the rule details expanded',
+  s_details: 'Verdict bar with the rule details expanded: PMG scores this fake tax-office notice 0, and the \'possible fraud\' tag that a PMG rule added to the subject is shown as well',
   s_menu: 'Message list context menu → Proxmox MG',
   p_h: 'Delivery path of a message', p_d: 'The verdict bar shows the sending server by name only. A click on it opens the whole route of the message, read from its Received headers, in the Classic and the Modern web client.',
   p1: 'For each hop: the sending host (the name it gave), its reverse DNS when that differs, IP address, receiving host, protocol, time, and the delay since the previous hop',
@@ -479,7 +479,7 @@ const T = {
   s_h: '畫面截圖', s_sub: '點圖片可放大檢視。',
   s_tab: '「Proxmox MG」頁籤：已登入狀態的個人 PMG 隔離區',
   s_clean: '正常郵件的判定資訊列，右側為信任/封鎖/封鎖網域',
-  s_details: '可疑郵件的判定資訊列，已展開詳細規則',
+  s_details: '判定資訊列，已展開詳細規則：這封仿冒國稅局的信 PMG 給 0 分，PMG 規則在主旨加上的「疑似詐騙」標記也會顯示',
   s_menu: '郵件清單右鍵選單 → Proxmox MG',
   p_h: '郵件的寄件路徑', p_d: '判定資訊列只顯示寄件伺服器的名稱。點一下會依郵件的 Received 標頭顯示整條傳遞路徑，Classic 與 Modern 網頁版都有。',
   p1: '每一站：寄出主機 (對方自稱的名稱)、與名稱不同時的反解名稱、IP 位址、收件主機、協定、時間，以及與上一站相隔的時間',
@@ -636,7 +636,7 @@ const T = {
   s_h: 'スクリーンショット', s_sub: '画像をクリックすると拡大表示します。',
   s_tab: '「Proxmox MG」タブ：ログイン済みの自分の PMG 隔離エリア',
   s_clean: '正常なメールの判定バーと「信頼/ブロック/ドメインをブロック」',
-  s_details: '疑わしいメールの判定バー（ルールの詳細を展開）',
+  s_details: 'ルールの詳細を展開した判定バー：国税局を装ったこの通知は PMG では 0 点ですが、PMG のルールが件名に付けた「詐欺の疑い」タグも表示',
   s_menu: 'メール一覧の右クリックメニュー → Proxmox MG',
   p_h: 'メールの配送経路', p_d: '判定バーには送信サーバーの名前だけを表示します。クリックすると、メールの Received ヘッダーから配送経路の全体を表示します。Classic と Modern の両方の Web クライアントで使えます。',
   p1: '経由ごとに：送信ホスト（送信側が名乗った名前）、名前と異なる場合の逆引き名、IP アドレス、受信ホスト、プロトコル、時刻、前の経由からの遅延',

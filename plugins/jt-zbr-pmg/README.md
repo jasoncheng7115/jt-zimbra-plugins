@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.8.1
+# jt-zbr-pmg v0.8.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -44,9 +44,9 @@ without logging in to PMG a second time.
 
 ![Verdict bar of a clean message, with Trust / Block / Block domain](docs/screenshots/verdict-clean-en.png)
 
-**Verdict bar of a suspicious message, with the rule details expanded**
+**Verdict bar with the rule details expanded: PMG scores this fake tax-office notice 0, and the 'possible fraud' tag that a PMG rule added to the subject is shown as well**
 
-![Verdict bar of a suspicious message, with the rule details expanded](docs/screenshots/verdict-details-en.png)
+![Verdict bar with the rule details expanded: PMG scores this fake tax-office notice 0, and the 'possible fraud' tag that a PMG rule added to the subject is shown as well](docs/screenshots/verdict-details-en.png)
 
 **Message list context menu → Proxmox MG**
 
@@ -123,7 +123,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.1/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.2/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -131,7 +131,7 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.1/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.2/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <fingerprint> --all-cos
 ```
 It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key stays

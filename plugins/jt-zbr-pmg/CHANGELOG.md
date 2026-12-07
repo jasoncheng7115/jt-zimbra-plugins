@@ -2,6 +2,16 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.2
+
+- The "Details (n rules)" link of the verdict bar is now a bordered button with a chevron, in the button group on the
+  right, the same as Expand / Collapse on the jt-zbr-ai bar; when open it reads "Collapse". Classic and Modern web client.
+- Proxmox MG tab: mail quarantined after the tab's page was loaded (the count on the tab) did not show until Reload.
+  Opening the tab now loads the current list when there is new mail. Classic and Modern web client.
+- Modern web client in English: a space after "Sent from:" on the verdict bar.
+- README and Pages: rule details and delivery path shown with a fake tax-office notice.
+- Zimlet update only, no mailboxd restart.
+
 ## 0.8.1
 
 - **Sending server as a host name**: the verdict bar shows the sending server's name only, without the IP. A click opens

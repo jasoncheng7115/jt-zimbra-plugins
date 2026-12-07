@@ -135,7 +135,7 @@
 .JtZbrPmgV-btnBad:hover { border-color: #e57373; background: #fdf0f0; color: #b71c1c; }
 
 /* buttons: reset Zimbra's global button skin */
-.JtZbrPmgV button.JtZbrPmgV-toggle, .JtZbrPmgV button.JtZbrPmgV-btn {
+.JtZbrPmgV button.JtZbrPmgV-btn {
 	-webkit-appearance: none;
 	appearance: none;
 	box-shadow: none;
@@ -146,35 +146,12 @@
 	font-family: inherit;
 	text-transform: none;
 }
-.JtZbrPmgV button.JtZbrPmgV-toggle { border: 0 !important; background: transparent !important; }
-.JtZbrPmgV button.JtZbrPmgV-toggle:hover { background: rgba(0, 113, 188, .08) !important; }
 .JtZbrPmgV button.JtZbrPmgV-btn { border: 1px solid #cfd6dd !important; background: #fff !important; }
 .JtZbrPmgV button.JtZbrPmgV-btnOk:hover  { border-color: #66bb6a !important; background: #f1f8f1 !important; }
 .JtZbrPmgV button.JtZbrPmgV-btnBad:hover { border-color: #e57373 !important; background: #fdf0f0 !important; }
 
-/* details toggle */
-.JtZbrPmgV-toggle {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	margin-left: -4px;
-	padding: 2px 8px 2px 4px;
-	border: 0;
-	border-radius: 4px;
-	background: transparent;
-	color: #0071bc;
-	font-size: 12px;
-	cursor: pointer;
-}
-.JtZbrPmgV-toggle:hover { background: rgba(0, 113, 188, .08); }
-.JtZbrPmgV-caret {
-	width: 0; height: 0;
-	border-left: 5px solid currentColor;
-	border-top: 4px solid transparent;
-	border-bottom: 4px solid transparent;
-	transition: transform .15s ease;
-}
-.JtZbrPmgV-open .JtZbrPmgV-caret { transform: rotate(90deg); }
+/* details: a bordered button with a chevron, the same as Expand / Collapse on the jt-zbr-ai bar */
+.JtZbrPmgV button.JtZbrPmgV-toggle:hover { border-color: #90a4ae !important; background: #f5f7f9 !important; }
 .JtZbrPmgV-server {
 	flex: 1 1 120px;
 	min-width: 0;
@@ -224,6 +201,13 @@
 }
 .ImgJtZbrPmg-project {
 	background-image: url("img/project.svg");
+}
+.ImgJtZbrPmg-expand, .ImgJtZbrPmg-collapse { background-repeat: no-repeat; background-position: center; }
+.ImgJtZbrPmg-expand {
+	background-image: url("img/expand.svg");
+}
+.ImgJtZbrPmg-collapse {
+	background-image: url("img/collapse.svg");
 }
 
 /* plugin version in the tab toolbar, left of "Project website" */

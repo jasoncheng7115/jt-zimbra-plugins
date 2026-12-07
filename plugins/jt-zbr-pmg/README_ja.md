@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.8.1
+# jt-zbr-pmg v0.8.2
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -32,9 +32,9 @@
 
 ![正常なメールの判定バーと「信頼/ブロック/ドメインをブロック」](docs/screenshots/verdict-clean-ja.png)
 
-**疑わしいメールの判定バー（ルールの詳細を展開）**
+**ルールの詳細を展開した判定バー：国税局を装ったこの通知は PMG では 0 点ですが、PMG のルールが件名に付けた「詐欺の疑い」タグも表示**
 
-![疑わしいメールの判定バー（ルールの詳細を展開）](docs/screenshots/verdict-details-ja.png)
+![ルールの詳細を展開した判定バー：国税局を装ったこの通知は PMG では 0 点ですが、PMG のルールが件名に付けた「詐欺の疑い」タグも表示](docs/screenshots/verdict-details-ja.png)
 
 **メール一覧の右クリックメニュー → Proxmox MG**
 
@@ -104,14 +104,14 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 **1. PMG ホストで**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.1/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.2/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 PMG 側コンポーネントをインストールし、`jt-zbr-pmg check`（[PMG の前提条件](#pmg-の前提条件)を参照）を実行して、手順 2 で実行するコマンド（1 時間有効なワンタイムトークン付き）を表示します。
 
 **2. Zimbra サーバーで**：手順 1 で表示されたコマンドを貼り付けます。例：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.1/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.2/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <フィンガープリント> --all-cos
 ```
 まずフィンガープリント（`--pmg-fp`）で PMG の証明書を確認し、このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンで PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。

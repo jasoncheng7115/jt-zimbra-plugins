@@ -198,15 +198,15 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 	}
 	html.push("</div>");
 
-	// Row 2: ▸ details toggle ................ trust / block buttons
-	html.push("<div class='JtZbrPmgV-row JtZbrPmgV-sub'>");
+	// Row 2, on the right: details (a bordered button with a chevron, like the jt-zbr-ai bar) · trust / block buttons
+	var detailsLabel = AjxMessageFormat.format(this.getMessage("detailsCount"), [spam.rules.length]);
+	html.push("<div class='JtZbrPmgV-row JtZbrPmgV-sub'><span class='JtZbrPmgV-actions'>");
 	if (spam.rules.length) {
-		html.push("<button type='button' class='JtZbrPmgV-toggle' aria-expanded='false'>",
-			"<span class='JtZbrPmgV-caret'></span>",
-			enc(AjxMessageFormat.format(this.getMessage("detailsCount"), [spam.rules.length])), "</button>");
+		html.push("<button type='button' class='JtZbrPmgV-btn JtZbrPmgV-toggle' aria-expanded='false' title='", enc(detailsLabel),
+			"'><span class='JtZbrPmgV-btnIcon ImgJtZbrPmg-expand'></span><span class='JtZbrPmgV-btnText'>", enc(detailsLabel), "</span></button>");
 	}
 	html.push(this._verdictActionsHtml ? this._verdictActionsHtml(msg) : "");   // trust / block (jt_zbr_pmg_actions.js)
-	html.push("</div>");
+	html.push("</span></div>");
 
 	// Details (collapsed)
 	if (spam.rules.length) {
@@ -237,6 +237,11 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 				details.setAttribute("hidden", "");
 			}
 			toggle.setAttribute("aria-expanded", open ? "true" : "false");
+			// open: "Collapse" with an up chevron; closed: "Details (n rules)" with a down chevron
+			var label = open ? me.getMessage("btnCollapse") : detailsLabel;
+			toggle.querySelector(".JtZbrPmgV-btnIcon").className = "JtZbrPmgV-btnIcon ImgJtZbrPmg-" + (open ? "collapse" : "expand");
+			toggle.querySelector(".JtZbrPmgV-btnText").textContent = label;
+			toggle.title = label;
 			bar.className = bar.className.replace(/\s*JtZbrPmgV-open/g, "") + (open ? " JtZbrPmgV-open" : "");
 		};
 	}

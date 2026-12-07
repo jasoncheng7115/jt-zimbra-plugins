@@ -434,7 +434,8 @@ zimlet(function (context) {
 	}
 
 	/* ---- quarantine count ------------------------------------------------------------------------------------- */
-	var badge = { count: 0, listeners: [] };
+	var badge = { count: 0, atLoad: 0, listeners: [] };   // atLoad: the count already in the PMG page's list
+	var FRESH_WINDOW_S = 600;   // the count since this long before the page loaded is the baseline for "new since then"
 	function seenKey() { return 'jtZbrPmg.lastSeen.' + myAddress(); }
 	function getSeen() {
 		var v = 0;
@@ -445,12 +446,17 @@ zimlet(function (context) {
 	function markSeen() {
 		try { window.localStorage.setItem(seenKey(), String(Math.floor(Date.now() / 1000))); } catch (e) { /* blocked */ }
 		setBadge(0);
+		badge.atLoad = 0;   // the count starts again from now
 	}
 	function onRoute() { return location.pathname.indexOf('/' + ROUTE) !== -1; }
 	function refreshBadge() {
 		if (onRoute()) { return; }   // the user is looking at the quarantine right now
+		var sentAt = Math.floor(Date.now() / 1000);
 		api({ action: 'count', since: getSeen() }).then(function (r) {
-			if (r.status === 200 && r.data && typeof r.data.count === 'number') { setBadge(r.data.count); }
+			if (r.status === 200 && r.data && typeof r.data.count === 'number') {
+				setBadge(r.data.count);
+				if (pmg.loadedAt && sentAt <= pmg.loadedAt) { badge.atLoad = r.data.count; }   // counted before the page loaded: in its list
+			}
 		});
 	}
 
@@ -476,7 +482,7 @@ zimlet(function (context) {
 	 * opening the tab again shows the signed-in page at once. It is placed over the tab's area while the tab is open
 	 * and hidden otherwise; PMG renews its own ticket while loaded. Signed in in the background after login.
 	 */
-	var pmg = { box: null, frame: null, step: 'idle', err: '', theme: null, busy: false, timer: 0, listeners: [] };
+	var pmg = { box: null, frame: null, step: 'idle', err: '', theme: null, busy: false, timer: 0, loadedAt: 0, base: null, baseSince: 0, listeners: [] };
 	function pmgState(step, err) {
 		pmg.step = step; pmg.err = err || '';
 		pmg.listeners.forEach(function (f) { f(); });
@@ -494,6 +500,9 @@ zimlet(function (context) {
 		pmg.frame.addEventListener('load', function () {
 			if (pmg.step === 'load' && pmg.frame.src && pmg.frame.src !== 'about:blank') {
 				clearTimeout(pmg.timer);
+				pmg.loadedAt = Math.floor(Date.now() / 1000);
+				takeBaseline();
+				badge.atLoad = badge.count;   // already in the list just loaded
 				pmgState('done');
 			}
 		});
@@ -510,6 +519,14 @@ zimlet(function (context) {
 		box.style.left = '-20000px'; box.style.top = '0px';
 		box.style.width = Math.max(window.innerWidth - 200, 900) + 'px';
 		box.style.height = Math.max(window.innerHeight - 160, 600) + 'px';
+	}
+	// The PMG page has loaded: remember how much quarantined mail there was, to tell later whether new mail came in.
+	function takeBaseline() {
+		var since = pmg.loadedAt - FRESH_WINDOW_S;
+		pmg.baseSince = since; pmg.base = null;
+		api({ action: 'count', since: since }).then(function (r) {
+			if (pmg.baseSince === since && r.status === 200 && r.data && typeof r.data.count === 'number') { pmg.base = r.data.count; }
+		});
 	}
 	function pmgConnect() {
 		if (pmg.busy) { return; }
@@ -539,10 +556,24 @@ zimlet(function (context) {
 		var stageRef = useRef(null);
 		var s1 = useState(0), setTick = s1[1];
 		useEffect(function () {
+			var pending = badge.count > badge.atLoad;   // the tab's count went up after the page loaded
 			markSeen();
 			var rerender = function () { setTick(function (n) { return n + 1; }); };
 			pmg.listeners.push(rerender);
-			if (pmg.step === 'idle' || pmg.step === 'error' || (pmg.step === 'done' && pmg.theme !== isDark())) { pmgConnect(); }
+			if (pmg.step === 'idle' || pmg.step === 'error' || (pmg.step === 'done' && pmg.theme !== isDark())) {
+				pmgConnect();
+			} else if (pmg.step === 'done' && pmg.loadedAt) {
+				// The page was loaded earlier and does not refresh its list by itself (another origin: no way to refresh
+				// it from here). Mail quarantined since then - the tab's count went up, or more than when it loaded: sign in again.
+				if (pending) {
+					pmgConnect();
+				} else if (typeof pmg.base === 'number') {
+					var since = pmg.baseSince, base = pmg.base;
+					api({ action: 'count', since: since }).then(function (r) {
+						if (r.status === 200 && r.data && r.data.count > base && pmg.baseSince === since && pmg.step === 'done' && !pmg.busy) { pmgConnect(); }
+					});
+				}
+			}
 			// keep the iframe exactly over the tab's area
 			var box = pmgBox();
 			var place = function () {
@@ -656,16 +687,18 @@ zimlet(function (context) {
 				onClick: function () { listAction(on ? onVerb : offVerb, [target], sender); } },
 				h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-' + icon, 'aria-hidden': 'true' }), t(on ? onShort : offShort));
 		}
-		var actions = sender ? h('span', { class: 'jtzbrpmg-v-actions' },
-			btn('jtzbrpmg-v-btn-ok', 'trust', st.sender === 'welcome', 'unwelcome', 'btnUntrust', 'untrustSender', 'welcome', 'btnTrust', 'trustSender', sender),
-			btn('jtzbrpmg-v-btn-bad', 'block', st.sender === 'block', 'unblock', 'btnUnblock', 'unblockSender', 'block', 'btnBlock', 'blockSender', sender),
-			btn('jtzbrpmg-v-btn-bad', 'blockdomain', st.domain === 'block', 'unblock', 'btnUnblockDomain', 'unblockDomain', 'block', 'btnBlockDomain', 'blockDomain', dom)) : null;
+		// details: a bordered button with a chevron, the same as Expand / Collapse on the jt-zbr-ai bar
+		var details = spam.rules.length ? t('detailsCount', [spam.rules.length]) : '';
+		var toggle = details ? h('button', { type: 'button', class: 'jtzbrpmg-v-btn jtzbrpmg-v-toggle', 'aria-expanded': open ? 'true' : 'false',
+			title: open ? t('btnCollapse') : details, onClick: function () { setOpen(!open); } },
+			h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-' + (open ? 'collapse' : 'expand'), 'aria-hidden': 'true' }), open ? t('btnCollapse') : details) : null;
+		var actions = (sender || toggle) ? h('span', { class: 'jtzbrpmg-v-actions' }, toggle,
+			sender ? btn('jtzbrpmg-v-btn-ok', 'trust', st.sender === 'welcome', 'unwelcome', 'btnUntrust', 'untrustSender', 'welcome', 'btnTrust', 'trustSender', sender) : null,
+			sender ? btn('jtzbrpmg-v-btn-bad', 'block', st.sender === 'block', 'unblock', 'btnUnblock', 'unblockSender', 'block', 'btnBlock', 'blockSender', sender) : null,
+			sender ? btn('jtzbrpmg-v-btn-bad', 'blockdomain', st.domain === 'block', 'unblock', 'btnUnblockDomain', 'unblockDomain', 'block', 'btnBlockDomain', 'blockDomain', dom) : null) : null;
 		return h('div', { class: 'jtzbrpmg-v jtzbrpmg-v-' + level + (open ? ' jtzbrpmg-v-open' : '') },
 			h('div', { class: 'jtzbrpmg-v-row' }, h('span', { class: 'jtzbrpmg-v-brand' }, h('span', { class: 'jtzbrpmg-tabicon' }), t('verdictTitle')), chips),
-			h('div', { class: 'jtzbrpmg-v-row jtzbrpmg-v-sub' },
-				spam.rules.length ? h('button', { type: 'button', class: 'jtzbrpmg-v-toggle', 'aria-expanded': open ? 'true' : 'false', onClick: function () { setOpen(!open); } },
-					h('span', { class: 'jtzbrpmg-v-caret' }), t('detailsCount', [spam.rules.length])) : null,
-				actions),
+			actions ? h('div', { class: 'jtzbrpmg-v-row jtzbrpmg-v-sub' }, actions) : null,
 			open ? h('table', { class: 'jtzbrpmg-v-rules' },
 				h('thead', null, h('tr', null, h('th', null, t('rule')), h('th', { class: 'jtzbrpmg-v-pts' }, t('points')), h('th', null, t('ruleDesc')))),
 				h('tbody', null, spam.rules.map(function (r) {

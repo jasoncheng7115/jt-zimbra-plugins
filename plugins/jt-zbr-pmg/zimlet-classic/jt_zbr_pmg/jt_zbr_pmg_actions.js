@@ -178,7 +178,7 @@ JtZbrPmg.prototype._doListAction = function(verb, list) {
 	next();
 };
 
-/* Buttons on the verdict bar (called from jt_zbr_pmg_verdict.js). */
+/* Trust / block buttons on the verdict bar (called from jt_zbr_pmg_verdict.js, which puts them in the button group). */
 JtZbrPmg.prototype._verdictActionsHtml = function(msg) {
 	var sender = JtZbrPmg.senderOf(msg);
 	if (!sender) {
@@ -193,11 +193,9 @@ JtZbrPmg.prototype._verdictActionsHtml = function(msg) {
 			"' aria-label='" + tip + "'><span class='JtZbrPmgV-btnIcon Img" + icon + "'></span>" +
 			"<span class='JtZbrPmgV-btnText'>" + enc(me.getMessage(shortKey)) + "</span></button>";
 	};
-	return "<span class='JtZbrPmgV-actions'>" +
-		btn("welcome", "JtZbrPmgV-btnOk JtZbrPmgV-bTrust", "JtZbrPmg-trust", "btnTrust", "trustSender", sender) +
+	return btn("welcome", "JtZbrPmgV-btnOk JtZbrPmgV-bTrust", "JtZbrPmg-trust", "btnTrust", "trustSender", sender) +
 		btn("block", "JtZbrPmgV-btnBad JtZbrPmgV-bBlock", "JtZbrPmg-block", "btnBlock", "blockSender", sender) +
-		btn("blockDomain", "JtZbrPmgV-btnBad JtZbrPmgV-bBlockDomain", "JtZbrPmg-blockDomain", "btnBlockDomain", "blockDomain", domain) +
-		"</span>";
+		btn("blockDomain", "JtZbrPmgV-btnBad JtZbrPmgV-bBlockDomain", "JtZbrPmg-blockDomain", "btnBlockDomain", "blockDomain", domain);
 };
 
 JtZbrPmg.prototype._wireVerdictActions = function(bar, msg) {
@@ -350,6 +348,7 @@ JtZbrPmg.prototype._markSeen = function() {
 		// storage blocked: the badge just keeps counting from the default window
 	}
 	this._setBadge(0);
+	this._badgeAtLoad = 0;   // the count starts again from now
 };
 
 JtZbrPmg.prototype._initBadge = function() {
@@ -363,14 +362,19 @@ JtZbrPmg.prototype._refreshBadge = function() {
 	if (cur === this._appName) {
 		return;   // the user is looking at the quarantine right now
 	}
+	var sentAt = Math.floor(new Date().getTime() / 1000);
 	this._api({ action: "count", since: this._getSeen() }, function(status, data) {
 		if (status === 200 && data && typeof data.count === "number") {
 			this._setBadge(data.count);
+			if (this._loadedAt && sentAt <= this._loadedAt) {
+				this._badgeAtLoad = data.count;   // counted before the PMG page loaded: those are in its list
+			}
 		}
 	});
 };
 
 JtZbrPmg.prototype._setBadge = function(n) {
+	this._badgeCount = n;
 	var chooser = appCtxt.getAppController().getAppChooser();
 	var btn = chooser && chooser.getButton(this._appName);
 	if (!btn) {

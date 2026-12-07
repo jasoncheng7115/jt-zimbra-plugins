@@ -15,7 +15,7 @@ jt_zbr_pmg_HandlerObject.prototype.constructor = jt_zbr_pmg_HandlerObject;
 
 var JtZbrPmg = jt_zbr_pmg_HandlerObject;
 
-JtZbrPmg.VERSION = "0.8.1";   // set by release.sh
+JtZbrPmg.VERSION = "0.8.2";   // set by release.sh
 JtZbrPmg.ENDPOINT = "/service/extension/jt-zbr-pmg";
 // HTML encoding for text AND attribute values. Zimbra's AjxStringUtil.htmlEncode only encodes < > &, so a quote in a
 // mail header (e.g. the HELO name) could end a quoted attribute and inject markup — always use this one.
@@ -96,16 +96,62 @@ JtZbrPmg.prototype.appLaunch = function(appName) {
 	if (!this._rendered) {   // not preloaded (yet)
 		this._render();
 		this._connect();
+		this._markSeen();
+		return;
 	}
-	this._markSeen();
+	this._showFresh();
 };
 
 JtZbrPmg.prototype.appActive = function(appName, active) {
 	if (appName === this._appName && active) {
-		this._markSeen();
+		this._showFresh();
 	}
-	// The PMG GUI renews its own ticket while it is open, so nothing to do on re-activation.
-	// If it ever falls back to its login window, the "Reload" link starts a fresh SSO.
+	// The PMG GUI renews its own ticket while it is open. If it ever falls back to its login window,
+	// the "Reload" button starts a fresh SSO.
+};
+
+// The count of quarantined mail since this many seconds before the page loaded is the baseline for "new since then".
+JtZbrPmg.FRESH_WINDOW_S = 600;
+
+/* The PMG page has loaded: remember how much quarantined mail there was, to tell later whether new mail came in. */
+JtZbrPmg.prototype._takeBaseline = function() {
+	var since = this._loadedAt - JtZbrPmg.FRESH_WINDOW_S;
+	this._baseSince = since;
+	this._base = null;
+	this._api({ action: "count", since: since }, function(status, data) {
+		if (this._baseSince === since && status === 200 && data && typeof data.count === "number") {
+			this._base = data.count;
+		}
+	});
+};
+
+/*
+ * The tab is shown. The PMG page was loaded earlier (background preload or an earlier visit) and does not refresh its
+ * list by itself; it is another origin, so its list cannot be refreshed from here either. When mail was quarantined
+ * after the page loaded - the count on the tab went up since then, or there is more quarantined mail than when it
+ * loaded - sign in again, which loads the current list.
+ */
+JtZbrPmg.prototype._showFresh = function() {
+	var pending = (this._badgeCount || 0) > (this._badgeAtLoad || 0);   // the tab's count went up after the page loaded
+	this._markSeen();
+	if (!this._loadedAt || this._busy || this._loadingSso || this._checking) {
+		return;   // still loading: the list it shows is current
+	}
+	if (pending) {
+		this._connect();
+		return;
+	}
+	if (this._base === null || this._base === undefined) {
+		return;   // no baseline (the count failed): the Reload button is there
+	}
+	var since = this._baseSince, base = this._base;
+	this._checking = true;
+	this._api({ action: "count", since: since }, function(status, data) {
+		this._checking = false;
+		if (status === 200 && data && data.count > base && this._baseSince === since && !this._busy && !this._loadingSso) {
+			this._connect();
+		}
+	});
 };
 
 JtZbrPmg.prototype._render = function() {
@@ -144,6 +190,9 @@ JtZbrPmg.prototype._render = function() {
 		// Fires for about:blank too; only the SSO navigation counts.
 		if (me._loadingSso) {
 			me._loadingSso = false;
+			me._loadedAt = Math.floor(new Date().getTime() / 1000);
+			me._takeBaseline();
+			me._badgeAtLoad = me._badgeCount || 0;   // already in the list just loaded
 			window.clearTimeout(me._loadTimer);
 			me._setStep("done");
 		}
@@ -302,6 +351,9 @@ JtZbrPmg.prototype._handleConnect = function(status, data) {
 	this._loadTimer = window.setTimeout(function() {
 		if (me._loadingSso) {
 			me._loadingSso = false;
+			me._loadedAt = Math.floor(new Date().getTime() / 1000);
+			me._takeBaseline();
+			me._badgeAtLoad = me._badgeCount || 0;   // already in the list just loaded
 			me._setStep("error", me.getMessage("errPmg"));
 		}
 	}, JtZbrPmg.LOAD_TIMEOUT_MS);

@@ -50,6 +50,10 @@ AI 不會寄出或刪除郵件。
 
 ![釣魚信的 AI 判讀：固定規則與 AI 分開顯示](docs/screenshots/verdict-zh_TW.png)
 
+**仿冒國稅局的通知：PMG 給 0 分 (正常)，AI 判讀為惡意並說明原因 (免費信箱寄出、連結不是官方網域、以期限施壓)**
+
+![仿冒國稅局的通知：PMG 給 0 分 (正常)，AI 判讀為惡意並說明原因 (免費信箱寄出、連結不是官方網域、以期限施壓)](docs/screenshots/verdict-tax-zh_TW.png)
+
 **整串判讀：指出來自相似網域的那一封 (#4)**
 
 ![整串判讀：指出來自相似網域的那一封 (#4)](docs/screenshots/thread-zh_TW.png)

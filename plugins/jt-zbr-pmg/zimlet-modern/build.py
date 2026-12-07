@@ -27,7 +27,7 @@ def props(path):
         if not line.strip() or line.lstrip().startswith(('#', '!')):
             continue
         k, _, v = line.partition('=')
-        v = re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), v.strip())
+        v = re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), v.lstrip().rstrip('\r'))   # Java keeps trailing spaces ("Sent from: ")
         res[k.strip()] = v
     return res
 
