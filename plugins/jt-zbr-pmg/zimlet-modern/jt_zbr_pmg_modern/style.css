@@ -120,6 +120,7 @@ button.jtzbrpmg-v-serverbtn:hover .jtzbrpmg-mono { color: #0071bc; text-decorati
 .jtzbrpmg-p-dim { color: #666; }
 .jtzbrpmg-p-scroll { overflow: auto; padding: 6px 14px 12px; }
 .jtzbrpmg-p-hint { color: #666; margin: 4px 0; }
+.jtzbrpmg-p-note { white-space: pre-line; line-height: 1.5; }
 .jtzbrpmg-p-table { border-collapse: collapse; width: 100%; }
 .jtzbrpmg-p-table th, .jtzbrpmg-p-table td { border-bottom: 1px solid #e3e6ea; padding: 4px 8px 4px 0; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .jtzbrpmg-p-table th { color: #555; white-space: nowrap; }

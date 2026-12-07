@@ -47,7 +47,7 @@ use Sys::Syslog qw(openlog syslog);
 use Time::Local qw(timegm);
 use Encode qw(encode);
 
-my $VERSION   = '0.8.2';   # set by release.sh
+my $VERSION   = '0.8.3';   # set by release.sh
 my $CONF_FILE = $ENV{JT_ZBR_PMG_CONF} // '/etc/jt-zbr-pmg/jt-zbr-pmg.conf';
 my $STATE_DIR = '/var/lib/jt-zbr-pmg';
 my $RUN_DIR   = '/run/jt-zbr-pmg';

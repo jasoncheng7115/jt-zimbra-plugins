@@ -2,6 +2,14 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.3
+
+- Delivery path window, rewritten texts: a plain explanation of the hops and how to read the table at the top; column
+  names with the technical terms (From (name it gave, HELO), Client IP, reverse DNS); below the table, what the From
+  name, client IP and reverse DNS, protocols (ESMTPS, ESMTP, ESMTPSA, LMTP) and delay mean, and which records can be
+  forged. Classic and Modern web client.
+- Zimlet update only, no mailboxd restart.
+
 ## 0.8.2
 
 - The "Details (n rules)" link of the verdict bar is now a bordered button with a chevron, in the button group on the

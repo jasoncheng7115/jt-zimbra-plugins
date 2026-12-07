@@ -28,6 +28,7 @@ def props(path):
             continue
         k, _, v = line.partition('=')
         v = re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), v.lstrip().rstrip('\r'))   # Java keeps trailing spaces ("Sent from: ")
+        v = v.replace('\\n', '\n')   # Java escape for a line break
         res[k.strip()] = v
     return res
 

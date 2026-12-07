@@ -258,7 +258,7 @@ zimlet(function (context) {
 							h('td', { class: 'jtzbrpmg-p-nowrap' }, isNaN(p.time) ? p.date : stamp(p.time)),
 							h('td', { class: 'jtzbrpmg-p-nowrap jtzbrpmg-p-num' }, pathDelay(hops[i - 1], p)));
 					}))),
-				h('div', { class: 'jtzbrpmg-p-hint' }, t('pathNote'))];
+				h('div', { class: 'jtzbrpmg-p-hint jtzbrpmg-p-note' }, t('pathNote'))];
 		}
 		return h('div', { class: 'jtzbrpmg-p-bg', onClick: function (e) { if (e.target === e.currentTarget) { props.onClose(); } } },
 			h('div', { class: 'jtzbrpmg-p-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('pathTitle') },
