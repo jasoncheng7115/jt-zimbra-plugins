@@ -22,7 +22,8 @@ DIST = os.path.normpath(os.path.join(HERE, '..', 'dist'))
 NAME = 'jt_zbr_kanban'
 LANGS = (('en', ''), ('zh_TW', '_zh_TW'), ('ja', '_ja'))
 SCRIPTS = ('jt_zbr_kanban.js', 'jt_zbr_kanban_board.js', 'jt_zbr_kanban_panel.js', 'jt_zbr_kanban_gantt.js',
-           'jt_zbr_kanban_settings.js')
+           'jt_zbr_kanban_settings.js', 'jt_zbr_kanban_tags.js', 'jt_zbr_kanban_hover.js', 'jt_zbr_kanban_menu.js', 'jt_zbr_kanban_export.js',
+           'jt_zbr_kanban_exportui.js')
 
 
 # Zimbra turns every key into "<zimlet>.<key> = ..." JavaScript and compiles it with an ES3 parser: a reserved word as
@@ -129,13 +130,25 @@ def build_modern(version, num, strings, core):
     used |= {'quick_' + q for q in ('all', 'todayOverdue', 'week', 'high')} | {'scale_' + q for q in ('day', 'week', 'month')}
     missing = sorted(k for k in used if k not in strings['en'])
     assert not missing, 'i18n keys used by the Modern zimlet but missing in i18n/: %s' % missing
-    for ph in ('__CORE__', '__STRINGS__', '__CSS__', '__VERSION__'):
+    for ph in ('__CORE__', '__CLASSIC__', '__STRINGS__', '__CSS__', '__VERSION__'):
         assert js.count(ph) == 1, 'placeholder %s must appear exactly once' % ph
+    # the Classic zimlet's scripts, unchanged, in its own order: the Modern zimlet runs the same code (see index.src.js)
+    csrc = os.path.join(HERE, 'classic', NAME)
+    # the Modern layer wraps Classic methods (index.src.js "var classic = {...}" and a few more): they must still exist
+    block = js[js.index('var classic = {'):js.index('};', js.index('var classic = {'))]
+    wrapped = set(re.findall(r'proto\.(_?[A-Za-z]+)\b', block)) | {'_errText', '_startNoOp', '_pGuard', '_setLoadStatus'}
+    all_classic = ''.join(open(os.path.join(csrc, f), encoding='utf-8').read() for f in SCRIPTS)
+    gone = sorted(n for n in wrapped if 'JtKb.prototype.%s = ' % n not in all_classic)
+    assert not gone, 'Classic methods used by the Modern layer are gone (renamed?): %s' % gone
+    classic_js = ''
+    for f in SCRIPTS:
+        part = open(os.path.join(csrc, f), encoding='utf-8').read().replace('__VERSION__', version)
+        classic_js += '\n/* ---- %s ---- */\n' % f + part
     # placeholders first, inserted content last (nothing inserted is searched again)
     js = js.replace('__VERSION__', version)
-    parts = re.split(r'(__STRINGS__|__CSS__|__CORE__)', js)
+    parts = re.split(r'(__STRINGS__|__CSS__|__CORE__|__CLASSIC__)', js)
     fill = {'__STRINGS__': json.dumps(strings, ensure_ascii=True, sort_keys=True),
-            '__CSS__': json.dumps(css, ensure_ascii=True), '__CORE__': core_in}
+            '__CSS__': json.dumps(css, ensure_ascii=True), '__CORE__': core_in, '__CLASSIC__': classic_js}
     js = ''.join(fill.get(p, p) for p in parts)
     out = os.path.join(DIST, MODERN + '.zip')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:

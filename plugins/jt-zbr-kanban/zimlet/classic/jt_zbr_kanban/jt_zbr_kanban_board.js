@@ -17,6 +17,35 @@ JtKb.prototype._cardColumn = function(card) {
 	return card ? this._columnById(card.folderId) : null;
 };
 
+/* remove title attributes (tooltips) inside an element; aria-labels stay */
+JtKb.stripTitles = function(el) {
+	el.removeAttribute("title");
+	var tt = el.querySelectorAll("[title]");
+	for (var i = 0; i < tt.length; i++) {
+		tt[i].removeAttribute("title");
+	}
+};
+
+/*
+ * Where the done column goes among the visible lists: its place in prefs.order ("done" counts like a list id;
+ * the number of visible lists listed before it), else last.
+ */
+JtKb.prototype._donePosition = function(cols) {
+	var order = this._prefs.order || [], at = JtKb.indexOf(order, JtKb.DONE_ID), n = 0, i, j;
+	if (at < 0) {
+		return cols.length;
+	}
+	for (i = 0; i < cols.length; i++) {
+		for (j = 0; j < at; j++) {
+			if (String(order[j]) === String(cols[i].id)) {
+				n++;
+				break;
+			}
+		}
+	}
+	return n;
+};
+
 /* folder colour: "#rrggbb" or a Zimbra colour number (1 blue ... 9 orange) */
 JtKb.FOLDER_COLORS = [null, "#3c7bd1", "#1fa5b8", "#2e9e4f", "#7f51c1", "#d23b3b", "#c9a400", "#d84f9e", "#7d8790", "#e07b1a"];
 JtKb.colorOf = function(c) {
@@ -35,7 +64,8 @@ JtKb.prototype._filtered = function(cards) {
 	for (var i = 0; i < out.length; i++) {
 		var ts = out[i].tags || [];
 		for (var j = 0; j < ts.length; j++) {
-			if (String(ts[j].id) === tag) {
+			// foreign: a tag of a shared list's owner (its id is from the owner's mailbox) never matches the user's tags
+			if (!ts[j].foreign && String(ts[j].id) === tag) {
 				kept.push(out[i]);
 				break;
 			}
@@ -111,13 +141,18 @@ JtKb.prototype._renderBoard = function() {
 		var k = String(cards[i].folderId);
 		(byCol[k] = byCol[k] || []).push(cards[i]);
 	}
-	for (var c = 0; c < cols.length; c++) {
-		this._renderColumn(board, cols[c], JtKanban.sortCards(byCol[String(cols[c].id)] || [], this._today));
+	var doneAt = this._donePosition(cols);
+	for (var c = 0; c <= cols.length; c++) {
+		if (c === doneAt && !this._prefs.doneHidden) {
+			this._renderDoneColumn(board);
+		}
+		if (c < cols.length) {
+			this._renderColumn(board, cols[c], JtKanban.sortCards(byCol[String(cols[c].id)] || [], this._today));
+		}
 	}
 	if (!cols.length) {
 		JtKb.add(board, JtKb.el("div", "JtKb-emptyBoard", this._m("noLists")));
 	}
-	this._renderDoneColumn(board);
 
 	board.scrollLeft = scroll.left;
 	bodies = board.querySelectorAll(".JtKb-colBody");
@@ -183,7 +218,7 @@ JtKb.prototype._renderColumn = function(board, col, cards) {
 	if (col.shared === "sharedOut") { cls += " JtKb-sharedOut"; }
 	if (col.readOnly) { cls += " JtKb-ro"; }
 	if (col.broken) { cls += " JtKb-broken"; }
-	var collapsed = JtKb.indexOf(this._prefs.collapsed, String(col.id)) >= 0;
+	var collapsed = this._isCollapsed(String(col.id));
 	if (collapsed) { cls += " JtKb-collapsed"; }
 	var el = JtKb.add(board, JtKb.el("section", cls));
 	el.setAttribute("data-col", String(col.id));
@@ -252,7 +287,7 @@ JtKb.prototype._renderColumn = function(board, col, cards) {
 
 JtKb.prototype._renderDoneColumn = function(board) {
 	var me = this, col = this._doneColumn();
-	var collapsed = !!this._prefs.doneCollapsed;
+	var collapsed = this._isCollapsed(JtKb.DONE_ID);
 	var el = JtKb.add(board, JtKb.el("section", "JtKb-col JtKb-doneCol" + (collapsed ? " JtKb-collapsed" : "")));
 	el.setAttribute("data-col", JtKb.DONE_ID);
 	el.setAttribute("aria-label", col.name);
@@ -267,9 +302,7 @@ JtKb.prototype._renderDoneColumn = function(board) {
 	JtKb.add(title, JtKb.el("span", "JtKb-colName", col.name));
 	JtKb.add(title, JtKb.el("span", "JtKb-count", cards.length));
 	this._collapseButton(title, el, collapsed, function() {
-		me._prefs.doneCollapsed = !me._prefs.doneCollapsed;
-		me._savePrefs();
-		me._renderBoard();
+		me._toggleCollapsed(JtKb.DONE_ID);
 	});
 	if (!collapsed) {
 		JtKb.add(head, JtKb.el("div", "JtKb-colSub", this._fn("doneSub", this._prefs.doneDays)));
@@ -313,22 +346,29 @@ JtKb.prototype._collapseButton = function(title, colEl, collapsed, toggle) {
 	return tg;
 };
 
-JtKb.prototype._toggleCollapsed = function(colId) {
-	var id = String(colId), list = [], had = false, cols = this._data.columns, i;
-	for (i = 0; i < this._prefs.collapsed.length; i++) {
-		var c = String(this._prefs.collapsed[i]);
-		if (c === id) {
-			had = true;
-		} else if (this._columnById(c)) {
-			list.push(c);   // ids of lists that no longer exist are dropped here
-		}
+/*
+ * Collapsed columns: Settings decide how each column starts ("Expanded by default"); the chevron only changes it for
+ * this visit (back to the setting whenever the board is entered or the page loaded).
+ * key: a list id, JtKb.DONE_ID, or "tag:<id>" in the Tags view
+ */
+JtKb.prototype._isCollapsed = function(key) {
+	key = String(key);
+	if (this._collapsedNow && this._collapsedNow.hasOwnProperty(key)) {
+		return this._collapsedNow[key];
 	}
-	if (!had) {
-		list.push(id);
+	if (key === JtKb.DONE_ID) {
+		return !!this._prefs.doneCollapsed;
 	}
-	this._prefs.collapsed = list;
-	this._savePrefs();
-	this._renderBoard();
+	if (key.indexOf("tag:") === 0) {
+		return JtKb.indexOf(this._prefs.tagCollapsedDefault, key.substring(4)) >= 0;
+	}
+	return JtKb.indexOf(this._prefs.collapsedDefault, key) >= 0;
+};
+
+JtKb.prototype._toggleCollapsed = function(key) {
+	this._collapsedNow = this._collapsedNow || {};
+	this._collapsedNow[String(key)] = !this._isCollapsed(key);
+	this._renderView();
 };
 
 /* at most CARD_PAGE cards per column at first (a huge shared list must not stall the page), then "show more" */
@@ -345,7 +385,7 @@ JtKb.prototype._renderCards = function(body, colId, cards, render) {
 		var more = this._button(body, this._f("showMore", [Math.min(JtKb.CARD_PAGE, cards.length - limit), cards.length - limit]),
 			"JtKb-btn JtKb-showMore", null, function() {
 				me._colLimit[colId] = limit + JtKb.CARD_PAGE;
-				me._renderBoard();
+				me._renderView();
 			});
 		more.setAttribute("data-col", String(colId));
 	}
@@ -360,10 +400,11 @@ JtKb.prototype._lockReason = function(card, col) {
 	return "";
 };
 
-JtKb.prototype._renderCard = function(card, col, inDone) {
+JtKb.prototype._renderCard = function(card, col, inDone, inTags) {
 	var ds = JtKanban.dueState(card, this._today) || { state: "none" };
 	var lock = this._lockReason(card, col);
-	var movable = this._prefs.dragEnabled !== false && !!col && col.id !== JtKb.DONE_ID && this._can(col, card, "move") && !lock;
+	var movable = inTags ? this._tagMovable(card) :
+		this._prefs.dragEnabled !== false && !!col && col.id !== JtKb.DONE_ID && this._can(col, card, "move") && !lock;
 	var cls = "JtKb-card JtKb-due-" + (card.status === "COMP" ? "none" : ds.state);
 	if (card.status === "COMP") { cls += " JtKb-comp"; }
 	if (lock) { cls += " JtKb-locked"; }
@@ -437,6 +478,7 @@ JtKb.prototype._renderCard = function(card, col, inDone) {
 	if (pct > 0 && (pstyle === "barNumber" || pstyle === "bar")) {
 		JtKb.add(el, JtKb.progressBar(pct, "JtKb-cardBar"));
 	}
+	JtKb.stripTitles(el);   // the hover card shows the details (no browser tooltips over it)
 	return el;
 };
 
@@ -481,6 +523,13 @@ JtKb.prototype._showQuickAdd = function(colId, keep) {
 		var key = ev.keyCode || ev.which;
 		if (key === 13) {
 			var subject = JtKb.trim(input.value);
+			if (subject && JtKb.ASTRAL_BLOCKED.subject && JtKb.hasAstral(subject)) {
+				JtKb.toggleClass(input, "JtKb-invalid", true);
+				input.setAttribute("aria-invalid", "true");
+				me._toast(me._m("errAstral"), { error: true });
+				return false;
+			}
+			JtKb.toggleClass(input, "JtKb-invalid", false);
 			if (subject && !input.disabled) {
 				input.disabled = true;
 				me._createTask(col, subject, input);
@@ -549,8 +598,9 @@ JtKb.prototype._newFromToolbar = function() {
 
 JtKb.DRAG_THRESHOLD = 5;
 
-JtKb.prototype._initBoardEvents = function() {
-	var me = this, board = this._boardEl;
+/* card clicks and drags; the same handlers serve the board and the Tags view */
+JtKb.prototype._initBoardEvents = function(board) {
+	var me = this;
 	board.onmousedown = function(ev) {
 		ev = ev || window.event;
 		if (ev.button !== 0) {
@@ -564,7 +614,7 @@ JtKb.prototype._initBoardEvents = function() {
 		if (!cardEl) {
 			return true;
 		}
-		me._startPress(ev, cardEl);
+		me._startPress(ev, cardEl, board);
 		if (ev.preventDefault) {
 			ev.preventDefault();   // no text selection while dragging
 		}
@@ -584,18 +634,22 @@ JtKb.prototype._initBoardEvents = function() {
 	};
 };
 
-JtKb.prototype._startPress = function(ev, cardEl) {
+JtKb.prototype._startPress = function(ev, cardEl, root) {
 	var me = this;
 	var card = this._cardById(cardEl.getAttribute("data-id"));
 	if (!card) {
 		return;
 	}
-	var colEl = JtKb.closest(cardEl, "JtKb-col", this._boardEl);
+	root = root || this._boardEl;
+	var tags = root === this._tagsEl;
+	var colEl = JtKb.closest(cardEl, "JtKb-col", root);
 	var fromId = colEl && colEl.getAttribute("data-col");
-	var fromCol = fromId === JtKb.DONE_ID ? this._doneColumn() : this._columnById(fromId);
-	var press = this._press = { x: ev.clientX, y: ev.clientY, cardEl: cardEl, card: card, fromCol: fromCol,
-		movable: this._prefs.dragEnabled !== false &&
-			(JtKb.hasClass(cardEl, "JtKb-movable") || (fromId === JtKb.DONE_ID && this._doneCardMovable(card))), dragging: false };
+	var fromCol = tags ? null : fromId === JtKb.DONE_ID ? this._doneColumn() : this._columnById(fromId);
+	var press = this._press = { x: ev.clientX, y: ev.clientY, cardEl: cardEl, card: card, fromCol: fromCol, fromId: fromId,
+		root: root, tags: tags,
+		movable: this._prefs.dragEnabled !== false && (JtKb.hasClass(cardEl, "JtKb-movable") ||
+			(!tags && fromId === JtKb.DONE_ID && this._doneCardMovable(card))), dragging: false };
+	this._hideHover();
 	var move = function(e) {
 		me._pressMove(e || window.event, press);
 	};
@@ -637,7 +691,7 @@ JtKb.prototype._pressMove = function(ev, press) {
 	g.style.display = "none";
 	var under = document.elementFromPoint(ev.clientX, ev.clientY);
 	g.style.display = "";
-	var colEl = JtKb.closest(under, "JtKb-col", this._boardEl);
+	var colEl = JtKb.closest(under, "JtKb-col", press.root);
 	if (press.overEl && press.overEl !== colEl) {
 		JtKb.toggleClass(press.overEl, "JtKb-over", false);
 	}
@@ -646,11 +700,11 @@ JtKb.prototype._pressMove = function(ev, press) {
 		JtKb.toggleClass(colEl, "JtKb-over", true);
 	}
 	// scroll the board near its left and right edges
-	var r = this._boardEl.getBoundingClientRect();
+	var r = press.root.getBoundingClientRect();
 	if (ev.clientX > r.right - 40) {
-		this._boardEl.scrollLeft += 20;
+		press.root.scrollLeft += 20;
 	} else if (ev.clientX < r.left + 40) {
-		this._boardEl.scrollLeft -= 20;
+		press.root.scrollLeft -= 20;
 	}
 };
 
@@ -665,12 +719,14 @@ JtKb.prototype._beginDrag = function(press) {
 	g.style.width = rect.width + "px";
 	this._root.appendChild(g);
 	JtKb.toggleClass(press.cardEl, "JtKb-dragSrc", true);
-	JtKb.toggleClass(this._boardEl, "JtKb-dragging", true);
+	JtKb.toggleClass(press.root, "JtKb-dragging", true);
+	this._dragging = true;
+	this._hideHover();
 	press.targets = {};
-	var cols = this._boardEl.querySelectorAll(".JtKb-col");
+	var cols = press.root.querySelectorAll(".JtKb-col");
 	for (var i = 0; i < cols.length; i++) {
 		var id = cols[i].getAttribute("data-col");
-		var res = this._dropCheck(press, id);
+		var res = press.tags ? this._tagDropCheck(press, id) : this._dropCheck(press, id);
 		press.targets[id] = res;
 		if (res.same) {
 			continue;
@@ -713,14 +769,15 @@ JtKb.prototype._endDragUi = function(press) {
 		press.ghost.parentNode.removeChild(press.ghost);
 	}
 	JtKb.toggleClass(press.cardEl, "JtKb-dragSrc", false);
-	JtKb.toggleClass(this._boardEl, "JtKb-dragging", false);
-	var cols = this._boardEl.querySelectorAll(".JtKb-col");
+	JtKb.toggleClass(press.root, "JtKb-dragging", false);
+	this._dragging = false;
+	var cols = press.root.querySelectorAll(".JtKb-col");
 	for (var i = 0; i < cols.length; i++) {
 		JtKb.toggleClass(cols[i], "JtKb-dropOk", false);
 		JtKb.toggleClass(cols[i], "JtKb-dropNo", false);
 		JtKb.toggleClass(cols[i], "JtKb-over", false);
 	}
-	var msgs = this._boardEl.querySelectorAll(".JtKb-noDropMsg");
+	var msgs = press.root.querySelectorAll(".JtKb-noDropMsg");
 	for (i = 0; i < msgs.length; i++) {
 		msgs[i].parentNode.removeChild(msgs[i]);
 	}
@@ -739,7 +796,7 @@ JtKb.prototype._pressUp = function(ev, press) {
 		return;
 	}
 	var id = press.overEl.getAttribute("data-col");
-	var res = press.targets[id] || this._dropCheck(press, id);
+	var res = press.targets[id] || (press.tags ? this._tagDropCheck(press, id) : this._dropCheck(press, id));
 	if (res.same) {
 		return;
 	}
@@ -747,6 +804,10 @@ JtKb.prototype._pressUp = function(ev, press) {
 		if (res.text) {
 			this._toast(this._m("cannotDropHere") + " - " + res.text, { error: true });
 		}
+		return;
+	}
+	if (press.tags) {
+		this._doTagMove(press.card, res, press.cardEl, press.overEl);
 		return;
 	}
 	this._doMove(press.card, press.fromCol, res.toCol, press.cardEl, press.overEl);
@@ -771,6 +832,7 @@ JtKb.prototype._doMove = function(card, fromCol, toCol, cardEl, toEl) {
 		me._moving--;
 		if (err) {
 			me._toast(me._errText(err), { error: true });
+			me._renderView();   // put the card back at once (the reload below may take a while)
 			me.refresh(true);
 			return;
 		}

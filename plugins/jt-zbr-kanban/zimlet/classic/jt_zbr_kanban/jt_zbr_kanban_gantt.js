@@ -4,9 +4,10 @@
  * Task content is only added as text.
  */
 
-JtKb.GANTT_LEFT_W = 260;
+JtKb.GANTT_LEFT_W = 260;      // default width of the task-name column (prefs.ganttNameWidth: user's width)
+JtKb.GANTT_LEFT_MIN = 140;
+JtKb.GANTT_EDGE_GRAB = 6;     // px at the right edge of the name column that resize it
 JtKb.GANTT_ROW_H = 30;
-JtKb.GANTT_EDGE_PX = 7;
 JtKb.UNDO_MS = 10000;
 
 JtKb.prototype._renderGantt = function() {
@@ -60,6 +61,18 @@ JtKb.prototype._renderGantt = function() {
 		tb.setAttribute("data-tree", modes[i][0]);
 		tb.disabled = prefs.ganttGroup !== "list";
 	}
+	// bar labels (subject + dates to the right of bars and diamonds) on / off
+	var ll = JtKb.add(bar, JtKb.el("label", "JtKb-gLabel JtKb-pCheck"));
+	var lc = JtKb.add(ll, document.createElement("input"));
+	lc.type = "checkbox";
+	lc.className = "JtKb-gLabelsCb";
+	lc.checked = prefs.ganttLabels !== false;
+	lc.onchange = function() {
+		me._prefs.ganttLabels = lc.checked;
+		me._savePrefs();
+		me._renderGantt();
+	};
+	JtKb.add(ll, JtKb.el("span", null, this._m("ganttLabels")));
 	var sl = JtKb.add(bar, JtKb.el("label", "JtKb-gLabel JtKb-pCheck"));
 	var sd = JtKb.add(sl, document.createElement("input"));
 	sd.type = "checkbox";
@@ -74,12 +87,16 @@ JtKb.prototype._renderGantt = function() {
 	this._button(bar, this._m("ganttToday"), "JtKb-btn JtKb-gTodayBtn", null, function() {
 		me._gScrollToToday();
 	});
-	JtKb.add(bar, JtKb.el("span", "JtKb-hint JtKb-gHelp", this._m("ganttHelp")));
+	if (prefs.dragEnabled !== false) {   // the drag hint only while dragging is allowed
+		JtKb.add(bar, JtKb.el("span", "JtKb-hint JtKb-gHelp", this._m("ganttHelp")));
+	}
 
 	// data
 	var cards = this._filtered(this._data.cards.concat(prefs.ganttShowDone ? this._data.doneCards : []));
 	var scroll = this._gScroll = JtKb.add(g, JtKb.el("div", "JtKb-gScroll"));
-	var trackW = Math.max(300, (g.clientWidth || this._main.clientWidth || 1000) - JtKb.GANTT_LEFT_W - 20);
+	var leftW = this._gLeftW();
+	g.style.setProperty("--kb-gleft", leftW + "px");
+	var trackW = Math.max(300, (g.clientWidth || this._main.clientWidth || 1000) - leftW - 20);
 	var cols = this._visibleColumns();
 	var range = this._gRange();
 	var G = this._g = JtKanban.gantt(cards, { scale: prefs.ganttScale, group: prefs.ganttGroup, columns: cols,
@@ -90,25 +107,19 @@ JtKb.prototype._renderGantt = function() {
 		this._gCards[String(cards[i].id)] = cards[i];
 	}
 	var grid = JtKb.add(scroll, JtKb.el("div", "JtKb-gGrid"));
-	grid.style.width = (JtKb.GANTT_LEFT_W + G.width) + "px";
+	grid.style.width = (leftW + G.width) + "px";
 
 	// header: ticks
 	var head = JtKb.add(grid, JtKb.el("div", "JtKb-gRow JtKb-gHeadRow"));
 	JtKb.add(head, JtKb.el("div", "JtKb-gLeft JtKb-gCorner", this._m("ganttTask")));
 	var ht = JtKb.add(head, JtKb.el("div", "JtKb-gTrack"));
 	ht.style.width = G.width + "px";
-	for (i = 0; i < G.ticks.length; i++) {
-		var tk = G.ticks[i];
-		var te = JtKb.add(ht, JtKb.el("div", "JtKb-gTick", this._tickLabel(tk.date, prefs.ganttScale)));
-		te.style.left = tk.x + "px";
-		te.style.width = tk.w + "px";
-		te.title = tk.date;
-	}
+	this._gHeader(ht, G, prefs.ganttScale);
 
 	// body: background (weekends, today line) behind every row
 	var bodyEl = JtKb.add(grid, JtKb.el("div", "JtKb-gBody"));
 	var bg = JtKb.add(bodyEl, JtKb.el("div", "JtKb-gBg"));
-	bg.style.left = JtKb.GANTT_LEFT_W + "px";
+	bg.style.left = leftW + "px";
 	bg.style.width = G.width + "px";
 	for (i = 0; i < G.weekends.length; i++) {
 		var we = JtKb.add(bg, JtKb.el("div", "JtKb-gWeekend"));
@@ -167,6 +178,14 @@ JtKb.prototype._renderGantt = function() {
 	scroll.onmousedown = function(ev) {
 		return me._gMouseDown(ev || window.event);
 	};
+	scroll.ondblclick = function(ev) {
+		ev = ev || window.event;
+		if (me._gOnNameEdge(ev.target || ev.srcElement, ev.clientX)) {
+			me._prefs.ganttNameWidth = 0;   // back to the default width
+			me._savePrefs();
+			me._renderGantt();
+		}
+	};
 	if (oldScroll && oldScroll.scale === prefs.ganttScale) {
 		scroll.scrollLeft = oldScroll.left;
 		scroll.scrollTop = oldScroll.top;
@@ -178,7 +197,7 @@ JtKb.prototype._renderGantt = function() {
 
 /* ---------- period filter ---------- */
 
-JtKb.RANGE_PRESETS = ["all", "week", "month", "nextMonth", "quarter", "next3m", "custom"];
+JtKb.RANGE_PRESETS = ["current", "week", "nextWeek", "month", "nextMonth", "quarter", "nextQuarter", "year", "all", "custom"];
 JtKb.RANGE_MAX_DAYS = 5 * 366;
 
 /* first day of the month of a YYYY-MM-DD plus n months */
@@ -188,24 +207,26 @@ JtKb.monthStart = function(ymd, n) {
 };
 
 /* the period of a preset, relative to today: { from, to } or null (all) */
+/* the period of a preset, relative to today: { from, to } or null (all). "current" (the default): 2 weeks back,
+   3 months ahead, like common project-planning tools */
 JtKb.presetRange = function(preset, today) {
 	var d = JtKb.parseYmd(today);
 	if (!d) {
 		return null;
 	}
+	var mon = JtKb.addDays(today, -((d.getUTCDay() + 6) % 7));
+	var q = JtKb.monthStart(today, -(d.getUTCMonth() % 3));
 	switch (preset) {
-		case "week":
-			var mon = JtKb.addDays(today, -((d.getUTCDay() + 6) % 7));
-			return { from: mon, to: JtKb.addDays(mon, 6) };
+		case "current":
+			var e = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 3, d.getUTCDate()));
+			return { from: JtKb.addDays(today, -14), to: JtKb.ymd(e) };
+		case "week": return { from: mon, to: JtKb.addDays(mon, 6) };
+		case "nextWeek": return { from: JtKb.addDays(mon, 7), to: JtKb.addDays(mon, 13) };
 		case "month": return { from: JtKb.monthStart(today, 0), to: JtKb.addDays(JtKb.monthStart(today, 1), -1) };
 		case "nextMonth": return { from: JtKb.monthStart(today, 1), to: JtKb.addDays(JtKb.monthStart(today, 2), -1) };
-		case "quarter":
-			var q = JtKb.monthStart(today, -(d.getUTCMonth() % 3));
-			return { from: q, to: JtKb.addDays(JtKb.monthStart(q, 3), -1) };
-		case "next3m":
-			var e = JtKb.parseYmd(today);
-			var end = new Date(Date.UTC(e.getUTCFullYear(), e.getUTCMonth() + 3, e.getUTCDate()));
-			return { from: today, to: JtKb.addDays(JtKb.ymd(end), -1) };
+		case "quarter": return { from: q, to: JtKb.addDays(JtKb.monthStart(q, 3), -1) };
+		case "nextQuarter": return { from: JtKb.monthStart(q, 3), to: JtKb.addDays(JtKb.monthStart(q, 6), -1) };
+		case "year": return { from: d.getUTCFullYear() + "-01-01", to: d.getUTCFullYear() + "-12-31" };
 		default: return null;
 	}
 };
@@ -231,11 +252,11 @@ JtKb.prototype._gRange = function() {
 	if (r.from || r.to) {
 		return this._rangeError(r.from, r.to) ? null : { from: r.from, to: r.to };
 	}
-	return JtKb.presetRange(r.preset, this._today);
+	return JtKb.presetRange(r.preset || "current", this._today);
 };
 
 JtKb.prototype._gRangeControls = function(bar) {
-	var me = this, r = this._prefs.ganttRange || { preset: "all" };
+	var me = this, r = this._prefs.ganttRange || { preset: "current" };
 	var custom = !!(r.from || r.to);
 	var wrap = JtKb.add(bar, JtKb.el("span", "JtKb-gRange"));
 	var lab = JtKb.add(wrap, JtKb.el("label", "JtKb-gLabel"));
@@ -246,7 +267,7 @@ JtKb.prototype._gRangeControls = function(bar) {
 		var o = JtKb.add(sel, JtKb.el("option", null, this._m("range_" + JtKb.RANGE_PRESETS[i])));
 		o.value = JtKb.RANGE_PRESETS[i];
 	}
-	sel.value = custom ? "custom" : (JtKb.indexOf(JtKb.RANGE_PRESETS, r.preset) >= 0 ? r.preset : "all");
+	sel.value = custom ? "custom" : (JtKb.indexOf(JtKb.RANGE_PRESETS, r.preset) >= 0 ? r.preset : "current");
 	var save = function(range) {
 		me._prefs.ganttRange = range;
 		me._savePrefs();
@@ -283,9 +304,9 @@ JtKb.prototype._gRangeControls = function(bar) {
 		};
 		f.onchange = t.onchange = change;
 	}
-	if (custom || (r.preset && r.preset !== "all")) {
+	if (custom || (r.preset && r.preset !== "current")) {   // x: back to the default period
 		var clr = this._button(wrap, null, "JtKb-iconBtn JtKb-gRangeClear", "JtKb-i-close", function() {
-			save({ preset: "all" });
+			save({ preset: "current" });
 		});
 		clr.title = this._m("rangeClear");
 		clr.setAttribute("aria-label", this._m("rangeClear"));
@@ -295,26 +316,70 @@ JtKb.prototype._gRangeControls = function(bar) {
 /* today about a quarter from the left of the visible timeline */
 JtKb.prototype._gScrollToToday = function() {
 	if (this._gScroll && this._g) {
-		var vis = this._gScroll.clientWidth - JtKb.GANTT_LEFT_W;
+		var vis = this._gScroll.clientWidth - this._gLeftW();
 		this._gScroll.scrollLeft = Math.max(0, this._g.todayX - vis / 4);
 	}
 };
 
-JtKb.prototype._tickLabel = function(date, scale) {
-	var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-	if (!m) {
-		return date;
-	}
-	var mo = +m[2], d = +m[3];
-	if (scale === "month") {
-		return this._f("monthLabel", [m[1], mo]);
-	}
-	if (scale === "day") {
-		var wd = new Date(Date.UTC(+m[1], mo - 1, d)).getUTCDay();
-		return (d === 1 || wd === 1 ? mo + "/" + d : String(d));
-	}
-	return mo + "/" + d;
+/* ISO 8601 week number of a YYYY-MM-DD */
+JtKb.isoWeek = function(ymd) {
+	var d = JtKb.parseYmd(ymd);
+	var day = (d.getUTCDay() + 6) % 7;                     // Monday = 0
+	var th = new Date(d.getTime() + (3 - day) * 86400000);  // the Thursday of that week decides the year
+	var y0 = new Date(Date.UTC(th.getUTCFullYear(), 0, 4));
+	return 1 + Math.round(((th - y0) / 86400000 - 3 + ((y0.getUTCDay() + 6) % 7)) / 7);
 };
+
+JtKb.prototype._monthName = function(year, month) {   // "2026 \u5e74 12 \u6708" / "Dec 2026" / "2026\u5e7412\u6708"
+	return this._f("monthLabel", [year, month, this._m("monthsShort").split("|")[month - 1]]);
+};
+
+/*
+ * Two header rows: day scale = month / day number; week scale = month (of the week's Monday) / Monday date + ISO
+ * week; month scale = year / month. Small parts are left out when a cell is too narrow.
+ */
+JtKb.prototype._gHeader = function(ht, G, scale) {
+	var groups = [], i, tk, key, m, cur = null, today = this._today, shortM = this._m("monthsShort").split("|");
+	for (i = 0; i < G.ticks.length; i++) {
+		tk = G.ticks[i];
+		m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tk.date);
+		key = scale === "month" ? m[1] : m[1] + "-" + m[2];
+		if (!cur || cur.key !== key) {
+			cur = { key: key, x: tk.x, w: 0, label: scale === "month" ? m[1] : this._monthName(+m[1], +m[2]) };
+			groups.push(cur);
+		}
+		cur.w += tk.w;
+		var cls = "JtKb-gTick", text = "", small = "";
+		var dd = JtKb.parseYmd(tk.date), wd = dd.getUTCDay();
+		if (scale === "day") {
+			text = String(+m[3]);
+			if (wd === 0 || wd === 6) { cls += " JtKb-gTickWeekend"; }
+			if (tk.date === today) { cls += " JtKb-gTickToday"; }
+		} else if (scale === "week") {
+			text = (+m[2]) + "/" + (+m[3]);
+			small = "W" + JtKb.isoWeek(tk.date);
+			if (today >= tk.date && today <= JtKb.addDays(tk.date, 6)) { cls += " JtKb-gTickToday"; }
+		} else {
+			text = this._f("monthShort", [+m[2], shortM[+m[2] - 1]]);
+			if (today.substr(0, 7) === tk.date.substr(0, 7)) { cls += " JtKb-gTickToday"; }
+		}
+		var te = JtKb.add(ht, JtKb.el("div", cls));
+		te.style.left = tk.x + "px";
+		te.style.width = tk.w + "px";
+		te.setAttribute("data-date", tk.date);
+		JtKb.add(te, JtKb.el("span", "JtKb-gTickMain", text));
+		if (small && tk.w >= 44) {   // only when the week cell has room for both
+			JtKb.add(te, JtKb.el("span", "JtKb-gTickSmall", small));
+		}
+	}
+	for (i = 0; i < groups.length; i++) {
+		var ge = JtKb.add(ht, JtKb.el("div", "JtKb-gTickTop", groups[i].w >= 40 ? groups[i].label : ""));
+		ge.style.left = groups[i].x + "px";
+		ge.style.width = groups[i].w + "px";
+		ge.setAttribute("data-group", groups[i].key);
+	}
+};
+
 
 JtKb.prototype._groupName = function(grp, mode) {
 	if (mode === "priority") {
@@ -482,12 +547,13 @@ JtKb.prototype._gTaskRow = function(parent, bar, depth) {
 	if (bar.locked) {
 		this._icon(left, "JtKb-i-lock", this._lockReason(card, this._cardColumn(card)) || this._m("readOnly"));
 	}
-	left.title = card.subject || "";
+
 	var drag = this._prefs.dragEnabled !== false && !bar.locked;
 	var tr = JtKb.add(row, JtKb.el("div", "JtKb-gTrack" + (bar.kind === "none" && drag ? " JtKb-gPlace" : "")));
 	tr.style.width = this._g.width + "px";
 	tr.setAttribute("data-id", String(card.id));
 	if (bar.kind === "none") {
+		JtKb.stripTitles(row);
 		return;
 	}
 	var range = this._rangeText(bar.start, bar.due);
@@ -504,6 +570,11 @@ JtKb.prototype._gTaskRow = function(parent, bar, depth) {
 			el.setAttribute("aria-valuenow", String(gp));
 		}
 		if (drag) {
+			// resize handles reach 8px outside the bar, so even a short bar (week / month scale) can be resized;
+			// on a bar narrower than 24px they are only outside, so the middle still moves the bar
+			if (bar.w < 24) {
+				el.className += " JtKb-gNarrow";
+			}
 			JtKb.add(el, JtKb.el("span", "JtKb-gHandle JtKb-gHandleL"));
 			JtKb.add(el, JtKb.el("span", "JtKb-gHandle JtKb-gHandleR"));
 		}
@@ -512,14 +583,17 @@ JtKb.prototype._gTaskRow = function(parent, bar, depth) {
 		el.style.left = (bar.x - 8) + "px";
 	}
 	el.setAttribute("data-id", String(card.id));
-	el.title = (card.subject || "") + "\n" + range + (JtKb.pctOf(card) > 0 ? "  " + JtKb.pctOf(card) + "%" : "") + (bar.locked ? "\n" + (this._lockReason(card, this._cardColumn(card)) || "") : "");
+	el.setAttribute("aria-label", (card.subject || "") + ", " + range);
 	var arrows = (bar.clippedStart ? "\u25c0 " : "") + (bar.clippedEnd ? "\u25b6 " : "");   // reaches past the chart
-	var lbl = JtKb.add(tr, JtKb.el("span", "JtKb-gBarLabel", arrows + (card.subject || "") + "  " + range));
-	lbl.style.left = (bar.kind === "bar" ? bar.x + Math.max(4, bar.w) + 6 : bar.x + 12) + "px";
+	if (this._prefs.ganttLabels !== false) {   // off: the hover card still has the details
+		var lbl = JtKb.add(tr, JtKb.el("span", "JtKb-gBarLabel", arrows + (card.subject || "") + "  " + range));
+		lbl.style.left = (bar.kind === "bar" ? bar.x + Math.max(4, bar.w) + 6 : bar.x + 12) + "px";
+	}
 	if (bar.locked) {
 		var lk = this._icon(tr, "JtKb-i-lock JtKb-gLockIco");
 		lk.style.left = (bar.kind === "bar" ? bar.x + 3 : bar.x - 6) + "px";
 	}
+	JtKb.stripTitles(row);   // the hover card replaces the tooltips
 };
 
 JtKb.prototype._fmtMd = function(ymd) {
@@ -545,11 +619,57 @@ JtKb.prototype._gBarById = function(id) {
 };
 
 /* press on a bar / diamond / unscheduled row / task name */
+/* width of the task-name column: the user's (prefs.ganttNameWidth) within 140 px .. 60 % of the chart */
+JtKb.prototype._gLeftW = function() {
+	var w = +this._prefs.ganttNameWidth || JtKb.GANTT_LEFT_W;
+	var max = Math.max(JtKb.GANTT_LEFT_MIN, Math.round(((this._ganttEl && this._ganttEl.clientWidth) || 1000) * 0.6));
+	return Math.max(JtKb.GANTT_LEFT_MIN, Math.min(max, Math.round(w)));
+};
+
+/* drag the right edge of the name column to resize it; a double click there puts the default width back */
+JtKb.prototype._gResizeStart = function(ev) {
+	var me = this, x0 = ev.clientX, w0 = this._gLeftW(), g = this._ganttEl;
+	var max = Math.max(JtKb.GANTT_LEFT_MIN, Math.round(g.clientWidth * 0.6)), w = w0;
+	JtKb.toggleClass(g, "JtKb-gResizing", true);
+	var move = function(e) {
+		w = Math.max(JtKb.GANTT_LEFT_MIN, Math.min(max, w0 + (e || window.event).clientX - x0));
+		g.style.setProperty("--kb-gleft", w + "px");
+	};
+	var up = function() {
+		document.removeEventListener("mousemove", move, true);
+		document.removeEventListener("mouseup", up, true);
+		JtKb.toggleClass(g, "JtKb-gResizing", false);
+		if (w !== w0) {   // a plain click changes nothing (and keeps the element for a double click)
+			me._prefs.ganttNameWidth = w;
+			me._savePrefs();
+			me._renderGantt();
+		}
+	};
+	document.addEventListener("mousemove", move, true);
+	document.addEventListener("mouseup", up, true);
+};
+
+JtKb.prototype._gOnNameEdge = function(t, x) {
+	var left = JtKb.closest(t, "JtKb-gLeft", this._gScroll);
+	if (!left) {
+		return false;
+	}
+	var r = left.getBoundingClientRect();
+	return x >= r.right - JtKb.GANTT_EDGE_GRAB && x <= r.right + 2;
+};
+
 JtKb.prototype._gMouseDown = function(ev) {
 	if (ev.button !== 0) {
 		return true;
 	}
 	var me = this, t = ev.target || ev.srcElement;
+	if (this._gOnNameEdge(t, ev.clientX)) {
+		this._gResizeStart(ev);
+		if (ev.preventDefault) {
+			ev.preventDefault();
+		}
+		return false;
+	}
 	var nameEl = JtKb.closest(t, "JtKb-gTaskName", this._gScroll);
 	if (nameEl) {
 		var c0 = this._gCards[nameEl.getAttribute("data-id")];
@@ -570,12 +690,8 @@ JtKb.prototype._gMouseDown = function(ev) {
 	}
 	var mode = "move";
 	if (el && JtKb.hasClass(el, "JtKb-gBarEl")) {
-		var r = el.getBoundingClientRect();
-		if (ev.clientX - r.left <= JtKb.GANTT_EDGE_PX) {
-			mode = "start";
-		} else if (r.right - ev.clientX <= JtKb.GANTT_EDGE_PX) {
-			mode = "end";
-		}
+		// the handle that was pressed decides (they reach outside the bar); no handles = only a move (drag off: a click)
+		mode = JtKb.closest(t, "JtKb-gHandleL", el) ? "start" : JtKb.closest(t, "JtKb-gHandleR", el) ? "end" : "move";
 	} else if (el) {
 		mode = "end";   // diamond: due date only
 	}
@@ -630,8 +746,6 @@ JtKb.prototype._gDragMove = function(ev, d) {
 	} else {
 		d.el.style.width = Math.max(dw, d.origWidth + off) + "px";
 	}
-	var prev = JtKanban.ganttDrag(d.bar, d.mode, d.delta);
-	d.el.title = this._rangeText(prev.hasOwnProperty("start") ? prev.start : d.bar.start, prev.hasOwnProperty("due") ? prev.due : d.bar.due);
 };
 
 JtKb.prototype._gDragEnd = function(ev, d) {

@@ -514,27 +514,23 @@ JtKb.prototype._pRenderTags = function() {
 		JtKb.add(box, JtKb.el("span", "JtKb-hint", this._m("tagNone")));
 	}
 	if (p.tagsEditable) {
-		var avail = this._data.tags || [], sel = document.createElement("select"), n = 0;
-		sel.className = "JtKb-tagAdd";
-		sel.setAttribute("aria-label", this._m("tagAdd"));
-		var o0 = JtKb.add(sel, JtKb.el("option", null, this._m("tagAdd")));
-		o0.value = "";
-		for (i = 0; i < avail.length; i++) {
-			if (JtKb.indexOf(ids, String(avail[i].id)) < 0) {
-				var o = JtKb.add(sel, JtKb.el("option", null, avail[i].name));
-				o.value = String(avail[i].id);
-				n++;
+		var avail = [], all = this._data.tags || [];
+		for (i = 0; i < all.length; i++) {
+			if (JtKb.indexOf(ids, String(all[i].id)) < 0) {
+				avail.push(all[i]);
 			}
 		}
-		if (n) {
-			JtKb.add(box, sel);
-			sel.onchange = function() {
-				if (sel.value) {
+		if (avail.length) {
+			var addBtn = JtKb.add(box, JtKb.el("button", "JtKb-linkBtn JtKb-tagAdd", "+ " + this._m("tagAdd")));
+			addBtn.type = "button";
+			addBtn.setAttribute("aria-haspopup", "listbox");
+			addBtn.onclick = function() {
+				me._openTagMenu(addBtn, { items: avail, label: me._m("tagAdd"), onPick: function(id) {
 					var cur = me._pTagIds();
-					cur.push(sel.value);
+					cur.push(String(id));
 					me._pChange("tags", cur);
 					me._pRenderTags();
-				}
+				} });
 			};
 		}
 	}
@@ -705,6 +701,25 @@ JtKb.prototype._pSave = function() {
 		return;
 	}
 	JtKb.setText(p.dateErr, "");
+	// symbols Zimbra cannot store (most emoji): stop before sending, mark the field
+	var bad = null, fieldEl = { subject: p.fields.subject, location: p.fields.location, notes: p.notesArea };
+	for (var bk in fieldEl) {
+		if (fieldEl.hasOwnProperty(bk) && fieldEl[bk]) {
+			var v = changes.hasOwnProperty(bk) ? (bk === "notes" ? changes.notes && changes.notes.plain : changes[bk]) : null;
+			var isBad = !!(JtKb.ASTRAL_BLOCKED[bk] && v && JtKb.hasAstral(v));
+			JtKb.toggleClass(fieldEl[bk], "JtKb-invalid", isBad);
+			fieldEl[bk].setAttribute("aria-invalid", isBad ? "true" : "false");
+			if (isBad && !bad) {
+				bad = fieldEl[bk];
+			}
+		}
+	}
+	if (bad) {
+		JtKb.setText(p.dateErr, this._m("errAstral"));
+		this._pState("failed", this._m("stateNotSaved"));
+		bad.focus();
+		return;
+	}
 	p.pending = {};
 	this._pRun(function(done) {
 		var fields = {}, any = false, toCol = null, tagIds = null;

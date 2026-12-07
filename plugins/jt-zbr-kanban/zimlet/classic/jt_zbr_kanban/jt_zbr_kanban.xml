@@ -5,6 +5,11 @@
     <include>jt_zbr_kanban_panel.js</include>
     <include>jt_zbr_kanban_gantt.js</include>
     <include>jt_zbr_kanban_settings.js</include>
+    <include>jt_zbr_kanban_tags.js</include>
+    <include>jt_zbr_kanban_hover.js</include>
+    <include>jt_zbr_kanban_menu.js</include>
+    <include>jt_zbr_kanban_export.js</include>
+    <include>jt_zbr_kanban_exportui.js</include>
     <includeCSS>jt_zbr_kanban.css</includeCSS>
     <handlerObject>jt_zbr_kanban_HandlerObject</handlerObject>
     <userProperties>

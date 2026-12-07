@@ -12,6 +12,12 @@
  * Task content can come from other people (shared lists): it is only ever put in the page as text
  * (createTextNode / textContent), never as HTML.
  * ES3 only: Zimbra compiles Classic zimlet scripts with an old JavaScript parser.
+ *
+ * Used by the Modern build (zimlet/build.py packs these scripts into the Modern zimlet with a small shim that stubs
+ * ZmZimletBase, appCtxt, AjxCallback and Dwt basics only): it wraps the methods below, so keep their names and
+ * signatures (or leave a compatible alias) and prefer JtKb.* helpers over other Zimbra globals:
+ *   _render, _renderBoard, _setView, _isCollapsed, _collapseButton, _pressMove, _beginDrag, _endDragUi, _gLeftW,
+ *   _gOnNameEdge, _renderGantt, _showHover, _applyTheme, _startNoOp, _send, _isDarkSkin
  */
 
 function jt_zbr_kanban_HandlerObject() {
@@ -31,11 +37,17 @@ JtKb.DEFAULT_PREFS = {
 	order: [], hidden: [], enterStatus: {}, doneDays: 14, doneCollapsed: false,
 	ganttScale: "week", ganttGroup: "list", ganttShowDone: false,
 	dragEnabled: true,  // toolbar "Allow dragging": off = no card drags on the board, no date drags in the Gantt chart
-	collapsed: [],      // ids of collapsed columns (the done column uses doneCollapsed)
+	collapsedDefault: [],    // lists that start collapsed (Settings "Expanded by default" off); the done column: doneCollapsed
+	tagCollapsedDefault: [], // the same for the Tags view (tag ids, "__none")
+	tagOrder: [], tagHidden: [],   // Tags view column order / hidden tags
+	doneHidden: false,       // the done column is not shown (its place: "done" in order)
+	ganttLabels: true,       // text (subject + dates) to the right of Gantt bars / diamonds
+	ganttNameWidth: 0,       // Gantt task-name column width in px (0 = default)
+	view: "board",           // last view: board | gantt | tags
 	progressStyle: "barNumber",  // percent complete on cards / Gantt: barNumber | bar | color | none
 	ganttTree: true,    // Gantt "group by list": nested lists as a tree (false = flat)
 	ganttCollapsed: [], // collapsed Gantt tree groups (list ids, "owner:<zid>")
-	ganttRange: { preset: "all" }   // Gantt period: { preset: all|week|month|nextMonth|quarter|next3m } or { from, to }
+	ganttRange: { preset: "current" }   // Gantt period: { preset: current|week|nextWeek|month|nextMonth|quarter|nextQuarter|year|all } or { from, to }
 };
 JtKb.PROGRESS_STYLES = ["barNumber", "bar", "color", "none"];
 
@@ -192,6 +204,23 @@ JtKb.today = function() {
 	return JtKanban.todayIn(JtKb.tzOffset);
 };
 
+/*
+ * Characters outside the Basic Multilingual Plane (most emoji such as U+1F534) break Zimbra's save of folder names
+ * ("system failure"); the fields listed here are checked before anything is sent. BMP symbols are fine.
+ */
+JtKb.ASTRAL_BLOCKED = { subject: false, location: false, notes: false, folderName: true };   // CT 249 test: only folder (list) names fail
+
+JtKb.hasAstral = function(s) {
+	s = String(s || "");
+	for (var i = 0; i < s.length; i++) {
+		var c = s.charCodeAt(i);
+		if (c >= 0xd800 && c <= 0xdbff) {
+			return true;
+		}
+	}
+	return false;
+};
+
 /* ---------- strings ---------- */
 
 JtKb.prototype._m = function(key) {
@@ -221,7 +250,8 @@ JtKb.prototype.init = function() {
 	}
 	JtKb.instance = this;
 	this._prefs = this._loadPrefs();
-	this._view = "board";
+	this._view = this._prefs.view || "board";
+	this._collapsedNow = {};
 	this._query = "";
 	this._quick = "all";
 	this._data = { columns: [], cards: [], doneCards: [], tags: [] };
@@ -259,6 +289,7 @@ JtKb.prototype.appLaunch = function(appName) {
 		return;
 	}
 	this._active = true;
+	this._collapsedNow = {};   // columns open as set in Settings each time the board is entered
 	if (!this._rendered) {
 		this._render();
 	}
@@ -331,6 +362,8 @@ JtKb.prototype.appActive = function(appName, active) {
 		window.clearInterval(this._noopTimer);
 	}
 	if (active && this._rendered) {
+		this._collapsedNow = {};
+		this._renderView();
 		this._startNoOp();
 		this._checkDay();
 		this._applyTheme();
@@ -537,10 +570,18 @@ JtKb.prototype._loadPrefs = function() {
 	}
 	if (!(p.order instanceof Array)) { p.order = []; }
 	if (!(p.hidden instanceof Array)) { p.hidden = []; }
-	if (!(p.collapsed instanceof Array)) { p.collapsed = []; }
+	// earlier versions stored the collapsed columns themselves: they become the "start collapsed" setting (once)
+	if (saved && saved.collapsed instanceof Array && !saved.hasOwnProperty("collapsedDefault")) { p.collapsedDefault = saved.collapsed; }
+	var arrays = ["collapsedDefault", "tagCollapsedDefault", "tagOrder", "tagHidden"];
+	for (var ai = 0; ai < arrays.length; ai++) {
+		if (!(p[arrays[ai]] instanceof Array)) { p[arrays[ai]] = []; }
+	}
+	if (JtKb.indexOf(["board", "gantt", "tags"], p.view) < 0) { p.view = "board"; }
 	if (!(p.ganttCollapsed instanceof Array)) { p.ganttCollapsed = []; }
 	p.ganttTree = p.ganttTree !== false;
-	if (!p.ganttRange || typeof p.ganttRange !== "object") { p.ganttRange = { preset: "all" }; }
+	if (!p.ganttRange || typeof p.ganttRange !== "object") { p.ganttRange = { preset: "current" }; }
+	// presets of 0.1.2 that are gone: "next 3 months" is close to the new default "current"
+	if (p.ganttRange.preset === "next3m") { p.ganttRange = { preset: "current" }; }
 	if (saved && !saved.hasOwnProperty("progressStyle") && saved.hasOwnProperty("showProgress")) {
 		p.progressStyle = saved.showProgress === false ? "none" : "barNumber";   // earlier test builds
 	}
@@ -714,14 +755,22 @@ JtKb.prototype._render = function() {
 	this._updateQuick();
 
 	// tag filter (combined with search and the quick filters; not saved, like them)
-	var tf = this._tagSel = JtKb.add(bar, document.createElement("select"));
-	tf.className = "JtKb-tagFilter";
+	var tf = this._tagSel = JtKb.add(bar, document.createElement("button"));
+	tf.type = "button";
+	tf.className = "JtKb-btn JtKb-tagFilter";
 	tf.title = this._m("tagFilter");
-	tf.setAttribute("aria-label", this._m("tagFilter"));
-	tf.onchange = function() {
-		me._tagFilter = tf.value;
-		JtKb.toggleClass(tf, "JtKb-on", !!tf.value);
-		me._renderView();
+	tf.setAttribute("aria-haspopup", "listbox");
+	tf.onclick = function() {
+		if (me._menuEl) {
+			me._closeTagMenu();
+			return;
+		}
+		var items = [{ id: "", name: me._m("tagFilterAll"), plain: true }].concat(me._data.tags || []);
+		me._openTagMenu(tf, { items: items, selected: me._tagFilter, label: me._m("tagFilter"), onPick: function(id) {
+			me._tagFilter = String(id || "");
+			me._fillTagFilter();
+			me._renderView();
+		} });
 	};
 	this._fillTagFilter();
 
@@ -732,14 +781,17 @@ JtKb.prototype._render = function() {
 	var views = JtKb.add(bar, JtKb.el("div", "JtKb-seg"));
 	this._viewBtns = {
 		board: this._button(views, this._m("viewBoard"), "JtKb-segBtn", "JtKb-i-board", function() { me._setView("board"); }),
-		gantt: this._button(views, this._m("viewGantt"), "JtKb-segBtn", "JtKb-i-gantt", function() { me._setView("gantt"); })
+		gantt: this._button(views, this._m("viewGantt"), "JtKb-segBtn", "JtKb-i-gantt", function() { me._setView("gantt"); }),
+		tags: this._button(views, this._m("viewTags"), "JtKb-segBtn", "JtKb-i-tag", function() { me._setView("tags"); })
 	};
 	this._viewBtns.board.setAttribute("data-view", "board");
 	this._viewBtns.gantt.setAttribute("data-view", "gantt");
+	this._viewBtns.tags.setAttribute("data-view", "tags");
 
 	this._newBtn = this._button(bar, this._m("newTask"), "JtKb-btn JtKb-primary JtKb-new", "JtKb-i-plus", function() {
 		me._newFromToolbar();
 	});
+	this._exportControl(bar);
 	this._button(bar, this._m("settings"), "JtKb-btn JtKb-settingsBtn", "JtKb-i-gear", function() {
 		me._openSettings();
 	});
@@ -773,13 +825,16 @@ JtKb.prototype._render = function() {
 	this._main = JtKb.add(root, JtKb.el("div", "JtKb-main"));
 	this._boardEl = JtKb.add(this._main, JtKb.el("div", "JtKb-board"));
 	this._ganttEl = JtKb.add(this._main, JtKb.el("div", "JtKb-gantt"));
+	this._tagsEl = JtKb.add(this._main, JtKb.el("div", "JtKb-board JtKb-tagsView"));
 	this._panelEl = JtKb.add(root, JtKb.el("div", "JtKb-panel"));
 	this._panelEl.setAttribute("role", "dialog");
 	this._toastEl = JtKb.add(root, JtKb.el("div", "JtKb-toast"));
 	this._toastEl.setAttribute("role", "status");
 	this._toastEl.setAttribute("aria-live", "polite");
 	this._hostBar(bar);
-	this._initBoardEvents();
+	this._initBoardEvents(this._boardEl);
+	this._initBoardEvents(this._tagsEl);
+	this._initHover();
 	this._setView(this._view);
 	this._applyTheme();
 	this._watchDay();
@@ -864,10 +919,30 @@ JtKb.prototype._setView = function(v) {
 		return;
 	}
 	this._view = v;
-	JtKb.toggleClass(this._viewBtns.board, "JtKb-on", v === "board");
-	JtKb.toggleClass(this._viewBtns.gantt, "JtKb-on", v === "gantt");
+	for (var k in this._viewBtns) {
+		if (this._viewBtns.hasOwnProperty(k)) {
+			JtKb.toggleClass(this._viewBtns[k], "JtKb-on", v === k);
+			this._viewBtns[k].setAttribute("aria-pressed", v === k ? "true" : "false");
+		}
+	}
 	this._boardEl.style.display = v === "board" ? "" : "none";
 	this._ganttEl.style.display = v === "gantt" ? "" : "none";
+	this._tagsEl.style.display = v === "tags" ? "" : "none";
+	// views not shown keep no cards (nothing stale to find, less to hold)
+	var views = { board: this._boardEl, gantt: this._ganttEl, tags: this._tagsEl };
+	for (var vk in views) {
+		if (views.hasOwnProperty(vk) && vk !== v) {
+			JtKb.clear(views[vk]);
+		}
+	}
+	if (v !== "gantt") {
+		this._gScroll = null;
+	}
+	if (this._prefs.view !== v) {
+		this._prefs.view = v;   // the view is remembered
+		this._savePrefs();
+	}
+	this._hideHover();
 	this._renderView();
 };
 
@@ -875,10 +950,34 @@ JtKb.prototype._renderView = function() {
 	if (!this._loaded) {
 		return;
 	}
+	// a hover card that is showing stays, moved to the redrawn item (background reloads redraw the view)
+	var keep = null;
+	if (this._hoverOn && this._hoverEl && JtKb.hasClass(this._hoverEl, "JtKb-show")) {
+		for (var hi = 0; hi < JtKb.HOVER_SELECTOR.length; hi++) {
+			if (JtKb.hasClass(this._hoverOn, JtKb.HOVER_SELECTOR[hi])) {
+				keep = { id: this._hoverOn.getAttribute("data-id"), cls: JtKb.HOVER_SELECTOR[hi] };
+				break;
+			}
+		}
+	}
+	this._hideHover();
 	if (this._view === "gantt") {
 		this._renderGantt();
+	} else if (this._view === "tags") {
+		this._renderTagsView();
 	} else {
 		this._renderBoard();
+	}
+	this._renderedAt = new Date().getTime();
+	if (keep && keep.id) {
+		var els = this._root.querySelectorAll("." + keep.cls + "[data-id]");
+		for (var ki = 0; ki < els.length; ki++) {
+			if (els[ki].getAttribute("data-id") === keep.id && els[ki].offsetParent) {
+				this._hoverOn = els[ki];
+				this._showHover(els[ki]);
+				break;
+			}
+		}
 	}
 };
 
@@ -1019,27 +1118,31 @@ JtKb.prototype._localizeColumns = function() {
 
 /* tag filter options: all, then the user's tags (a filtered tag that disappeared falls back to all) */
 JtKb.prototype._fillTagFilter = function() {
-	var sel = this._tagSel;
-	if (!sel) {
+	var btn = this._tagSel;
+	if (!btn) {
 		return;
 	}
-	JtKb.clear(sel);
-	var o = JtKb.add(sel, JtKb.el("option", null, this._m("tagFilterAll")));
-	o.value = "";
-	var tags = this._data.tags || [], found = false;
+	var tags = this._data.tags || [], cur = null;
 	for (var i = 0; i < tags.length; i++) {
-		var t = JtKb.add(sel, JtKb.el("option", null, tags[i].name));
-		t.value = String(tags[i].id);
-		if (t.value === this._tagFilter) {
-			found = true;
+		if (String(tags[i].id) === this._tagFilter) {
+			cur = tags[i];
 		}
 	}
-	if (!found) {
-		this._tagFilter = "";
+	if (!cur) {
+		this._tagFilter = "";   // the filtered tag is gone: all
 	}
-	sel.value = this._tagFilter;
-	sel.style.display = tags.length ? "" : "none";
-	JtKb.toggleClass(sel, "JtKb-on", !!this._tagFilter);
+	JtKb.clear(btn);
+	if (cur) {
+		var dot = JtKb.add(btn, JtKb.el("span", "JtKb-tagDot"));
+		dot.style.backgroundColor = JtKb.rgbStr(JtKb.tagRgb(cur.color));
+	} else {
+		JtKb.add(btn, JtKb.el("span", "JtKb-ico JtKb-i-tag"));
+	}
+	JtKb.add(btn, JtKb.el("span", "JtKb-btnText", cur ? cur.name : this._m("tagFilterAll")));
+	btn.setAttribute("aria-label", this._m("tagFilter") + ": " + (cur ? cur.name : this._m("tagFilterAll")));
+	btn.setAttribute("data-value", this._tagFilter);
+	btn.style.display = tags.length ? "" : "none";
+	JtKb.toggleClass(btn, "JtKb-on", !!this._tagFilter);
 };
 
 /* ---------- lookups ---------- */

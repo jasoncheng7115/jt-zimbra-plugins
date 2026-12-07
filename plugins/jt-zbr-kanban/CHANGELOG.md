@@ -2,6 +2,38 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.1.4
+
+- **Modern web client** (first public Modern version, Network Edition): the same board, Gantt chart, Tags view, side
+  panel and settings as in the Classic web client, in a **Kanban** tab under **Integrations**; the settings are shared
+  with the Classic web client. On phones one column is shown at a time: column tabs or swipe to switch, touch and hold
+  a card to drag it, the side panel full width (swipe right to close it). While the page is shown and in use it reloads
+  every minute. The installer adds the Modern zimlet on Network Edition (Open Source Edition has no Modern web client).
+- **Tags view**: a third view next to Board and Gantt with one column per Zimbra tag plus "No tags"; a task with
+  several tags appears in each of them. Dragging a card from one tag to another changes its tags (to "No tags" removes
+  the tag). Tag columns can be reordered, hidden and set to start collapsed in Settings. The last view used is
+  remembered.
+- **Expanded by default**: Settings decide for every list, the Done column and every tag column whether it starts
+  expanded; the chevron on the board now only collapses or expands for the current visit.
+- **Done column in Settings**: it can be hidden and moved among the lists like any other column.
+- **Export** of what is shown (view, filters, search, tag filter, Gantt period and grouping) as Excel (.xlsx),
+  OpenDocument (.ods) or CSV, built in the browser: a title row with the filters, a styled header, frozen panes,
+  autofilter, real date cells, percent with a data bar (xlsx), and a Gantt sheet with a two-row date header, weekend
+  shading, the today column marked, bars in the due colors and milestones. Text is always written as text (no
+  formulas); CSV cells that look like formulas get a leading apostrophe.
+- **Hover card**: pointing at a card, a Gantt bar or a task name (or giving it keyboard focus) shows the task's details
+  in a small floating card.
+- **Tag picker**: the tag filter and "Add tag" are a popup menu showing each tag with its color, with keyboard
+  navigation and a search box when there are many tags.
+- **Gantt chart**: new default period "Current" (2 weeks back to 3 months ahead) and new presets Next week, Next
+  quarter and This year; a two-row date header (month and day, month and week with the ISO week number, year and
+  month); resize handles that also work on short bars; "Bar labels" to hide the text beside bars; the task-name column
+  can be resized by dragging its edge (double click resets); the drag hint is hidden while dragging is off.
+- Tags of a shared list's owner are shown as name chips only; they are not mixed with your own tags in the tag filter or
+  the Tags view.
+- Zimbra cannot store list names with emoji outside the basic plane (for example 🔴); the check for this is ready for
+  list names. Task subjects, locations and notes with such emoji are saved normally.
+
 ## 0.1.3
 
 First public release, for the Zimbra Classic web client (Open Source and Network Edition; tested on OSE 10.1.21 and

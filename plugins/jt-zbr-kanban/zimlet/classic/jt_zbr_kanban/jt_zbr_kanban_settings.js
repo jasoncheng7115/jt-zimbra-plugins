@@ -23,6 +23,9 @@ JtKb.prototype._openSettings = function() {
 			order.push(all[i]);
 		}
 	}
+	// the done column takes part in the order like a list
+	var doneRow = { id: JtKb.DONE_ID, name: this._m("doneColumn"), isDone: true };
+	order.splice(Math.min(this._donePosition(visible), order.length), 0, doneRow);
 
 	var overlay = this._settingsEl = JtKb.add(this._root, JtKb.el("div", "JtKb-overlay"));
 	var dlg = JtKb.add(overlay, JtKb.el("div", "JtKb-dialog JtKb-settings"));
@@ -39,13 +42,34 @@ JtKb.prototype._openSettings = function() {
 	JtKb.add(hr, JtKb.el("th", null, this._m("setShow")));
 	JtKb.add(hr, JtKb.el("th", null, this._m("setList")));
 	JtKb.add(hr, JtKb.el("th", null, this._m("setEnterStatus")));
+	JtKb.add(hr, JtKb.el("th", null, this._m("setExpanded")));
+	if (!(work.collapsedDefault instanceof Array)) { work.collapsedDefault = []; }
+	if (!(work.tagCollapsedDefault instanceof Array)) { work.tagCollapsedDefault = []; }
+	if (!(work.tagHidden instanceof Array)) { work.tagHidden = []; }
+	/* "Expanded by default" checkbox: list = an array of collapsed ids (checked = not in it) */
+	var expandedBox = function(td, list, id, label) {
+		var cb = JtKb.add(td, document.createElement("input"));
+		cb.type = "checkbox";
+		cb.className = "JtKb-setExpandCb";
+		cb.checked = JtKb.indexOf(list, String(id)) < 0;
+		cb.setAttribute("aria-label", me._m("setExpanded") + ": " + label);
+		cb.onchange = function() {
+			var at = JtKb.indexOf(list, String(id));
+			if (cb.checked && at >= 0) {
+				list.splice(at, 1);
+			} else if (!cb.checked && at < 0) {
+				list.push(String(id));
+			}
+		};
+		return cb;
+	};
 	var tbody = JtKb.add(table, JtKb.el("tbody"));
 
 	var renderRows = function() {
 		JtKb.clear(tbody);
 		for (var r = 0; r < order.length; r++) {
 			(function(col, idx) {
-				var tr = JtKb.add(tbody, JtKb.el("tr", col.broken ? "JtKb-setBroken" : null));
+				var tr = JtKb.add(tbody, JtKb.el("tr", col.broken ? "JtKb-setBroken" : col.isDone ? "JtKb-setDoneRow" : null));
 				tr.setAttribute("data-col", String(col.id));
 				var td = JtKb.add(tr, JtKb.el("td", "JtKb-setMove"));
 				var up = me._button(td, null, "JtKb-iconBtn JtKb-up", "JtKb-i-up", function() {
@@ -69,9 +93,13 @@ JtKb.prototype._openSettings = function() {
 				var cb = JtKb.add(td, document.createElement("input"));
 				cb.type = "checkbox";
 				cb.className = "JtKb-setShowCb";
-				cb.checked = JtKb.indexOf(work.hidden, col.id) < 0;
+				cb.checked = col.isDone ? !work.doneHidden : JtKb.indexOf(work.hidden, col.id) < 0;
 				cb.setAttribute("aria-label", me._m("setShow") + ": " + (col.name || ""));
 				cb.onchange = function() {
+					if (col.isDone) {
+						work.doneHidden = !cb.checked;
+						return;
+					}
 					var at = JtKb.indexOf(work.hidden, col.id);
 					if (cb.checked && at >= 0) {
 						work.hidden.splice(at, 1);
@@ -91,6 +119,15 @@ JtKb.prototype._openSettings = function() {
 					JtKb.add(td, JtKb.el("span", "JtKb-setOwner", me._m("readOnly")));
 				}
 
+				if (col.isDone) {   // no "status when dropped here"; expanded by default = !doneCollapsed
+					JtKb.add(tr, JtKb.el("td"));
+					var dcb = expandedBox(JtKb.add(tr, JtKb.el("td", "JtKb-setCenter")), [], JtKb.DONE_ID, col.name);
+					dcb.checked = !work.doneCollapsed;
+					dcb.onchange = function() {
+						work.doneCollapsed = !dcb.checked;
+					};
+					return;
+				}
 				td = JtKb.add(tr, JtKb.el("td"));
 				var sel = JtKb.add(td, document.createElement("select"));
 				sel.className = "JtKb-setEnter";
@@ -109,10 +146,78 @@ JtKb.prototype._openSettings = function() {
 						delete work.enterStatus[col.id];
 					}
 				};
+				td = JtKb.add(tr, JtKb.el("td", "JtKb-setCenter"));
+				expandedBox(td, work.collapsedDefault, col.id, col.name || "");
 			})(order[r], r);
 		}
 	};
 	renderRows();
+
+	// Tags view columns: order, shown, expanded by default
+	var tagOrder = me._tagColumns(true);
+	if (tagOrder.length) {
+		JtKb.add(dlg, JtKb.el("h3", "JtKb-setSub", this._m("setTagsTitle")));
+		var ttable = JtKb.add(dlg, JtKb.el("table", "JtKb-setTable JtKb-setTagTable"));
+		var thr = JtKb.add(JtKb.add(ttable, JtKb.el("thead")), JtKb.el("tr"));
+		JtKb.add(thr, JtKb.el("th", null, this._m("setOrder")));
+		JtKb.add(thr, JtKb.el("th", null, this._m("setShow")));
+		JtKb.add(thr, JtKb.el("th", null, this._m("setTag")));
+		JtKb.add(thr, JtKb.el("th", null, this._m("setExpanded")));
+		var ttbody = JtKb.add(ttable, JtKb.el("tbody"));
+		var renderTagRows = function() {
+			JtKb.clear(ttbody);
+			var all2 = tagOrder.concat([{ id: JtKb.NO_TAG, name: me._m("tagNone"), color: null, fixed: true }]);
+			for (var r = 0; r < all2.length; r++) {
+				(function(tag, idx) {
+					var tr = JtKb.add(ttbody, JtKb.el("tr"));
+					tr.setAttribute("data-tag", String(tag.id));
+					var td = JtKb.add(tr, JtKb.el("td", "JtKb-setMove"));
+					if (!tag.fixed) {
+						var up = me._button(td, null, "JtKb-iconBtn JtKb-up", "JtKb-i-up", function() {
+							tagOrder.splice(idx, 1);
+							tagOrder.splice(idx - 1, 0, tag);
+							renderTagRows();
+						});
+						up.title = me._m("moveUp");
+						up.setAttribute("aria-label", me._m("moveUp") + ": " + tag.name);
+						up.disabled = idx === 0;
+						var dn = me._button(td, null, "JtKb-iconBtn JtKb-down", "JtKb-i-down", function() {
+							tagOrder.splice(idx, 1);
+							tagOrder.splice(idx + 1, 0, tag);
+							renderTagRows();
+						});
+						dn.title = me._m("moveDown");
+						dn.setAttribute("aria-label", me._m("moveDown") + ": " + tag.name);
+						dn.disabled = idx === tagOrder.length - 1;
+					}
+					td = JtKb.add(tr, JtKb.el("td"));
+					if (!tag.fixed) {
+						var show = JtKb.add(td, document.createElement("input"));
+						show.type = "checkbox";
+						show.className = "JtKb-setTagShow";
+						show.checked = JtKb.indexOf(work.tagHidden, String(tag.id)) < 0;
+						show.setAttribute("aria-label", me._m("setShow") + ": " + tag.name);
+						show.onchange = function() {
+							var at = JtKb.indexOf(work.tagHidden, String(tag.id));
+							if (show.checked && at >= 0) {
+								work.tagHidden.splice(at, 1);
+							} else if (!show.checked && at < 0) {
+								work.tagHidden.push(String(tag.id));
+							}
+						};
+					}
+					td = JtKb.add(tr, JtKb.el("td", "JtKb-setName"));
+					if (!tag.fixed) {
+						JtKb.add(td, me._tagChip(tag));
+					} else {
+						JtKb.add(td, JtKb.el("span", null, tag.name));
+					}
+					expandedBox(JtKb.add(tr, JtKb.el("td", "JtKb-setCenter")), work.tagCollapsedDefault, tag.id, tag.name);
+				})(all2[r], r);
+			}
+		};
+		renderTagRows();
+	}
 
 	var pd = JtKb.add(dlg, JtKb.el("label", "JtKb-setDays"));
 	JtKb.add(pd, JtKb.el("span", null, this._m("progressDisplay")));
@@ -140,9 +245,13 @@ JtKb.prototype._openSettings = function() {
 		work.order = [];
 		work.hidden = [];
 		work.enterStatus = {};
+		work.collapsedDefault = [];
+		work.doneCollapsed = false;
+		work.doneHidden = false;
 		days.value = "14";
 		psel.value = "barNumber";
 		order = JtKanban.orderColumns(all, { order: [], hidden: [] });
+		order.push(doneRow);
 		renderRows();
 	});
 	JtKb.add(foot, JtKb.el("span", "JtKb-filler"));
@@ -158,6 +267,11 @@ JtKb.prototype._openSettings = function() {
 		}
 		work.doneDays = n;
 		work.progressStyle = psel.value;
+		work.tagOrder = [];
+		for (var t = 0; t < tagOrder.length; t++) {
+			work.tagOrder.push(String(tagOrder[t].id));
+		}
+		me._collapsedNow = {};   // the new "expanded by default" settings apply now
 		work.order = [];
 		for (var j = 0; j < order.length; j++) {
 			work.order.push(order[j].id);

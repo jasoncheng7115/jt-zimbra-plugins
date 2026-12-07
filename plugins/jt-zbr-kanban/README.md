@@ -1,4 +1,4 @@
-# jt-zbr-kanban v0.1.3
+# jt-zbr-kanban v0.1.4
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -6,7 +6,7 @@ Part of [jt-zimbra-plugins](../../README.md).
 
 **Website:** [https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-kanban/](https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-kanban/) — features, screenshots and install commands.
 
-A **Kanban board and Gantt chart for Zimbra Tasks**, in the Zimbra Classic web client. Every task list is a column, a
+A **Kanban board and Gantt chart for Zimbra Tasks**, in the Zimbra Classic and Modern web client. Every task list is a column, a
 card is an ordinary Zimbra task, and dragging a card moves the task or changes its status. Nothing is copied to another
 system: the board reads and writes the tasks the user already has, so the native Tasks view and CalDAV clients keep
 working with the same data. Changes sync both ways: edits on the board are written to the tasks directly, and edits
@@ -15,13 +15,15 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 ## Features
 
 - **Board** (the **Kanban** tab): one column per task list (folder), in folder order. In **Settings** columns can be
-  reordered and hidden; the arrow in a column header collapses it to a narrow strip. Sub-lists are columns too (the
-  tooltip shows their path), and system lists such as Tasks show Zimbra's localized name.
+  reordered and hidden, and each list (and the Done column) can be set to start expanded or collapsed; the arrow in a
+  column header collapses or expands it for the current visit. Sub-lists are columns too (the tooltip shows their
+  path), and system lists such as Tasks show Zimbra's localized name.
   - Cards show the subject, a due label in words (3 days overdue, Today, Tomorrow, Wed 12/09, 12/25), priority,
     percent complete, location, a bell when a reminder is set, a paperclip when the task has attachments, the task's
-    tags and the newest progress note. Percent complete is shown as bar and number, bar only, colored number or not at
-    all (**Progress display** in Settings). The due label does not rely on color alone; light and dark colors follow
-    the Zimbra theme, and the accent color follows the Zimbra skin.
+    tags and the newest progress note. Pointing at a card (or giving it keyboard focus) shows the task's details in a
+    small hover card. Percent complete is shown as bar and number, bar only, colored number or not at all
+    (**Progress display** in Settings). The due label does not rely on color alone; light and dark colors follow the
+    Zimbra theme, and the accent color follows the Zimbra skin.
   - Sorted by due state (overdue, today, tomorrow, this week, later, no date), then priority, due date and subject.
     "This week" runs to Sunday, so a task due at the weekend is not shown as "later".
   - Search (subject, location, notes), quick filters (**All**, **Today and overdue**, **This week**, **High
@@ -29,12 +31,17 @@ made in the native Tasks view, on a phone or by other tools show up on the board
   - **Drag a card** to another column to move the task to that list. Each column can have a **Status when dropped
     here** (No change, In progress, Waiting on someone, Deferred); when a card leaves, the status is set back to "In
     progress" only if it is still the status that column set. **Allow dragging** in the toolbar turns dragging off on
-    the board and in the Gantt chart, so nothing is moved by accident; a click still opens the task.
+    the board, in the Tags view and in the Gantt chart, so nothing is moved by accident; a click still opens the task.
 - **Done column** (green check mark): a virtual column with the tasks completed in the last 14 days (1 to 365 days in
-  Settings), collapsible. Dropping a card there sets the task to Completed and 100 %; dragging it back sets "In
-  progress" and 0 %.
+  Settings). It can be moved among the lists, hidden and set to start collapsed in Settings. Dropping a card there sets
+  the task to Completed and 100 %; dragging it back sets "In progress" and 0 %.
 - **Tags**: the user's Zimbra tags, the same as in Mail and Tasks, as colored chips on the cards and in the side panel
-  and as colored dots in the Gantt chart. Add or remove tags in the side panel, filter the board by tag.
+  and as colored dots in the Gantt chart. Add or remove tags in the side panel and filter by tag; both use a popup
+  tag picker with the tag colors, keyboard navigation and a search box when there are many tags. Tags of a shared
+  list's owner are shown by name only and are not mixed with your own tags.
+- **Tags view** (the **Tags** button): one column per tag plus "No tags"; a task with several tags appears in each of
+  them. Dragging a card from one tag column to another changes its tags. Tag columns can be reordered, hidden and set
+  to start collapsed in Settings. The board remembers the last view used.
 - **Shared task lists**: lists other users shared with you are columns too, styled by permission.
   - Editable: dashed column border, the owner's badge and name under the header, the owner badge on each card.
   - Read-only: the same plus a lock and "Read-only"; cards cannot be dragged, the side panel is view only, the header
@@ -54,17 +61,28 @@ made in the native Tasks view, on a phone or by other tools show up on the board
   `[YYYY-MM-DD HH:MM] text`, newest first, one line per entry. The first entry is separated from an existing
   description by a `---` line. The side panel shows the log as a timeline; the newest entry is shown on the card.
   Because it is plain text in the notes, every client that shows task notes shows the log.
-- **Gantt chart** (the **Gantt** button): Day, Week or Month scale; **Range** All, This week, This month, Next month,
-  This quarter, Next 3 months or Custom (start and end date); grouped by List, Priority or None. Grouped by list, the
-  lists are shown as a **Tree** (sub-lists under their list, other people's shared lists under their owner, groups
-  collapsible) or **Flat**. Today line and weekend shading; a task with start and due date is a bar that shows its
-  percent complete, a task with only a due date is a diamond. Drag a bar to move it or drag its ends to change the
-  start or due date (whole days); a change can be undone for 10 seconds. Tasks without dates are listed as
+- **Gantt chart** (the **Gantt** button): Day, Week or Month scale with a two-row date header (month and day, month
+  and week with the ISO week number, year and month); **Range** Current (2 weeks back to 3 months ahead, the
+  default), This week, Next week, This month, Next month, This quarter, Next quarter, This year, All or Custom (start
+  and end date); grouped by List, Priority or None. Grouped by list, the lists are shown as a **Tree** (sub-lists
+  under their list, other people's shared lists under their owner, groups collapsible) or **Flat**. Today line and
+  weekend shading; a task with start and due date is a bar that shows its percent complete, a task with only a due
+  date is a diamond. Drag a bar to move it or drag its ends (handles work on short bars too) to change the start or
+  due date (whole days); a change can be undone for 10 seconds. **Bar labels** hides the text beside the bars, and the
+  task-name column can be resized by dragging its edge (double click resets it). Tasks without dates are listed as
   "Unscheduled": drag on the timeline to give one a due date. Completed tasks are hidden unless **Show completed** is
   on.
+- **Export** (the **Export...** menu): what is shown (view, filters, search, tag filter, Gantt period and grouping) as
+  Excel (.xlsx), OpenDocument (.ods) or CSV, built in the browser: a title row with the filters, frozen header,
+  autofilter, real date cells, and for the Gantt chart a sheet with a date header, weekend shading, the today column
+  and colored bars. Text is written as text, never as a formula.
 - **Stays current**: while the board is open and in use, changes made elsewhere (another window, a phone, a CalDAV
-  client) show up within about half a minute; **Refresh** in the toolbar or Zimbra's own refresh button (top right)
-  reloads at once.
+  client) show up within about half a minute (Modern web client: within a minute); **Refresh** in the toolbar or
+  Zimbra's own refresh button (top right, Classic web client) reloads at once.
+- **Modern web client** (Network Edition): the same board, Gantt chart, Tags view, side panel and settings in a
+  **Kanban** tab under **Integrations**. The settings are shared with the Classic web client. On phones one column is
+  shown at a time: column tabs or swipe to switch, touch and hold a card to drag it, the side panel full width (swipe
+  right to close it).
 - Three languages: English, Traditional Chinese (Taiwan), Japanese.
 
 ## Screenshots
@@ -83,9 +101,31 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 ![Shared task lists: editable (dashed border, owner badge) and read-only (lock)](docs/screenshots/shared-en.png)
 
-**Gantt chart: week scale, grouped by list, today line**
+**Gantt chart: week scale with the two-row date header, lists as a tree, today line**
 
-![Gantt chart: week scale, grouped by list, today line](docs/screenshots/gantt-en.png)
+![Gantt chart: week scale with the two-row date header, lists as a tree, today line](docs/screenshots/gantt-en.png)
+
+**Tags view: one column per tag; dragging a card changes its tags**
+
+![Tags view: one column per tag; dragging a card changes its tags](docs/screenshots/tags-en.png)
+
+### Modern web client
+
+**The Kanban tab under Integrations**
+
+![The Kanban tab under Integrations](docs/screenshots/modern-board-en.png)
+
+**Side panel**
+
+![Side panel](docs/screenshots/modern-panel-en.png)
+
+**Gantt chart**
+
+![Gantt chart](docs/screenshots/modern-gantt-en.png)
+
+**On a phone: one column at a time, column tabs**
+
+![On a phone: one column at a time, column tabs](docs/screenshots/modern-phone-en.png)
 
 ## How it works
 
@@ -97,25 +137,26 @@ made in the native Tasks view, on a phone or by other tools show up on the board
   overwriting it.
 - "Completed" means status completed and 100 % together; the board sets both.
 - Board settings (column order, hidden and collapsed columns, status per column, days in the Done column, progress
-  display, Allow dragging, Gantt options) are stored as zimlet user properties in the user's account.
+  display, Allow dragging, Gantt options) are stored as zimlet user properties in the user's account; the Classic and
+  Modern web client use the same settings.
 
 ## Requirements
 
-- **Zimbra 10.1**, Open Source or Network Edition (tested: OSE 10.1.21 and NE 10.1.22, Classic web client).
-- **Classic web client**, on both editions. Support for the Modern web client (Network Edition) is planned; this
-  version installs the Classic zimlet only.
+- **Zimbra 10.1**, Open Source or Network Edition (tested: OSE 10.1.21 and NE 10.1.22).
+- **Classic web client** on both editions; **Modern web client** on Network Edition (Zimbra has no Modern web client in
+  the Open Source Edition). The installer adds the Modern zimlet only where it can be used.
 - Nothing else: no server extension, no database, no outside service.
 
 ## Installation
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v0.1.3/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v0.1.4/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # try it with one account first
 bash jt-zbr-kanban-install.sh --cos default                  # then enable it for a COS
 ```
 The installer downloads the package of the same version, checks its SHA-256 and deploys the Classic web client
-zimlet. mailboxd is not restarted.
+zimlet and, on Network Edition, the Modern web client zimlet. mailboxd is not restarted.
 
 Who gets the board:
 - `--cos <name>` (repeatable) or `--all-cos`: enable it for these COS. `--cos none`: for no COS.
@@ -127,8 +168,9 @@ Who gets the board:
   right away (unless you chose that COS), but users of the `default` COS who load the web client in those few seconds
   may see the Kanban tab until they reload. After that, `--cos none --account …` leaves the board to those accounts only.
 
-Other options: `--package <file>` (install from a downloaded package). `--help` shows all. Users then reload the
-web client with **F5 / Ctrl+R / Cmd+R** and find the **Kanban** tab.
+Other options: `--package <file>` (install from a downloaded package), `--no-modern` (Classic web client only).
+`--help` shows all. Users then reload the web client with **F5 / Ctrl+R / Cmd+R** and find the **Kanban** tab (Modern
+web client: under **Integrations**).
 
 ## Upgrade
 
@@ -171,12 +213,14 @@ accounts as unused zimlet properties.
   Tasks view.
 - **Recurring tasks** and tasks assigned by someone else are read-only on the board (lock icon).
 - Cards are sorted automatically; manual order within a column is not available yet.
-- Only the Classic web client, for desktop browsers. Modern web client support is planned (no date yet).
+- The Classic web client version is for desktop browsers; on phones and tablets use the Modern web client (Network
+  Edition).
 
 ## Building from source
 
 Only needed for development. `release.sh` builds the release assets into `dist/release/` (package, installer,
-SHA256SUMS) with Python 3; `zimlet/build.py` packs the zimlet into `dist/`. No Zimbra libraries are needed.
+SHA256SUMS) with Python 3; `zimlet/build.py` packs the Classic and Modern zimlets into `dist/`
+(`JT_KANBAN_MODERN=1 ./release.sh` puts the Modern zimlet into the package). No Zimbra libraries are needed.
 
 ## License
 
