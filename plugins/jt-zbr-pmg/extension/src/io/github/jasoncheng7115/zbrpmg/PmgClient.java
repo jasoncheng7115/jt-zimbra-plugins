@@ -132,6 +132,95 @@ final class PmgClient {
         return new JSONObject().put("ok", true).put("sender", s).put("domain", d);
     }
 
+    /**
+     * For the zimlets: the IP addresses PMG delivers mail from (pmg.relays, else the host of pmg.api.url, resolved)
+     * and the PMG sign-out URL on the SSO port. Nothing secret: both are visible to the user anyway.
+     */
+    static JSONObject info(Config cfg) throws Exception {
+        JSONArray ips = new JSONArray();
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        String hosts = cfg.relays.isEmpty() ? hostOf(cfg.apiUrl) : cfg.relays;
+        for (String h : hosts.split("[\\s,]+")) {
+            if (!h.matches("[A-Za-z0-9.:\\-]{1,253}")) {
+                continue;
+            }
+            try {
+                for (java.net.InetAddress a : java.net.InetAddress.getAllByName(h)) {
+                    seen.add(a.getHostAddress().toLowerCase(Locale.ROOT).replaceAll("%.*$", ""));
+                }
+            } catch (Exception e) {
+                ZimbraLog.extensions.warn("%s: cannot resolve the PMG relay host %s: %s", JtZbrPmgExtension.NAME, h, e.getMessage());
+            }
+        }
+        for (String ip : seen) {
+            ips.put(ip);
+        }
+        // the Zimbra servers that write the trusted Received headers: this mailbox server (LMTP delivery) and every
+        // MTA server (they receive the mail from PMG); zimbra.hosts in config.properties adds or replaces names
+        JSONArray hostNames = new JSONArray();
+        java.util.Set<String> hn = new java.util.LinkedHashSet<>();
+        try {
+            com.zimbra.cs.account.Provisioning prov = com.zimbra.cs.account.Provisioning.getInstance();
+            java.util.List<com.zimbra.cs.account.Server> servers = new ArrayList<>();
+            servers.add(prov.getLocalServer());
+            servers.addAll(prov.getAllServers("mta"));
+            for (com.zimbra.cs.account.Server sv : servers) {
+                hn.add(sv.getName().toLowerCase(Locale.ROOT));
+                for (String h : sv.getMultiAttr(com.zimbra.cs.account.Provisioning.A_zimbraServiceHostname)) {
+                    hn.add(h.toLowerCase(Locale.ROOT));
+                }
+            }
+        } catch (Exception e) {
+            ZimbraLog.extensions.warn("%s: cannot list the Zimbra servers: %s", JtZbrPmgExtension.NAME, e.getMessage());
+        }
+        for (String h : (cfg.zimbraHosts + "," + cfg.zimbraRelays).split("[\\s,]+")) {
+            if (h.matches("[A-Za-z0-9.\\-]{1,253}") && !h.matches("[0-9.]+")) {
+                hn.add(h.toLowerCase(Locale.ROOT));
+            }
+        }
+        // trusted upstream Zimbra MTAs: their addresses
+        JSONArray zr = new JSONArray();
+        java.util.Set<String> zrs = new java.util.LinkedHashSet<>();
+        for (String h : cfg.zimbraRelays.split("[\\s,]+")) {
+            if (!h.matches("[A-Za-z0-9.:\\-]{1,253}")) {
+                continue;
+            }
+            try {
+                for (java.net.InetAddress a : java.net.InetAddress.getAllByName(h)) {
+                    zrs.add(a.getHostAddress().toLowerCase(Locale.ROOT).replaceAll("%.*$", ""));
+                }
+            } catch (Exception e) {
+                ZimbraLog.extensions.warn("%s: cannot resolve the upstream Zimbra relay %s: %s", JtZbrPmgExtension.NAME, h, e.getMessage());
+            }
+        }
+        for (String ip : zrs) {
+            zr.put(ip);
+        }
+        JSONArray ports = new JSONArray();
+        for (String pt : cfg.amavisPorts.split("[\\s,]+")) {
+            if (pt.matches("[0-9]{1,5}")) {
+                ports.put(pt);
+            }
+        }
+        for (String h : hn) {
+            if (h.matches("[a-z0-9.\\-]{1,253}")) {
+                hostNames.put(h);
+            }
+        }
+        String sso = cfg.ssoBaseUrl;
+        String logout = sso.matches("https://[A-Za-z0-9.\\-]+(:\\d+)?/sso") ? sso.substring(0, sso.length() - 4) + "/logout" : "";
+        return new JSONObject().put("relays", ips).put("hosts", hostNames).put("zrelays", zr).put("amavisPorts", ports)
+                .put("logout", logout);
+    }
+
+    private static String hostOf(String url) {
+        try {
+            return new URL(url).getHost();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     // ------------------------------------------------------------------ jt-zbr-pmg API (mTLS)
 
     private static JSONObject api(Config cfg, String path, JSONObject req) throws Exception {
@@ -383,8 +472,13 @@ final class PmgClient {
                 + "\n-----END CERTIFICATE-----\n";
         apiRaw(cfg, "/rotate", new JSONObject().put("cert", pem));
 
-        Files.copy(ks, ks.resolveSibling(ks.getFileName() + ".prev"), StandardCopyOption.REPLACE_EXISTING);
-        Files.copy(pass, pass.resolveSibling(pass.getFileName() + ".prev"), StandardCopyOption.REPLACE_EXISTING);
+        // the previous key stays as .prev (owner only, like the current one)
+        for (Path src : new Path[] { ks, pass }) {
+            Path prev = src.resolveSibling(src.getFileName() + ".prev");
+            Files.deleteIfExists(prev);
+            Files.createFile(prev, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            Files.write(prev, Files.readAllBytes(src));   // into the file just created 0600 (no window with other modes)
+        }
         Files.move(newPass, pass, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         Files.move(newKs, ks, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         ctxStamp = "";   // force reload

@@ -15,7 +15,7 @@ jt_zbr_pmg_HandlerObject.prototype.constructor = jt_zbr_pmg_HandlerObject;
 
 var JtZbrPmg = jt_zbr_pmg_HandlerObject;
 
-JtZbrPmg.VERSION = "0.8.3";   // set by release.sh
+JtZbrPmg.VERSION = "1.0.0";   // set by release.sh
 JtZbrPmg.ENDPOINT = "/service/extension/jt-zbr-pmg";
 // HTML encoding for text AND attribute values. Zimbra's AjxStringUtil.htmlEncode only encodes < > &, so a quote in a
 // mail header (e.g. the HELO name) could end a quoted attribute and inject markup — always use this one.
@@ -27,6 +27,7 @@ JtZbrPmg.SOURCE_URL = "https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/
 JtZbrPmg.SSO_URL_RE = /^https:\/\/[A-Za-z0-9.\-]+(:\d+)?\/sso\?c=[0-9a-f]{64}$/;
 
 JtZbrPmg.prototype.init = function() {
+	this._loadInfo();
 	if (appCtxt.isChildWindow) {   // message opened in a new window: only the verdict bar (no tab, no badge, no preload)
 		this._initVerdict();
 		return;
@@ -35,6 +36,7 @@ JtZbrPmg.prototype.init = function() {
 	this._hideLeftNav();
 	this._initVerdict();   // PMG verdict bar in the reading pane (jt_zbr_pmg_verdict.js)
 	this._initBadge();     // quarantine count on the tab (jt_zbr_pmg_actions.js)
+	this._initLogout();    // signing out of Zimbra signs out of PMG too
 
 	// Sign in to PMG in the background shortly after login, so the tab opens instantly.
 	if (JtZbrPmg.PRELOAD_DELAY_MS >= 0) {
@@ -44,6 +46,124 @@ JtZbrPmg.prototype.init = function() {
 
 // Delay after login before PMG is loaded in the background (ms); -1 disables preloading.
 JtZbrPmg.PRELOAD_DELAY_MS = 5000;
+
+/*
+ * From the extension, once per page: the addresses PMG delivers mail from (the verdict bar is shown only for mail
+ * that came through PMG) and PMG's sign-out URL. Callers wait with _whenInfo(fn); fn runs once it is known (also when
+ * it failed: then _info.relays is empty and no bar is shown).
+ */
+JtZbrPmg.LOGOUT_URL_RE = /^https:\/\/[A-Za-z0-9.\-]+(:\d+)?\/logout$/;
+JtZbrPmg.prototype._loadInfo = function() {
+	this._infoWait = [];
+	this._api({ action: "info" }, function(status, data) {
+		var relays = status === 200 && data && Array.isArray(data.relays) ? data.relays.filter(function(ip) {
+			return typeof ip === "string" && /^[0-9a-f.:]{2,45}$/i.test(ip);
+		}) : [];
+		var hosts = status === 200 && data && Array.isArray(data.hosts) ? data.hosts.filter(function(n) {
+			return typeof n === "string" && /^[a-z0-9.\-]{1,253}$/.test(n);
+		}) : [];
+		var logout = status === 200 && data && typeof data.logout === "string" && JtZbrPmg.LOGOUT_URL_RE.test(data.logout) ? data.logout : "";
+		var zrelays = status === 200 && data && Array.isArray(data.zrelays) ? data.zrelays.filter(function(ip) {
+			return typeof ip === "string" && /^[0-9a-f.:]{2,45}$/i.test(ip);
+		}) : [];
+		var ports = status === 200 && data && Array.isArray(data.amavisPorts) ? data.amavisPorts.filter(function(p) {
+			return typeof p === "string" && /^[0-9]{1,5}$/.test(p);
+		}) : [];
+		this._info = { relays: relays, hosts: hosts, zrelays: zrelays, ports: ports.length ? ports : null, logout: logout };
+		var w = this._infoWait;
+		this._infoWait = [];
+		for (var i = 0; i < w.length; i++) {
+			w[i].call(this);
+		}
+	});
+};
+JtZbrPmg.prototype._whenInfo = function(fn) {
+	if (this._info) {
+		fn.call(this);
+	} else {
+		this._infoWait.push(fn);
+	}
+};
+
+/*
+ * Zimbra logout → PMG sign-out: PMG's login cookie (set for the quarantine tab) is expired by the PMG component
+ * (POST /logout on the sign-in port). The logout is held back until the sign-out page has loaded (at most
+ * LOGOUT_WAIT_MS). Closing or reloading the browser tab also signs out (a beacon on pagehide).
+ */
+JtZbrPmg.LOGOUT_WAIT_MS = 1500;
+JtZbrPmg.prototype._pmgSignOut = function(done) {
+	var url = this._info && this._info.logout;
+	if (!url || this._signedOut) {
+		if (done) { done(); }
+		return;
+	}
+	this._signedOut = true;
+	var finished = false;
+	var finish = function() {
+		if (!finished) {
+			finished = true;
+			if (done) { done(); }
+		}
+	};
+	try {
+		if (navigator.sendBeacon) {
+			navigator.sendBeacon(url);
+		}
+	} catch (e) {
+		// no beacon: the frame below does it
+	}
+	if (!done) {
+		return;
+	}
+	// the sign-out page is loaded with a POST (PMG accepts nothing else there) into a hidden frame
+	var name = Dwt.getNextId("JtZbrPmgOut_");
+	var f = document.createElement("iframe");
+	f.name = name;
+	f.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden";
+	f.setAttribute("sandbox", "allow-same-origin");   // no scripts; same origin so the cookie change counts
+	f.setAttribute("referrerpolicy", "no-referrer");
+	f.setAttribute("aria-hidden", "true");
+	document.body.appendChild(f);
+	f.onload = finish;
+	var form = document.createElement("form");
+	form.method = "POST";
+	form.action = url;
+	form.target = name;
+	form.style.display = "none";
+	document.body.appendChild(form);
+	form.submit();
+	window.setTimeout(finish, JtZbrPmg.LOGOUT_WAIT_MS);
+};
+
+JtZbrPmg.prototype._initLogout = function() {
+	var me = this;
+	if (window.ZmZimbraMail && ZmZimbraMail.logOff && !ZmZimbraMail.logOff._jtZbrPmg) {
+		var orig = ZmZimbraMail.logOff;
+		var wrapped = function() {
+			var args = arguments, self = this;
+			if (me._signedOut || !me._info || !me._info.logout || appCtxt.isChildWindow) {
+				return orig.apply(self, args);
+			}
+			me._pmgSignOut(function() { orig.apply(self, args); });
+		};
+		wrapped._jtZbrPmg = true;
+		ZmZimbraMail.logOff = wrapped;
+	}
+	// tab closed or reloaded (not when the page is only put in the back/forward cache)
+	window.addEventListener("pagehide", function(ev) {
+		if (!ev.persisted && me._loadedAt) {
+			me._signedOut = false;
+			me._pmgSignOut(null);
+		}
+	});
+};
+
+/* Zimbra notifies zimlets on logout (also for a logout started by a reference that bypasses the wrapper above) */
+JtZbrPmg.prototype.onLogoff = function() {
+	if (!appCtxt.isChildWindow) {
+		this._pmgSignOut(null);
+	}
+};
 
 /*
  * Background preload: build the tab's (still hidden) view, run the SSO and load the PMG GUI
@@ -167,6 +287,8 @@ JtZbrPmg.prototype._render = function() {
 		"<div class='JtZbrPmg-wrap'>",
 			"<div class='JtZbrPmg-stage'>",
 				"<iframe id='", this._frameId, "' class='JtZbrPmg-frame' src='about:blank' ",
+					// PMG may run scripts, forms, pop-ups and downloads in its own origin, but not navigate Zimbra's page
+					"sandbox='allow-scripts allow-same-origin allow-forms allow-popups allow-downloads' ",
 					"referrerpolicy='no-referrer' title='Proxmox Mail Gateway'></iframe>",
 				"<div id='", this._overlayId, "' class='JtZbrPmg-overlay' role='status' aria-live='polite'>",
 					"<div class='JtZbrPmg-spinner'></div>",
@@ -325,7 +447,9 @@ JtZbrPmg.prototype._handleConnect = function(status, data) {
 	var url = data && data.url;
 	if (status !== 200 || !url || !JtZbrPmg.SSO_URL_RE.test(url)) {
 		var key = status === 401 ? "errSession"
+			: status === 403 && data && data.error === "domain" ? "errDomain"
 			: status === 403 ? "errDenied"
+			: status === 429 ? "errRate"
 			: status === 502 ? "errPmg"
 			: "errGeneric";
 		this._setStep("error", this.getMessage(key) + (status ? " (" + status + ")" : ""));

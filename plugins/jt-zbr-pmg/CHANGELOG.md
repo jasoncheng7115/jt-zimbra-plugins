@@ -2,6 +2,43 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.0
+
+**Security release — upgrading is recommended.** Upgrade PMG first, then every Zimbra server. The extension changed:
+mailboxd is restarted (the installer asks).
+
+- **Security fixes** (found in independent reviews before this release):
+  - Installer: a local account with the rights of the `zimbra` user could have made the installer, which runs as root,
+    write files of its choice (through the client key's password file). The installer now checks that file's format,
+    quotes every value it passes to curl, does not hand secrets to a process of the `zimbra` user, and checks every
+    value it reads from Zimbra (host name, settings, domains) before use. The one-time token is read from standard
+    input only (`--token -`).
+  - The verdict bar is shown only for mail that really came through PMG: the newest `Received` headers must follow the
+    pattern Zimbra writes itself and lead to PMG's address; PMG's headers must be present exactly once. A sender can no
+    longer make a forged "clean" bar appear. A Zimbra server that receives its mail through another Zimbra server
+    lists that one in `zimbra.relays`.
+  - Header parsing on hostile input is fast (cut to a fixed length; bounded expressions).
+  - Extension: limits per account (sign-in 10, other PMG calls 60 per minute), request bodies over 4 KB refused,
+    malformed JSON refused cleanly; trusting the whole own domain is refused.
+  - PMG: one socket per port (8007, 8008) with connection limits, CPU / memory / task limits for all connections,
+    the allow lists also as systemd address filters (outside LXC), more systemd sandboxing; strict input checks.
+- **Each Zimbra server is bound to its own mail domains.** The installer registers the server's domains on PMG; PMG
+  signs in users only for addresses in those domains (also when an LDAP alias points to another domain). PMG accepts
+  a domain only if it delivers that domain's mail to that server itself, any other domain needs a one-time token.
+  After adding a domain to Zimbra: `bash jt-zbr-pmg-install.sh --sync-domains`. Admin: `jt-zbr-pmg domains`.
+  Servers enrolled with 0.x keep working for every relay domain until their 1.0 installer run registers the list;
+  check on PMG beforehand that each domain is routed to its Zimbra server (Transports).
+- **Logging out of Zimbra signs out of PMG** (also when the browser tab is closed or reloaded).
+- **Verdict bar on one line**: the verdict and SPF are tags; a click opens a small window with the details (score and
+  its meaning; SPF result and the `Received-SPF` text). **Source** opens the delivery path; **Verdict [n]** shows the
+  rules. 8 px side margin in every view.
+- The embedded PMG page runs sandboxed (PMG's own scripts, forms, pop-ups and downloads work; it cannot navigate the
+  Zimbra page).
+- `--uninstall --purge` on PMG also removes the `X-PMG-Spam-Info` header action; the documentation lists what stays
+  without `--purge`.
+- Zimlet description starts with the project name; Traditional Chinese "Collapse" is now 「收合」.
+- Classic and Modern web client have the same features.
+
 ## 0.8.3
 
 - Delivery path window, rewritten texts: a plain explanation of the hops and how to read the table at the top; column

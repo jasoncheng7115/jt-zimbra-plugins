@@ -1,33 +1,42 @@
 #!/usr/bin/perl
 # jt-zbr-pmg — the ONLY program jt-zbr-pmg installs on the Proxmox Mail Gateway.
 #
-# Socket-activated (jt-zbr-pmg.socket, Accept=yes): one short-lived process per connection,
-# no resident daemon, no extra users. TLS uses PMG's own certificate (/etc/pmg/pmg-api.pem,
+# Socket-activated (jt-zbr-pmg-sso.socket :8007, jt-zbr-pmg-api.socket :8008, Accept=yes): one short-lived process
+# per connection, no resident daemon, no extra users. TLS uses PMG's own certificate (/etc/pmg/pmg-api.pem,
 # renewed by PMG itself).
 #
 #   :8007  browser SSO (LAN only, no client certificate)
 #          GET /sso?c=<code>[&l=<locale>][&t=<theme>] → 302 /quarantine + PMGAuthCookie
+#          POST /logout                              → expires PMGAuthCookie (Zimbra logout)
 #   :8008  server-to-server API (mutual TLS, client key pinned by SHA-256 fingerprint, IP allow list)
 #          POST /api/v1/ticket  {"email"}          → {"ticket","csrf","username"}  quser ticket, 2 h
 #          POST /api/v1/sso     {"email","lang"?}  → {"code"}  one-time browser code, 30 s
 #          POST /api/v1/rotate  {"cert"}           → {"ok"}    replace the caller's own key (yearly)
 #          POST /api/v1/unenroll {}                → {"ok"}    remove the caller's own keys (uninstall)
-#          POST /api/v1/enroll  {"token","name"}   → {"ok"}    pin the presented (not yet enrolled) client key,
+#          POST /api/v1/domains {"domains"?,"token"?} → {"domains","refused"}  read / sync the caller's domain list
+#          POST /api/v1/enroll  {"token","name","domains"} → {"ok"}  pin the presented (not yet enrolled) client key,
 #                                                         authorised by a one-time token from `jt-zbr-pmg token`
 #
 # Privilege model: the API can only ever mint "<pmail>@quarantine" tickets (PMG role 'quser',
-# same as an LDAP quarantine login) for addresses in a PMG relay domain: the LDAP account's primary
-# address when an LDAP profile knows the address (profiles tried in a fixed order), otherwise the
-# address itself (user_lookup = auto; "ldap" refuses unknown addresses). Everything else (quarantine, lists) the Zimbra side does through PMG's own REST
-# API with that user's ticket, i.e. never with more rights than the user has.
+# same as an LDAP quarantine login) for addresses in a PMG relay domain AND in the calling Zimbra server's own
+# domain list (sent by the installer at enrolment, re-synced on every install / upgrade / --sync-domains): the LDAP
+# account's primary address when an LDAP profile knows the address (profiles tried in a fixed order), otherwise the
+# address itself (user_lookup = auto; "ldap" refuses unknown addresses). Everything else (quarantine, lists) the
+# Zimbra side does through PMG's own REST API with that user's ticket, i.e. never with more rights than the user has.
+# A server adds a domain with its key alone only if PMG itself delivers that domain's mail to the server's address
+# (transport table / default relay); otherwise a one-time token (or the admin CLI) is needed. A token-backed claim
+# removes the domain from every other server's list.
 #
 # Admin CLI (root shell on PMG):
-#   jt-zbr-pmg enroll <name> <client-cert.pem|->  pin a client certificate ("-" = read it from stdin)
+#   jt-zbr-pmg enroll <name> <client-cert.pem|-> [--domains=a,b]  pin a client certificate ("-" = read it from stdin)
 #   jt-zbr-pmg token [--ttl=3600]                one-time enrolment token for jt-zbr-pmg-install.sh
 #   jt-zbr-pmg list                              show pinned clients
+#   jt-zbr-pmg domains [<name> [set|add|remove <a,b,...>]]  show or change the domain list of a Zimbra server
 #   jt-zbr-pmg check                             verify prerequisites (service, config, LDAP, header rule, SPF)
 #   jt-zbr-pmg version                           print the installed version
 #   jt-zbr-pmg add-header                        add X-PMG-Spam-Info to PMG's header rule (needed with Zimbra antispam)
+#   jt-zbr-pmg remove-header                     remove what add-header created (uninstall --purge)
+#   jt-zbr-pmg apply-allow [--no-restart]        write sso_allow / api_allow as systemd IPAddressAllow= for the sockets
 #   jt-zbr-pmg revoke <fingerprint|name>         remove a client
 #
 # Audit: syslog facility auth, tag jt-zbr-pmg.
@@ -46,13 +55,22 @@ use URI::Escape qw(uri_escape);
 use Sys::Syslog qw(openlog syslog);
 use Time::Local qw(timegm);
 use Encode qw(encode);
+use Errno qw(ENOENT);
+use Socket qw(getaddrinfo getnameinfo SOCK_STREAM NI_NUMERICHOST);
 
-my $VERSION   = '0.8.3';   # set by release.sh
+my $VERSION   = '1.0.0';   # set by release.sh
 my $CONF_FILE = $ENV{JT_ZBR_PMG_CONF} // '/etc/jt-zbr-pmg/jt-zbr-pmg.conf';
 my $STATE_DIR = '/var/lib/jt-zbr-pmg';
 my $RUN_DIR   = '/run/jt-zbr-pmg';
 my $CLIENTS   = "$STATE_DIR/clients";
-my $EMAIL_RE  = qr/^[a-z0-9._%+\-]{1,64}@[a-z0-9.\-]{1,190}$/;
+my $DOMAINS_DIR = "$STATE_DIR/domains";       # one file per client name: its domains, one per line
+my $MAX_DOMAINS = 5000;
+my @SOCKETS   = ('jt-zbr-pmg-sso.socket', 'jt-zbr-pmg-api.socket');
+# \z, not $: "$" also matches before a trailing newline
+my $EMAIL_RE  = qr/^[a-z0-9._%+\-]{1,64}@[a-z0-9.\-]{1,190}\z/;
+my $NAME_RE   = qr/^[a-z0-9](?:[a-z0-9.\-]{0,62}[a-z0-9])?\z/;
+my $DOMAIN_RE = qr/^(?=.{3,253}\z)[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?)+\z/;
+my $CIDR_RE   = qr{^(\d{1,3}(?:\.\d{1,3}){3})(?:/(3[0-2]|[12]?[0-9]))?\z};
 
 openlog('jt-zbr-pmg', 'pid', 'auth');
 
@@ -72,11 +90,16 @@ my %C = (
     allowed_domains => '',    # empty = PMG relay domains (/etc/pmg/domains)
     user_lookup    => 'auto', # auto = LDAP profile if it knows the address, else the address itself; ldap = LDAP only
     ldap_profiles  => '',     # LDAP profiles to use, in this order; empty = all enabled profiles by name
+    domain_sync    => 'auto', # auto = a Zimbra server may add a domain to its own list with its key only when PMG
+                              # itself delivers that domain's mail to the server's address (transport table / default
+                              # relay); any other domain needs a one-time token. token = every change needs a token
+    legacy_all_domains => 'yes', # a server enrolled before 1.0 that has no list yet: yes = every relay domain (until
+                              # its first sync), no = none
 );
 if (open(my $fh, '<', $CONF_FILE)) {
     while (my $l = <$fh>) {
-        next if $l =~ /^\s*(#|$)/;
-        $C{$1} = $2 if $l =~ /^\s*([a-z_]+)\s*=\s*(.*?)\s*$/;
+        next if $l =~ /^\s*(?:#|\z)/;
+        $C{$1} = $2 if $l =~ /^\s*([a-z_]+)\s*=\s*(.*?)\s*\z/;
     }
     close($fh);
 }
@@ -88,10 +111,10 @@ sub ip2int { my @o = split(/\./, shift); return ($o[0] << 24) | ($o[1] << 16) | 
 sub ip_allowed {
     my ($ip, $list) = @_;
     $ip =~ s/^::ffff://i;
-    return 0 if $ip !~ /^\d+\.\d+\.\d+\.\d+$/;
+    return 0 if $ip !~ /^\d{1,3}(?:\.\d{1,3}){3}\z/;
     my $n = ip2int($ip);
     for my $cidr (split(/[\s,]+/, $list)) {
-        my ($net, $len) = $cidr =~ m{^(\d+\.\d+\.\d+\.\d+)(?:/(\d+))?$} or next;
+        my ($net, $len) = $cidr =~ $CIDR_RE or next;
         $len //= 32;
         my $mask = $len == 0 ? 0 : (0xFFFFFFFF << (32 - $len)) & 0xFFFFFFFF;
         return 1 if ($n & $mask) == (ip2int($net) & $mask);
@@ -107,7 +130,7 @@ sub relay_domains {
     }
     open(my $fh, '<', '/etc/pmg/domains') or return \%d;
     while (my $l = <$fh>) {
-        next if $l =~ /^\s*(#|$)/;
+        next if $l =~ /^\s*(?:#|\z)/;
         my ($dom) = split(/\s+/, $l);
         $d{ lc $dom } = 1 if $dom;
     }
@@ -131,19 +154,49 @@ sub ldap_profile_ids {
 #  2. otherwise, with user_lookup = auto, the address itself (same as PMG's ticket-mode quarantine
 #     links). The Zimbra server is authenticated (mTLS, pinned key) and only asks for the account
 #     that is signed in to it; the domain must be a PMG relay domain.
-sub resolve_pmail {
-    my ($email) = @_;
-    die "bad email\n" if $email !~ $EMAIL_RE;
-    my ($domain) = $email =~ /@(.+)$/;
+#  Both the requested address AND the quarantine address it resolves to (an alias in one domain can belong to an
+#  account in another) must be in a PMG relay domain AND in the calling Zimbra server's own domain list. A client
+#  enrolled before 1.0 has no list yet: every relay domain while legacy_all_domains = yes (with a warning), until its
+#  installer syncs a list.
+sub domain_ok {
+    my ($addr, $client) = @_;
+    die "bad email\n" if ($addr // '') !~ $EMAIL_RE;
+    my ($domain) = $addr =~ /@([^@]+)\z/;
     die "domain not allowed\n" if !relay_domains()->{$domain};
+    my $bound = client_domains($client->{name});
+    if (!defined($bound)) {
+        die "domain not bound\n" if lc($C{legacy_all_domains} // 'yes') ne 'yes';
+        syslog('warning', 'client %s has no domain list (enrolled before 1.0): it may request tickets for every relay domain '
+            . '- run jt-zbr-pmg-install.sh (or --sync-domains) on that Zimbra server, or: jt-zbr-pmg domains %s set <domains>',
+            $client->{name}, $client->{name}) if rate_ok('legacy', $client->{name}, 1, 3600);
+    } elsif (!$bound->{$domain}) {
+        die "domain not bound\n";
+    }
+    return 1;
+}
+
+sub resolve_pmail {
+    my ($email, $client) = @_;
+    domain_ok($email, $client);
+    my $pmail;
     my $cfg = eval { require PMG::LDAPConfig; require PMG::LDAPSet; PMG::LDAPConfig->new() };
     for my $id ($cfg ? ldap_profile_ids($cfg) : ()) {
         my $info = eval { PMG::LDAPSet->new_from_ldap_cfg($cfg, 1, $id)->account_info($email) };
-        return lc($info->{pmail}) if $info && $info->{pmail};
+        if ($info && $info->{pmail}) { $pmail = lc($info->{pmail}); last }
     }
-    die "unknown user\n" if ($C{user_lookup} // '') ne 'auto';
-    syslog('info', 'lookup: %s is in no LDAP profile, using the address itself (user_lookup = auto)', $email);
-    return lc($email);
+    if (!defined($pmail)) {
+        die "unknown user\n" if ($C{user_lookup} // '') ne 'auto';
+        syslog('info', 'lookup: %s is in no LDAP profile, using the address itself (user_lookup = auto)', $email);
+        $pmail = lc($email);
+    }
+    if ($pmail ne $email) {   # the quarantine that would be opened: the same checks
+        eval { domain_ok($pmail, $client); 1 } or do {
+            my $err = $@ || "domain not bound\n";   # syslog() below may reset $@
+            syslog('warning', 'lookup: %s belongs to %s (LDAP), refused for client %s: %s', $email, $pmail, $client->{name}, $err =~ s/\n//r);
+            die $err;
+        };
+    }
+    return $pmail;
 }
 
 # Sliding-window rate limit in /run (per key, per window seconds). Returns 1 if allowed.
@@ -152,7 +205,7 @@ sub rate_ok {
     my $dir = "$RUN_DIR/rate";
     -d $dir or mkdir($dir, 0700);
     if (int(rand(50)) == 0 && opendir(my $dh, $dir)) {   # now and then: forget windows older than a day
-        for my $e (grep { /^[a-z]+-[0-9a-f]{64}$/ } readdir($dh)) {
+        for my $e (grep { /^[a-z]+-[0-9a-f]{64}\z/ } readdir($dh)) {
             my $p = "$dir/$e";
             unlink($p) if (stat($p))[9] < time() - 86400;
         }
@@ -171,9 +224,206 @@ sub rate_ok {
     return $ok;
 }
 
+sub slurp { my ($f) = @_; open(my $fh, '<', $f) or return ''; local $/; my $t = <$fh>; close($fh); return $t // '' }
+
+# ---- per-client domain lists ($DOMAINS_DIR/<name>)
+
+sub domains_file {
+    my ($name) = @_;
+    return ($name // '') =~ $NAME_RE ? "$DOMAINS_DIR/$name" : undef;
+}
+
+# → {domain => 1} or undef when the client has no list
+sub client_domains {
+    my $f = domains_file($_[0]) // return {};
+    my $fh;
+    if (!open($fh, '<', $f)) {
+        return undef if $! == ENOENT;   # no list yet (enrolled before 1.0)
+        syslog('err', 'domains: cannot read %s: %s - no domain allowed for this client', $f, $!);
+        return {};
+    }
+    my %d;
+    while (my $l = <$fh>) {
+        $l =~ s/\s+\z//;
+        $d{$l} = 1 if $l =~ $DOMAIN_RE;
+    }
+    close($fh);
+    return \%d;
+}
+
+sub domains_lock {
+    -d $STATE_DIR or mkdir($STATE_DIR, 0700) or die "state dir: $!\n";
+    sysopen(my $lk, "$STATE_DIR/domains.lock", O_RDWR | O_CREAT, 0600) or die "lock: $!\n";
+    flock($lk, LOCK_EX) or die "lock: $!\n";
+    return $lk;
+}
+
+sub write_domains {
+    my ($name, $list) = @_;
+    my $f = domains_file($name) // die "bad name\n";
+    -d $DOMAINS_DIR or mkdir($DOMAINS_DIR, 0700) or die "domains dir: $!\n";
+    my $tmp = "$f.tmp.$$";
+    sysopen(my $fh, $tmp, O_WRONLY | O_CREAT | O_EXCL, 0600) or die "domains: $!\n";
+    print $fh map { "$_\n" } sort @$list;
+    close($fh) or die "domains: $!\n";
+    rename($tmp, $f) or die "domains: $!\n";
+}
+
+sub delete_domains { my $f = domains_file($_[0]); unlink($f) if $f }
+
+# A domain list from a request or the command line: array or "a,b c". Returns (\@ok, \@bad), lower-cased, unique.
+sub parse_domains {
+    my ($v) = @_;
+    my @in = ref($v) eq 'ARRAY' ? @$v : split(/[\s,]+/, $v // '');
+    my (%seen, @ok, @bad);
+    for my $d (@in) {
+        next if ref($d) || !defined($d) || $d eq '';
+        my $l = lc($d);
+        if ($l =~ $DOMAIN_RE) { push @ok, $l if !$seen{$l}++ } else { push @bad, substr($d, 0, 80) }
+    }
+    return (\@ok, \@bad);
+}
+
+# Names that have a live (not expired, not retired) key.
+sub live_names {
+    my $now = time();
+    my $rows = clients_locked(sub { [ map { {%$_} } @{ $_[0] } ] });
+    return { map { $_->{name} => 1 } grep { $_->{not_after} > $now && (!$_->{retire} || $_->{retire} > $now) } @$rows };
+}
+
+# ---- where PMG delivers a domain's mail: its transport table (/etc/pmg/transport, written from the PMG GUI
+# "Transports"), else the default relay of "Mail Proxy" (pmg.conf, section mail). Returns {ip => 1}.
+# (cached for the life of this process: the transport table is read once, every host name resolved once)
+my (%ROUTED, %RESOLVED, $TRANSPORT);
+sub routed_ips {
+    my ($domain) = @_;
+    return $ROUTED{$domain} //= routed_ips_uncached($domain);
+}
+sub routed_ips_uncached {
+    my ($domain) = @_;
+    my $target;
+    if (!$TRANSPORT) {
+        $TRANSPORT = {};
+        if (open(my $fh, '<', '/etc/pmg/transport')) {
+            while (my $l = <$fh>) {
+                next if $l =~ /^\s*(?:#|\z)/;
+                my ($d, $v) = split(' ', $l);
+                $TRANSPORT->{ lc $d } = $v if defined($v);
+            }
+            close($fh);
+        }
+    }
+    $target = $TRANSPORT->{$domain};
+    my $p = $domain;
+    while (!defined($target) && $p =~ s/^[^.]+\.(?=[^.]+\.)//) { $target = $TRANSPORT->{".$p"} }   # ".parent" entries
+    my ($host, $mx);
+    if (defined($target)) {
+        my ($h) = $target =~ /^[a-z0-9]+:(\[[^\]]{1,255}\]|[A-Za-z0-9.\-]{1,253})/i or return {};
+        $mx = $h !~ /^\[/;
+        ($host = $h) =~ s/^\[|\]\z//g;
+    } else {
+        my ($sec) = slurp('/etc/pmg/pmg.conf') =~ /^section: mail\n((?:[ \t].*\n?)*)/m;
+        ($host) = ($sec // '') =~ /^\s+relay\s+([A-Za-z0-9.:\-]{1,253})\s*$/m or return {};
+        $mx = ($sec =~ /^\s+relaynomx\s+1\s*$/m) ? 0 : 1;
+    }
+    my @hosts = ($host);
+    if ($mx && $host !~ /^[0-9.:]+\z/) {   # PMG looks up the MX of a name without brackets (once per process)
+        $RESOLVED{"mx:\L$host"} //= do {
+            my @m = eval { require Net::DNS; Net::DNS::mx(Net::DNS::Resolver->new(tcp_timeout => 5, udp_timeout => 5), $host) };
+            [ map { $_->exchange } @m[0 .. ($#m < 9 ? $#m : 9)] ];
+        };
+        @hosts = @{ $RESOLVED{"mx:\L$host"} } if @{ $RESOLVED{"mx:\L$host"} };
+    }
+    my %ip;
+    for my $h (@hosts) {
+        $RESOLVED{ lc $h } //= do {
+            my %r;
+            my ($err, @res) = getaddrinfo($h, '', { socktype => SOCK_STREAM });
+            for my $r ($err ? () : @res) {
+                my ($e, $ip) = getnameinfo($r->{addr}, NI_NUMERICHOST);
+                $r{ lc($ip =~ s/^::ffff://ir) } = 1 if !$e && defined($ip);
+            }
+            \%r;
+        };
+        %ip = (%ip, %{ $RESOLVED{ lc $h } });
+    }
+    return \%ip;
+}
+
+# The relay domains PMG delivers to this address (an enrolment that sends no list gets these)
+sub routed_domains {
+    my ($ip) = @_;
+    $ip = lc(($ip // '') =~ s/^::ffff://ir);
+    return [ grep { routed_ips($_)->{$ip} } sort keys %{ relay_domains() } ];
+}
+
+# Replace the domain list of client $name with $want (array). Accepted without a token: domains already in its list,
+# and (domain_sync = auto) domains PMG itself delivers to the client's address $ip. Anything else needs $consent (a
+# one-time token, or the admin CLI). A domain that only the token allowed ($take) is removed from every other
+# client's list.
+# Returns (\@accepted, \@refused [{domain, reason}]).
+sub sync_domains {
+    my ($name, $want, $consent, $ip, $take) = @_;
+    my $lk = domains_lock();
+    my $cur = client_domains($name);
+    my $auto = lc($C{domain_sync} // 'auto') eq 'auto';
+    my (@acc, @ref, @bytoken);
+    for my $d (@$want) {
+        if ($cur && $cur->{$d}) { push @acc, $d; next }
+        if ($auto && defined($ip) && routed_ips($d)->{ lc($ip =~ s/^::ffff://ir) }) { push @acc, $d; next }
+        if ($consent) { push @acc, $d; push @bytoken, $d; next }
+        push @ref, { domain => $d, reason => $auto ? 'PMG does not deliver this domain to this server: a token is needed'
+            : 'domain_sync = token: a token is needed' };
+    }
+    my @taken;
+    if ($take && @bytoken) {   # domains claimed only by a token leave any earlier claimant
+        my %mine = map { $_ => 1 } @bytoken;
+        my $live = live_names();
+        if (opendir(my $dh, $DOMAINS_DIR)) {
+            for my $n (grep { $_ =~ $NAME_RE && $_ ne $name && $live->{$_} } readdir($dh)) {
+                my $d = client_domains($n) or next;
+                my @lost = grep { $mine{$_} } keys %$d;
+                next if !@lost;
+                write_domains($n, [ grep { !$mine{$_} } keys %$d ]);
+                push @taken, "$n:" . join(',', sort @lost);
+            }
+            closedir($dh);
+        }
+    }
+    write_domains($name, \@acc);
+    close($lk);
+    syslog('notice', 'domains: removed from earlier claimants by a token-backed claim of %s: %s', $name, join(' ', @taken)) if @taken;
+    my %old = %{ $cur // {} };
+    my @added = grep { !$old{$_} } @acc;
+    my %new = map { $_ => 1 } @acc;
+    my @removed = grep { !$new{$_} } sort keys %old;
+    my $short = sub { my @l = @_; @l > 20 ? join(',', @l[0 .. 19]) . ',...(' . scalar(@l) . ')' : join(',', @l) };
+    syslog('notice', 'domains: client %s now has %d domain(s)%s%s%s%s', $name, scalar(@acc),
+        defined($cur) ? '' : ' (first list)', @added ? '; added ' . $short->(@added) : '',
+        @removed ? '; removed ' . $short->(@removed) : '',
+        @ref ? '; refused (needs a token) ' . $short->(map { $_->{domain} } @ref) : '')
+        if @added || @removed || @ref || !defined($cur);
+    return (\@acc, \@ref);
+}
+
+# One-time token from `jt-zbr-pmg token`: 1 if valid (and now used up)
+sub claim_token {
+    my ($token) = @_;
+    return 0 if ($token // '') !~ /^[0-9a-f]{40}\z/;
+    my $tf = "$STATE_DIR/tokens/" . sha256_hex($token);
+    my $claimed = "$tf.used.$$";
+    my $exp = 0;
+    if (rename($tf, $claimed)) {
+        if (open(my $fh, '<', $claimed)) { $exp = <$fh> // 0; close($fh) }
+        unlink($claimed);
+    }
+    $exp =~ s/\s+\z//;
+    return $exp =~ /^\d+\z/ && time() <= $exp ? 1 : 0;
+}
+
 sub iso2epoch {
     my ($iso) = @_;   # 2027-12-03T11:40:08Z
-    my ($Y, $M, $D, $h, $m, $s) = $iso =~ /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/ or return 0;
+    my ($Y, $M, $D, $h, $m, $s) = ($iso // '') =~ /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/ or return 0;
     return timegm($s, $m, $h, $D, $M - 1, $Y);
 }
 
@@ -194,7 +444,7 @@ sub cert_info {
     my $id = $pk ? Net::SSLeay::EVP_PKEY_id($pk) : 0;
     Net::SSLeay::EVP_PKEY_free($pk) if $pk;
     Net::SSLeay::X509_free($x);
-    die "bad fingerprint\n" if $fp !~ /^[0-9a-f]{64}$/;
+    die "bad fingerprint\n" if $fp !~ /^[0-9a-f]{64}\z/;
     # EC P-256 (or stronger) or RSA >= 3072
     my $strong = ($id == 408 && $bits >= 256) || ($id == 6 && $bits >= 3072);
     return { fp => $fp, not_after => $na, not_before => $nb, strong => $strong };
@@ -208,8 +458,8 @@ sub clients_locked {
     flock($fh, LOCK_EX) or die "lock: $!\n";
     my @rows;
     while (my $l = <$fh>) {
-        next if $l =~ /^\s*(#|$)/;
-        my ($fp, $name, $na, $added, $retire) = split(/\s+/, $l);
+        next if $l =~ /^\s*(?:#|\z)/;
+        my ($fp, $name, $na, $added, $retire) = split(' ', $l);
         push @rows, { fp => $fp, name => $name, not_after => $na, added => $added, retire => $retire // 0 };
     }
     my $before = join("\n", map { "$_->{fp}$_->{retire}" } @rows);
@@ -242,9 +492,14 @@ sub client_by_fp {
 if (@ARGV && $ARGV[0] ne 'serve') {
     my $cmd = shift @ARGV;
     if ($cmd eq 'enroll') {
-        my ($name, $file) = @ARGV;
-        die "usage: jt-zbr-pmg enroll <name> <cert.pem | - (read from stdin)>\n"
-            if !$name || !$file || $name !~ /^[a-z0-9.\-]{1,64}$/;
+        my ($name, $file, $dopt) = @ARGV;
+        die "usage: jt-zbr-pmg enroll <name> <cert.pem | - (read from stdin)> [--domains=a.example,b.example | --ip=<server address>]\n"
+            if !$name || !$file || $name !~ $NAME_RE || (defined($dopt) && $dopt !~ /^--(?:domains=.+|ip=[0-9a-fA-F.:]{2,45})\z/);
+        # no --domains: the relay domains PMG delivers to --ip; neither: an empty list (set it with "domains ... set")
+        my ($doms, $bad) = !defined($dopt) ? ([], []) : $dopt =~ /^--ip=(.+)\z/ ? (routed_domains($1), [])
+            : parse_domains($dopt =~ s/^--domains=//r);
+        die "invalid domain(s): @$bad\n" if @$bad;
+        die "too many domains\n" if @$doms > $MAX_DOMAINS;
         my $pem;
         if ($file eq '-') {
             local $/;
@@ -263,6 +518,36 @@ if (@ARGV && $ARGV[0] ne 'serve') {
         });
         syslog('notice', 'enroll: client %s key %s (valid until %s) by admin CLI', $name, $ci->{fp}, scalar gmtime($ci->{not_after}));
         printf "enrolled %s  sha256:%s  valid until %s UTC\n", $name, $ci->{fp}, scalar gmtime($ci->{not_after});
+        sync_domains($name, $doms, 1);   # admin: no token needed, nothing taken from other servers
+        printf "domains of %s: %s\n", $name, @$doms ? join(', ', @$doms)
+            : "none yet (its installer syncs them, or: jt-zbr-pmg domains $name set <domain,...>)";
+    } elsif ($cmd eq 'domains') {
+        # show / change the domain list of an enrolled Zimbra server (admin consent: may take over shared domains)
+        my ($name, $verb, $arg) = @ARGV;
+        my $live = live_names();
+        if (!defined($name)) {
+            for my $n (sort keys %$live) {
+                my $d = client_domains($n);
+                printf "%-28s %s\n", $n, !defined($d) ? '(no list: every relay domain, enrolled before 1.0)'
+                    : %$d ? join(', ', sort keys %$d) : '(empty)';
+            }
+            exit 0;
+        }
+        die "unknown client $name (see: jt-zbr-pmg list)\n" if !$live->{$name} || $name !~ $NAME_RE;
+        if (defined($verb)) {
+            die "usage: jt-zbr-pmg domains <name> set|add|remove <domain,...>\n" if $verb !~ /^(?:set|add|remove)\z/ || !defined($arg);
+            my ($doms, $bad) = parse_domains($arg);
+            die "invalid domain(s): @$bad\n" if @$bad;
+            my %cur = %{ client_domains($name) // {} };
+            my @want = $verb eq 'set' ? @$doms
+                : $verb eq 'add' ? (sort keys %cur, grep { !$cur{$_} } @$doms)
+                : do { my %rm = map { $_ => 1 } @$doms; grep { !$rm{$_} } sort keys %cur };
+            die "too many domains\n" if @want > $MAX_DOMAINS;
+            sync_domains($name, \@want, 1);
+            syslog('notice', 'domains: list of %s changed by admin CLI (%s)', $name, $verb);
+        }
+        my $d = client_domains($name);
+        print defined($d) ? join("\n", sort keys %$d) . (%$d ? "\n" : '') : "(no list: every relay domain)\n";
     } elsif ($cmd eq 'add-header') {
         # Add "X-PMG-Spam-Info: __SPAM_INFO__" to PMG's header rule (or create a rule) — additive only.
         # Needed because a Zimbra server with antispam (amavis) strips X-Spam-* headers such as X-SPAM-LEVEL.
@@ -316,6 +601,67 @@ if (@ARGV && $ARGV[0] ne 'serve') {
             syslog('notice', 'add-header: X-PMG-Spam-Info added to rule "%s" by admin CLI', $rule->{name});
             print "added X-PMG-Spam-Info to rule \"$rule->{name}\" — applies to mail received from now on\n";
         }
+    } elsif ($cmd eq 'remove-header') {
+        # Undo add-header: only the action "jt-zbr-pmg Spam Info" (and the rule of that name, if add-header created it).
+        binmode(STDOUT, ':encoding(UTF-8)');
+        my $getj = sub { my $o = `pmgsh get $_[0] 2>/dev/null`; eval { decode_json($o) } // [] };
+        my $del = sub { my $out = `pmgsh delete $_[0] 2>&1`; die "pmgsh delete $_[0] failed: $out" if $?; };
+        my @ours = grep { ($_->{name} // '') eq 'jt-zbr-pmg Spam Info' && lc($_->{field} // '') eq 'x-pmg-spam-info'
+            && ($_->{id} // '') =~ /^\d+_\d+\z/ } @{ $getj->('/config/ruledb/action/objects') };
+        my %og = map { (/^(\d+)_/)[0] => 1 } map { $_->{id} } @ours;
+        my $n = 0;
+        for my $r (@{ $getj->('/config/ruledb/rules') }) {
+            next if ($r->{id} // '') !~ /^\d+\z/;
+            my @acts = @{ $getj->("/config/ruledb/rules/$r->{id}/action") };
+            for my $a (grep { $og{ $_->{id} // '' } } @acts) {
+                $del->("/config/ruledb/rules/$r->{id}/action/$a->{id}");
+                print "removed X-PMG-Spam-Info from rule \"$r->{name}\"\n";
+                $n++;
+            }
+            if (($r->{name} // '') eq 'jt-zbr-pmg Spam Info' && !grep { !$og{ $_->{id} // '' } } @acts) {
+                $del->("/config/ruledb/rules/$r->{id}");
+                print "removed rule \"jt-zbr-pmg Spam Info\"\n";
+            }
+        }
+        for my $o (@ours) {
+            $del->("/config/ruledb/action/objects/$o->{id}");
+            print "removed action \"jt-zbr-pmg Spam Info\"\n";
+        }
+        print "nothing to remove (no action \"jt-zbr-pmg Spam Info\")\n" if !@ours;
+        syslog('notice', 'remove-header: X-PMG-Spam-Info action removed (%d rule(s)) by admin CLI', $n) if @ours;
+    } elsif ($cmd eq 'apply-allow') {
+        # sso_allow / api_allow → systemd IPAddressDeny=any + IPAddressAllow= on the two sockets: the kernel drops
+        # connections from other addresses before this program runs. (Inside LXC containers systemd cannot attach
+        # these filters and ignores them; the program's own allow list and the firewall still apply.)
+        my $restart = !(@ARGV && $ARGV[0] eq '--no-restart');
+        my $changed = 0;
+        for my $kind (qw(sso api)) {
+            my @c = grep { $_ =~ $CIDR_RE } split(/[\s,]+/, $C{"${kind}_allow"} // '');
+            my $dir = "/etc/systemd/system/jt-zbr-pmg-$kind.socket.d";
+            my $txt = "# written by 'jt-zbr-pmg apply-allow' from ${kind}_allow in $CONF_FILE: edit that file and run it again\n"
+                . "[Socket]\nIPAddressDeny=any\n" . (@c ? 'IPAddressAllow=' . join(' ', @c) . "\n" : '');
+            my $f = "$dir/50-allow.conf";
+            my $old = slurp($f);
+            next if $old eq $txt;
+            -d $dir or mkdir($dir, 0755) or die "$dir: $!\n";
+            open(my $out, '>', "$f.tmp") or die "$f: $!\n";
+            print $out $txt;
+            close($out) or die "$f: $!\n";
+            rename("$f.tmp", $f) or die "$f: $!\n";
+            print "$kind socket: " . (@c ? 'IPAddressAllow=' . join(' ', @c) : 'nothing allowed') . "\n";
+            $changed++;
+        }
+        if ($changed) {
+            system('systemctl', 'daemon-reload');
+            if ($restart) {
+                for my $u (@SOCKETS) {
+                    system('systemctl', 'try-restart', $u);
+                }
+            }
+            syslog('notice', 'apply-allow: socket address filters updated by admin CLI');
+        } else {
+            print "socket address filters are up to date\n";
+        }
     } elsif ($cmd eq 'version') {
         print "$VERSION\n";
     } elsif ($cmd eq 'check') {
@@ -332,13 +678,27 @@ if (@ARGV && $ARGV[0] ne 'serve') {
         print "jt-zbr-pmg $VERSION check\n";
 
         # 1. service + configuration
-        chomp(my $active = `systemctl is-active jt-zbr-pmg.socket 2>/dev/null`);
-        $active eq 'active' ? $ok->("jt-zbr-pmg.socket is active (ports $C{sso_port}/$C{api_port})")
-            : $fail->("jt-zbr-pmg.socket is not active", "systemctl enable --now jt-zbr-pmg.socket");
+        for my $u (@SOCKETS) {
+            chomp(my $active = `systemctl is-active $u 2>/dev/null`);
+            $active eq 'active' ? $ok->("$u is active")
+                : $fail->("$u is not active", "systemctl enable --now $u");
+        }
         for my $k (qw(api_allow sso_allow redirect_url)) {
             ($C{$k} // '') ne '' ? $ok->("$k = $C{$k}")
                 : $fail->("$k is not set", "edit $CONF_FILE (nothing is allowed until it is set)");
         }
+        for my $kind (qw(sso api)) {
+            my @c = grep { $_ =~ $CIDR_RE } split(/[\s,]+/, $C{"${kind}_allow"} // '');
+            my $f = "/etc/systemd/system/jt-zbr-pmg-$kind.socket.d/50-allow.conf";
+            my $txt = slurp($f);
+            my ($have) = $txt =~ /^IPAddressAllow=(.*)$/m;
+            if (($have // '') ne join(' ', @c)) {
+                $note->("systemd address filter of the $kind socket does not match ${kind}_allow", "run: jt-zbr-pmg apply-allow");
+            }
+        }
+        chomp(my $virt = `systemd-detect-virt -c 2>/dev/null` // '');
+        $ok->("running in an LXC container: systemd cannot filter addresses here, the allow lists above are checked by "
+            . "jt-zbr-pmg itself (add a firewall rule for ports $C{sso_port}/$C{api_port} as well)") if $virt eq 'lxc';
 
         # 2. enrolled Zimbra servers
         my $rows = clients_locked(sub { [ map { {%$_} } @{ $_[0] } ] });
@@ -351,6 +711,19 @@ if (@ARGV && $ARGV[0] ne 'serve') {
                 my $days = int(($r->{not_after} - time()) / 86400);
                 $days > 30 ? $ok->("Zimbra server $r->{name} enrolled (key valid $days more days, rotated automatically)")
                     : $note->("Zimbra server $r->{name}: key expires in $days days", "check mailbox.log on that server for rotation errors");
+            }
+            my %seen;
+            for my $n (grep { !$seen{$_}++ } map { $_->{name} } @live) {
+                my $d = client_domains($n);
+                if (!defined($d)) {
+                    $note->("Zimbra server $n has no domain list (enrolled before 1.0): "
+                        . (lc($C{legacy_all_domains} // 'yes') eq 'yes' ? 'it may request tickets for every relay domain' : 'no domain is allowed (legacy_all_domains = no)'),
+                        "run jt-zbr-pmg-install.sh (or: jt-zbr-pmg-install.sh --sync-domains) on that server, or: jt-zbr-pmg domains $n set <domain,...>");
+                } else {
+                    my @l = sort keys %$d;
+                    $ok->("Zimbra server $n may request tickets for " . scalar(@l) . " domain(s): "
+                        . join(', ', @l > 8 ? (@l[0 .. 7], '...') : @l));
+                }
             }
         } else {
             $note->("no Zimbra server enrolled yet", "run jt-zbr-pmg-install.sh on the Zimbra server with the --token printed by this installer");
@@ -446,7 +819,7 @@ if (@ARGV && $ARGV[0] ne 'serve') {
         my $covers = sub {
             my ($n) = @_;
             return 1 if $n eq $bhost;
-            return $n =~ /^\*\.(.+)$/ && $bhost =~ /^[^.]+\.\Q$1\E$/;
+            return $n =~ /^\*\.(.+)\z/ && $bhost =~ /^[^.]+\.\Q$1\E\z/;
         };
         # (PMG's own self-signed certificate never has it: CN = short node name, no SAN — covered by the note below;
         #  Zimbra still connects, the installer pins that exact certificate)
@@ -475,7 +848,7 @@ if (@ARGV && $ARGV[0] ne 'serve') {
     } elsif ($cmd eq 'token') {
         # One-time enrolment token for a new Zimbra server (used by jt-zbr-pmg-install.sh --token).
         my $ttl = 3600;
-        $ttl = $1 if @ARGV && $ARGV[0] =~ /^--ttl=(\d{2,5})$/;
+        $ttl = $1 if @ARGV && $ARGV[0] =~ /^--ttl=(\d{2,5})\z/;
         open(my $rnd, '<:raw', '/dev/urandom') or die "urandom: $!\n";
         read($rnd, my $bytes, 20) == 20 or die "urandom\n";
         close($rnd);
@@ -491,23 +864,31 @@ if (@ARGV && $ARGV[0] ne 'serve') {
     } elsif ($cmd eq 'list') {
         clients_locked(sub {
             my ($rows) = @_;
-            printf "%-24s %-66s %-26s %s\n", 'NAME', 'SHA256', 'VALID UNTIL (UTC)', 'RETIRES';
-            printf "%-24s %-66s %-26s %s\n", $_->{name}, $_->{fp}, scalar gmtime($_->{not_after}),
-                $_->{retire} ? scalar gmtime($_->{retire}) : '-' for @$rows;
+            printf "%-24s %-66s %-26s %-26s %s\n", 'NAME', 'SHA256', 'VALID UNTIL (UTC)', 'RETIRES', 'DOMAINS';
+            for (@$rows) {
+                my $d = client_domains($_->{name});
+                printf "%-24s %-66s %-26s %-26s %s\n", $_->{name}, $_->{fp}, scalar gmtime($_->{not_after}),
+                    $_->{retire} ? scalar gmtime($_->{retire}) : '-', defined($d) ? scalar(keys %$d) : 'all (no list)';
+            }
         });
     } elsif ($cmd eq 'revoke') {
         my ($what) = @ARGV;
         die "usage: jt-zbr-pmg revoke <fingerprint|name>\n" if !$what;
+        my %gone;
         my $n = clients_locked(sub {
             my ($rows) = @_;
             my $c = @$rows;
+            $gone{ $_->{name} } = 1 for grep { $_->{fp} eq lc($what) || $_->{name} eq $what } @$rows;
             @$rows = grep { $_->{fp} ne lc($what) && $_->{name} ne $what } @$rows;
+            delete $gone{ $_->{name} } for @$rows;   # names that still have a key keep their domain list
             return $c - @$rows;
         });
+        delete_domains($_) for keys %gone;
         syslog('notice', 'revoke: %s (%d key(s) removed) by admin CLI', $what, $n);
         print "removed $n key(s)\n";
     } else {
-        die "usage: jt-zbr-pmg enroll <name> <cert.pem|-> | token [--ttl=SECONDS] | list | revoke <fingerprint|name> | check | version | add-header\n";
+        die "usage: jt-zbr-pmg enroll <name> <cert.pem|-> [--domains=a,b] | token [--ttl=SECONDS] | list | domains [<name> [set|add|remove <a,b>]]\n"
+            . "                  | revoke <fingerprint|name> | check | version | add-header | remove-header | apply-allow [--no-restart]\n";
     }
     exit 0;
 }
@@ -574,12 +955,25 @@ if ($method eq 'GET' && $target eq '/healthz') { respond(200, ['Content-Type: te
 # ============================================================================ :8007 browser SSO
 
 if (!$is_api) {
+    # Sign-out (Zimbra logout, from both zimlets): expire PMG's login cookie for this host. PMG tickets are signed,
+    # not stored, so the ticket itself stays valid until it expires (2 h); without the cookie the browser drops it.
+    # POST only (a form or a beacon from the zimlet), so a plain link or image cannot sign anyone out.
+    if ($target =~ m{^/logout(?:\?[A-Za-z0-9=&_\-]{0,64})?\z}) {
+        if ($method ne 'POST') { respond(405, ['Allow: POST']); exit 0 }
+        syslog('info', 'sso: sign-out from %s', $peer);
+        my $page = "<!doctype html><meta charset=utf-8><title>Proxmox MG</title><body style='font:15px system-ui;margin:3em'>"
+            . "<p>Signed out of Proxmox Mail Gateway.</p>";
+        respond(200, ['Content-Type: text/html; charset=utf-8', "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'",
+            'Set-Cookie: PMGAuthCookie=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; SameSite=Lax'], $page);
+        exit 0;
+    }
     if ($method ne 'GET') { respond(405, ['Allow: GET']); exit 0 }
-    my ($code, $rest) = $target =~ m{^/sso\?c=([0-9a-f]{64})((?:&[lt]=[A-Za-z_\-]{1,24}){0,2})$} or do { respond(404, []); exit 0 };
+    my ($code, $rest) = $target =~ m{^/sso\?c=([0-9a-f]{64})((?:&[lt]=[A-Za-z_\-]{1,24}){0,2})\z} or do { respond(404, []); exit 0 };
     my %opt = $rest =~ /&([lt])=([A-Za-z_\-]+)/g;
     # Opened by the Zimbra tab, the browser says Sec-Fetch-Dest: iframe. A code sent to someone else as a link would be
     # a top-level navigation ("document"): refuse it, so nobody is signed in to someone else's quarantine.
-    my ($dest) = $head =~ /^Sec-Fetch-Dest:\s*([A-Za-z\-]+)\s*$/mi;
+    # (/m: line-by-line in the request head, so "$" here is an end of line on purpose)
+    my ($dest) = $head =~ /^Sec-Fetch-Dest:[ \t]*([A-Za-z\-]+)[ \t]*\r?$/mi;
     if (defined($dest) && lc($dest) ne 'iframe' && lc($dest) ne 'frame') {
         syslog('warning', 'sso: refused a code opened as %s (not in the Zimbra tab) from %s', lc($dest), $peer);
         my $page = "<!doctype html><meta charset=utf-8><title>Proxmox MG</title><body style='font:15px system-ui;margin:3em'>"
@@ -598,7 +992,7 @@ if (!$is_api) {
     }
     unlink($claimed);
     my ($pmail, $lang, $expires) = split(/\t/, ($rec // '') =~ s/\n//r);
-    if (!$expires || $expires !~ /^\d+$/ || time() > $expires || ($pmail // '') !~ $EMAIL_RE) {
+    if (!$expires || $expires !~ /^\d+\z/ || time() > $expires || ($pmail // '') !~ $EMAIL_RE) {
         syslog('warning', 'sso: invalid or expired code from %s', $peer);
         my $page = "<!doctype html><meta charset=utf-8><title>Proxmox MG</title><body style='font:15px system-ui;margin:3em'>"
             . "<p>此登入連結已失效或已使用過。請回到 Zimbra，重新點選「Proxmox MG」頁籤。</p>"
@@ -620,7 +1014,7 @@ if (!$is_api) {
 
     my $pmg_lang = sub {
         my ($l) = @_;
-        return undef if !defined($l) || $l !~ /^([a-z]{2,3})(?:_([A-Z]{2,3}))?$/;
+        return undef if !defined($l) || $l !~ /^([a-z]{2,3})(?:_([A-Z]{2,3}))?\z/;
         my ($b, $r) = ($1, $2);
         return 'en' if $b eq 'en';
         for my $c (defined($r) ? ("${b}_$r", $b) : ($b)) {
@@ -634,7 +1028,7 @@ if (!$is_api) {
     push @cookies, "Set-Cookie: PMGLangCookie=$pl; Path=/; Secure; SameSite=Lax" if $pl;
 
     if (defined(my $t = $opt{t})) {
-        if ($t =~ /^[a-z]{1,10}(?:-[a-z]{1,10}){0,5}$/
+        if ($t =~ /^[a-z]{1,10}(?:-[a-z]{1,10}){0,5}\z/
             && ($t eq 'crisp' || $t eq 'auto' || -f "/usr/share/javascript/proxmox-widget-toolkit/themes/theme-$t.css")) {
             push @cookies, "Set-Cookie: PMGThemeCookie=$t; Path=/; Secure; SameSite=Lax";
         }
@@ -650,37 +1044,43 @@ if (!$is_api) {
 my $fp = lc($sock->get_fingerprint('sha256') // '');
 $fp =~ s/^sha256\$//;
 $fp =~ s/://g;
-my $client = $fp =~ /^[0-9a-f]{64}$/ ? client_by_fp($fp) : undef;
+my $client = $fp =~ /^[0-9a-f]{64}\z/ ? client_by_fp($fp) : undef;
+# request bodies: small, except the domain list (enrolment and sync), up to $MAX_DOMAINS domains
+my $max_body = ($target eq '/api/v1/enroll' || $target eq '/api/v1/domains') ? 65536 : 4096;
+sub read_body {
+    my ($len) = $head =~ /^Content-Length:[ \t]*(\d{1,9})[ \t]*\r?$/mi;   # /m: one line of the request head
+    return undef if !defined($len) || $len > $max_body;
+    while (length($body) < $len) {
+        my $n = sysread($sock, my $chunk, $len - length($body));
+        last if !$n;
+        $body .= $chunk;
+    }
+    return $len;
+}
 
 # Enrolment of a NEW client: the TLS handshake proves possession of the presented key; a one-time
 # token from `jt-zbr-pmg token` (admin on this host) authorises pinning it. Same IP allow list.
-if (!$client && $target eq '/api/v1/enroll' && $method eq 'POST' && $fp =~ /^[0-9a-f]{64}$/) {
-    my ($len) = $head =~ /^Content-Length:\s*(\d+)\s*$/mi;
-    if (defined($len) && $len <= 1024) {
-        while (length($body) < $len) {
-            my $n = sysread($sock, my $chunk, $len - length($body));
-            last if !$n;
-            $body .= $chunk;
-        }
-    }
+if (!$client && $target eq '/api/v1/enroll' && $method eq 'POST' && $fp =~ /^[0-9a-f]{64}\z/) {
+    read_body();
     alarm(0);
     my $req = eval { decode_json($body) } // {};
-    my $token = ref($req) eq 'HASH' ? ($req->{token} // '') : '';
-    my $name = ref($req) eq 'HASH' ? lc($req->{name} // '') : '';
+    $req = {} if ref($req) ne 'HASH';
+    my $token = !ref($req->{token}) ? ($req->{token} // '') : '';
+    my $name = !ref($req->{name}) ? lc($req->{name} // '') : '';
     if (!rate_ok('enroll', $peer, 10, 3600)) {
         syslog('warning', 'api enroll: refused key sha256:%s from %s (rate limit: 10 attempts per hour)', $fp, $peer);
         json_out(429, { ok => JSON::PP::false, error => 'rate' });
         exit 0;
     }
-    my $tf = "$STATE_DIR/tokens/" . sha256_hex($token);
-    my $claimed = "$tf.used.$$";
-    my $exp = 0;
-    if ($token =~ /^[0-9a-f]{40}$/ && $name =~ /^[a-z0-9.\-]{1,64}$/ && rename($tf, $claimed)) {
-        if (open(my $fh, '<', $claimed)) { $exp = <$fh> // 0; close($fh) }
-        unlink($claimed);
+    # domain list of the new server (strict: one bad entry refuses the enrolment; no list = enrolled the 0.x way)
+    my ($doms, $bad) = parse_domains($req->{domains});
+    if (@$bad || @$doms > $MAX_DOMAINS || (defined($req->{domains}) && ref($req->{domains}) ne 'ARRAY')) {
+        syslog('warning', 'api enroll: refused key sha256:%s from %s (invalid domain list: %s)', $fp, $peer, join(' ', @$bad[0 .. ($#$bad < 4 ? $#$bad : 4)]));
+        json_out(400, { ok => JSON::PP::false, error => 'bad domains' });
+        exit 0;
     }
-    chomp($exp);
-    if (!$exp || $exp !~ /^\d+$/ || time() > $exp) {
+    my $exp = $name =~ $NAME_RE && claim_token($token);
+    if (!$exp) {
         syslog('warning', 'api enroll: refused key sha256:%s name=%s from %s (invalid, used or expired token)', $fp, $name || '?', $peer);
         json_out(403, { ok => JSON::PP::false, error => 'invalid or expired token' });
         exit 0;
@@ -710,7 +1110,11 @@ if (!$client && $target eq '/api/v1/enroll' && $method eq 'POST' && $fp =~ /^[0-
     }
     syslog('notice', 'api enroll: client %s key sha256:%s from %s enrolled with a one-time token (valid until %s UTC)',
         $name, $fp, $peer, scalar gmtime($na));
-    json_out(200, { ok => JSON::PP::true });
+    # The token is the admin's consent for the domains sent (they leave any earlier claimant). No list sent (installer
+    # before 1.0): the relay domains PMG itself delivers to this server's address - never "all".
+    $doms = routed_domains($peer) if !@$doms;
+    my ($acc) = sync_domains($name, $doms, 1, $peer, 1);
+    json_out(200, { ok => JSON::PP::true, domains => scalar(@$acc) });
     exit 0;
 }
 
@@ -722,25 +1126,19 @@ if (!$client) {
 my $who = "client=$client->{name} key=" . substr($fp, 0, 16) . " ip=$peer";
 
 if ($method ne 'POST') { json_out(405, { ok => JSON::PP::false, error => 'method' }); exit 0 }
-my ($len) = $head =~ /^Content-Length:\s*(\d+)\s*$/mi;
-if (!defined($len)) { json_out(411, { ok => JSON::PP::false, error => 'length required' }); exit 0 }
-if ($len > 4096) { json_out(413, { ok => JSON::PP::false, error => 'too large' }); exit 0 }
-while (length($body) < $len) {
-    my $n = sysread($sock, my $chunk, $len - length($body));
-    last if !$n;
-    $body .= $chunk;
-}
+if ($head !~ /^Content-Length:[ \t]*\d+[ \t]*\r?$/mi) { json_out(411, { ok => JSON::PP::false, error => 'length required' }); exit 0 }
+if (!defined(read_body())) { json_out(413, { ok => JSON::PP::false, error => 'too large' }); exit 0 }
 alarm(0);
 my $req = eval { decode_json($body) };
 if (ref($req) ne 'HASH') { json_out(400, { ok => JSON::PP::false, error => 'bad json' }); exit 0 }
 
-my $email = lc($req->{email} // '');
+my $email = !ref($req->{email}) ? lc($req->{email} // '') : '';
 my $acct = $email =~ $EMAIL_RE ? $email : '?';
 
 my $res = eval {
     if ($target eq '/api/v1/ticket') {
         die "rate\n" if !rate_ok('ticket', $email, $C{rate_ticket}, 60);
-        my $pmail = resolve_pmail($email);
+        my $pmail = resolve_pmail($email, $client);
         require PMG::Ticket;
         my $user = "$pmail\@quarantine";
         my $out = { ok => JSON::PP::true, username => $user,
@@ -750,9 +1148,9 @@ my $res = eval {
         $out;
     } elsif ($target eq '/api/v1/sso') {
         die "rate\n" if !rate_ok('sso', $email, $C{rate_sso}, 60);
-        my $pmail = resolve_pmail($email);
-        my $lang = $req->{lang} // '';
-        $lang = '' if $lang !~ /^[a-z]{2,3}(?:_[A-Z]{2,3})?$/;
+        my $pmail = resolve_pmail($email, $client);
+        my $lang = !ref($req->{lang}) ? ($req->{lang} // '') : '';
+        $lang = '' if $lang !~ /^[a-z]{2,3}(?:_[A-Z]{2,3})?\z/;
         my $dir = "$RUN_DIR/codes";
         -d $dir or mkdir($dir, 0700) or die "internal\n";
         my $now = time();
@@ -768,7 +1166,7 @@ my $res = eval {
         read($rnd, my $bytes, 32) == 32 or die "internal\n";
         close($rnd);
         my $code = unpack('H*', $bytes);
-        my $ttl = ($C{code_ttl} =~ /^\d+$/ && $C{code_ttl} >= 5 && $C{code_ttl} <= 120) ? $C{code_ttl} : 30;
+        my $ttl = ($C{code_ttl} =~ /^\d+\z/ && $C{code_ttl} >= 5 && $C{code_ttl} <= 120) ? $C{code_ttl} : 30;
         sysopen(my $fh, "$dir/" . sha256_hex($code), O_WRONLY | O_CREAT | O_EXCL, 0600) or die "internal\n";
         print $fh join("\t", $pmail, $lang, $now + $ttl), "\n";
         close($fh) or die "internal\n";
@@ -782,11 +1180,12 @@ my $res = eval {
             @$rows = grep { $_->{name} ne $client->{name} } @$rows;
             return $c - @$rows;
         });
+        delete_domains($client->{name});
         syslog('notice', 'api unenroll: %s removed its own %d key(s)', $who, $n);
         { ok => JSON::PP::true, removed => $n };
     } elsif ($target eq '/api/v1/rotate') {
         die "rate\n" if !rate_ok('rotate', $client->{name}, $C{rate_rotate}, 86400);
-        my $ci = cert_info($req->{cert} // '');
+        my $ci = cert_info(!ref($req->{cert}) ? ($req->{cert} // '') : '');
         die "weak key\n" if !$ci->{strong};
         my $now = time();
         die "bad validity\n" if $ci->{not_before} > $now + 300 || $ci->{not_after} <= $now
@@ -807,6 +1206,32 @@ my $res = eval {
         syslog('notice', 'api rotate: %s new key sha256:%s (valid until %s UTC); old key retires %s UTC',
             $who, $ci->{fp}, scalar gmtime($ci->{not_after}), scalar gmtime($retire));
         { ok => JSON::PP::true };
+    } elsif ($target eq '/api/v1/domains') {
+        # The caller's OWN domain list: {} reads it; {"domains":[...]} replaces it (installer on every install /
+        # upgrade / --sync-domains). A domain PMG does not deliver to this server's address needs {"token": ...};
+        # with domain_sync = token every change needs one (also the first list of a client enrolled before 1.0).
+        die "rate\n" if !rate_ok('domains', $client->{name}, 30, 3600);
+        die "bad name\n" if $client->{name} !~ $NAME_RE;
+        my $cur = client_domains($client->{name});
+        if (!exists($req->{domains})) {
+            return { ok => JSON::PP::true, domains => defined($cur) ? [ sort keys %$cur ] : undef,
+                routed => routed_domains($peer) };
+        }
+        die "bad domains\n" if ref($req->{domains}) ne 'ARRAY';
+        my ($doms, $bad) = parse_domains($req->{domains});
+        die "bad domains: " . join(' ', @$bad[0 .. ($#$bad < 4 ? $#$bad : 4)]) . "\n" if @$bad;
+        die "bad domains: too many\n" if @$doms > $MAX_DOMAINS;
+        my $consent = 0;
+        if (defined($req->{token})) {
+            die "bad token\n" if ref($req->{token}) || !claim_token($req->{token});
+            $consent = 1;
+            syslog('notice', 'api domains: %s presented a valid one-time token', $who);
+        } elsif (lc($C{domain_sync} // 'auto') eq 'token') {
+            my %now = map { $_ => 1 } @$doms;
+            die "token required\n" if !defined($cur) || grep({ !$cur->{$_} } @$doms) || grep({ !$now{$_} } keys %$cur);
+        }
+        my ($acc, $ref) = sync_domains($client->{name}, $doms, $consent, $peer, $consent);
+        { ok => JSON::PP::true, domains => [ sort @$acc ], refused => $ref };
     } else {
         die "not found\n";
     }
@@ -814,6 +1239,7 @@ my $res = eval {
 if (!$res) {
     my $e = ($@ // 'error') =~ s/\n//gr;
     my $status = $e eq 'not found' ? 404 : $e eq 'rate' ? 429
+        : $e =~ /^(?:domain not bound|token required)\z/ ? 403
         : $e =~ /^(bad |unknown user|domain not allowed|weak key|same key|not a certificate)/ ? 400 : 502;
     $e = 'internal' if $status == 502;
     syslog('warning', 'api %s: %s account=%s refused: %s', $target =~ s{^/api/v1/}{}r, $who, $acct, ($@ // '') =~ s/\n//gr);

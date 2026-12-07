@@ -34,6 +34,16 @@ final class Config {
     /** Extra trust anchor for the PMG certificate (self-signed or company CA), saved by the installer after
      *  checking the fingerprint the PMG installer printed. Used only if the JVM truststore does not trust PMG. */
     final String pmgTlsAnchor;
+    /** Hosts / addresses PMG delivers mail to Zimbra from (verdict bar check); empty = the host of pmg.api.url.
+     *  Set it for a PMG cluster or a PMG that sends from another address: pmg.relays=192.0.2.10,192.0.2.11 */
+    final String relays;
+    /** Extra Zimbra host names that write Received headers (verdict bar check), e.g. an MTA behind another name. */
+    final String zimbraHosts;
+    /** Trusted upstream Zimbra MTAs that hand PMG's mail to this server (host names as they write them in Received
+     *  headers, e.g. a Zimbra server in front of another one): their names count as Zimbra hosts, their addresses as trusted relays. */
+    final String zimbraRelays;
+    /** Zimbra's amavis ports in Received headers; the first is the inbound one (mail from outside). */
+    final String amavisPorts;
 
     private static volatile Config cached;
     private static volatile long cachedMtime = -1;
@@ -50,6 +60,10 @@ final class Config {
         timeoutMs = Integer.parseInt(p.getProperty("pmg.timeoutMs", "10000").trim());
         zimletName = p.getProperty("zimlet.name", "jt_zbr_pmg").trim();
         pmgTlsAnchor = p.getProperty("pmg.tls.anchor", "/opt/zimbra/conf/jt-zbr-pmg/pmg-ca.pem").trim();
+        relays = p.getProperty("pmg.relays", "").trim();
+        zimbraHosts = p.getProperty("zimbra.hosts", "").trim();
+        zimbraRelays = p.getProperty("zimbra.relays", "").trim();
+        amavisPorts = p.getProperty("zimbra.amavisPorts", "10026,10032").trim();
     }
 
     private static String strip(String s) {

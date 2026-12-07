@@ -7,12 +7,13 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 V=$(cat VERSION)
-[[ "$V" =~ ^0\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "bad VERSION $V" >&2; exit 1; }
+# semantic version MAJOR.MINOR.PATCH (0.8.3, 1.0.0, 1.2.10 ...)
+[[ "$V" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || { echo "bad VERSION $V" >&2; exit 1; }
 grep -q "version=\"$V\"" zimlet-classic/jt_zbr_pmg/jt_zbr_pmg.xml || { echo "zimlet xml version != $V" >&2; exit 1; }
 # The extension has its own version (extension/VERSION): bump it only when extension code changes,
 # so upgrades that do not touch the extension never restart mailboxd.
 EV=$(cat extension/VERSION)
-[[ "$EV" =~ ^0\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "bad extension/VERSION $EV" >&2; exit 1; }
+[[ "$EV" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || { echo "bad extension/VERSION $EV" >&2; exit 1; }
 sed -i "s/^Implementation-Version: .*/Implementation-Version: $EV/" extension/MANIFEST.MF
 VLINE="my \$VERSION   = '$V';   # set by release.sh"
 sed -i "s|^my .VERSION   = .*|$VLINE|" pmg/jt-zbr-pmg
@@ -31,7 +32,7 @@ rm -rf "$OUT"; mkdir -p "$OUT" "$P/zimbra" "$P/pmg"
 echo "$V" > "$P/VERSION"
 cp ../../LICENSE "$P/" 2>/dev/null || cp LICENSE "$P/" 2>/dev/null || true
 cp dist/jt-zbr-pmg.jar dist/jt_zbr_pmg.zip dist/jt_zbr_pmg_modern.zip extension/config.properties "$P/zimbra/"
-cp pmg/jt-zbr-pmg pmg/jt-zbr-pmg.socket 'pmg/jt-zbr-pmg@.service' pmg/jt-zbr-pmg.conf "$P/pmg/"
+cp pmg/jt-zbr-pmg pmg/jt-zbr-pmg-sso.socket pmg/jt-zbr-pmg-api.socket pmg/jt-zbr-pmg.slice 'pmg/jt-zbr-pmg@.service' pmg/jt-zbr-pmg.conf "$P/pmg/"
 chmod 755 "$P/pmg/jt-zbr-pmg"
 cat > "$P/README.txt" <<TXT
 jt-zbr-pmg $V — Zimbra (Classic and Modern web client) integration for Proxmox Mail Gateway.

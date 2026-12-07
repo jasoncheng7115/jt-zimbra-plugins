@@ -79,7 +79,7 @@
 
 /* ===== PMG verdict bar (reading pane) ===== */
 .JtZbrPmgV {
-	margin: 8px 0 10px;
+	margin: 8px 8px 10px;   /* side room like the jt-zbr-ai bars: the coloured edge stays off the pane / window border */
 	border: 1px solid #dfe3e8;
 	border-left: 4px solid #2e7d32;
 	border-radius: 6px;
@@ -92,7 +92,6 @@
 .JtZbrPmgV-bar-warn { border-left-color: #e08a00; background: #fffaf2; }
 .JtZbrPmgV-bar-bad  { border-left-color: #c62828; background: #fdf6f6; }
 .JtZbrPmgV-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; }
-.JtZbrPmgV-sub { padding-top: 0; color: #666; flex-wrap: nowrap; overflow: hidden; }
 .JtZbrPmgV-brand { display: inline-flex; align-items: center; gap: 4px; font-weight: bold; color: #e57000; margin-right: 2px; }
 .JtZbrPmgV-logo {
 	width: 14px; height: 14px; background: no-repeat center/14px 14px
@@ -152,15 +151,10 @@
 
 /* details: a bordered button with a chevron, the same as Expand / Collapse on the jt-zbr-ai bar */
 .JtZbrPmgV button.JtZbrPmgV-toggle:hover { border-color: #90a4ae !important; background: #f5f7f9 !important; }
-.JtZbrPmgV-server {
-	flex: 1 1 120px;
-	min-width: 0;
-	text-align: right;
-	color: #777;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
+/* no ring after a click; keyboard focus is drawn inside the button (the bar clips anything outside it: overflow hidden) */
+.JtZbrPmgV button:focus { outline: none; }
+.JtZbrPmgV button:focus-visible { outline: 2px solid #5b9bd5; outline-offset: -2px; }
+.JtZbrPmgV-server { flex: none; display: inline-flex; }
 .JtZbrPmgV-mono, .JtZbrPmgV-ip { font-family: monospace; color: #444; }
 .JtZbrPmgV-ip { color: #888; }
 
@@ -240,3 +234,35 @@
 .JtZbrPmgP-rdns { color: #777; font-size: 11px; }
 .JtZbrPmgP-local td { color: #999; }
 .JtZbrPmgP-edge td { background: #fff7e0; }
+
+/* 1.0 one-line bar: verdict / SPF tags are buttons that open a popover; "Source"; "Verdict [n]" toggles the rules */
+.JtZbrPmgV-main { flex-wrap: wrap; }
+.JtZbrPmgV button.JtZbrPmgV-tag {
+	-webkit-appearance: none; appearance: none; box-shadow: none; min-width: 0; height: auto; margin: 0;
+	font: inherit; line-height: 1.5; text-transform: none; cursor: pointer;
+}
+.JtZbrPmgV button.JtZbrPmgV-tag:hover { filter: brightness(0.96); }
+.JtZbrPmgV button.JtZbrPmgV-tag[aria-expanded="true"] { box-shadow: inset 0 0 0 1px currentColor; }
+.JtZbrPmgV button.JtZbrPmgV-src { padding: 2px 8px; color: #555; }
+.JtZbrPmgV button.JtZbrPmgV-src:hover { border-color: #90a4ae !important; background: #f5f7f9 !important; color: #0071bc; }
+.JtZbrPmgV-count {
+	display: inline-block; min-width: 16px; padding: 0 5px; border-radius: 8px; background: #e3e8ed; color: #37474f;
+	font-size: 11px; line-height: 16px; text-align: center;
+}
+.JtZbrPmgV-compact .JtZbrPmgV-src .JtZbrPmgV-btnText { display: inline; }   /* "Source" has no icon: keep its text */
+.JtZbrPmgV-pop {
+	position: fixed; z-index: 10000; max-width: 360px; min-width: 200px; box-sizing: border-box;
+	padding: 8px 26px 8px 10px; border: 1px solid #cfd6dd; border-radius: 6px; background: #fff; color: #333;
+	box-shadow: 0 4px 14px rgba(0, 0, 0, .18); font: 12px/1.5 Arial, Helvetica, sans-serif;
+}
+.JtZbrPmgV-pop:focus { outline: none; }
+.JtZbrPmgV-popLine { margin: 2px 0; overflow-wrap: anywhere; }
+.JtZbrPmgV-popHead { font-weight: bold; }
+.JtZbrPmgV-popLabel { margin-top: 6px; color: #777; }
+.JtZbrPmgV-pop .JtZbrPmgV-mono { font-size: 11px; color: #444; }
+.JtZbrPmgV-popClose {
+	position: absolute; top: 2px; right: 4px; border: 0; background: transparent; font-size: 16px; line-height: 1;
+	color: #777; cursor: pointer; padding: 2px 4px;
+}
+.JtZbrPmgV-popClose:hover { color: #000; }
+.JtZbrPmgV-popClose:focus-visible { outline: 2px solid #5b9bd5; outline-offset: -2px; }

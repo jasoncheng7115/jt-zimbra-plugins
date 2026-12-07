@@ -11,21 +11,29 @@
 #
 #   On the Zimbra server:
 #     printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg <pmg-host> --token - --pmg-fp <sha256> [--all-cos | --cos <name> ...] [--yes] [--no-modern]
-#     (--token - reads the one-time token from standard input; --token <token> works too but shows in the process list)
+#     (--token - reads the one-time token from standard input, so it never shows in the process list)
 #     (--pmg-fp: fingerprint of PMG's certificate, printed by the PMG installer; needed when PMG uses a
 #      self-signed or company-CA certificate that Zimbra's Java does not trust by itself)
+#     The server's domains (zmprov gad, alias domains included) are registered on PMG: PMG issues quarantine
+#     sign-ins only for addresses in these domains. --domains a.example,b.example sets the list explicitly.
 #
-#   Upgrade: run the same script of the new version on both hosts without --token.
+#   Upgrade: run the same script of the new version on both hosts without --token (re-syncs the domain list).
+#
+#   Domain added to Zimbra later: bash jt-zbr-pmg-install.sh --sync-domains   (Zimbra server; no download, no restart)
+#     A domain that another enrolled Zimbra server already has needs a token: printf '%s\n' <token> | ... --token -
 #
 #   Uninstall: bash jt-zbr-pmg-install.sh --uninstall [--purge]    (Zimbra servers first, then PMG)
 #     Zimbra: removes zimlet + extension and de-registers its key on PMG; PMG: removes the program.
-#     --purge also deletes configuration, keys and state (otherwise kept for a later re-install).
+#     --purge also deletes configuration, keys and state (otherwise kept for a later re-install);
+#     on PMG also the X-PMG-Spam-Info header action the installer added.
 #
 # Options (both):    --package <file>   use a local package instead of downloading
 #                    -h, --help
 # Options (Zimbra):  --yes              restart mailboxd without asking
 #                    --no-restart       do not restart mailboxd (do it later yourself)
 #                    --no-modern        Classic web client only: do not install the Modern web client zimlet
+#                    --domains <list>   domains to register on PMG (default: every domain of this Zimbra server)
+#                    --sync-domains     only re-send the domain list to PMG
 set -euo pipefail
 
 VERSION="@VERSION@"
@@ -35,25 +43,38 @@ PKG_URL="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/j
 say()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[33mWARNING:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+# a server answer, safe to print: control characters (terminal escapes) removed, at most 500 characters
+safe() { printf '%s' "$1" | tr -d '\000-\010\013-\037\177' | cut -c1-500; }
 # curl TLS options for PMG (sets CURL_TLS): nothing for a publicly trusted certificate; the saved trust anchor
 # for a company CA; for PMG's own self-signed certificate (anchor = that certificate, often without PMG's host
 # name in it) a pin of its public key — stricter than a name check, since only that exact key is accepted.
+# (sets CURL_CFG too: the same as curl -K lines, for client_post). The anchor is read as zimbra, whose file it is,
+# into a copy in root's private temporary directory: root never opens a path in the zimbra-owned directory.
 pmg_tls() {  # pmg_tls <anchor-file> <pmg-host>
-    CURL_TLS=()
-    [ -f "$1" ] || return 0
-    CURL_TLS=(--cacert "$1")
-    curl -s -m 10 "${CURL_TLS[@]}" -o /dev/null "https://$2:8006/" && return 0
+    CURL_TLS=(); CURL_CFG=""
+    [[ "$2" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] || die "PMG host name is not valid: $2"
+    zm "test -f $1" 2>/dev/null || return 0
+    local a="$RTMP/pmg-anchor.pem"
+    zm "cat $1" > "$a" 2>/dev/null || { rm -f "$a"; return 0; }
+    CURL_TLS=(--cacert "$a")
+    if curl -s -m 10 "${CURL_TLS[@]}" -o /dev/null "https://$2:8006/"; then
+        CURL_CFG="cacert = $(cq "$a")"
+        return 0
+    fi
     local pk
-    pk=$(openssl x509 -in "$1" -pubkey -noout 2>/dev/null | openssl pkey -pubin -outform der 2>/dev/null | openssl dgst -sha256 -binary | base64)
-    if [ -n "$pk" ] && curl -s -m 10 -k --pinnedpubkey "sha256//$pk" -o /dev/null "https://$2:8006/"; then
+    pk=$(openssl x509 -in "$a" -pubkey -noout 2>/dev/null | openssl pkey -pubin -outform der 2>/dev/null | openssl dgst -sha256 -binary | base64)
+    rm -f "$a"; CURL_TLS=()
+    if [[ "$pk" =~ ^[A-Za-z0-9+/=]{44}$ ]] && curl -s -m 10 -k --pinnedpubkey "sha256//$pk" -o /dev/null "https://$2:8006/"; then
         CURL_TLS=(-k --pinnedpubkey "sha256//$pk")
+        CURL_CFG="insecure
+pinnedpubkey = \"sha256//$pk\""
     fi
     return 0
 }
-usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 ZIMBRA_IPS=""; CLIENTS=""; QURL=""; PMG_HOST=""; TOKEN=""; COS_LIST=(); ALL_COS=0; YES=0; NO_RESTART=0; NO_MODERN=0; PACKAGE=""
-UNINSTALL=0; PURGE=0; NO_HEADER=0; PMG_FP=""
+UNINSTALL=0; PURGE=0; NO_HEADER=0; PMG_FP=""; DOMAINS_OPT=""; SYNC_ONLY=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --zimbra)     ZIMBRA_IPS="${2:?}"; shift 2 ;;
@@ -61,6 +82,8 @@ while [ $# -gt 0 ]; do
         --url)        QURL="${2:?}"; shift 2 ;;
         --pmg)        PMG_HOST="${2:?}"; shift 2 ;;
         --token)      TOKEN="${2:?}"; shift 2 ;;
+        --domains)    DOMAINS_OPT="${2:?}"; shift 2 ;;
+        --sync-domains) SYNC_ONLY=1; shift ;;
         --pmg-fp)     PMG_FP="${2:?}"; shift 2 ;;
         --cos)        COS_LIST+=("${2:?}"); shift 2 ;;
         --all-cos)    ALL_COS=1; shift ;;
@@ -83,21 +106,43 @@ valid() { [[ "$2" =~ $3 ]] || die "$1: invalid value '$2'"; }
 [ -z "$QURL" ] || valid --url "$QURL" '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?$'
 [ -z "$PMG_HOST" ] || valid --pmg "$PMG_HOST" '^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$'
 for c in "${COS_LIST[@]}"; do valid --cos "$c" '^[A-Za-z0-9._-]{1,64}$'; done
-# --token - : read the one-time token from standard input, so it never shows in the process list
-if [ "$TOKEN" = "-" ]; then read -r TOKEN || true; fi
-[ -z "$TOKEN" ] || valid --token "$TOKEN" '^[0-9a-f]{40}$'
+[ -z "$DOMAINS_OPT" ] || valid --domains "$DOMAINS_OPT" '^[A-Za-z0-9.-]+(,[A-Za-z0-9.-]+)*$'
+# The one-time token is read from standard input only (--token -): a value on the command line would show in the
+# process list and the shell history.
+if [ -n "$TOKEN" ]; then
+    [ "$TOKEN" = "-" ] || die "--token takes the token on standard input only: printf '%s\n' <token> | bash $0 ... --token -"
+    read -r TOKEN || true
+    [ -n "$TOKEN" ] || die "--token -: no token on standard input"
+    valid --token "$TOKEN" '^[0-9a-f]{40}$'
+fi
 
-# POST to the PMG API with this server's client key. The key password and the request body go through 0600 files,
-# never through command-line arguments (other local users can read those in the process list).
+# curl configuration line (curl -K): value in double quotes with \ and " escaped, no line breaks
+cq() { local v="$1"; [[ "$v" != *$'\n'* && "$v" != *$'\r'* ]] || die "line break in a curl option"; v=${v//\\/\\\\}; v=${v//\"/\\\"}; printf '"%s"' "$v"; }
+
+# POST to the PMG API with this server's client key, as root. Secrets (key password, one-time token) never reach a
+# zimbra process: the key file and its password are read as zimbra (their owner) into root's private temporary
+# directory (0700), the password must have the exact format the key was created with, every curl option value is
+# quoted (cq), and curl reads its options and the body from files there, never from command-line arguments.
 client_post() {  # client_post <url> <json> → prints the response body
-    local t; t=$(umask 077; mktemp -d)
-    printf 'cert-type = "P12"\ncert = "%s:%s"\n' "$D/client.p12" "$(su - zimbra -c "cat $D/client.p12.pass")" > "$t/curl.conf"
-    printf '%s' "$2" > "$t/body"
-    curl -s -m 15 "${CURL_TLS[@]}" -K "$t/curl.conf" -H 'Content-Type: application/json' --data-binary @"$t/body" "$1" || true
-    rm -rf "$t"
+    local pass
+    pass=$(zm "cat $D/client.p12.pass" 2>/dev/null) || true
+    # created by this installer / the extension as 24 random bytes in hex; anything else was tampered with
+    [[ "$pass" =~ ^[0-9a-f]{48}$ ]] || die "$D/client.p12.pass is not in the expected format (48 hex digits) - check the server"
+    [[ "$1" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9._~/-]*$ ]] || die "unexpected PMG API URL: $1"
+    zm "cat $D/client.p12" > "$RTMP/client.p12" 2>/dev/null && [ -s "$RTMP/client.p12" ] || die "cannot read $D/client.p12"
+    printf '%s\n' "silent" "max-time = 15" "url = $(cq "$1")" 'cert-type = "P12"' "cert = $(cq "$RTMP/client.p12:$pass")" \
+        'header = "Content-Type: application/json"' "${CURL_CFG}" > "$RTMP/curl.conf"
+    printf '%s' "$2" > "$RTMP/body"
+    "$CURL_BIN" -K "$RTMP/curl.conf" --data-binary @"$RTMP/body" 2>/dev/null || true
+    rm -f "$RTMP/curl.conf" "$RTMP/body" "$RTMP/client.p12"
 }
 
 [ "$(id -u)" -eq 0 ] || die "run as root"
+# root's private temporary directory (key copy, curl options, trust anchor); removed on exit
+RTMP=$(umask 077; mktemp -d /tmp/jt-zbr-pmg-root.XXXXXX); chmod 0700 "$RTMP"
+trap 'rm -rf "$RTMP"' EXIT
+CURL_BIN=$(command -v curl) || die "curl is not installed"
+[[ "$CURL_BIN" =~ ^/(usr/)?(local/)?bin/curl$ ]] || die "unexpected curl: $CURL_BIN"
 if [ -d /etc/pmg ] && command -v pmgversion >/dev/null 2>&1; then MODE=pmg
 elif [ -x /opt/zimbra/bin/zmcontrol ]; then MODE=zimbra
 else die "this is neither a Proxmox Mail Gateway host nor a Zimbra server"; fi
@@ -114,46 +159,125 @@ restart_mailboxd() {   # restart_mailboxd <reason>
     else warn "restart mailboxd later ($1):  su - zimbra -c 'zmmailboxdctl restart'"; fi
 }
 
+# ---------------------------------------------------------------- Zimbra helpers
+ZB=/opt/zimbra
+D=$ZB/conf/jt-zbr-pmg
+EXT=$ZB/lib/ext/jt-zbr-pmg
+KT=$ZB/common/lib/jvm/java/bin/keytool
+zm() { su - zimbra -c "$*"; }
+zmw() { su - zimbra -c "umask 027; cat > $1"; }   # zmw <file> < data: write a file as zimbra
+HOST_RE='^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$'
+DOMAIN_RE='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$'
+# zmhostname comes from localconfig (zimbra-writable): only a plain host name is used anywhere
+zhost() { local h; h=$(zm zmhostname 2>/dev/null | tail -1); [[ "$h" =~ $HOST_RE ]] || die "zmhostname returned an unexpected value"; printf '%s' "$h"; }
+
+# Settings from $D/config.properties (zimbra-writable: read as zimbra, every value checked) → API, NAME, PMGH
+read_zconf() {
+    API=$(zm "sed -n 's#^pmg\\.api\\.url=##p' $D/config.properties" | head -1)
+    NAME=$(zm "sed -n 's#^client\\.name=##p' $D/config.properties" | head -1)
+    [[ "$API" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9._~/-]*$ ]] || die "pmg.api.url in $D/config.properties is not a plain https URL"
+    [[ "$NAME" =~ ^[A-Za-z0-9.-]{1,253}$ ]] || die "client.name in $D/config.properties is not a host name"
+    PMGH=$(printf '%s' "$API" | sed -E 's#https://([^:/]+).*#\1#')
+    [[ "$PMGH" =~ $HOST_RE ]] || die "pmg.api.url in $D/config.properties does not name a host"
+}
+
+# The domains of this Zimbra server (--domains, else every domain incl. alias domains: zmprov -l gad) → DOMAINS
+zimbra_domains() {
+    local src d; DOMAINS=()
+    if [ -n "$DOMAINS_OPT" ]; then src=$(printf '%s' "$DOMAINS_OPT" | tr ',' '\n')
+    else src=$(zm "zmprov -l gad" 2>/dev/null) || die "cannot list the domains (zmprov -l gad)"; fi
+    while IFS= read -r d; do
+        d=$(printf '%s' "$d" | tr 'A-Z' 'a-z')
+        [ -z "$d" ] && continue
+        if [[ "$d" =~ $DOMAIN_RE ]] && [ ${#d} -le 253 ]; then DOMAINS+=("$d")
+        elif [ -n "$DOMAINS_OPT" ]; then die "--domains: invalid domain '$d'"
+        else warn "skipping a domain with an unusual name: $(printf '%q' "$d")"; fi
+    done <<< "$src"
+    [ ${#DOMAINS[@]} -gt 0 ] || die "no domain to register on PMG (check zmprov -l gad, or use --domains)"
+}
+json_domains() { local IFS=,; local q=("${DOMAINS[@]/#/\"}"); q=("${q[@]/%/\"}"); printf '[%s]' "${q[*]}"; }
+
+# Send this server's domain list to PMG (mutual TLS with the client key). Needs API / CURL_CFG / DOMAINS.
+sync_domains() {
+    local body R
+    body="{\"domains\":$(json_domains)${TOKEN:+,\"token\":\"$TOKEN\"}}"
+    R=$(client_post "$API/domains" "$body")
+    case "$R" in
+        *'"ok":true'*)
+            python3 -I -c 'import json, sys
+safe = lambda v: "".join(c for c in str(v) if c.isprintable())[:200]   # server text: no terminal escapes
+r = json.loads(sys.stdin.read())
+d, ref = [safe(x) for x in r.get("domains") or []], r.get("refused") or []
+print("\033[1m==>\033[0m Domain list on PMG: %d domain(s): %s" % (len(d), ", ".join(d[:10]) + (", ..." if len(d) > 10 else "")))
+for x in ref:
+    print("\033[33mWARNING:\033[0m not added: %s (%s) - if this server really hosts it: on PMG run jt-zbr-pmg token, then: printf \"%%s\\n\" <token> | bash jt-zbr-pmg-install.sh --sync-domains --token -" % (safe(x.get("domain")), safe(x.get("reason"))), file=sys.stderr)' <<< "$R" ;;
+        *'"error":"not found"'*) warn "the PMG component is older than 1.0 (no domain lists): upgrade PMG first, then run: bash $0 --sync-domains" ;;
+        *'token required'*) warn "PMG accepts domain list changes only with a token (domain_sync = token): on PMG run jt-zbr-pmg token, then: printf '%s\\n' <token> | bash $0 --sync-domains --token -" ;;
+        *'bad token'*) die "PMG refused the token (invalid, used or expired): get a new one with jt-zbr-pmg token" ;;
+        "") warn "could not reach $API to sync the domain list" ;;
+        *) warn "PMG refused the domain list: $(safe "$R")" ;;
+    esac
+}
+
 # ---------------------------------------------------------------- uninstall
 if [ "$UNINSTALL" = 1 ]; then
     if [ "$MODE" = pmg ]; then
         say "Removing jt-zbr-pmg from $(hostname -f)"
-        systemctl disable --now jt-zbr-pmg.socket >/dev/null 2>&1 || true
-        rm -f /usr/local/sbin/jt-zbr-pmg /etc/systemd/system/jt-zbr-pmg.socket /etc/systemd/system/jt-zbr-pmg@.service
+        if [ "$PURGE" = 1 ] && [ -x /usr/local/sbin/jt-zbr-pmg ]; then
+            /usr/local/sbin/jt-zbr-pmg remove-header 2>&1 | sed 's/^/    /' || warn "could not remove the X-PMG-Spam-Info header action (PMG GUI → Mail Filter → Actions)"
+        fi
+        systemctl disable --now jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket jt-zbr-pmg.socket >/dev/null 2>&1 || true
+        rm -f /usr/local/sbin/jt-zbr-pmg /etc/systemd/system/jt-zbr-pmg.socket /etc/systemd/system/jt-zbr-pmg@.service \
+              /etc/systemd/system/jt-zbr-pmg-sso.socket /etc/systemd/system/jt-zbr-pmg-api.socket \
+              /etc/systemd/system/jt-zbr-pmg-sso@.service /etc/systemd/system/jt-zbr-pmg-api@.service /etc/systemd/system/jt-zbr-pmg.slice
+        rm -rf /etc/systemd/system/jt-zbr-pmg-sso.socket.d /etc/systemd/system/jt-zbr-pmg-api.socket.d
         systemctl daemon-reload
         rm -rf /run/jt-zbr-pmg
-        if [ "$PURGE" = 1 ]; then rm -rf /etc/jt-zbr-pmg /var/lib/jt-zbr-pmg; say "Configuration and enrolled keys deleted"
-        else say "Kept /etc/jt-zbr-pmg and /var/lib/jt-zbr-pmg (use --purge to delete them)"; fi
-        say "Done. PMG itself is unchanged; open PMG sessions in browsers simply expire."
+        if [ "$PURGE" = 1 ]; then rm -rf /etc/jt-zbr-pmg /var/lib/jt-zbr-pmg; say "Configuration, enrolled keys and domain lists deleted"
+        else
+            say "Kept /etc/jt-zbr-pmg and /var/lib/jt-zbr-pmg (pinned Zimbra keys, domain lists) and the X-PMG-Spam-Info header action"
+            say "  (--uninstall --purge deletes them too)"
+        fi
+        say "Done. PMG itself is unchanged otherwise; open PMG sessions in browsers simply expire."
     else
-        D=/opt/zimbra/conf/jt-zbr-pmg
-        say "Removing jt-zbr-pmg from $(su - zimbra -c zmhostname)"
-        if [ -f "$D/client.p12" ] && [ -f "$D/config.properties" ]; then
-            API=$(su - zimbra -c "sed -n 's#^pmg\.api\.url=##p' $D/config.properties")
-            pmg_tls "$D/pmg-ca.pem" "$(echo "$API" | sed -E 's#https://([^:/]+).*#\1#')"   # self-signed / company-CA PMG
+        say "Removing jt-zbr-pmg from $(zhost)"
+        if zm "test -f $D/client.p12 && test -f $D/config.properties" 2>/dev/null; then
+            read_zconf
+            pmg_tls "$D/pmg-ca.pem" "$PMGH"   # self-signed / company-CA PMG
             R=$(client_post "$API/unenroll" '{}')
             case "$R" in *'"ok":true'*) say "De-registered this server's key on PMG" ;;
-                *) warn "could not de-register on PMG ($R) — on the PMG host run: jt-zbr-pmg revoke $(sed -n 's#^client\.name=##p' "$D/config.properties")" ;; esac
+                *) warn "could not de-register on PMG ($(safe "$R")) — on the PMG host run: jt-zbr-pmg revoke $NAME" ;; esac
         fi
-        su - zimbra -c "zmzimletctl undeploy jt_zbr_pmg" >/dev/null 2>&1 && say "Zimlet removed (from every COS)" || true
-        su - zimbra -c "zmzimletctl listZimlets" 2>/dev/null | grep -qw jt_zbr_pmg_modern && \
-            { su - zimbra -c "zmzimletctl undeploy jt_zbr_pmg_modern" >/dev/null 2>&1 && say "Modern web client zimlet removed" || true; }
-        su - zimbra -c "zmprov fc zimlet" >/dev/null 2>&1 || true
-        if [ -d /opt/zimbra/lib/ext/jt-zbr-pmg ]; then
-            rm -rf /opt/zimbra/lib/ext/jt-zbr-pmg
+        zm "zmzimletctl undeploy jt_zbr_pmg" >/dev/null 2>&1 && say "Zimlet removed (from every COS)" || true
+        zm "zmzimletctl listZimlets" 2>/dev/null | grep -qw jt_zbr_pmg_modern && \
+            { zm "zmzimletctl undeploy jt_zbr_pmg_modern" >/dev/null 2>&1 && say "Modern web client zimlet removed" || true; }
+        zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+        if [ -d "$EXT" ]; then
+            rm -rf "$EXT"
             say "Extension removed"
             restart_mailboxd "to unload the extension"
         fi
-        if [ "$PURGE" = 1 ]; then su - zimbra -c "rm -rf $D"; say "Configuration and client key deleted"
+        if [ "$PURGE" = 1 ]; then zm "rm -rf $D"; say "Configuration and client key deleted"
         else say "Kept $D (use --purge to delete it)"; fi
         say "Done. Users no longer see the \"Proxmox MG\" tab after reloading the web client."
     fi
     exit 0
 fi
 
+# ---------------------------------------------------------------- --sync-domains (Zimbra server; no download)
+if [ "$SYNC_ONLY" = 1 ]; then
+    [ "$MODE" = zimbra ] || die "--sync-domains runs on the Zimbra server"
+    zm "test -f $D/client.p12 && test -f $D/config.properties" 2>/dev/null || die "jt-zbr-pmg is not installed on this server"
+    read_zconf
+    pmg_tls "$D/pmg-ca.pem" "$PMGH"
+    zimbra_domains
+    sync_domains
+    exit 0
+fi
+
 # ---------------------------------------------------------------- package
 WORK=$(mktemp -d /tmp/jt-zbr-pmg-install.XXXXXX)
-trap 'rm -rf "$WORK"' EXIT
+trap 'rm -rf "$WORK" "$RTMP"' EXIT
 chmod 755 "$WORK"
 if [ -z "$PACKAGE" ]; then
     say "Downloading jt-zbr-pmg $VERSION"
@@ -174,7 +298,15 @@ chmod -R a+rX "$PKG"
 if [ "$MODE" = pmg ]; then
     say "Proxmox Mail Gateway: $(hostname -f)"
     install -m 0755 -o root -g root "$PKG/pmg/jt-zbr-pmg" /usr/local/sbin/jt-zbr-pmg
-    install -m 0644 "$PKG/pmg/jt-zbr-pmg.socket" "$PKG/pmg/jt-zbr-pmg@.service" /etc/systemd/system/
+    # 1.0: one socket per port (8007 sign-in, 8008 API), each with its own address filter, in a resource-limited slice
+    if [ -f /etc/systemd/system/jt-zbr-pmg.socket ]; then
+        systemctl disable --now jt-zbr-pmg.socket >/dev/null 2>&1 || true
+        rm -f /etc/systemd/system/jt-zbr-pmg.socket /etc/systemd/system/jt-zbr-pmg@.service
+        say "Replaced the shared socket of earlier versions by jt-zbr-pmg-sso.socket (8007) and jt-zbr-pmg-api.socket (8008)"
+    fi
+    install -m 0644 "$PKG/pmg/jt-zbr-pmg-sso.socket" "$PKG/pmg/jt-zbr-pmg-api.socket" "$PKG/pmg/jt-zbr-pmg.slice" /etc/systemd/system/
+    install -m 0644 "$PKG/pmg/jt-zbr-pmg@.service" /etc/systemd/system/jt-zbr-pmg-sso@.service
+    install -m 0644 "$PKG/pmg/jt-zbr-pmg@.service" /etc/systemd/system/jt-zbr-pmg-api@.service
     install -d -m 0755 /etc/jt-zbr-pmg
     install -d -m 0700 /var/lib/jt-zbr-pmg
     CONF=/etc/jt-zbr-pmg/jt-zbr-pmg.conf
@@ -202,10 +334,11 @@ if [ "$MODE" = pmg ]; then
         done
         setkey api_allow "$cur"
     fi
+    /usr/local/sbin/jt-zbr-pmg apply-allow --no-restart | sed 's/^/    /'   # allow lists → systemd address filters
     systemctl daemon-reload
-    systemctl enable --now jt-zbr-pmg.socket >/dev/null 2>&1
-    systemctl restart jt-zbr-pmg.socket
-    say "Installed jt-zbr-pmg $VERSION ($(systemctl is-active jt-zbr-pmg.socket), ports 8007/8008)"
+    systemctl enable jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket >/dev/null 2>&1
+    systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
+    say "Installed jt-zbr-pmg $VERSION (sockets $(systemctl is-active jt-zbr-pmg-sso.socket)/$(systemctl is-active jt-zbr-pmg-api.socket), ports 8007/8008)"
     echo "    api_allow    = $(getkey api_allow)"
     echo "    sso_allow    = $(getkey sso_allow)"
     echo "    redirect_url = $(getkey redirect_url)"
@@ -229,6 +362,8 @@ if [ "$MODE" = pmg ]; then
             echo "    printf '%s\\n' $T | bash jt-zbr-pmg-install.sh --pmg $(hostname -f) --token - --pmg-fp $FP --all-cos"
         done
         echo
+        echo "    (it registers the Zimbra server's mail domains on PMG: PMG signs in users of those domains only;"
+        echo "     --domains a.example,b.example to choose them; after adding a domain to Zimbra: --sync-domains)"
         echo "    (use --cos <name> instead of --all-cos to start with selected users;"
         echo "     a Zimbra server added later: add it with --zimbra <ip> again, or get a token with: jt-zbr-pmg token)"
     fi
@@ -236,13 +371,8 @@ if [ "$MODE" = pmg ]; then
 fi
 
 # ================================================================ Zimbra server
-ZB=/opt/zimbra
-D=$ZB/conf/jt-zbr-pmg
-EXT=$ZB/lib/ext/jt-zbr-pmg
-KT=$ZB/common/lib/jvm/java/bin/keytool
-zm() { su - zimbra -c "$*"; }
-zmw() { su - zimbra -c "umask 027; cat > $1"; }   # zmw <file> < data: write a file as zimbra
-say "Zimbra server: $(zm zmhostname)"
+ZHOST=$(zhost)
+say "Zimbra server: $ZHOST"
 # $D is inside a directory owned by zimbra: never follow a planted symlink, and write there only as zimbra (a check
 # followed by a write as root could be raced by a symlink swap). The extension directory is root's, like Zimbra's own.
 for p in "$D" "$EXT"; do [ -L "$p" ] && die "$p is a symbolic link - refusing to continue (check the server)"; done
@@ -253,18 +383,15 @@ install -d -o root -g root -m 0755 "$EXT"
 CFG=$D/config.properties
 if [ ! -f "$CFG" ]; then
     [ -n "$PMG_HOST" ] || die "first installation: --pmg <pmg-host> is required"
-    sed -e "s#pmg\.example\.com#$PMG_HOST#g" -e "s#^client\.name=.*#client.name=$(zm zmhostname)#" \
+    sed -e "s#pmg\.example\.com#$PMG_HOST#g" -e "s#^client\.name=.*#client.name=$ZHOST#" \
         "$PKG/zimbra/config.properties" | zmw "$CFG" || die "could not write $CFG"
     zm "chmod 0640 $CFG"
 elif [ -n "$PMG_HOST" ]; then
     zm "cp -p $CFG $CFG.bak-$(date +%Y%m%d-%H%M%S)"
     zm "sed -i -E 's#^(pmg\\.api\\.url|pmg\\.rest\\.url|sso\\.baseUrl)=https://[^:/]+#\\1=https://$PMG_HOST#' $CFG"
 fi
-API=$(zm "sed -n 's#^pmg\\.api\\.url=##p' $CFG")
-NAME=$(zm "sed -n 's#^client\\.name=##p' $CFG")
-[[ "$NAME" =~ ^[A-Za-z0-9.-]{1,253}$ ]] || die "client.name in $CFG is not a host name"
-PMGH=$(echo "$API" | sed -E 's#https://([^:/]+).*#\1#')
-[[ "$PMGH" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] || die "pmg.api.url in $CFG does not name a host"
+read_zconf
+zimbra_domains
 
 # --- trust in PMG's certificate
 # Public CA (e.g. Let's Encrypt via PMG's ACME): nothing to do. Self-signed or company CA: the PMG installer
@@ -309,16 +436,19 @@ api() {  # api <path> <json> → prints the response body
     client_post "$API$1" "$2"
 }
 
-# --- enrolment on PMG
+# --- enrolment on PMG, with this server's domain list (PMG signs users in only for these domains)
 R=$(api /ticket '{"email":"probe@jt-zbr-pmg.invalid"}')
 case "$R" in
     *"client not enrolled"*)
-        [ -n "$TOKEN" ] || die "this server is not enrolled on PMG yet: on the PMG host run 'jt-zbr-pmg token' and re-run with --token <token>"
-        R=$(api /enroll "{\"token\":\"$TOKEN\",\"name\":\"$NAME\"}")
-        case "$R" in *'"ok":true'*) say "Enrolled $NAME on PMG" ;; *) die "enrolment refused: $R" ;; esac ;;
-    *"domain not allowed"*|*"unknown user"*|*"bad email"*) say "Already enrolled on PMG" ;;
+        [ -n "$TOKEN" ] || die "this server is not enrolled on PMG yet: on the PMG host run 'jt-zbr-pmg token' and re-run with: printf '%s\n' <token> | bash $0 ... --token -"
+        R=$(api /enroll "{\"token\":\"$TOKEN\",\"name\":\"$NAME\",\"domains\":$(json_domains)}")
+        case "$R" in *'"ok":true'*) say "Enrolled $NAME on PMG (${#DOMAINS[@]} domain(s): $(IFS=,; d="${DOMAINS[*]:0:10}"; echo "${d//,/, }")${DOMAINS[10]:+, ...})" ;;
+            *) die "enrolment refused: $(safe "$R")" ;; esac ;;
+    *"domain not allowed"*|*"unknown user"*|*"bad email"*)
+        say "Already enrolled on PMG"
+        sync_domains ;;   # every install / upgrade re-sends the list (domains added to Zimbra since then)
     "") die "cannot reach $API — is this server's address in api_allow on PMG, and port 8008 open?" ;;
-    *) die "unexpected answer from PMG: $R" ;;
+    *) die "unexpected answer from PMG: $(safe "$R")" ;;
 esac
 
 # --- extension (replaced — and mailboxd restarted — only when the extension version changes)

@@ -46,7 +46,9 @@ zimlet(function (context) {
 	var SSO_URL_RE = /^https:\/\/[A-Za-z0-9.\-]+(:\d+)?\/sso\?c=[0-9a-f]{64}$/;
 	var ROUTE = 'jt-zbr-pmg';
 	var VERSION = '__VERSION__';   // from ../VERSION at build time
-	var HDR_INFO = 'X-PMG-Spam-Info', HDR_SPAM = 'X-SPAM-LEVEL', HDR_SPF = 'Received-SPF';
+	var HDR_INFO = 'X-PMG-Spam-Info', HDR_SPAM = 'X-SPAM-LEVEL', HDR_SPF = 'Received-SPF', HDR_RCVD = 'Received';
+	var MAX_INFO = 8192, MAX_RCVD = 2048;               // longer headers are cut before any regular expression sees them
+	var LOGOUT_URL_RE = /^https:\/\/[A-Za-z0-9.\-]+(:\d+)?\/logout$/;
 	var LEVEL_MARK = 3, LEVEL_SPAM = 5;               // PMG default rules "Mark Spam" / "Quarantine" levels
 	var SENDER_RE = /^(\*|[a-z0-9._%+\-]{1,64})@[a-z0-9\-]+(\.[a-z0-9\-]+)+$/;
 	var BADGE_FIRST_MS = 8000, BADGE_POLL_MS = 10 * 60 * 1000, DEFAULT_SEEN_AGE = 7 * 86400;
@@ -148,12 +150,37 @@ zimlet(function (context) {
 		}, function () { return { status: 0, data: null }; });
 	}
 
+	// From the extension, once: the addresses PMG delivers mail from (the verdict bar only for mail that came through
+	// PMG) and PMG's sign-out URL. On failure: no addresses (no bar), no sign-out.
+	var infoPromise = null;
+	function info() {
+		if (!infoPromise) {
+			infoPromise = api({ action: 'info' }).then(function (r) {
+				var d = r.status === 200 && r.data ? r.data : {};
+				return {
+					relays: Array.isArray(d.relays) ? d.relays.filter(function (ip) { return typeof ip === 'string' && /^[0-9a-f.:]{2,45}$/i.test(ip); }) : [],
+					hosts: Array.isArray(d.hosts) ? d.hosts.filter(function (n) { return typeof n === 'string' && /^[a-z0-9.\-]{1,253}$/.test(n); }) : [],
+					zrelays: Array.isArray(d.zrelays) ? d.zrelays.filter(function (ip) { return typeof ip === 'string' && /^[0-9a-f.:]{2,45}$/i.test(ip); }) : [],
+					ports: Array.isArray(d.amavisPorts) && d.amavisPorts.length ? d.amavisPorts.filter(function (x) { return typeof x === 'string' && /^[0-9]{1,5}$/.test(x); }) : null,
+					logout: typeof d.logout === 'string' && LOGOUT_URL_RE.test(d.logout) ? d.logout : ''
+				};
+			});
+		}
+		return infoPromise;
+	}
+
+	// A header value only if the header is there exactly once (a second copy means someone else wrote one).
+	function once(v) {
+		if (Array.isArray(v)) { return v.length === 1 && typeof v[0] === 'string' ? v[0] : null; }
+		return typeof v === 'string' ? v : null;
+	}
+
 	// The PMG headers of one message (the Modern client does not load them): SOAP GetMsg with just these headers.
 	var headerCache = {};
 	function pmgHeaders(id) {
 		if (headerCache[id]) { return Promise.resolve(headerCache[id]); }
 		var req = { Header: { context: { _jsns: 'urn:zimbra', csrfToken: csrf() || undefined } },
-			Body: { GetMsgRequest: { _jsns: 'urn:zimbraMail', m: { id: id, max: 1, header: [{ n: HDR_INFO }, { n: HDR_SPAM }, { n: HDR_SPF }] } } } };
+			Body: { GetMsgRequest: { _jsns: 'urn:zimbraMail', m: { id: id, max: 1, header: [{ n: HDR_INFO }, { n: HDR_SPAM }, { n: HDR_SPF }, { n: HDR_RCVD }] } } } };
 		return fetch(SOAP, {
 			method: 'POST', credentials: 'same-origin',
 			headers: { 'Content-Type': 'application/json', 'X-Zimbra-Csrf-Token': csrf() },
@@ -162,10 +189,13 @@ zimlet(function (context) {
 			var m = j && j.Body && j.Body.GetMsgResponse && j.Body.GetMsgResponse.m && j.Body.GetMsgResponse.m[0];
 			var a = {};
 			((m && m._attrs) ? Object.keys(m._attrs) : []).forEach(function (k) { a[k] = m._attrs[k]; });
-			var res = { spam: pickInfo(a[HDR_INFO], a[HDR_SPAM]), spf: a[HDR_SPF] || null };
-			headerCache[id] = res;
-			return res;
-		}, function () { return { spam: null, spf: null }; });
+			var res = { spam: pickInfo(a[HDR_INFO], a[HDR_SPAM]), spf: once(a[HDR_SPF]), rcvd: a[HDR_RCVD] || [] };
+			return info().then(function (inf) {
+				res.via = viaPmg(res.rcvd, inf.relays, inf.hosts, { zrelays: inf.zrelays, ports: inf.ports });   // came through PMG: else the headers were written by someone else
+				headerCache[id] = res;
+				return res;
+			});
+		}, function () { return { spam: null, spf: null, via: false }; });
 	}
 
 	// The delivery path: every Received header of one message, loaded only when the user asks for it.
@@ -189,33 +219,81 @@ zimlet(function (context) {
 		var hops = [];
 		var cut = function (s) { s = String(s || ''); return s.length > 200 ? s.slice(0, 200) + '...' : s; };
 		for (var i = 0; i < list.length && hops.length < 40; i++) {
-			var v = String(list[i] || '').replace(/\s+/g, ' ').trim();
+			var v = String(list[i] || '').slice(0, MAX_RCVD).replace(/\s+/g, ' ').trim();
 			if (!v) { continue; }
 			var semi = v.lastIndexOf(';');
 			var head = semi >= 0 ? v.slice(0, semi) : v;
 			var date = semi >= 0 ? v.slice(semi + 1).trim() : '';
 			var hop = { 'from': '', 'rdns': '', 'ip': '', 'by': '', 'with': '', 'date': date, 'time': NaN, 'local': false };
-			var fm = /^from\s+(\S+)(?:\s+\(([^)]*)\))?(?:\s+\(([^)]*)\))?/i.exec(head);
+			var fm = /^from (\S{1,300})(?: \(([^)]{0,600})\))?(?: \(([^)]{0,600})\))?/i.exec(head);
 			if (fm) {
 				hop.from = fm[1];
 				var paren = (fm[2] || '') + ' ' + (fm[3] || '');
-				var ipm = /\[(?:IPv6:)?([0-9A-Fa-f:.]+)\]/.exec(paren) || /(?:^|\s)\(?((?:\d{1,3}\.){3}\d{1,3})\)?(?:\s|$)/.exec(paren);
+				var ipm = /\[(?:IPv6:)?([0-9A-Fa-f:.]{2,45})\]/.exec(paren) || /(?:^| )\(?((?:\d{1,3}\.){3}\d{1,3})\)?(?: |$)/.exec(paren);
 				if (ipm) { hop.ip = ipm[1]; }
-				var rd = /([A-Za-z0-9][A-Za-z0-9.\-]*)\s+\[/.exec(paren);
+				var rd = /(?:^| )([A-Za-z0-9][A-Za-z0-9.\-]{0,252}) \[/.exec(paren);   // bounded: no quadratic scan
 				if (rd && rd[1] !== hop.from) { hop.rdns = rd[1]; }
 			}
 			var outer = head, prev = null;
 			for (var r = 0; r < 5 && outer !== prev; r++) { prev = outer; outer = outer.replace(/\([^()]*\)/g, ' '); }
-			var bm = /(?:^|\s)by\s+(\S+)/i.exec(outer);
+			var bm = /(?:^| )by (\S{1,300})/i.exec(outer);
 			if (bm) { hop.by = bm[1]; }
-			var wm = /(?:^|\s)with\s+(\S+)/i.exec(outer);
+			var wm = /(?:^| )with (\S{1,64})/i.exec(outer);
 			if (wm) { hop['with'] = wm[1]; }
-			hop.time = date ? Date.parse(date.replace(/\s*\([^)]*\)\s*$/, '')) : NaN;
+			hop.time = date ? Date.parse(date.slice(0, 120).replace(/ ?\([^)]{0,80}\) ?$/, '')) : NaN;
 			hop.local = /^(127\.|::1$)/.test(hop.ip) || (!hop.ip && /^localhost\b/i.test(hop.from));
 			Object.keys(hop).forEach(function (k) { if (typeof hop[k] === 'string') { hop[k] = cut(hop[k]); } });
 			hops.push(hop);
 		}
 		return hops.reverse();
+	}
+
+	/* Did the message really come through PMG? Same rules as the Classic zimlet (jt_zbr_pmg_path.js, viaPmg): this
+	   server's LMTP hop on top; then segments of Zimbra MTA hops (Postfix from 127.x by a Zimbra host; amavis
+	   "by localhost (<Zimbra host> [127.0.0.1]) (amavis, port N)" with N in ports, each once per segment); the hop
+	   that brought the mail in must sit right below the inbound amavis port (ports[0]) or right at the segment start:
+	   from PMG to a Zimbra host (done), or from a trusted upstream Zimbra MTA (zrelays; its own segment follows). */
+	var AMAVIS_PORTS = ['10026', '10032'], MAX_UPSTREAM = 2;
+	function normIp(ip) { return String(ip || '').toLowerCase().replace(/^ipv6:/, '').replace(/^::ffff:(\d)/, '$1'); }
+	function viaPmg(list, relays, hosts, opts) {
+		opts = opts || {};
+		if (!list || !relays || !relays.length || !hosts || !hosts.length) { return false; }
+		var setOf = function (a, f) { var o = {}; (a || []).forEach(function (x) { o[f(x)] = true; }); return o; };
+		var pmgSet = setOf(relays, normIp), up = setOf(opts.zrelays, normIp);
+		var zh = setOf(hosts, function (n) { return String(n).toLowerCase(); });
+		var ports = opts.ports && opts.ports.length ? opts.ports : AMAVIS_PORTS;
+		var okPort = setOf(ports, String), inPort = String(ports[0]);
+		list = Array.isArray(list) ? list : [list];
+		function hop(i) {
+			var raw = String(list[i] || '').slice(0, MAX_RCVD).replace(/\s+/g, ' ');
+			var x = parseReceived([raw])[0];
+			if (!x) { return null; }
+			x.ip = normIp(x.ip); x.byLc = String(x.by || '').toLowerCase(); x.loop = /^(127\.|::1$)/.test(x.ip);
+			x.amavis = /\(amavis/i.test(raw);
+			var am = /\bby localhost \(([A-Za-z0-9.\-]{1,253}) \[(?:127\.0\.0\.1|::1)\]\) \(amavis(?:d-new)?, port (\d{1,5})\)/i.exec(raw);
+			x.amavisPort = am && x.loop && x.byLc === 'localhost' && zh[am[1].toLowerCase()] ? am[2] : null;
+			return x;
+		}
+		var top = hop(0);
+		if (!top || !/^LMTP$/i.test(top['with']) || !zh[top.byLc]) { return false; }
+		var used = {}, prev = 'start', upstream = 0;
+		for (var i = 1; i < list.length && i < 24; i++) {
+			var x = hop(i);
+			if (!x || !x.ip) { return false; }
+			var inbound = prev === 'start' || prev === 'am' + inPort;
+			if (pmgSet[x.ip]) { return inbound && !!zh[x.byLc]; }
+			if (up[x.ip]) {
+				if (!inbound || !zh[x.byLc] || ++upstream > MAX_UPSTREAM) { return false; }
+				used = {}; prev = 'start'; continue;
+			}
+			if (x.amavis) {
+				if (!x.amavisPort || !okPort[x.amavisPort] || used[x.amavisPort]) { return false; }
+				used[x.amavisPort] = true; prev = 'am' + x.amavisPort; continue;
+			}
+			if (x.loop && zh[x.byLc]) { prev = 'pf'; continue; }
+			return false;
+		}
+		return false;
 	}
 
 	function pathDelay(prev, hop) {
@@ -273,19 +351,36 @@ zimlet(function (context) {
 	/* ---- parsing (same as the Classic zimlet) ---------------------------------------------------------------- */
 	// PMG's text, from X-PMG-Spam-Info or else X-SPAM-LEVEL — only PMG's format (amavis' X-Spam-Level is "***").
 	function pickInfo(info, level) {
-		var re = /results:\s*-?\d/i;
-		return (info && re.test(info)) ? info : (level && re.test(level)) ? level : null;
+		var re = /results: {0,20}-?\d/i;
+		var ok = function (v) { return v && v.length <= MAX_INFO && re.test(v); };
+		if (info !== null && info !== undefined && !(Array.isArray(info) && !info.length)) {
+			info = once(info);   // X-PMG-Spam-Info is there: it alone decides (twice = no verdict, no fallback)
+			return ok(info) ? info : null;
+		}
+		level = once(level);   // only without X-PMG-Spam-Info: PMG's default X-SPAM-LEVEL
+		return ok(level) ? level : null;
 	}
 	function parseSpamLevel(value) {
 		if (!value) { return null; }
-		var m = String(value).match(/results:\s*(-?\d+(?:\.\d+)?)/i);
+		value = String(value).slice(0, MAX_INFO);
+		var m = value.match(/results:\s{0,20}(-?\d{1,6}(?:\.\d{1,6})?)/i);
 		if (!m) { return null; }
 		var res = { score: parseFloat(m[1]), rules: [] };
-		var rest = String(value).slice(m.index + m[0].length);
-		var ruleRe = /([A-Z][A-Z0-9_]{2,})\s+(-?\d+(?:\.\d+)?)\s+([\s\S]*?)(?=\s+[A-Z][A-Z0-9_]{2,}\s+-?\d+(?:\.\d+)?\s|\s*$)/g;
-		var r;
-		while ((r = ruleRe.exec(rest)) !== null) {
-			res.rules.push({ name: r[1], score: parseFloat(r[2]), desc: r[3].replace(/\s+/g, ' ').trim() });
+		var rest = value.slice(m.index + m[0].length);
+		// one rule per line (linear); only an unfolded one-line header is split with a regular expression, on 2 KB
+		var lineRe = /^\s{0,20}([A-Z][A-Z0-9_]{2,60})\s{1,20}(-?\d{1,6}(?:\.\d{1,6})?)(?:\s{1,20}(.{0,400}))?/;
+		var lines = rest.split(/\r?\n/), r;
+		if (lines.length > 1) {
+			lines.forEach(function (l) {
+				var x = lineRe.exec(l);
+				if (x) { res.rules.push({ name: x[1], score: parseFloat(x[2]), desc: (x[3] || '').replace(/\s+/g, ' ').trim() }); }
+			});
+		} else {
+			var ruleRe = /([A-Z][A-Z0-9_]{2,60})\s{1,20}(-?\d{1,6}(?:\.\d{1,6})?)\s{1,20}([\s\S]{0,400}?)(?=\s{1,20}[A-Z][A-Z0-9_]{2,60}\s{1,20}-?\d{1,6}(?:\.\d{1,6})?\s|\s*$)/g;
+			rest = rest.slice(0, 2048);
+			while ((r = ruleRe.exec(rest)) !== null) {
+				res.rules.push({ name: r[1], score: parseFloat(r[2]), desc: r[3].replace(/\s+/g, ' ').trim() });
+			}
 		}
 		res.rules.sort(function (a, b) { return b.score - a.score; });
 		return res;
@@ -395,12 +490,14 @@ zimlet(function (context) {
 	// address (lets a single "*@domain" look up its domain's status). Every action asks first (user 2026-12-04: one
 	// click must never change the lists — easy to misclick); for one address the dialog says what really happens.
 	function listAction(verb, senders, origin) {
-		var list = [];
+		var list = [], own = domainPattern(myAddress()), ownSkipped = false;
 		senders.forEach(function (s) {
 			s = s && String(s).toLowerCase();
+			// trusting the own domain would let forged own-domain senders skip PMG (the server refuses it too)
+			if (verb === 'welcome' && s && s === own) { ownSkipped = true; return; }
 			if (s && SENDER_RE.test(s) && list.indexOf(s) === -1 && s !== myAddress()) { list.push(s); }
 		});
-		if (!list.length) { toast(t('noSender'), true); return; }
+		if (!list.length) { toast(t(ownSkipped ? 'ownDomain' : 'noSender'), true); return; }
 		var target = list[0], probe = target.indexOf('*@') === 0 ? origin : target;
 		var ask = function (cur) {
 			var key = verb === 'block' ? (cur === 'welcome' ? 'confirmMoveToBlock' : 'confirmBlock')
@@ -496,7 +593,8 @@ zimlet(function (context) {
 		pmg.frame.className = 'jtzbrpmg-frame';
 		pmg.frame.setAttribute('aria-label', t('tabTooltip'));
 		pmg.frame.setAttribute('referrerpolicy', 'no-referrer');
-		pmg.frame.setAttribute('allow', 'clipboard-write');
+		// PMG may run scripts, forms, pop-ups and downloads in its own origin, but not navigate the Zimbra page
+		pmg.frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads');
 		pmg.frame.addEventListener('load', function () {
 			if (pmg.step === 'load' && pmg.frame.src && pmg.frame.src !== 'about:blank') {
 				clearTimeout(pmg.timer);
@@ -537,7 +635,8 @@ zimlet(function (context) {
 			pmg.busy = false;
 			var url = r.data && r.data.url;
 			if (r.status !== 200 || !url || !SSO_URL_RE.test(url)) {
-				var key = r.status === 401 ? 'errSession' : r.status === 403 ? 'errDenied' : r.status === 502 ? 'errPmg' : 'errGeneric';
+				var key = r.status === 401 ? 'errSession' : r.status === 403 && r.data && r.data.error === 'domain' ? 'errDomain'
+					: r.status === 403 ? 'errDenied' : r.status === 429 ? 'errRate' : r.status === 502 ? 'errPmg' : 'errGeneric';
 				pmgState('error', t(key) + (r.status ? ' (' + r.status + ')' : ''));
 				return;
 			}
@@ -625,6 +724,9 @@ zimlet(function (context) {
 	}
 
 	/* ---- verdict bar above the message body ------------------------------------------------------------------- */
+	/* One line (wraps only when narrow): PMG · [verdict] [SPF] [subject tags] [list status] [Source] .... [Verdict n]
+	   [Trust] [Block] [Block domain]. The verdict / SPF tags open a small popover with the details (Esc or a click
+	   outside closes it); "Source" opens the delivery path; "Verdict [n]" toggles the table of rules. Text only. */
 	function VerdictBar(props) {
 		var msg = props.emailData || {};
 		var id = msg.id;
@@ -632,6 +734,8 @@ zimlet(function (context) {
 		var s2 = useState(false), open = s2[0], setOpen = s2[1];
 		var s3 = useState(null), status = s3[0], setStatus = s3[1];
 		var s4 = useState(undefined), path = s4[0], setPath = s4[1];   // undefined: closed; null: loading; false: error
+		var s5 = useState(null), pop = s5[0], setPop = s5[1];            // null | 'verdict' | 'spf'
+		var popRef = useRef(null);
 		var who = senderOf(msg);
 		useEffect(function () {
 			var alive = true;
@@ -645,34 +749,52 @@ zimlet(function (context) {
 		}, [who]);
 		useEffect(function () {
 			var alive = true;
-			setHdrs(null); setOpen(false); setPath(undefined);
+			setHdrs(null); setOpen(false); setPath(undefined); setPop(null);
 			if (id && !/^-/.test(String(id))) { pmgHeaders(id).then(function (x) { if (alive) { setHdrs(x); } }); }
 			return function () { alive = false; };
 		}, [id]);
-		var spam = parseSpamLevel(hdrs && hdrs.spam);
-		if (!spam) { return null; }   // not processed by PMG (internal or sent mail)
+		useEffect(function () {   // popover: Esc / click outside closes it; the focus goes into it
+			if (!pop) { return undefined; }
+			var onKey = function (e) { if (e.key === 'Escape') { e.stopPropagation(); setPop(null); } };
+			var onDown = function (e) {
+				var el = popRef.current;
+				if (el && !el.contains(e.target) && !(e.target.closest && e.target.closest('[data-jtzbrpmgpop]'))) { setPop(null); }
+			};
+			document.addEventListener('keydown', onKey, true);
+			document.addEventListener('mousedown', onDown, true);
+			if (popRef.current && popRef.current.focus) { popRef.current.focus(); }
+			return function () { document.removeEventListener('keydown', onKey, true); document.removeEventListener('mousedown', onDown, true); };
+		}, [pop]);
+		var spam = hdrs && hdrs.via ? parseSpamLevel(hdrs.spam) : null;
+		if (!spam) { return null; }   // not processed by PMG (internal or sent mail), or the headers were not written by PMG
 		var spf = parseSpf(hdrs.spf);
 		var level = spam.score >= LEVEL_SPAM ? 'bad' : spam.score >= LEVEL_MARK ? 'warn' : 'ok';
-		var chips = [h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-' + level, title: t('scoreHelp') },
-			h('b', null, t(level === 'bad' ? 'levelSpam' : level === 'warn' ? 'levelSuspect' : 'levelClean')),
-			h('span', { class: 'jtzbrpmg-v-score' }, spam.score + ' ' + t('scoreUnit')))];
-		if (spf) {
-			var spfSev = spf.result === 'pass' ? 'ok' : (spf.result === 'fail' || spf.result === 'softfail') ? 'bad' : 'neutral';
-			chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-' + spfSev, title: t('spfHelp') }, 'SPF ', h('b', null, spf.result)));
+		var levelText = t(level === 'bad' ? 'levelSpam' : level === 'warn' ? 'levelSuspect' : 'levelClean');
+		var spfSev = !spf ? '' : spf.result === 'pass' ? 'ok' : (spf.result === 'fail' || spf.result === 'softfail') ? 'bad' : 'neutral';
+		function popover(which) {
+			var lines = which === 'verdict'
+				? [[levelText, 'head'], [t('popScore', [spam.score])], [t('scoreHelp')]]
+				: [['SPF ' + spf.result, 'head'], [t('spfHelp')], [spf.ip ? t('serverLabel') + (spf.helo || '?') + ' (' + spf.ip + ')' : ''],
+					[t('popSpfRaw'), 'label'], [String(hdrs.spf || '').replace(/\s+/g, ' ').slice(0, 500), 'mono']];
+			return h('div', { class: 'jtzbrpmg-v-pop', role: 'dialog', tabIndex: -1, ref: popRef },
+				h('button', { type: 'button', class: 'jtzbrpmg-v-popclose', title: t('btnClose'), 'aria-label': t('btnClose'), onClick: function () { setPop(null); } }, '×'),
+				lines.filter(function (l) { return l[0]; }).map(function (l, i) {
+					return h('div', { key: i, class: 'jtzbrpmg-v-popline' + (l[1] ? ' jtzbrpmg-v-pop' + l[1] : '') }, String(l[0]));
+				}));
 		}
-		SUBJECT_TAGS.forEach(function (tag) {
-			if (tag.key === 'tagSpam' && level === 'bad') { return; }
-			if (tag.re.test(msg.subject || '')) { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-' + tag.sev }, t(tag.key))); }
+		function tag(which, sev, title, content) {
+			return h('span', { class: 'jtzbrpmg-v-tagwrap' },
+				h('button', { type: 'button', class: 'jtzbrpmg-v-chip jtzbrpmg-v-tag jtzbrpmg-' + sev, title: title, 'data-jtzbrpmgpop': which,
+					'aria-haspopup': 'dialog', 'aria-expanded': pop === which ? 'true' : 'false',
+					onClick: function () { setPop(pop === which ? null : which); } }, content),
+				pop === which ? popover(which) : null);
+		}
+		var chips = [tag('verdict', level, t('scoreHelp'), h('b', null, levelText))];
+		if (spf) { chips.push(tag('spf', spfSev, t('spfHelp'), ['SPF ', h('b', null, spf.result)])); }
+		SUBJECT_TAGS.forEach(function (tg) {
+			if (tg.key === 'tagSpam' && level === 'bad') { return; }
+			if (tg.re.test(msg.subject || '')) { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-' + tg.sev }, t(tg.key))); }
 		});
-		if (spf && (spf.helo || spf.ip)) {
-			// host name only; a click shows the whole delivery path with every address
-			chips.push(h('button', { type: 'button', class: 'jtzbrpmg-v-server jtzbrpmg-v-serverbtn', title: t('serverHelp') + '. ' + t('pathOpen'),
-				onClick: function () {
-					setPath(null);
-					receivedHeaders(id).then(function (list) { setPath(parseReceived(list)); }, function () { setPath(false); });
-				} },
-				t('serverLabel'), h('span', { class: 'jtzbrpmg-mono' }, spf.helo || spf.ip)));
-		}
 		var sender = senderOf(msg);
 		var dom = sender ? domainPattern(sender) : '';
 		var st = status || {};
@@ -680,25 +802,30 @@ zimlet(function (context) {
 		if (st.sender === 'block') { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-bad' }, h('b', null, t('statusBlocked')))); }
 		if (st.domain === 'welcome') { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-ok' }, h('b', null, t('statusDomainTrusted')))); }
 		if (st.domain === 'block') { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-bad' }, h('b', null, t('statusDomainBlocked')))); }
+		// "Source": the delivery path (its window starts with the sending server)
+		chips.push(h('button', { type: 'button', class: 'jtzbrpmg-v-btn jtzbrpmg-v-src', title: t('serverHelp') + '. ' + t('pathOpen'),
+			onClick: function () {
+				setPath(null);
+				receivedHeaders(id).then(function (list) { setPath(parseReceived(list)); }, function () { setPath(false); });
+			} }, t('btnSource')));
 		// each button turns into its opposite when the address is already on that list
 		function btn(cls, icon, on, onVerb, onShort, onLong, offVerb, offShort, offLong, target) {
 			var tip = t(on ? onLong : offLong) + ': ' + target;
 			return h('button', { type: 'button', class: 'jtzbrpmg-v-btn ' + cls, title: tip, 'aria-label': tip,
 				onClick: function () { listAction(on ? onVerb : offVerb, [target], sender); } },
-				h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-' + icon, 'aria-hidden': 'true' }), t(on ? onShort : offShort));
+				h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-' + icon, 'aria-hidden': 'true' }), h('span', { class: 'jtzbrpmg-v-btntext' }, t(on ? onShort : offShort)));
 		}
-		// details: a bordered button with a chevron, the same as Expand / Collapse on the jt-zbr-ai bar
-		var details = spam.rules.length ? t('detailsCount', [spam.rules.length]) : '';
-		var toggle = details ? h('button', { type: 'button', class: 'jtzbrpmg-v-btn jtzbrpmg-v-toggle', 'aria-expanded': open ? 'true' : 'false',
-			title: open ? t('btnCollapse') : details, onClick: function () { setOpen(!open); } },
-			h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-' + (open ? 'collapse' : 'expand'), 'aria-hidden': 'true' }), open ? t('btnCollapse') : details) : null;
-		var actions = (sender || toggle) ? h('span', { class: 'jtzbrpmg-v-actions' }, toggle,
+		var rulesTip = spam.rules.length ? t('detailsCount', [spam.rules.length]) : '';
+		var toggle = spam.rules.length ? h('button', { type: 'button', class: 'jtzbrpmg-v-btn jtzbrpmg-v-toggle', 'aria-expanded': open ? 'true' : 'false',
+			title: rulesTip, onClick: function () { setOpen(!open); } },
+			h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-' + (open ? 'collapse' : 'expand'), 'aria-hidden': 'true' }),
+			h('span', { class: 'jtzbrpmg-v-btntext' }, t('btnRules')), h('span', { class: 'jtzbrpmg-v-count' }, String(spam.rules.length))) : null;
+		var actions = h('span', { class: 'jtzbrpmg-v-actions' }, toggle,
 			sender ? btn('jtzbrpmg-v-btn-ok', 'trust', st.sender === 'welcome', 'unwelcome', 'btnUntrust', 'untrustSender', 'welcome', 'btnTrust', 'trustSender', sender) : null,
 			sender ? btn('jtzbrpmg-v-btn-bad', 'block', st.sender === 'block', 'unblock', 'btnUnblock', 'unblockSender', 'block', 'btnBlock', 'blockSender', sender) : null,
-			sender ? btn('jtzbrpmg-v-btn-bad', 'blockdomain', st.domain === 'block', 'unblock', 'btnUnblockDomain', 'unblockDomain', 'block', 'btnBlockDomain', 'blockDomain', dom) : null) : null;
+			sender ? btn('jtzbrpmg-v-btn-bad', 'blockdomain', st.domain === 'block', 'unblock', 'btnUnblockDomain', 'unblockDomain', 'block', 'btnBlockDomain', 'blockDomain', dom) : null);
 		return h('div', { class: 'jtzbrpmg-v jtzbrpmg-v-' + level + (open ? ' jtzbrpmg-v-open' : '') },
-			h('div', { class: 'jtzbrpmg-v-row' }, h('span', { class: 'jtzbrpmg-v-brand' }, h('span', { class: 'jtzbrpmg-tabicon' }), t('verdictTitle')), chips),
-			actions ? h('div', { class: 'jtzbrpmg-v-row jtzbrpmg-v-sub' }, actions) : null,
+			h('div', { class: 'jtzbrpmg-v-row' }, h('span', { class: 'jtzbrpmg-v-brand' }, h('span', { class: 'jtzbrpmg-tabicon' }), t('verdictTitle')), chips, actions),
 			open ? h('table', { class: 'jtzbrpmg-v-rules' },
 				h('thead', null, h('tr', null, h('th', null, t('rule')), h('th', { class: 'jtzbrpmg-v-pts' }, t('points')), h('th', null, t('ruleDesc')))),
 				h('tbody', null, spam.rules.map(function (r) {
@@ -726,11 +853,32 @@ zimlet(function (context) {
 		return zc.ActionMenuGroup ? h(zc.ActionMenuGroup, null, items) : items;
 	}
 
+	// PMG sign-out (logout URL from the extension): a beacon, and the quarantine frame loads the sign-out page
+	var infoNow = null;
+	function pmgSignOut() {
+		var url = infoNow && infoNow.logout;
+		if (!url) { return; }
+		try { if (navigator.sendBeacon) { navigator.sendBeacon(url); } } catch (e) { /* the frame below does it */ }
+		try {   // and the quarantine frame posts to the sign-out page (PMG accepts POST only there)
+			if (pmg.frame) {
+				pmg.frame.name = pmg.frame.name || 'jtzbrpmg-frame';
+				var form = document.createElement('form');
+				form.method = 'POST'; form.action = url; form.target = pmg.frame.name; form.style.display = 'none';
+				document.body.appendChild(form);
+				form.submit();
+				pmg.loadedAt = 0; pmg.step = 'idle';
+			}
+		} catch (e) { /* page is going */ }
+	}
+
 	/* ---- styles ------------------------------------------------------------------------------------------------- */
 	var CSS = __CSS__;
 
 	var exports = {};
+	// for tools/zimlet_parse_test.js (node): the header parsers on their own
+	exports.__test = { parseReceived: parseReceived, viaPmg: viaPmg, pickInfo: pickInfo, parseSpamLevel: parseSpamLevel, once: once };
 	exports.init = function () {
+		info().then(function (x) { infoNow = x; });
 		context.plugins.register('slot::email-tab-item', TabItem);
 		context.plugins.register('slot::routes', Routes);
 		context.plugins.register('slot::message-body-top', VerdictBar);
@@ -747,6 +895,11 @@ zimlet(function (context) {
 			document.head.appendChild(st);
 		}
 		setTimeout(function () { if (pmg.step === 'idle') { pmgConnect(); } }, PRELOAD_DELAY_MS);   // tab opens instantly later
+		// Signing out of Zimbra (the client then leaves the page), closing or reloading the tab: sign out of PMG too
+		// (the PMG component expires its login cookie; a beacon still goes out while the page unloads).
+		window.addEventListener('pagehide', function (ev) {
+			if (!ev.persisted && pmg.loadedAt) { pmgSignOut(); }
+		});
 		setTimeout(refreshBadge, BADGE_FIRST_MS);
 		setInterval(refreshBadge, BADGE_POLL_MS);
 	};

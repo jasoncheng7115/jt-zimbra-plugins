@@ -1,0 +1,21 @@
+# jt-zbr-pmg - /etc/systemd/system/jt-zbr-pmg-api.socket
+# :8008 server-to-server API (mutual TLS, pinned client keys). One process per connection (jt-zbr-pmg-api@.service).
+# Who may connect: api_allow in /etc/jt-zbr-pmg/jt-zbr-pmg.conf, checked by the program and - written by
+# `jt-zbr-pmg apply-allow` - as IPAddressDeny=any + IPAddressAllow= in jt-zbr-pmg-api.socket.d/50-allow.conf.
+# (systemd cannot attach address filters inside LXC containers; the program's check and the firewall still apply.)
+[Unit]
+Description=jt-zbr-pmg server-to-server API socket (8008)
+
+[Socket]
+ListenStream=8008
+Accept=yes
+MaxConnections=32
+MaxConnectionsPerSource=16
+# A flood must not put the socket into a failed state (systemd's trigger limit would): no trigger limit; instead
+# MaxConnections bounds the load and the poll limit pauses accepting for a moment under a burst.
+TriggerLimitIntervalSec=0
+PollLimitIntervalSec=2s
+PollLimitBurst=100
+
+[Install]
+WantedBy=sockets.target

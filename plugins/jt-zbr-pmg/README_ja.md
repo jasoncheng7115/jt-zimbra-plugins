@@ -1,4 +1,4 @@
-# jt-zbr-pmg v0.8.3
+# jt-zbr-pmg v1.0.0
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -15,7 +15,9 @@
   - Zimbra へのログイン直後にバックグラウンドで読み込むため、タブはすぐに開きます。認証中は進捗画面を表示します。
   - **PMG はユーザーの言語とテーマを自動で引き継ぎます**：Zimbra の表示言語（英語・繁体字中国語・日本語）とライト/ダークの外観を PMG に渡します。Modern Web クライアントでライト/ダークを切り替えると、PMG も切り替わります。
   - 前回タブを開いて以降に隔離エリアへ届いたメール数をタブに表示します。
+  - Zimbra からログアウトすると PMG からもログアウトします（ブラウザのタブを閉じたり再読み込みしたりした場合も同様です）。
 - **閲覧ウィンドウの判定バー**：PMG を経由したメールについて、迷惑メールスコアと判定、SPF の結果、送信サーバー（名前だけを表示し、クリックすると配送経路の全体を表示：経由ごとの送信ホスト、逆引き名、IP、受信ホスト、プロトコル、時刻、遅延）、PMG が付けた件名タグを表示し、該当したすべてのルールを展開して確認できます。新しいウィンドウで開いたメールにも表示します。
+  判定バーは、実際に PMG を経由したメール（Zimbra の外で最初にメールを渡したサーバーが PMG であること）で、PMG の各ヘッダーがメール内に 1 つだけある場合にのみ表示します。送信者がメールに書き込んだヘッダーでは判定バーは表示されません。
 - **送信者の信頼/ブロック**：送信者またはドメイン全体を、ユーザー自身の PMG 許可リスト/ブロックリストに追加できます。判定バーのボタン、メール一覧の右クリックメニュー（**Proxmox MG**）、または Zimlet パネルの「Proxmox MG」へのドラッグで操作します。
   - どの操作も先に確認します。「キャンセル」にフォーカスがあるため、誤操作しても変更されません。
   - 判定バーには送信者やドメインがすでに信頼/ブロック済みかを表示し、ボタンは「**信頼を解除**」「**ブロックを解除**」に変わります。アドレスが一方のリストからもう一方へ移る場合は、確認画面で説明します。
@@ -72,11 +74,12 @@
               │
               ├─ 相互 TLS ─▶ PMG :8008  jt-zbr-pmg  → ログイン中のユーザーの quser チケット、またはワンタイム SSO コード
               │
-              └─ PMG REST API :8006（ユーザー本人のチケットを使用）→ 隔離件数、許可リスト／ブロックリスト
+              └─ PMG REST API :8006（ユーザー本人のチケットを使用）→ 隔離件数、許可リスト/ブロックリスト
 iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイン Cookie を設定 → ログイン済みの隔離エリア画面
 ```
 
 この統合が PMG 上でユーザー本人より多くの権限を持つことはありません。発行できるのは隔離エリアユーザー（`quser`）のチケットだけで、リストや隔離エリアの操作はすべて、ユーザー本人のチケットで PMG REST API を通して行います。
+各 Zimbra サーバーは自身のメールドメインに結び付けられます。PMG は、そのサーバーが登録したドメインのアドレスに対してだけサインインを行います（[Zimbra サーバーごとのドメイン](#zimbra-サーバーごとのドメイン) を参照）。
 
 ## 動作要件
 
@@ -106,23 +109,39 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 **1. PMG ホストで**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.0/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 PMG 側コンポーネントをインストールし、`jt-zbr-pmg check`（[PMG の前提条件](#pmg-の前提条件)を参照）を実行して、手順 2 で実行するコマンド（1 時間有効なワンタイムトークン付き）を表示します。
 
 **2. Zimbra サーバーで**：手順 1 で表示されたコマンドを貼り付けます。例：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v0.8.3/jt-zbr-pmg-install.sh
-bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token <token> --pmg-fp <フィンガープリント> --all-cos
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.0/jt-zbr-pmg-install.sh
+printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <フィンガープリント> --all-cos
 ```
-まずフィンガープリント（`--pmg-fp`）で PMG の証明書を確認し、このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンで PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。
+まずフィンガープリント（`--pmg-fp`）で PMG の証明書を確認し、このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンでこのサーバーのメールドメインとともに PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。
 
 **3. ユーザー**は Web クライアントを **F5/Ctrl+R/Cmd+R** で再読み込み（またはログアウトして再ログイン）すると「**Proxmox MG**」タブが表示されます。強制再読み込み（Ctrl+Shift+R）では古いページのままになることがあります。
 
-オプション：`--clients <CIDR,...>`（PMG：ブラウザのサインインを許可するネットワーク。既定はプライベートアドレス）、`--url <隔離エリアの URL>`（PMG）、`--pmg-fp <sha256>`（Zimbra：PMG 証明書のフィンガープリント）、`--cos <名前>`（複数指定可）、`--yes`（確認せずに再起動）、`--no-restart`、`--package <ファイル>`（ダウンロード済みのパッケージを使用。インターネットに接続できない場合など）、`--no-modern`（Zimbra：Classic Web クライアントのみ）。
+オプション：`--clients <CIDR,...>`（PMG：ブラウザのサインインを許可するネットワーク。既定はプライベートアドレス）、`--url <隔離エリアの URL>`（PMG）、`--pmg-fp <sha256>`（Zimbra：PMG 証明書のフィンガープリント）、`--cos <名前>`（複数指定可）、`--yes`（確認せずに再起動）、`--no-restart`、`--package <ファイル>`（ダウンロード済みのパッケージを使用。インターネットに接続できない場合など）、`--no-modern`（Zimbra：Classic Web クライアントのみ）、`--domains <ドメイン,...>`（Zimbra：PMG に登録するドメイン。下記参照）。
+ワンタイムトークンは標準入力からのみ読み込みます（表示されたコマンドと同じ `--token -`）。そのため、プロセス一覧やシェルの履歴には残りません。
 
 **複数の Zimbra サーバー**：PMG で `--zimbra 192.0.2.10,192.0.2.11` とすると、サーバーごとに専用のワンタイムトークン付きコマンドを表示します。後から追加するサーバーは、`--zimbra <アドレス>` で PMG 側のインストーラーを再実行します（アドレスを追加し、新しいコマンドを表示します）。
+
+### Zimbra サーバーごとのドメイン
+
+PMG がユーザーをサインインさせるのは、アドレスと、PMG の LDAP プロファイルでそれが属する隔離エリアのアドレスの両方が PMG のリレードメインに属し、**かつ**要求した Zimbra サーバーのドメインリストに含まれる場合だけです。このリストはインストーラーが送ります：Zimbra サーバーのすべてのドメイン（`zmprov gad`、エイリアスドメインを含む）、または `--domains a.example,b.example` で指定したドメインです。その後インストーラーを実行するたびに（アップグレード、再実行）、現在のリストを送り直します。
+
+PMG はこのリストをそのまま信用しません。サーバーの鍵だけでドメインを追加できるのは、PMG 自身がそのドメインのメールをそのサーバーのアドレスへ配送する場合（PMG 管理画面 → Mail Proxy → Transports、または既定のリレー）だけです。それ以外のドメインには PMG 管理者のワンタイムトークンが必要で、登録時のトークンはそのとき送ったドメインに有効です。トークンがあるためだけに受け付けたドメインは、ほかのサーバーのリストから削除されます。
+
+- **後から Zimbra にドメインを追加した場合**：その Zimbra サーバーで root として実行します（ダウンロードも再起動も不要）：
+  ```
+  bash jt-zbr-pmg-install.sh --sync-domains
+  ```
+  それまでの間、そのドメインのユーザーには Proxmox MG タブに「この Zimbra サーバーでは、あなたのメールドメインが Proxmox Mail Gateway に登録されていません」と表示され、`mailbox.log` には実行すべきコマンドが記録されます。
+- **PMG がそのサーバーへ配送しないドメイン**（例：複数のメールボックスサーバーが 1 台の Zimbra MTA を共有している場合や、Transport のホスト名が別のアドレスに解決される場合）は、管理者の同意がある場合だけ追加されます：PMG で `jt-zbr-pmg token` を実行し、Zimbra で `printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --sync-domains --token -` を実行します。PMG が受け付けなかったドメインはインストーラーが表示します。ドメインを共有するメールボックスサーバーには、PMG で `jt-zbr-pmg domains <サーバー> add <ドメイン>` を実行します（管理コマンドはほかのサーバーからドメインを削除しません）。
+- PMG では `jt-zbr-pmg domains` ですべてのリストを表示し、`jt-zbr-pmg domains <サーバー> set|add|remove <ドメイン,...>` で変更します。`/etc/jt-zbr-pmg/jt-zbr-pmg.conf` で `domain_sync = token` にすると、リストの変更にはすべてトークンが必要になります。
+- このリストが制限するのはサインイン（隔離エリアのチケット）だけです。どの Zimbra サーバーが接続できるかは、引き続き `api_allow` と登録済みの鍵で決まります。
 
 **PMG クラスター**：クラスターのプライマリノードにインストールします。隔離エリアとリストは PMG がプライマリノードで処理します。他のノードへのフェイルオーバーは未検証です。すべてのオプションは `--help` で確認できます。
 
@@ -210,6 +229,12 @@ curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/
 bash jt-zbr-pmg-install.sh
 ```
 設定、鍵、COS の有効化状態は保持されます。mailboxd は extension が変わった場合にだけ（確認のうえ）再起動します。
+Zimbra サーバーで実行するたびに、ドメインリストも PMG に送り直します。
+
+**0.x から 1.0 へのアップグレード**
+- 先に PMG をアップグレードします。インストーラーは 0.x の共有ソケットを、ポートごとのソケット（`jt-zbr-pmg-sso.socket` 8007、`jt-zbr-pmg-api.socket` 8008）に置き換えます。
+- 0.x で登録した Zimbra サーバーにはまだドメインリストがありません。そのサーバーで 1.0 のインストーラーを実行するまでは、すべてのリレードメインで引き続き利用できます（PMG は syslog に警告を書き、`jt-zbr-pmg check` にも表示されます。`legacy_all_domains = no` で無効にできます）。1.0 のインストーラーはそのサーバーのドメインを送り、PMG はそのサーバーのアドレスへ配送するドメインを受け付けます。以後はリストが適用されます。Zimbra サーバーをアップグレードする前に、各ドメインがその Zimbra サーバーへ配送されることを PMG で確認してください（管理画面 → Mail Proxy → Transports）。別のアドレスへ配送されるドメインは、トークン付きで Zimbra のインストーラーを実行する（`printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --token -`）か、後から `jt-zbr-pmg domains <サーバー> add <ドメイン>` で追加します。最後に `jt-zbr-pmg domains` で結果を確認します。
+- 1.0 の extension には mailboxd の再起動が必要です（インストーラーが確認します）。再起動するまで判定バーは表示されません。zimlet が PMG のアドレスを extension から取得するためです。
 
 ## アンインストール
 
@@ -217,7 +242,9 @@ bash jt-zbr-pmg-install.sh
 ```
 bash jt-zbr-pmg-install.sh --uninstall           # --purge を付けると設定と鍵も削除します
 ```
-Zimbra では zimlet（すべての COS から）と extension を削除し、PMG 上のこのサーバーの鍵を登録解除して、mailboxd を再起動する前に確認します。PMG ではプログラムと systemd unit を削除します。PMG 自体の設定は変更しません。
+Zimbra では zimlet（すべての COS から）と extension を削除し、PMG 上のこのサーバーの鍵を登録解除して、mailboxd を再起動する前に確認します。PMG ではプログラムと systemd unit を削除します。
+
+`--purge` を付けない場合、再インストールに備えて次のものが残ります：Zimbra の `/opt/zimbra/conf/jt-zbr-pmg`（設定と鍵）、PMG の `/etc/jt-zbr-pmg`（設定）、`/var/lib/jt-zbr-pmg`（先にアンインストールしなかった Zimbra サーバーの登録済みの鍵とドメインリスト）、PMG のルール内の `X-PMG-Spam-Info` ヘッダーアクション。PMG で `--purge` を付けると、ヘッダーアクション（とインストーラーが作成したルール「jt-zbr-pmg Spam Info」）を含め、これらも削除します。PMG のその他の設定は変更しません。
 
 ## 設定
 
@@ -239,6 +266,10 @@ Zimbra では zimlet（すべての COS から）と extension を削除し、PM
 | `allowed_domains` | 空 | 対象ドメインを限定。空の場合は PMG のすべてのリレードメイン |
 | `user_lookup` | `auto` | `auto`：PMG の LDAP プロファイルがアドレスを知っていればそのアカウントのプライマリアドレス、なければアドレス自体。`ldap`：LDAP プロファイルのみ |
 | `ldap_profiles` | 空 | 使用する LDAP プロファイルとその順序。空の場合は有効なすべてのプロファイルを名前順 |
+| `domain_sync` | `auto` | `auto`：PMG がそのドメインをサーバーのアドレスへ配送する場合、Zimbra サーバーは鍵だけでそのドメインを追加できます。それ以外のドメインにはワンタイムトークンが必要。`token`：リストの変更にはすべてワンタイムトークンか管理コマンドが必要 |
+| `legacy_all_domains` | `yes` | 1.0 より前に登録され、まだドメインリストのないサーバー：`yes` 最初のリストまではすべてのリレードメイン、`no` ドメインなし |
+
+`sso_allow` や `api_allow` を変更したら `jt-zbr-pmg apply-allow` を実行してください。許可リストを 2 つの systemd ソケットにも書き込みます（`IPAddressDeny=any` と `IPAddressAllow=`）。LXC コンテナー内では systemd がこれを適用できないため、プログラム自身の確認とファイアウォールがその役割を担います。
 
 ### Zimbra：`/opt/zimbra/conf/jt-zbr-pmg/config.properties`
 
@@ -252,6 +283,10 @@ Zimbra では zimlet（すべての COS から）と extension を削除し、PM
 | `client.name` | `mail.example.com` | 新しく生成するクライアント証明書の名前 |
 | `client.validityDays` / `client.rotateDaysBefore` | `365` / `30` | クライアント証明書の有効期間と、期限の何日前にローテーションするか |
 | `zimlet.name` | `jt_zbr_pmg` | この zimlet が有効なアカウントだけが統合機能を利用可能 |
+| `pmg.relays` | 空 | PMG が Zimbra へメールを送るときのアドレス（判定バーの確認用）。空の場合は `pmg.api.url` のホスト。PMG クラスターや、PMG が別のアドレスから送る場合に設定します |
+| `zimbra.hosts` | 空 | `Received` ヘッダーを書くほかの Zimbra サーバーのホスト名（判定バーの確認用）。このサーバーとすべての Zimbra MTA サーバーは自動的に含まれます |
+| `zimbra.relays` | 空 | PMG からのメールをこのサーバーへ渡す、信頼する上流の Zimbra MTA のホスト名（別の Zimbra サーバー経由でメールを受け取るサーバーの場合）。`Received` ヘッダーでの表記と同じ |
+| `zimbra.amavisPorts` | `10026,10032` | `Received` ヘッダー内の Zimbra の amavis ポート。最初のポートが外部からのメールを受け取るポート |
 
 ### コマンドライン
 
@@ -261,19 +296,23 @@ Zimbra では zimlet（すべての COS から）と extension を削除し、PM
 
 | コマンド | 内容 |
 |---|---|
-| `jt-zbr-pmg check` | インストールを確認します：ソケット、許可リスト、登録済み Zimbra サーバーと鍵の有効期限、リレードメイン、LDAP プロファイル、判定バーに必要なヘッダールール、TLS 証明書、SPF。修正が必要な問題があると終了コード 1 |
-| `jt-zbr-pmg list` | 登録済み Zimbra サーバー：名前、鍵のフィンガープリント（SHA-256）、有効期限、古い鍵が無効になる日時 |
-| `jt-zbr-pmg token [--ttl=秒数]` | 別の Zimbra サーバー用の一度きりの登録トークンを表示します（既定 1 時間）。インストーラーの `--token` と組み合わせて使います |
-| `jt-zbr-pmg revoke <フィンガープリント\|名前>` | Zimbra サーバーの鍵を削除します。そのサーバーは PMG を呼び出せなくなります |
+| `jt-zbr-pmg check` | インストールを確認します：ソケット、許可リスト、登録済み Zimbra サーバーと鍵の有効期限およびドメインリスト、リレードメイン、LDAP プロファイル、判定バーに必要なヘッダールール、TLS 証明書、SPF。修正が必要な問題があると終了コード 1 |
+| `jt-zbr-pmg list` | 登録済み Zimbra サーバー：名前、鍵のフィンガープリント（SHA-256）、有効期限、古い鍵が無効になる日時、ドメイン数 |
+| `jt-zbr-pmg token [--ttl=秒数]` | 一度きりのトークンを表示します（既定 1 時間）。別の Zimbra サーバーの登録や、別のサーバーがすでに持つドメインの追加に使います。インストーラーの `--token -` と組み合わせて使います |
+| `jt-zbr-pmg domains [<サーバー> [set\|add\|remove <ドメイン,...>]]` | 登録済み Zimbra サーバーのドメインリストを表示、または変更します |
+| `jt-zbr-pmg revoke <フィンガープリント\|名前>` | Zimbra サーバーの鍵を削除します（鍵が残っていなければドメインリストも削除）。そのサーバーは PMG を呼び出せなくなります |
+| `jt-zbr-pmg apply-allow` | `sso_allow`、`api_allow` を systemd ソケットのアドレスフィルターとして書き込みます |
 | `jt-zbr-pmg add-header` | `X-SPAM-LEVEL` を設定している PMG の受信ルールに `X-PMG-Spam-Info` を追加します（そのルールがなければ作成）。追加だけで、削除はしません。Zimbra の迷惑メール対策が `X-Spam-*` ヘッダーを削除する場合に必要です |
+| `jt-zbr-pmg remove-header` | `add-header` が作成したものを削除します（インストーラーの `--uninstall --purge` が実行します） |
 | `jt-zbr-pmg version` | プログラムのバージョン |
 
 設定を変えるコマンドはすべて syslog（タグ `jt-zbr-pmg`）に記録されます。
 
-`/etc/jt-zbr-pmg/jt-zbr-pmg.conf` は接続ごとに読み込まれます（systemd が接続ごとに短命なプロセスを起動）。変更は次のリクエストから有効で、再起動は不要です。変更後は `jt-zbr-pmg check` を実行してください。2 つのポートは systemd のソケットユニットにも設定されていて、プログラムは `api_port` で API と SSO の接続を区別します。`sso_port` や `api_port` を変えるときは、設定ファイルとソケットを一緒に変更します：
+`/etc/jt-zbr-pmg/jt-zbr-pmg.conf` は接続ごとに読み込まれます（systemd が接続ごとに短命なプロセスを起動）。変更は次のリクエストから有効で、再起動は不要です（許可リストを変更した場合は `jt-zbr-pmg apply-allow` も実行します）。変更後は `jt-zbr-pmg check` を実行してください。2 つのポートは systemd のソケットユニットにも設定されていて、プログラムは `api_port` で API と SSO の接続を区別します。`sso_port` や `api_port` を変えるときは、設定ファイルとソケットを一緒に変更します：
 ```
-systemctl edit jt-zbr-pmg.socket        # [Socket]  ListenStream=  ListenStream=9007  ListenStream=9008
-systemctl restart jt-zbr-pmg.socket
+systemctl edit jt-zbr-pmg-sso.socket    # [Socket]  ListenStream=  ListenStream=9007
+systemctl edit jt-zbr-pmg-api.socket    # [Socket]  ListenStream=  ListenStream=9008
+systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
 ```
 その後、各 Zimbra サーバーの `sso.baseUrl` と `pmg.api.url` も変更します。
 
@@ -295,11 +334,14 @@ systemctl restart jt-zbr-pmg.socket
 - Zimbra と PMG の間で **SSH は使わず、パスワードも保存しません**。2 台のサーバーは相互 TLS の HTTPS で通信します。
 - PMG はクライアント鍵を **フィンガープリントで固定** し、送信元アドレスも制限します。認証局（CA）を使わないため、悪用されうる CA の鍵も存在しません。
 - **鍵の自動ローテーション**：クライアント証明書の期限の 30 日前に、extension が Zimbra サーバー上で新しい鍵を生成し、現在の鍵で PMG に登録します。PMG は古い鍵をさらに 7 日間受け付けます。`jt-zbr-pmg revoke <名前>` でいつでもサーバーを失効できます。
-- **最小権限**：発行できるのは隔離エリアユーザーのチケットだけで、対象は PMG のリレードメインのアドレスで、かつ登録済み Zimbra サーバーにサインイン中のアカウントに限られます。PMG のチケット署名鍵が PMG の外に出ることはありません。
-- **ブラウザ**：受け取るのは 30 秒間有効な一度きりのコードだけです。extension の呼び出しには有効な Zimbra セッションと CSRF トークンが必要で、管理者による代理ログイン（「メールを表示」）のセッションは拒否されます。
-- **PMG 上のサンドボックス**：接続ごとに短命なプロセスで動作し、Linux ケーパビリティを持たず、自身の状態ディレクトリ以外のファイルシステムは読み取り専用で、システムコールも制限されます。
+- **最小権限**：発行できるのは隔離エリアユーザーのチケットだけで、対象は PMG のリレードメインに属し、かつ要求した Zimbra サーバーのドメインリストに含まれるアドレスで、そのサーバーにサインイン中のアカウントに限られます。PMG 管理者のワンタイムトークンがなければ、Zimbra サーバーは別の登録済みサーバーが持つドメインを追加できません。PMG のチケット署名鍵が PMG の外に出ることはありません。
+- **ブラウザ**：受け取るのは 30 秒間有効な一度きりのコードだけです。extension の呼び出しには有効な Zimbra セッションと CSRF トークンが必要で、管理者による代理ログイン（「メールを表示」）のセッションは拒否されます。PMG に届く呼び出しはアカウントごとに回数を制限し（サインインは 1 分あたり 10 回、その他は 60 回）、4 KB を超えるリクエスト本文は拒否します。
+- **ログアウト**：Zimbra からログアウトすると、ブラウザ内の PMG のログイン Cookie を消去します（8007 番ポートの `POST /logout`。通常のリンクではログアウトさせられません）。
+- **埋め込みの PMG 画面**：フレーム内では PMG 自身のスクリプト、フォーム、ポップアップ、ダウンロードを実行できますが、Zimbra の画面を遷移させることはできません。
+- **判定バー**：PMG を経由したメールにのみ表示します。最新の `Received` ヘッダーが Zimbra 自身の書く形式に一致する必要があります：LMTP 配送、続いて Zimbra MTA 自身の経由（127.0.0.1 からの Postfix、`zimbra.amavisPorts` のポートの amavis、各ポート 1 回）、そして受信用 amavis の経由の直下に、PMG のアドレスから Zimbra MTA への経由、または信頼する上流の Zimbra MTA（`zimbra.relays`）からの経由があり、後者の場合は上流サーバー自身の経由を同じ規則で確認します。`X-PMG-Spam-Info` は 1 つだけである必要があります（このヘッダーがある場合 `X-SPAM-LEVEL` は使いません）。ヘッダーの値はテキストとして表示し、解析の前に一定の長さに切り詰めます。ヘッダーから区別できない場合：メールボックスの所有者、または所有者の共有フォルダーに書き込み権限を持つ人が直接追加したメール（IMAP アップロード、インポート）にこれらのヘッダーがコピーされている場合、およびローカルから送ったメールが受信用 amavis ポートを通らないサーバーで、ローカル送信の経由の下に偽の受信経由がある場合。
+- **PMG 上のサンドボックス**：接続ごとに短命なプロセスで動作し、Linux ケーパビリティを持たず、自身の状態ディレクトリ以外のファイルシステムは読み取り専用で、システムコールも制限されます。ポートごとに専用のソケットと接続数の上限があり、すべての接続を合わせた CPU、メモリー、タスク数にも上限があります。LXC コンテナー以外では、許可リストを systemd のアドレスフィルターとしても設定します。
 - **監査ログ**：PMG はすべてのリクエスト、拒否、登録、鍵ローテーションを syslog（タグ `jt-zbr-pmg`）に記録します。Zimbra は `mailbox.log`（接頭辞 `jt-zbr-pmg:`）に記録します。
-- **インストーラー**：パッケージの SHA-256 を検証し、zimbra 所有のディレクトリには zimbra としてだけ書き込み、シンボリックリンクを拒否します。拡張機能のディレクトリは root 所有で、LDAP から得た COS 名と設定ファイルの値は確認してから使います。
+- **インストーラー**：パッケージの SHA-256 を検証し、zimbra 所有のディレクトリには zimbra としてだけ書き込み、シンボリックリンクを拒否します。拡張機能のディレクトリは root 所有で、LDAP から得た COS 名とドメイン、ホスト名、設定ファイルの値は確認してから使います。サーバーの鍵で PMG を呼び出すときは、鍵とパスワードを zimbra として root 専用の一時ディレクトリに読み込み（パスワードの形式を先に確認）、curl は root で実行するため、秘密情報が zimbra のプロセスに渡ることはありません。サーバーの応答は制御文字を取り除いてから表示します。ワンタイムトークンは標準入力からのみ読み込みます。
 - **リリースごとの確認**：テスト環境 (Zimbra、PMG、Samba AD) での認証の組み合わせテスト (Zimbra 内部、外部 LDAP、AD、PMG の LDAP プロファイルのすべての組み合わせ)、悪意のあるメールヘッダーでの XSS テスト、ソースコードのスキャン (Semgrep、SpotBugs と FindSecBugs、ShellCheck、Zimbra のサーバー側コンパイラーに必要な ES3 構文チェック)、正規表現の負荷テスト、GitHub での変更ごとの CodeQL、毎回のリリースの独立したセキュリティレビュー。公開前に本番サーバーにインストールして確認します。
 
 ## 制限事項

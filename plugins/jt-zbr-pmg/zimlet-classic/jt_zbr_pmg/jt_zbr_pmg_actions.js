@@ -58,12 +58,20 @@ JtZbrPmg.domainPattern = function(addr) {
  * on the other list → it moves (PMG keeps an address in one list only).
  */
 JtZbrPmg.prototype._listAction = function(verb, senders, origin) {
-	var list = [];
+	var list = [], own = JtZbrPmg.domainPattern(JtZbrPmg.myAddress()), ownSkipped = false;
 	for (var i = 0; i < senders.length && list.length < JtZbrPmg.MAX_SENDERS; i++) {
 		var s = senders[i] && String(senders[i]).toLowerCase();
+		if (verb === "welcome" && s && s === own) {
+			ownSkipped = true;   // trusting the own domain would let forged own-domain senders skip PMG (the server refuses it too)
+			continue;
+		}
 		if (s && JtZbrPmg.SENDER_RE.test(s) && AjxUtil.indexOf(list, s) === -1 && s !== JtZbrPmg.myAddress()) {
 			list.push(s);
 		}
+	}
+	if (!list.length && ownSkipped) {
+		appCtxt.setStatusMsg(this.getMessage("ownDomain"), ZmStatusView.LEVEL_WARNING);
+		return;
 	}
 	if (!list.length) {
 		appCtxt.setStatusMsg(this.getMessage("noSender"), ZmStatusView.LEVEL_WARNING);

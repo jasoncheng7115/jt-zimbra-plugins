@@ -9,6 +9,10 @@
  *   Received-SPF  (result, client-ip, helo)
  *   Subject tags  ([SPAM]: / [疑似詐騙]: / [SPF FAIL]: / [帳戶確認]:)
  * Mail without X-SPAM-LEVEL (e.g. internal mail) gets no bar.
+ * Headers can be written by the sender too, so the bar is shown only when
+ *   - the message really came through PMG: the first Received hop that Zimbra did not add itself is from PMG's address
+ *     (JtZbrPmg.viaPmg in jt_zbr_pmg_path.js; addresses from the extension, action "info"), and
+ *   - each header used is in the message exactly once (a second copy means someone else wrote one).
  */
 
 // PMG spam info. X-PMG-Spam-Info is preferred: a Zimbra server with antispam (amavis) strips X-Spam-*
@@ -16,6 +20,17 @@
 JtZbrPmg.HDR_INFO = "X-PMG-Spam-Info";
 JtZbrPmg.HDR_SPAM = "X-SPAM-LEVEL";
 JtZbrPmg.HDR_SPF = "Received-SPF";
+JtZbrPmg.HDR_RCVD = "Received";
+// spam info longer than this is not PMG's (keeps the rule parser fast on hostile input)
+JtZbrPmg.MAX_INFO = 8192;
+
+/* A header value only if the header is there exactly once (Zimbra gives an array for repeated headers). */
+JtZbrPmg.once = function(v) {
+	if (Array.isArray(v)) {
+		return v.length === 1 && typeof v[0] === "string" ? v[0] : null;
+	}
+	return typeof v === "string" ? v : null;
+};
 
 // Same thresholds as PMG's default rules "Mark Spam (Level 3)" and "Quarantine/Mark Spam (Level 5)".
 JtZbrPmg.LEVEL_MARK = 3;
@@ -46,6 +61,7 @@ JtZbrPmg.prototype._initVerdict = function() {
 			ZmMailMsg.requestHeaders.jtZbrPmgInfo = JtZbrPmg.HDR_INFO;
 			ZmMailMsg.requestHeaders.jtZbrPmgSpam = JtZbrPmg.HDR_SPAM;
 			ZmMailMsg.requestHeaders.jtZbrPmgSpf = JtZbrPmg.HDR_SPF;
+			ZmMailMsg.requestHeaders.jtZbrPmgRcvd = JtZbrPmg.HDR_RCVD;
 		}
 	} catch (e) {
 		// Mail package unavailable: the bar falls back to fetching headers per message.
@@ -68,13 +84,13 @@ JtZbrPmg.prototype._showVerdict = function(msg, msgView) {
 	}
 	var hdrs = this._headersFromMsg(msg) || this._verdictCache[msg.id];
 	if (hdrs) {
-		this._renderVerdict(msg, msgView, hdrs);
+		this._whenInfo(function() { this._renderVerdict(msg, msgView, hdrs); });
 		return;
 	}
 	// Message was loaded before our headers were registered (e.g. at login): fetch just the headers.
 	var jsonObj = { GetMsgRequest: { _jsns: "urn:zimbraMail", m: {
 		id: msg.id, max: 1,
-		header: [{ n: JtZbrPmg.HDR_INFO }, { n: JtZbrPmg.HDR_SPAM }, { n: JtZbrPmg.HDR_SPF }]
+		header: [{ n: JtZbrPmg.HDR_INFO }, { n: JtZbrPmg.HDR_SPAM }, { n: JtZbrPmg.HDR_SPF }, { n: JtZbrPmg.HDR_RCVD }]
 	} } };
 	appCtxt.getAppController().sendRequest({
 		jsonObj: jsonObj,
@@ -88,9 +104,10 @@ JtZbrPmg.prototype._showVerdict = function(msg, msgView) {
 				return;
 			}
 			var attrs = (m && m._attrs) || {};
-			var h = { spam: JtZbrPmg.pickInfo(attrs[JtZbrPmg.HDR_INFO], attrs[JtZbrPmg.HDR_SPAM]), spf: attrs[JtZbrPmg.HDR_SPF] || null };
+			var h = { spam: JtZbrPmg.pickInfo(attrs[JtZbrPmg.HDR_INFO], attrs[JtZbrPmg.HDR_SPAM]),
+				spf: JtZbrPmg.once(attrs[JtZbrPmg.HDR_SPF]), rcvd: attrs[JtZbrPmg.HDR_RCVD] || [] };
 			this._verdictCache[msg.id] = h;
-			this._renderVerdict(msg, msgView, h);
+			this._whenInfo(function() { this._renderVerdict(msg, msgView, h); });
 		}),
 		errorCallback: new AjxCallback(this, function() { return true; })   // silent: the bar is optional
 	});
@@ -98,19 +115,27 @@ JtZbrPmg.prototype._showVerdict = function(msg, msgView) {
 
 /* PMG's text, from X-PMG-Spam-Info or else X-SPAM-LEVEL — only if it really is PMG's format (amavis' X-Spam-Level is "***"). */
 JtZbrPmg.pickInfo = function(info, level) {
-	var re = /results:\s*-?\d/i;
-	return (info && re.test(info)) ? info : (level && re.test(level)) ? level : null;
+	var re = /results: {0,20}-?\d/i;
+	var ok = function(v) { return v && v.length <= JtZbrPmg.MAX_INFO && re.test(v); };
+	if (info !== null && info !== undefined && !(Array.isArray(info) && !info.length)) {
+		info = JtZbrPmg.once(info);   // X-PMG-Spam-Info is there: it alone decides (twice = no verdict, no fallback)
+		return ok(info) ? info : null;
+	}
+	level = JtZbrPmg.once(level);   // only without X-PMG-Spam-Info: PMG's default X-SPAM-LEVEL
+	return ok(level) ? level : null;
 };
 
+/* Headers already loaded with the message (requestHeaders); null if they were not requested (then GetMsg is used). */
 JtZbrPmg.prototype._headersFromMsg = function(msg) {
 	if (!msg.getMimeHeader) {
 		return null;
 	}
+	var rcvd = msg.getMimeHeader(JtZbrPmg.HDR_RCVD);
 	var spam = JtZbrPmg.pickInfo(msg.getMimeHeader(JtZbrPmg.HDR_INFO), msg.getMimeHeader(JtZbrPmg.HDR_SPAM));
-	if (!spam) {
+	if (!spam || !rcvd) {
 		return null;
 	}
-	return { spam: spam, spf: msg.getMimeHeader(JtZbrPmg.HDR_SPF) };
+	return { spam: spam, spf: JtZbrPmg.once(msg.getMimeHeader(JtZbrPmg.HDR_SPF)), rcvd: rcvd };
 };
 
 /* ---- parsing ------------------------------------------------------------ */
@@ -119,16 +144,29 @@ JtZbrPmg.parseSpamLevel = function(value) {
 	if (!value) {
 		return null;
 	}
-	var m = String(value).match(/results:\s*(-?\d+(?:\.\d+)?)/i);
+	value = String(value).slice(0, JtZbrPmg.MAX_INFO);
+	var m = value.match(/results:\s{0,20}(-?\d{1,6}(?:\.\d{1,6})?)/i);
 	if (!m) {
 		return null;
 	}
 	var res = { score: parseFloat(m[1]), rules: [] };
-	var rest = String(value).slice(m.index + m[0].length);
-	var ruleRe = /([A-Z][A-Z0-9_]{2,})\s+(-?\d+(?:\.\d+)?)\s+([\s\S]*?)(?=\s+[A-Z][A-Z0-9_]{2,}\s+-?\d+(?:\.\d+)?\s|\s*$)/g;
-	var r;
-	while ((r = ruleRe.exec(rest)) !== null) {
-		res.rules.push({ name: r[1], score: parseFloat(r[2]), desc: AjxStringUtil.trim(r[3].replace(/\s+/g, " ")) });
+	var rest = value.slice(m.index + m[0].length);
+	// PMG writes one rule per line ("RULE  score  description"): parse line by line (linear). Only a header that
+	// arrives unfolded on one line is split with a regular expression, on at most 2 KB.
+	var lineRe = /^\s{0,20}([A-Z][A-Z0-9_]{2,60})\s{1,20}(-?\d{1,6}(?:\.\d{1,6})?)(?:\s{1,20}(.{0,400}))?/;
+	var lines = rest.split(/\r?\n/), r;
+	if (lines.length > 1) {
+		for (var i = 0; i < lines.length; i++) {
+			if ((r = lineRe.exec(lines[i])) !== null) {
+				res.rules.push({ name: r[1], score: parseFloat(r[2]), desc: AjxStringUtil.trim((r[3] || "").replace(/\s+/g, " ")) });
+			}
+		}
+	} else {
+		var ruleRe = /([A-Z][A-Z0-9_]{2,60})\s{1,20}(-?\d{1,6}(?:\.\d{1,6})?)\s{1,20}([\s\S]{0,400}?)(?=\s{1,20}[A-Z][A-Z0-9_]{2,60}\s{1,20}-?\d{1,6}(?:\.\d{1,6})?\s|\s*$)/g;
+		rest = rest.slice(0, 2048);
+		while ((r = ruleRe.exec(rest)) !== null) {
+			res.rules.push({ name: r[1], score: parseFloat(r[2]), desc: AjxStringUtil.trim(r[3].replace(/\s+/g, " ")) });
+		}
 	}
 	res.rules.sort(function(a, b) { return b.score - a.score; });
 	return res;
@@ -151,13 +189,24 @@ JtZbrPmg.parseSpf = function(value) {
 
 /* ---- rendering ---------------------------------------------------------- */
 
+/*
+ * One line (wraps only when the pane is narrow):
+ *   PMG · [verdict] [SPF] [subject tags] [list status] [Source] ........ [Verdict 12] [Trust] [Block] [Block domain]
+ * The verdict and SPF tags are buttons: a click opens a small popover with the details (score and its meaning; SPF
+ * result and the Received-SPF text). "Source" opens the delivery path. "Verdict [n]" toggles the table of rules.
+ * Everything from the message is put in as text (encAttr / textContent).
+ */
 JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
-	var spam = JtZbrPmg.parseSpamLevel(hdrs && hdrs.spam);
 	var barId = msgView._htmlElId + "_jtZbrPmgVerdict";
 	var old = document.getElementById(barId);
 	if (old) {
 		old.parentNode.removeChild(old);
 	}
+	var inf = this._info || {};
+	if (!hdrs || !JtZbrPmg.viaPmg(hdrs.rcvd, inf.relays, inf.hosts, { zrelays: inf.zrelays, ports: inf.ports })) {
+		return;   // did not come through PMG: its headers, if any, were written by someone else
+	}
+	var spam = JtZbrPmg.parseSpamLevel(hdrs.spam);
 	if (!spam) {
 		return;   // not processed by PMG
 	}
@@ -168,18 +217,16 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 
 	var level = spam.score >= JtZbrPmg.LEVEL_SPAM ? "bad" : spam.score >= JtZbrPmg.LEVEL_MARK ? "warn" : "ok";
 	var levelKey = level === "bad" ? "levelSpam" : level === "warn" ? "levelSuspect" : "levelClean";
+	var spfSev = !spf ? "" : spf.result === "pass" ? "ok" : (spf.result === "fail" || spf.result === "softfail") ? "bad" : "neutral";
 
 	var html = [];
-
-	// Row 1: brand · verdict · SPF · PMG tags ............ actions
 	html.push("<div class='JtZbrPmgV-row JtZbrPmgV-main'>");
 	html.push("<span class='JtZbrPmgV-brand'><span class='JtZbrPmgV-logo'></span>", msgOf("verdictTitle"), "</span>");
-	html.push("<span class='JtZbrPmgV-chip JtZbrPmgV-", level, "' title='", msgOf("scoreHelp"), "'>",
-		"<b>", msgOf(levelKey), "</b><span class='JtZbrPmgV-score'>", enc(String(spam.score)), " ", msgOf("scoreUnit"), "</span></span>");
+	html.push("<button type='button' class='JtZbrPmgV-chip JtZbrPmgV-tag JtZbrPmgV-", level, "' data-jtzbrpmgpop='verdict' aria-haspopup='dialog' ",
+		"aria-expanded='false' title='", msgOf("scoreHelp"), "'><b>", msgOf(levelKey), "</b></button>");
 	if (spf) {
-		var spfSev = spf.result === "pass" ? "ok" : (spf.result === "fail" || spf.result === "softfail") ? "bad" : "neutral";
-		html.push("<span class='JtZbrPmgV-chip JtZbrPmgV-", spfSev, "' title='", msgOf("spfHelp"), "'>SPF <b>",
-			enc(spf.result), "</b></span>");
+		html.push("<button type='button' class='JtZbrPmgV-chip JtZbrPmgV-tag JtZbrPmgV-", spfSev, "' data-jtzbrpmgpop='spf' aria-haspopup='dialog' ",
+			"aria-expanded='false' title='", msgOf("spfHelp"), "'>SPF <b>", enc(spf.result), "</b></button>");
 	}
 	var subj = msg.subject || "";
 	for (var i = 0; i < JtZbrPmg.SUBJECT_TAGS.length; i++) {
@@ -191,24 +238,21 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 			html.push("<span class='JtZbrPmgV-chip JtZbrPmgV-", t.sev, "'>", msgOf(t.key), "</span>");
 		}
 	}
-	if (spf && (spf.helo || spf.ip)) {
-		// host name only; a click shows the whole delivery path with every address (jt_zbr_pmg_path.js)
-		html.push("<span class='JtZbrPmgV-server'><button type='button' class='JtZbrPmgV-serverBtn' title='", msgOf("serverHelp"), ". ",
-			msgOf("pathOpen"), "'>", msgOf("serverLabel"), "<span class='JtZbrPmgV-mono'>", enc(spf.helo || spf.ip), "</span></button></span>");
-	}
-	html.push("</div>");
-
-	// Row 2, on the right: details (a bordered button with a chevron, like the jt-zbr-ai bar) · trust / block buttons
-	var detailsLabel = AjxMessageFormat.format(this.getMessage("detailsCount"), [spam.rules.length]);
-	html.push("<div class='JtZbrPmgV-row JtZbrPmgV-sub'><span class='JtZbrPmgV-actions'>");
+	// "Source": the delivery path (its window starts with the sending server); list status chips go in front of it
+	html.push("<span class='JtZbrPmgV-server'><button type='button' class='JtZbrPmgV-btn JtZbrPmgV-src' title='", msgOf("serverHelp"), ". ",
+		msgOf("pathOpen"), "'><span class='JtZbrPmgV-btnText'>", msgOf("btnSource"), "</span></button></span>");
+	// right side: rules (count badge) · trust / block buttons
+	html.push("<span class='JtZbrPmgV-actions'>");
 	if (spam.rules.length) {
-		html.push("<button type='button' class='JtZbrPmgV-btn JtZbrPmgV-toggle' aria-expanded='false' title='", enc(detailsLabel),
-			"'><span class='JtZbrPmgV-btnIcon ImgJtZbrPmg-expand'></span><span class='JtZbrPmgV-btnText'>", enc(detailsLabel), "</span></button>");
+		var rulesTip = AjxMessageFormat.format(this.getMessage("detailsCount"), [spam.rules.length]);
+		html.push("<button type='button' class='JtZbrPmgV-btn JtZbrPmgV-toggle' aria-expanded='false' title='", enc(rulesTip),
+			"'><span class='JtZbrPmgV-btnIcon ImgJtZbrPmg-expand'></span><span class='JtZbrPmgV-btnText'>", msgOf("btnRules"),
+			"</span><span class='JtZbrPmgV-count'>", enc(String(spam.rules.length)), "</span></button>");
 	}
 	html.push(this._verdictActionsHtml ? this._verdictActionsHtml(msg) : "");   // trust / block (jt_zbr_pmg_actions.js)
 	html.push("</span></div>");
 
-	// Details (collapsed)
+	// rules (collapsed)
 	if (spam.rules.length) {
 		html.push("<div class='JtZbrPmgV-details' hidden><table class='JtZbrPmgV-rules'><thead><tr><th>", msgOf("rule"),
 			"</th><th class='JtZbrPmgV-pts'>", msgOf("points"), "</th><th>", msgOf("ruleDesc"), "</th></tr></thead><tbody>");
@@ -237,33 +281,41 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 				details.setAttribute("hidden", "");
 			}
 			toggle.setAttribute("aria-expanded", open ? "true" : "false");
-			// open: "Collapse" with an up chevron; closed: "Details (n rules)" with a down chevron
-			var label = open ? me.getMessage("btnCollapse") : detailsLabel;
 			toggle.querySelector(".JtZbrPmgV-btnIcon").className = "JtZbrPmgV-btnIcon ImgJtZbrPmg-" + (open ? "collapse" : "expand");
-			toggle.querySelector(".JtZbrPmgV-btnText").textContent = label;
-			toggle.title = label;
 			bar.className = bar.className.replace(/\s*JtZbrPmgV-open/g, "") + (open ? " JtZbrPmgV-open" : "");
+		};
+	}
+	// verdict / SPF popovers
+	var tags = bar.querySelectorAll("[data-jtzbrpmgpop]");
+	for (var k = 0; k < tags.length; k++) {
+		tags[k].onclick = function() {
+			var which = this.getAttribute("data-jtzbrpmgpop");
+			var lines = which === "verdict"
+				? [[me.getMessage(levelKey), true], [AjxMessageFormat.format(me.getMessage("popScore"), [spam.score])], [me.getMessage("scoreHelp")]]
+				: [["SPF " + spf.result, true], [me.getMessage("spfHelp")], [spf.ip ? me.getMessage("serverLabel") + (spf.helo || "?") + " (" + spf.ip + ")" : ""],
+					[me.getMessage("popSpfRaw"), false, true], [String(hdrs.spf || "").replace(/\s+/g, " ").slice(0, 500), false, false, true]];
+			me._popover(this, lines);
 		};
 	}
 	if (this._wireVerdictActions) {
 		this._wireVerdictActions(bar, msg);
 	}
-	var serverBtn = bar.querySelector(".JtZbrPmgV-serverBtn");
-	if (serverBtn && this._showPath) {
-		serverBtn.onclick = function() {
+	var srcBtn = bar.querySelector(".JtZbrPmgV-src");
+	if (srcBtn && this._showPath) {
+		srcBtn.onclick = function() {
 			me._showPath(msg, spf);
 		};
 	}
 
-	// Buttons show icon + text; only if row 2 really overflows do they collapse to icons
-	// (labels stay in the tooltips). Re-evaluated whenever the reading pane is resized.
+	// one line: when the buttons on the right no longer fit next to the tags, they drop their labels (icons stay,
+	// labels in the tooltips); if even that does not fit, the line wraps. Re-evaluated when the pane is resized.
 	var fit = function() {
 		if (!bar.offsetWidth) {
 			return;
 		}
-		var row = bar.querySelector(".JtZbrPmgV-sub");
+		var brand = bar.querySelector(".JtZbrPmgV-brand"), acts = bar.querySelector(".JtZbrPmgV-actions");
 		bar.className = bar.className.replace(/\s*JtZbrPmgV-compact/g, "");
-		if (row && row.scrollWidth > row.clientWidth + 1) {
+		if (brand && acts && acts.offsetTop > brand.offsetTop + 4) {
 			bar.className += " JtZbrPmgV-compact";
 		}
 	};
@@ -285,4 +337,83 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 	if (JtZbrPmg.fitSoon) {
 		JtZbrPmg.fitSoon();
 	}
+};
+
+/*
+ * Small popover under a tag: lines of text [text, bold, label, mono]. Esc, a click outside, the close button or the
+ * tag itself close it; the focus goes into it and back to the tag. Built with textContent only.
+ */
+JtZbrPmg.prototype._popover = function(anchor, lines) {
+	var prev = JtZbrPmg._pop;
+	if (prev) {
+		prev.close();
+		if (prev.anchor === anchor) {
+			return;   // a second click on the same tag closes it
+		}
+	}
+	var doc = anchor.ownerDocument, win = doc.defaultView || window;
+	var pop = doc.createElement("div");
+	pop.className = "JtZbrPmgV-pop";
+	pop.setAttribute("role", "dialog");
+	pop.setAttribute("tabindex", "-1");
+	var close = doc.createElement("button");
+	close.type = "button";
+	close.className = "JtZbrPmgV-popClose";
+	close.setAttribute("aria-label", this.getMessage("btnClose"));
+	close.title = this.getMessage("btnClose");
+	close.textContent = "×";
+	pop.appendChild(close);
+	for (var i = 0; i < lines.length; i++) {
+		if (!lines[i][0]) {
+			continue;
+		}
+		var d = doc.createElement("div");
+		d.className = "JtZbrPmgV-popLine" + (lines[i][1] ? " JtZbrPmgV-popHead" : "") + (lines[i][2] ? " JtZbrPmgV-popLabel" : "")
+			+ (lines[i][3] ? " JtZbrPmgV-mono" : "");
+		d.textContent = String(lines[i][0]);
+		pop.appendChild(d);
+	}
+	doc.body.appendChild(pop);
+	var r = anchor.getBoundingClientRect();
+	var left = Math.max(8, Math.min(r.left, win.innerWidth - pop.offsetWidth - 8));
+	var top = r.bottom + 4;
+	if (top + pop.offsetHeight > win.innerHeight - 8) {
+		top = Math.max(8, r.top - pop.offsetHeight - 4);
+	}
+	pop.style.left = left + "px";
+	pop.style.top = top + "px";
+	anchor.setAttribute("aria-expanded", "true");
+	var state = { anchor: anchor };
+	var onKey = function(ev) {
+		if ((ev.key || ev.keyCode) === "Escape" || ev.keyCode === 27) {
+			state.close();
+			anchor.focus();
+		}
+	};
+	var onDown = function(ev) {
+		if (!pop.contains(ev.target) && ev.target !== anchor && !anchor.contains(ev.target)) {
+			state.close();
+		}
+	};
+	state.close = function() {
+		doc.removeEventListener("keydown", onKey, true);
+		doc.removeEventListener("mousedown", onDown, true);
+		win.removeEventListener("resize", state.close);
+		if (pop.parentNode) {
+			pop.parentNode.removeChild(pop);
+		}
+		anchor.setAttribute("aria-expanded", "false");
+		if (JtZbrPmg._pop === state) {
+			JtZbrPmg._pop = null;
+		}
+	};
+	close.onclick = function() {
+		state.close();
+		anchor.focus();
+	};
+	doc.addEventListener("keydown", onKey, true);
+	doc.addEventListener("mousedown", onDown, true);
+	win.addEventListener("resize", state.close);
+	JtZbrPmg._pop = state;
+	pop.focus();
 };

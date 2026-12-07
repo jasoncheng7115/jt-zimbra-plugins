@@ -1,0 +1,10 @@
+# jt-zbr-pmg - /etc/systemd/system/jt-zbr-pmg.slice
+# All jt-zbr-pmg connection processes together: a flood of connections cannot take more than this from PMG.
+[Unit]
+Description=jt-zbr-pmg connections
+
+[Slice]
+CPUQuota=100%
+MemoryHigh=384M
+MemoryMax=512M
+TasksMax=128

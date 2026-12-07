@@ -1,4 +1,5 @@
-# jt-zbr-pmg — /etc/systemd/system/jt-zbr-pmg@.service (one instance per connection)
+# jt-zbr-pmg - connection service template, installed twice: /etc/systemd/system/jt-zbr-pmg-sso@.service (8007)
+# and /etc/systemd/system/jt-zbr-pmg-api@.service (8008); one instance per connection.
 # Runs as root only because PMG's ticket key is root-only; all capabilities are dropped and the
 # file system is read-only except its own state/runtime directories.
 [Unit]
@@ -11,7 +12,13 @@ StandardInput=socket
 StandardOutput=journal
 StandardError=journal
 User=root
+Slice=jt-zbr-pmg.slice
 RuntimeMaxSec=30
+# per connection (the slice limits all of them together)
+CPUQuota=50%
+MemoryMax=192M
+TasksMax=16
+LimitNOFILE=256
 RuntimeDirectory=jt-zbr-pmg
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
@@ -24,6 +31,7 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
+PrivateIPC=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
@@ -35,6 +43,8 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount @swap @reboot @raw-io @module @debug @cpu-emulation @obsolete
+SystemCallErrorNumber=EPERM
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelLogs=yes

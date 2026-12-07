@@ -28,9 +28,16 @@ import com.zimbra.cs.servlet.util.CsrfUtil;
  *
  *   sso      (default, empty body)  → {"url": "<sso.baseUrl>?c=<one-time code>"}
  *   count    {"since": epochSec}    → {"count": n}   spam-quarantine items since then
- *   welcome  {"sender": addr}       → {"ok": true}   add to the user's PMG welcomelist
+ *   welcome  {"sender": addr}       → {"ok": true}   add to the user's PMG welcomelist (not *@own domain)
  *   block    {"sender": addr}       → {"ok": true}   add to the user's PMG blocklist
+ *   unwelcome / unblock {"sender"}  → {"ok": true}   remove again
+ *   status   {"sender": addr}       → {"sender": .., "domain": ..}  where the address / its domain is listed
  *                                     addr = local@domain or *@domain
+ *   info     {}                     → {"relays": [ip, ...], "logout": url}  (no PMG call) the addresses PMG delivers
+ *                                     mail from (verdict bar: only for mail that really came through PMG) and the
+ *                                     PMG sign-out URL (Zimbra logout)
+ *
+ * Every action that reaches PMG is limited per account (RATE_* per minute) → 429.
  *
  * Who the user is comes ONLY from the Zimbra auth cookie. Every action requires: valid
  * session, not a delegated (admin view-mail) session, CSRF token + marker header, active
@@ -46,9 +53,15 @@ public class SsoHandler extends ExtensionHttpHandler {
     private static final String CSRF_HEADER = "X-Zimbra-Csrf-Token";
     private static final String MARKER_HEADER = "X-JtZbrPmg";
     private static final long COUNT_CACHE_MS = 60_000;
+    private static final int MAX_BODY = 4096;
+    /** Calls per account per minute that reach PMG: sign-ins, and everything else (count, status, list changes). */
+    private static final int RATE_SSO = 10;
+    private static final int RATE_PMG = 60;
 
     /** account email + since → [timestamp, count]; keeps tab badges from hammering PMG. */
     private final Map<String, long[]> countCache = new ConcurrentHashMap<>();
+    /** "kind|account" → [window start ms, calls in this window] */
+    private final Map<String, long[]> rate = new ConcurrentHashMap<>();
 
     @Override
     public void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException, ServletException {
@@ -104,16 +117,43 @@ public class SsoHandler extends ExtensionHttpHandler {
             return;
         }
 
-        // 5. action
+        // 5. action (a body larger than MAX_BODY is refused, not cut; any parser failure - also a stack overflow from
+        //    deeply nested JSON - is a bad request)
         JSONObject body;
         try {
-            String raw = new String(readLimited(req.getInputStream(), 4096), StandardCharsets.UTF_8).trim();
+            if (req.getContentLengthLong() > MAX_BODY) {
+                sendJson(resp, 413, "{\"error\":\"body\"}");
+                return;
+            }
+            byte[] bytes = readLimited(req.getInputStream(), MAX_BODY);
+            if (bytes == null) {
+                sendJson(resp, 413, "{\"error\":\"body\"}");
+                return;
+            }
+            String raw = new String(bytes, StandardCharsets.UTF_8).trim();
             body = raw.isEmpty() ? new JSONObject() : new JSONObject(raw);
-        } catch (Exception e) {
+        } catch (Exception | StackOverflowError e) {
             sendJson(resp, 400, "{\"error\":\"body\"}");
             return;
         }
         String action = body.optString("action", "sso");
+        if (action.length() > 32) {
+            sendJson(resp, 400, "{\"error\":\"action\"}");
+            return;
+        }
+        if ("info".equals(action)) {   // local only, no PMG call
+            try {
+                sendJson(resp, 200, PmgClient.info(cfg).toString());
+            } catch (Exception e) {
+                sendJson(resp, 500, "{\"error\":\"info\"}");
+            }
+            return;
+        }
+        if (!rateOk("sso".equals(action) ? "sso" : "pmg", email, "sso".equals(action) ? RATE_SSO : RATE_PMG)) {
+            ZimbraLog.extensions.warn("%s: %s refused for %s: too many requests (limit per minute)", JtZbrPmgExtension.NAME, action, email);
+            sendJson(resp, 429, "{\"error\":\"rate\"}");
+            return;
+        }
 
         try {
             switch (action) {
@@ -136,8 +176,33 @@ public class SsoHandler extends ExtensionHttpHandler {
                     sendJson(resp, 400, "{\"error\":\"action\"}");
             }
         } catch (Exception e) {
-            ZimbraLog.extensions.warn("%s: %s failed for %s: %s", JtZbrPmgExtension.NAME, action, email, e.getMessage());
+            String m = String.valueOf(e.getMessage());
+            if (m.contains("domain not bound")) {
+                // PMG knows this server, but not this account's domain (added to Zimbra after the installer ran)
+                ZimbraLog.extensions.warn("%s: %s refused for %s: the domain %s is not in this server's domain list on PMG - "
+                        + "run on this Zimbra server as root: bash jt-zbr-pmg-install.sh --sync-domains", JtZbrPmgExtension.NAME,
+                        action, email, email.substring(email.indexOf('@') + 1));
+                sendJson(resp, 403, "{\"error\":\"domain\"}");
+                return;
+            }
+            ZimbraLog.extensions.warn("%s: %s failed for %s: %s", JtZbrPmgExtension.NAME, action, email, clip(m));
             sendJson(resp, 502, "{\"error\":\"pmg\"}");
+        }
+    }
+
+    /** Fixed one-minute window per kind and account. */
+    private boolean rateOk(String kind, String email, int limit) {
+        long now = System.currentTimeMillis();
+        if (rate.size() > 20000) {
+            rate.clear();
+        }
+        long[] w = rate.compute(kind + "|" + email, (k, v) -> (v == null || now - v[0] >= 60_000) ? new long[] { now, 0 } : v);
+        synchronized (w) {
+            if (w[1] >= limit) {
+                return false;
+            }
+            w[1]++;
+            return true;
         }
     }
 
@@ -181,6 +246,11 @@ public class SsoHandler extends ExtensionHttpHandler {
             sendJson(resp, 400, "{\"error\":\"self\"}");
             return;
         }
+        // Trusting the whole own domain would let any mail with a forged own-domain sender skip PMG's spam checks
+        if ("welcome".equals(verb) && sender.equals("*" + email.substring(email.indexOf('@')))) {
+            sendJson(resp, 400, "{\"error\":\"own_domain\"}");
+            return;
+        }
         String list = verb.endsWith("block") ? "blocklist" : "welcomelist";
         if (verb.startsWith("un")) {
             PmgClient.removeFromList(cfg, email, verb, sender);
@@ -216,13 +286,15 @@ public class SsoHandler extends ExtensionHttpHandler {
         return s.substring(0, Math.min(s.length(), 120));
     }
 
-    private static byte[] readLimited(InputStream in, int max) throws IOException {
+    /** Reads at most {@code max} bytes; null if the body is longer (stops reading there instead of draining it). */
+    static byte[] readLimited(InputStream in, int max) throws IOException {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] buf = new byte[256];
+        byte[] buf = new byte[512];
         int n;
-        while ((n = in.read(buf)) != -1) {
-            if (bos.size() < max) {
-                bos.write(buf, 0, Math.min(n, max - bos.size()));
+        while ((n = in.read(buf, 0, Math.min(buf.length, max + 1 - bos.size()))) > 0) {
+            bos.write(buf, 0, n);
+            if (bos.size() > max) {
+                return null;
             }
         }
         return bos.toByteArray();

@@ -11,7 +11,7 @@ with other systems. Every plugin has its own folder, documentation, changelog an
 
 | Plugin | Description | Web client | Version |
 |---|---|---|---|
-| [jt-zbr-pmg](plugins/jt-zbr-pmg/README.md) | Proxmox Mail Gateway integration: the user's own spam quarantine inside Zimbra with single sign-on, a PMG verdict bar in the reading pane, trust / block senders | Classic, Modern | 0.8.3 |
+| [jt-zbr-pmg](plugins/jt-zbr-pmg/README.md) | Proxmox Mail Gateway integration: the user's own spam quarantine inside Zimbra with single sign-on, a PMG verdict bar in the reading pane, trust / block senders | Classic, Modern | 1.0.0 |
 | [jt-zbr-ai](plugins/jt-zbr-ai/README.md) | AI assistant: is this mail phishing (fixed checks plus your own AI server), thread summary, translation, reply draft — not sent automatically | Classic, Modern | 0.1.4 |
 | [jt-zbr-kanban](plugins/jt-zbr-kanban/README.md) | Kanban board, Gantt chart and Tags view for Zimbra Tasks: task lists as columns, drag a card to move or complete a task, shared lists, progress log, export — zimlet only, no server extension | Classic, Modern | 0.1.4 |
 

@@ -1,0 +1,21 @@
+# jt-zbr-pmg - /etc/systemd/system/jt-zbr-pmg-sso.socket
+# :8007 browser sign-in (LAN). One process per connection (jt-zbr-pmg-sso@.service).
+# Who may connect: sso_allow in /etc/jt-zbr-pmg/jt-zbr-pmg.conf, checked by the program and - written by
+# `jt-zbr-pmg apply-allow` - as IPAddressDeny=any + IPAddressAllow= in jt-zbr-pmg-sso.socket.d/50-allow.conf.
+# (systemd cannot attach address filters inside LXC containers; the program's check and the firewall still apply.)
+[Unit]
+Description=jt-zbr-pmg browser sign-in socket (8007)
+
+[Socket]
+ListenStream=8007
+Accept=yes
+MaxConnections=32
+MaxConnectionsPerSource=8
+# A flood must not put the socket into a failed state (systemd's trigger limit would): no trigger limit; instead
+# MaxConnections bounds the load and the poll limit pauses accepting for a moment under a burst.
+TriggerLimitIntervalSec=0
+PollLimitIntervalSec=2s
+PollLimitBurst=100
+
+[Install]
+WantedBy=sockets.target
