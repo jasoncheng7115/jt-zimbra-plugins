@@ -1,0 +1,1016 @@
+/*
+ * jt-zbr-kanban Classic: side panel. Edits are kept in the panel until Save is pressed (one save with every changed
+ * field, plus a move when the list was changed); Cancel puts the fields back. Closing with unsaved changes asks
+ * inside the panel. Adding a progress entry is its own immediate write. All writes of one panel run one after
+ * another, so a save never races a progress entry (the core sends ms + rev, a parallel write would be refused as a
+ * conflict). Delete asks inside the panel too (no browser confirm()). Task content is only added as text.
+ */
+
+JtKb.STATUSES = ["NEED", "INPR", "WAITING", "DEFERRED", "COMP"];
+JtKb.PRIOS = ["high", "normal", "low"];
+JtKb.STAMP_LINE = /^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\]\s?(.*)$/;
+
+/* split plain notes into progress entries (newest first) and the remaining description */
+JtKb.splitNotes = function(plain) {
+	var lines = String(plain || "").replace(/\r\n?/g, "\n").split("\n");
+	var entries = [], i = 0;
+	for (; i < lines.length; i++) {
+		var m = JtKb.STAMP_LINE.exec(lines[i]);
+		if (m) {
+			entries.push({ stamp: m[1], text: m[2] });
+		} else if (JtKb.trim(lines[i]) !== "" || !entries.length) {
+			break;
+		}
+	}
+	if (entries.length && i < lines.length && JtKb.isDashLine(lines[i])) {
+		i++;
+	}
+	if (!entries.length) {
+		i = 0;
+	}
+	return { entries: entries, rest: JtKb.trim(lines.slice(i).join("\n")) };
+};
+
+/* "---" (three or more dashes, spaces around allowed) */
+JtKb.isDashLine = function(line) {
+	var t = JtKb.trim(line);
+	if (t.length < 3) {
+		return false;
+	}
+	for (var i = 0; i < t.length; i++) {
+		if (t.charAt(i) !== "-") {
+			return false;
+		}
+	}
+	return true;
+};
+
+JtKb.fmtSize = function(n) {
+	n = +n || 0;
+	if (n < 1024) {
+		return n + " B";
+	}
+	if (n < 1048576) {
+		return Math.round(n / 1024) + " KB";
+	}
+	return (Math.round(n / 104857.6) / 10) + " MB";
+};
+
+JtKb.prototype._openPanel = function(card) {
+	if (this._panel && String(this._panel.card.id) === String(card.id)) {
+		return;
+	}
+	if (this._panel) {
+		var me0 = this;
+		this._pGuard(function() {
+			me0._openPanel(card);
+		});
+		return;
+	}
+	var col = this._cardColumn(card);
+	var me = this;
+	var p = this._panel = {
+		card: card, col: col, pending: {}, queue: [], busy: false, fields: {}, detail: null,
+		readOnly: !!this._lockReason(card, col) || !col || !this._can(col, card, "edit")
+	};
+	var el = this._panelEl;
+	JtKb.clear(el);
+	el.className = "JtKb-panel JtKb-open" + (p.readOnly ? " JtKb-panelRo" : "");
+	var tb = this._root.querySelector(".JtKb-bar");   // null when the toolbar sits in Zimbra's toolbar row
+	el.style.top = (tb ? tb.offsetHeight : 0) + "px";
+	el.setAttribute("aria-label", this._m("panelTitle"));
+
+	var head = JtKb.add(el, JtKb.el("div", "JtKb-pHead"));
+	JtKb.add(head, JtKb.el("span", "JtKb-pTitle", this._m("panelTitle")));
+	var close = this._button(head, null, "JtKb-pClose", "JtKb-i-close", function() { me._pGuard(); });
+	close.title = this._m("close");
+	close.setAttribute("aria-label", this._m("close"));
+
+	var body = p.body = JtKb.add(el, JtKb.el("div", "JtKb-pBody"));
+	if (p.readOnly) {
+		var why = this._lockReason(card, col) || this._m("readOnly");
+		var lock = JtKb.add(body, JtKb.el("div", "JtKb-pLock"));
+		this._icon(lock, "JtKb-i-lock");
+		JtKb.add(lock, JtKb.el("span", null, why + " - " + this._m("panelReadOnly")));
+	}
+	if (card.owner && card.owner.zid) {
+		var ow = JtKb.add(body, JtKb.el("div", "JtKb-pOwner"));
+		JtKb.add(ow, this._ownerBadge(card.owner));
+		JtKb.add(ow, JtKb.el("span", null, this._f("ownerOf", [this._ownerLabel(card.owner)])));
+	}
+
+	var f = p.fields;
+	f.subject = this._pInput(body, "subject", this._m("subject"), "text");
+	f.subject.maxLength = 255;
+	f.location = this._pInput(body, "location", this._m("location"), "text");
+	var row = JtKb.add(body, JtKb.el("div", "JtKb-pRow"));
+	f.priority = this._pSelect(row, "priority", this._m("priority"), JtKb.PRIOS, "prio_");
+	f.status = this._pSelect(row, "status", this._m("status"), JtKb.STATUSES, "status_");
+	var pcts = [];
+	for (var i = 0; i <= 100; i += 10) {
+		pcts.push(String(i));
+	}
+	f.percent = this._pSelect(row, "percent", this._m("percent"), pcts, null);
+	p.pbar = JtKb.add(body, JtKb.progressBar(0, "JtKb-panelBar"));   // follows the (unsaved) fields
+	f.folder = this._pFolderSelect(body, card);
+	row = JtKb.add(body, JtKb.el("div", "JtKb-pRow"));
+	f.start = this._pInput(row, "start", this._m("start"), "date");
+	f.due = this._pInput(row, "due", this._m("due"), "date");
+	p.dateErr = JtKb.add(body, JtKb.el("div", "JtKb-fieldErr"));
+	p.dateErr.setAttribute("role", "alert");
+
+	// reminder: checkbox + date + time
+	var al = JtKb.add(body, JtKb.el("div", "JtKb-pField JtKb-pAlarm"));
+	var lab = JtKb.add(al, JtKb.el("label", "JtKb-pCheck"));
+	f.alarmOn = JtKb.add(lab, document.createElement("input"));
+	f.alarmOn.type = "checkbox";
+	f.alarmOn.className = "JtKb-f-alarmOn";
+	JtKb.add(lab, JtKb.el("span", null, this._m("alarm")));
+	f.alarmDate = JtKb.add(al, document.createElement("input"));
+	f.alarmDate.type = "date";
+	f.alarmDate.className = "JtKb-f-alarmDate";
+	f.alarmDate.setAttribute("aria-label", this._m("alarmDate"));
+	f.alarmTime = JtKb.add(al, document.createElement("input"));
+	f.alarmTime.type = "time";
+	f.alarmTime.className = "JtKb-f-alarmTime";
+	f.alarmTime.setAttribute("aria-label", this._m("alarmTime"));
+	var alarmChange = function() {
+		if (f.alarmOn.checked && !f.alarmDate.value) {
+			f.alarmDate.value = f.due.value || me._today;
+		}
+		if (f.alarmOn.checked && !f.alarmTime.value) {
+			f.alarmTime.value = "09:00";
+		}
+		f.alarmDate.disabled = f.alarmTime.disabled = p.readOnly || !f.alarmOn.checked;
+		me._pChange("alarm", f.alarmOn.checked ? { date: f.alarmDate.value, time: f.alarmTime.value } : null);
+	};
+	f.alarmOn.onchange = f.alarmDate.onchange = f.alarmTime.onchange = alarmChange;
+	p.alarmHint = JtKb.add(body, JtKb.el("div", "JtKb-hint"));
+
+	// tags (own tasks only: tag ids belong to the owner's mailbox)
+	p.tagsEl = JtKb.add(body, JtKb.el("div", "JtKb-pField JtKb-pTags"));
+	JtKb.add(p.tagsEl, JtKb.el("span", "JtKb-pLabel", this._m("tags")));
+	p.tagsBox = JtKb.add(p.tagsEl, JtKb.el("div", "JtKb-pTagList"));
+	p.tagsEditable = !p.readOnly && !(card.owner && card.owner.zid);
+
+	// progress log
+	var prog = JtKb.add(body, JtKb.el("div", "JtKb-pSection"));
+	JtKb.add(prog, JtKb.el("h3", null, this._m("progress")));
+	if (!p.readOnly) {
+		var pr = JtKb.add(prog, JtKb.el("div", "JtKb-pProgAdd"));
+		var pin = p.progInput = JtKb.add(pr, document.createElement("input"));
+		pin.type = "text";
+		pin.className = "JtKb-progInput";
+		pin.placeholder = this._m("progressPlaceholder");
+		pin.setAttribute("aria-label", this._m("progressPlaceholder"));
+		var addProg = function() {
+			var line = JtKb.trim(pin.value);
+			if (line) {
+				pin.value = "";
+				me._pAddProgress(line);
+			}
+		};
+		pin.onkeydown = function(ev) {
+			if ((ev || window.event).keyCode === 13) {
+				addProg();
+				return false;
+			}
+			return true;
+		};
+		this._button(pr, this._m("progressAdd"), "JtKb-btn JtKb-progBtn", null, addProg);
+	}
+	p.timeline = JtKb.add(prog, JtKb.el("ol", "JtKb-timeline"));
+
+	// description
+	var desc = JtKb.add(body, JtKb.el("div", "JtKb-pSection"));
+	var dh = JtKb.add(desc, JtKb.el("h3", null, this._m("notes")));
+	p.notesEditBtn = this._button(dh, this._m("notesEdit"), "JtKb-linkBtn JtKb-notesEdit", null, function() {
+		me._pEditNotes();
+	});
+	p.notesEditBtn.style.display = "none";
+	p.descEl = JtKb.add(desc, JtKb.el("div", "JtKb-desc", this._m("loading")));
+	p.notesHint = JtKb.add(desc, JtKb.el("div", "JtKb-hint"));
+
+	// attachments
+	var att = JtKb.add(body, JtKb.el("div", "JtKb-pSection"));
+	JtKb.add(att, JtKb.el("h3", null, this._m("attachments")));
+	p.attEl = JtKb.add(att, JtKb.el("ul", "JtKb-attList"));
+
+	// footer: Save / Cancel, result message, delete (asks inside the panel)
+	var foot = p.foot = JtKb.add(el, JtKb.el("div", "JtKb-pFoot"));
+	var btns = JtKb.add(foot, JtKb.el("div", "JtKb-pBtns"));
+	if (!p.readOnly) {
+		p.saveBtn = this._button(btns, this._m("save"), "JtKb-btn JtKb-primary JtKb-pSave", null, function() { me._pSave(); });
+		p.cancelBtn = this._button(btns, this._m("cancel"), "JtKb-btn JtKb-pCancel", null, function() { me._pRevert(); });
+	}
+	p.statusEl = JtKb.add(btns, JtKb.el("span", "JtKb-saveState"));
+	p.statusEl.setAttribute("role", "status");
+	p.statusEl.setAttribute("aria-live", "polite");
+	JtKb.add(btns, JtKb.el("span", "JtKb-filler"));
+	if (!p.readOnly && col && this._can(col, card, "trash")) {
+		this._button(btns, this._m("deleteTask"), "JtKb-btn JtKb-danger JtKb-delBtn", "JtKb-i-trash", function() {
+			me._pConfirmDelete();
+		});
+	}
+	el.onkeydown = function(ev) {
+		if ((ev || window.event).keyCode === 27) {
+			me._pGuard();
+			return false;
+		}
+		return true;
+	};
+
+	this._pFill(card);
+	this._pSetEnabled(!p.readOnly);
+	this._pRenderTags();
+	this._pUpdateButtons();
+	this._markPanelCard();
+	this._pLoadDetail();
+};
+
+JtKb.prototype._pField = function(parent, label, key) {
+	var w = JtKb.add(parent, JtKb.el("label", "JtKb-pField JtKb-pf-" + key));
+	JtKb.add(w, JtKb.el("span", "JtKb-pLabel", label));
+	return w;
+};
+
+JtKb.prototype._pInput = function(parent, key, label, type) {
+	var me = this, w = this._pField(parent, label, key);
+	var input = JtKb.add(w, document.createElement("input"));
+	input.type = type;
+	input.className = "JtKb-f-" + key;
+	if (type === "text") {
+		input.oninput = function() {
+			me._pChange(key, input.value);
+		};
+	} else {
+		input.onchange = input.oninput = function() {
+			me._pChange(key, input.value || null);
+		};
+	}
+	return input;
+};
+
+JtKb.prototype._pSelect = function(parent, key, label, values, msgPrefix) {
+	var me = this, w = this._pField(parent, label, key);
+	var sel = JtKb.add(w, document.createElement("select"));
+	sel.className = "JtKb-f-" + key;
+	for (var i = 0; i < values.length; i++) {
+		var o = JtKb.add(sel, JtKb.el("option", null, msgPrefix ? this._m(msgPrefix + values[i]) : values[i] + "%"));
+		o.value = values[i];
+	}
+	sel.onchange = function() {
+		me._pChange(key, key === "percent" ? +sel.value : sel.value);
+	};
+	return sel;
+};
+
+/* list = task folder; only lists of the same owner that accept the task (a move between owners is not offered) */
+JtKb.prototype._pFolderSelect = function(parent, card) {
+	var me = this, w = this._pField(parent, this._m("list"), "folder");
+	var sel = JtKb.add(w, document.createElement("select"));
+	sel.className = "JtKb-f-folder";
+	var cols = this._data.columns, cur = this._cardColumn(card);
+	for (var i = 0; i < cols.length; i++) {
+		var c = cols[i];
+		var same = cur && String(c.id) === String(cur.id);
+		if (!same) {
+			if (c.broken || !cur || !this._can(c, card, "dragTo")) {
+				continue;
+			}
+			var plan;
+			try {
+				plan = JtKanban.planMove(card, cur, c, this._prefs);
+			} catch (e) {
+				plan = null;
+			}
+			if (!plan || !plan.ok) {
+				continue;
+			}
+		}
+		var o = JtKb.add(sel, JtKb.el("option", null, c.name || ""));
+		o.value = String(c.id);
+	}
+	if (!cur) {
+		var o2 = JtKb.add(sel, JtKb.el("option", null, "-"));
+		o2.value = "";
+	}
+	sel.onchange = function() {
+		me._pChange("folder", sel.value);   // moved when Save is pressed
+	};
+	return sel;
+};
+
+/* put the card's values into the fields (fields being edited and fields with unsaved changes keep their value) */
+JtKb.prototype._pFill = function(card) {
+	var me = this, p = this._panel, f = p.fields, act = document.activeElement;
+	var set = function(key, el, v) {
+		if (el && el !== act && !p.pending.hasOwnProperty(key)) {
+			el.value = v === null || v === undefined ? "" : String(v);
+		}
+	};
+	set("subject", f.subject, card.subject);
+	set("location", f.location, card.location);
+	set("priority", f.priority, card.priority || "normal");
+	set("status", f.status, card.status || "NEED");
+	set("percent", f.percent, Math.round((card.percent || 0) / 10) * 10);
+	set("start", f.start, card.start);
+	window.setTimeout(function() { if (me._panel === p) { me._pUpdateBar(); } }, 0);
+	if (p.tagsBox) {
+		this._pRenderTags();
+	}
+	set("due", f.due, card.due);
+	if (f.folder !== act && !p.pending.hasOwnProperty("folder")) {
+		f.folder.value = String(card.folderId);
+	}
+	if (!p.pending.hasOwnProperty("alarm") && f.alarmOn !== act) {
+		f.alarmOn.checked = !!card.alarm;
+		var a = (p.detail && p.detail.alarm) || null;
+		if (a && !a.relative) {
+			f.alarmDate.value = a.date || "";
+			f.alarmTime.value = a.time || "";
+		}
+		f.alarmDate.disabled = f.alarmTime.disabled = p.readOnly || !f.alarmOn.checked;
+		var rel = !!(card.alarm && a && a.relative);
+		p.alarmHint.style.display = rel ? "" : "none";
+		JtKb.setText(p.alarmHint, rel ? this._m("alarmRelative") : "");
+	}
+};
+
+JtKb.prototype._pSetEnabled = function(on) {
+	var p = this._panel;
+	var els = p.body.querySelectorAll("input, select, textarea");
+	for (var i = 0; i < els.length; i++) {
+		els[i].disabled = !on;
+	}
+	if (on) {
+		p.fields.alarmDate.disabled = p.fields.alarmTime.disabled = !p.fields.alarmOn.checked;
+	}
+};
+
+JtKb.prototype._pLoadDetail = function() {
+	var me = this, p = this._panel, id = p.card.id;
+	this._getApi().getDetail(p.card, function(err, d) {
+		if (me._panel !== p || String(p.card.id) !== String(id)) {
+			return;
+		}
+		if (err) {
+			JtKb.setText(p.descEl, me._errText(err));
+			return;
+		}
+		p.detail = d || {};
+		if (d && d.card && !p.busy && me._isEmpty(p.pending)) {
+			p.card = d.card;
+			me._pFill(d.card);
+		} else {
+			me._pFill(p.card);
+		}
+		me._pRenderNotes();
+		me._pRenderAttachments();
+	});
+};
+
+JtKb.prototype._isEmpty = function(o) {
+	for (var k in o) {
+		if (o.hasOwnProperty(k)) {
+			return false;
+		}
+	}
+	return true;
+};
+
+JtKb.prototype._pRenderNotes = function() {
+	var p = this._panel, d = p.detail || {};
+	if (p.notesEditing) {
+		return;
+	}
+	var plain = d.notesPlain || "";
+	var parts = JtKb.splitNotes(plain);
+	JtKb.clear(p.timeline);
+	for (var i = 0; i < parts.entries.length; i++) {
+		var li = JtKb.add(p.timeline, JtKb.el("li", "JtKb-tlItem"));
+		JtKb.add(li, JtKb.el("span", "JtKb-tlStamp", parts.entries[i].stamp));
+		JtKb.add(li, JtKb.el("span", "JtKb-tlText", parts.entries[i].text));
+	}
+	if (!parts.entries.length) {
+		JtKb.add(p.timeline, JtKb.el("li", "JtKb-tlEmpty", this._m("progressNone")));
+	}
+	JtKb.setText(p.descEl, parts.rest);
+	JtKb.toggleClass(p.descEl, "JtKb-descEmpty", !parts.rest);
+	if (!parts.rest) {
+		JtKb.setText(p.descEl, this._m("notesNone"));
+	}
+	var html = !!d.notesHtml, big = !!d.notesTruncated;
+	p.notesEditBtn.style.display = !p.readOnly && !html && !big ? "" : "none";
+	JtKb.setText(p.notesHint, p.readOnly ? "" : big ? this._m("errNotesTooLarge") : html ? this._m("notesHtmlHint") : "");
+};
+
+JtKb.prototype._pRenderAttachments = function() {
+	var p = this._panel, list = (p.detail && p.detail.attachments) || [];
+	JtKb.clear(p.attEl);
+	for (var i = 0; i < list.length; i++) {
+		var a = list[i], li = JtKb.add(p.attEl, JtKb.el("li"));
+		var url = String(a.url || "");
+		var local = /^\/[^\/\\]/.test(url);   // same-site path only: no "//host" or "/\\host"
+		if (local && !/[?&]disp=/.test(url)) {
+			url += (url.indexOf("?") >= 0 ? "&" : "?") + "disp=a";   // download, never shown inline
+		}
+		var link = JtKb.add(li, JtKb.el(local ? "a" : "span", "JtKb-attLink"));
+		this._icon(link, "JtKb-i-clip");
+		JtKb.add(link, document.createTextNode(a.name || ("part " + a.part)));
+		if (link.tagName === "A") {
+			link.href = url;
+			link.target = "_blank";
+			link.rel = "noopener noreferrer";
+		}
+		if (a.size) {
+			JtKb.add(li, JtKb.el("span", "JtKb-attSize", JtKb.fmtSize(a.size)));
+		}
+	}
+	if (!list.length) {
+		JtKb.add(p.attEl, JtKb.el("li", "JtKb-hint", this._m("attachNone")));
+	}
+};
+
+/* plain-text notes (tasks without an HTML part): edit the whole text, saved like the other fields */
+JtKb.prototype._pEditNotes = function() {
+	var me = this, p = this._panel;
+	if (p.notesEditing || p.readOnly) {
+		return;
+	}
+	p.notesEditing = true;
+	p.notesEditBtn.style.display = "none";
+	var ta = document.createElement("textarea");
+	ta.className = "JtKb-f-notes";
+	ta.rows = 10;
+	ta.value = (p.detail && p.detail.notesPlain) || "";
+	ta.setAttribute("aria-label", this._m("notes"));
+	p.descEl.parentNode.replaceChild(ta, p.descEl);
+	p.notesArea = ta;
+	ta.oninput = function() {
+		me._pChange("notes", { plain: ta.value, html: null });
+	};
+	ta.focus();
+};
+
+/* back from the notes editor to the read view */
+JtKb.prototype._pEndNotesEdit = function() {
+	var p = this._panel;
+	if (!p || !p.notesEditing) {
+		return;
+	}
+	p.notesEditing = false;
+	if (p.notesArea && p.notesArea.parentNode) {
+		p.notesArea.parentNode.replaceChild(p.descEl, p.notesArea);
+	}
+	p.notesArea = null;
+	this._pRenderNotes();
+};
+
+/* tags of the panel: the unsaved choice (pending.tags = ids) or the card's */
+JtKb.prototype._pTagIds = function() {
+	var p = this._panel;
+	if (p.pending.hasOwnProperty("tags")) {
+		return p.pending.tags.slice(0);
+	}
+	var ids = [], ts = p.card.tags || [];
+	for (var i = 0; i < ts.length; i++) {
+		ids.push(String(ts[i].id));
+	}
+	return ids;
+};
+
+JtKb.prototype._tagById = function(id) {
+	var all = (this._data.tags || []).concat(this._panel ? this._panel.card.tags || [] : []);
+	for (var i = 0; i < all.length; i++) {
+		if (String(all[i].id) === String(id)) {
+			return all[i];
+		}
+	}
+	return { id: id, name: id, color: null };
+};
+
+JtKb.prototype._pRenderTags = function() {
+	var me = this, p = this._panel, box = p.tagsBox, ids = this._pTagIds(), i;
+	JtKb.clear(box);
+	for (i = 0; i < ids.length; i++) {
+		var chip = JtKb.add(box, this._tagChip(this._tagById(ids[i]), "JtKb-pTagChip"));
+		if (p.tagsEditable) {
+			(function(id) {
+				var x = me._button(chip, null, "JtKb-tagRemove", "JtKb-i-close", function() {
+					var cur = me._pTagIds(), at = JtKb.indexOf(cur, id);
+					if (at >= 0) {
+						cur.splice(at, 1);
+					}
+					me._pChange("tags", cur);
+					me._pRenderTags();
+				});
+				x.title = me._m("tagRemove");
+				x.setAttribute("aria-label", me._m("tagRemove") + ": " + me._tagById(id).name);
+			})(ids[i]);
+		}
+	}
+	if (!ids.length) {
+		JtKb.add(box, JtKb.el("span", "JtKb-hint", this._m("tagNone")));
+	}
+	if (p.tagsEditable) {
+		var avail = this._data.tags || [], sel = document.createElement("select"), n = 0;
+		sel.className = "JtKb-tagAdd";
+		sel.setAttribute("aria-label", this._m("tagAdd"));
+		var o0 = JtKb.add(sel, JtKb.el("option", null, this._m("tagAdd")));
+		o0.value = "";
+		for (i = 0; i < avail.length; i++) {
+			if (JtKb.indexOf(ids, String(avail[i].id)) < 0) {
+				var o = JtKb.add(sel, JtKb.el("option", null, avail[i].name));
+				o.value = String(avail[i].id);
+				n++;
+			}
+		}
+		if (n) {
+			JtKb.add(box, sel);
+			sel.onchange = function() {
+				if (sel.value) {
+					var cur = me._pTagIds();
+					cur.push(sel.value);
+					me._pChange("tags", cur);
+					me._pRenderTags();
+				}
+			};
+		}
+	}
+};
+
+/* panel progress bar: the percent the fields show now (status Completed = 100) */
+JtKb.prototype._pUpdateBar = function() {
+	var p = this._panel;
+	if (!p || !p.pbar) {
+		return;
+	}
+	var pct = p.fields.status.value === "COMP" ? 100 : +p.fields.percent.value || 0;
+	p.pbar.setAttribute("aria-valuenow", String(pct));
+	p.pbar.title = pct + "%";
+	p.pbar.firstChild.style.width = pct + "%";
+};
+
+/* the saved value of a panel field, in the form the field reports it */
+JtKb.prototype._pOrig = function(key) {
+	var p = this._panel, c = p.card, d = p.detail || {};
+	switch (key) {
+		case "percent": return Math.round((c.percent || 0) / 10) * 10;
+		case "folder": return String(c.folderId);
+		case "start": return c.start || null;
+		case "due": return c.due || null;
+		case "alarm":
+			if (!c.alarm) { return null; }
+			return d.alarm && !d.alarm.relative ? { date: d.alarm.date, time: d.alarm.time } : "relative";
+		case "notes": return { plain: d.notesPlain || "", html: null };
+		case "tags":
+			var ids = [], ts = c.tags || [];
+			for (var i = 0; i < ts.length; i++) {
+				ids.push(String(ts[i].id));
+			}
+			return ids;
+		default: return c[key] === undefined || c[key] === null ? "" : c[key];
+	}
+};
+
+/* a field changed: remember it until Save (a value put back to the saved one is no change) */
+JtKb.prototype._pChange = function(key, value) {
+	var p = this._panel;
+	if (!p || p.readOnly) {
+		return;
+	}
+	var same = key === "tags" ? JSON.stringify(value.slice(0).sort()) === JSON.stringify(this._pOrig(key).sort())
+		: JSON.stringify(value) === JSON.stringify(this._pOrig(key));
+	if (same) {
+		delete p.pending[key];
+	} else {
+		p.pending[key] = value;
+	}
+	this._pState(this._isEmpty(p.pending) ? "clean" : "dirty");
+	this._pUpdateButtons();
+	this._pUpdateBar();
+};
+
+JtKb.prototype._pDirty = function() {
+	return !!(this._panel && !this._isEmpty(this._panel.pending));
+};
+
+JtKb.prototype._pUpdateButtons = function() {
+	var p = this._panel;
+	if (p && p.saveBtn) {
+		p.saveBtn.disabled = p.busy || this._isEmpty(p.pending);
+		p.cancelBtn.disabled = p.busy || this._isEmpty(p.pending);
+	}
+};
+
+/* result message next to the buttons: dirty (unsaved), saving, saved, failed */
+JtKb.prototype._pState = function(state, text) {
+	var p = this._panel;
+	if (!p) {
+		return;
+	}
+	var labels = { clean: "", dirty: this._m("stateUnsaved"), saving: this._m("stateSaving"), saved: this._m("stateSaved"),
+		failed: this._m("stateFailed") };
+	JtKb.clear(p.statusEl);
+	p.statusEl.className = "JtKb-saveState JtKb-state-" + state;
+	p.statusEl.setAttribute("data-state", state);
+	JtKb.add(p.statusEl, JtKb.el("span", null, text || labels[state] || ""));
+};
+
+/* Cancel: put every field back to the saved values */
+JtKb.prototype._pRevert = function() {
+	var p = this._panel;
+	if (!p) {
+		return;
+	}
+	var act = document.activeElement;
+	if (act && act.blur && p.body.contains(act)) {
+		act.blur();
+	}
+	p.pending = {};
+	JtKb.setText(p.dateErr, "");
+	this._pEndNotesEdit();
+	this._pFill(p.card);
+	this._pRenderTags();
+	this._pState("clean");
+	this._pUpdateButtons();
+};
+
+/*
+ * Leaving the panel (close, Esc, another card, other view): with unsaved changes ask inside the panel first.
+ * then() runs after the panel is closed; without then() the panel just closes.
+ */
+JtKb.prototype._pGuard = function(then) {
+	var me = this, p = this._panel;
+	var go = function() {
+		me._closePanel(true);
+		if (then) {
+			then();
+		}
+	};
+	if (!p || !this._pDirty()) {
+		go();
+		return;
+	}
+	var old = p.foot.querySelector(".JtKb-discard");
+	if (old) {
+		old.parentNode.removeChild(old);
+	}
+	var box = JtKb.add(p.foot, JtKb.el("div", "JtKb-confirm JtKb-discard"));
+	box.setAttribute("role", "alertdialog");
+	JtKb.add(box, JtKb.el("span", "JtKb-confirmText", this._m("discardConfirm")));
+	var yes = this._button(box, this._m("discardYes"), "JtKb-btn JtKb-danger JtKb-discardYes", null, go);
+	this._button(box, this._m("discardNo"), "JtKb-btn JtKb-discardNo", null, function() {
+		box.parentNode.removeChild(box);
+	});
+	yes.focus();
+};
+
+/* run panel writes one after another */
+JtKb.prototype._pRun = function(job) {
+	var p = this._panel, me = this;
+	p.queue.push(job);
+	var next = function() {
+		if (p.busy || !p.queue.length) {
+			return;
+		}
+		p.busy = true;
+		me._pUpdateButtons();
+		var j = p.queue.shift();
+		j(function() {
+			p.busy = false;
+			if (me._panel === p) {
+				me._pUpdateButtons();
+			}
+			next();
+		});
+	};
+	next();
+};
+
+/* Save: one write with every changed field (the list change first, as a move), then the fields */
+JtKb.prototype._pSave = function() {
+	var p = this._panel, me = this;
+	if (!p || this._isEmpty(p.pending) || p.busy) {
+		return;
+	}
+	var changes = p.pending;
+	// dates: start without due -> due = start (the core does it too); due before start -> not saved, shown
+	var start = changes.hasOwnProperty("start") ? changes.start : p.card.start;
+	var due = changes.hasOwnProperty("due") ? changes.due : p.card.due;
+	if (start && due && due < start) {
+		JtKb.setText(p.dateErr, this._m("errDueBeforeStart"));
+		this._pState("failed", this._m("stateNotSaved"));
+		return;
+	}
+	JtKb.setText(p.dateErr, "");
+	p.pending = {};
+	this._pRun(function(done) {
+		var fields = {}, any = false, toCol = null, tagIds = null;
+		for (var k in changes) {
+			if (changes.hasOwnProperty(k)) {
+				if (k === "folder") {
+					toCol = me._columnById(changes[k]);
+				} else if (k === "tags") {
+					tagIds = changes[k];
+				} else {
+					fields[k] = changes[k];
+					any = true;
+				}
+			}
+		}
+		var finish = function(err, newCard, failedChanges) {
+			if (me._panel !== p) {
+				if (err) {
+					me._toast(me._errText(err), { error: true });
+				}
+				me._scheduleRefresh(300);
+				done();
+				return;
+			}
+			if (err) {
+				me._pSaveError(err, failedChanges);
+			} else {
+				me._pSaved(newCard, changes);
+				if (toCol) {
+					p.col = toCol;
+					me._scheduleRefresh(300);
+				}
+			}
+			done();
+		};
+		var saveTags = function(card) {
+			if (!tagIds) {
+				finish(null, card);
+				return;
+			}
+			var had = [], add = [], rem = [], ts = card.tags || [], i;
+			for (i = 0; i < ts.length; i++) {
+				had.push(String(ts[i].id));
+			}
+			for (i = 0; i < tagIds.length; i++) {
+				if (JtKb.indexOf(had, tagIds[i]) < 0) { add.push(tagIds[i]); }
+			}
+			for (i = 0; i < had.length; i++) {
+				if (JtKb.indexOf(tagIds, had[i]) < 0) { rem.push(had[i]); }
+			}
+			if (!add.length && !rem.length) {
+				finish(null, card);
+				return;
+			}
+			me._getApi().setTags(card, add, rem, function(err, tagged) {
+				if (err) {
+					if (card !== p.card) {
+						me._replaceCard(card);
+						p.card = card;
+					}
+					finish(err, null, { tags: tagIds });
+					return;
+				}
+				finish(null, tagged);
+			});
+		};
+		var saveFields = function(card) {
+			if (!any) {
+				saveTags(card);
+				return;
+			}
+			me._getApi().save(card, fields, function(err, newCard) {
+				if (err) {
+					if (toCol && card !== p.card) {
+						me._replaceCard(card);   // the move went through
+						p.card = card;
+					}
+					var left = fields;
+					if (tagIds) {
+						left.tags = tagIds;
+					}
+					finish(err, null, left);
+					return;
+				}
+				saveTags(newCard);
+			});
+		};
+		p.conflict = false;
+		me._pState("saving");
+		if (toCol && String(toCol.id) !== String(p.card.folderId)) {
+			me._getApi().move(p.card, toCol, me._prefs, function(err, moved) {
+				if (err) {
+					finish(err, null, changes);
+					return;
+				}
+				me._replaceCard(moved);
+				saveFields(moved);
+			});
+		} else {
+			toCol = null;
+			saveFields(p.card);
+		}
+	});
+};
+
+JtKb.prototype._pSaved = function(newCard, changes) {
+	var p = this._panel;
+	if (newCard) {
+		p.card = newCard;
+		this._replaceCard(newCard);
+		this._renderView();
+	}
+	if (changes && changes.hasOwnProperty("notes") && p.detail) {
+		p.detail.notesPlain = changes.notes.plain;
+		this._pEndNotesEdit();
+	}
+	if (changes && changes.hasOwnProperty("alarm") && p.detail) {
+		p.detail.alarm = changes.alarm;
+	}
+	this._pFill(p.card);
+	this._pRenderTags();
+	this._pState(this._isEmpty(p.pending) ? "saved" : "dirty");
+	this._pUpdateButtons();
+};
+
+JtKb.prototype._pSaveError = function(err, changes) {
+	var p = this._panel, me = this;
+	var code = err && err.code;
+	if (code === "mail.INVITE_OUT_OF_DATE" || code === "service.PERM_DENIED" || code === "mail.NO_SUCH_ITEM") {
+		// changed or removed elsewhere (or the share's rights changed): show the current state, let the user retry
+		p.conflict = true;
+		p.pending = {};
+		this._pEndNotesEdit();
+		this._pState("failed", this._errText(err));
+		JtKb.toggleClass(p.statusEl, "JtKb-conflict", code === "mail.INVITE_OUT_OF_DATE");
+		this._toast(this._errText(err), { error: true });
+		this.refresh(true);
+		if (code !== "mail.NO_SUCH_ITEM") {
+			this._pReloadCard();   // the message stays in the corner until the next save
+		}
+		return;
+	}
+	for (var k in changes || {}) {
+		if (changes.hasOwnProperty(k) && !p.pending.hasOwnProperty(k)) {
+			p.pending[k] = changes[k];   // still unsaved: Save again
+		}
+	}
+	this._pUpdateButtons();
+	if (code === "kanban.DUE_BEFORE_START") {
+		JtKb.setText(p.dateErr, this._m("errDueBeforeStart"));
+		this._pState("failed", this._m("stateNotSaved"));
+		return;
+	}
+	this._pState("failed", this._m("stateFailed") + ": " + this._errText(err));
+};
+
+/* re-read the task (fresh ms) and show it */
+JtKb.prototype._pReloadCard = function(cb) {
+	var me = this, p = this._panel;
+	this._getApi().getDetail(p.card, function(err, d) {
+		if (me._panel !== p) {
+			return;
+		}
+		if (!err && d) {
+			p.detail = d;
+			if (d.card) {
+				p.card = d.card;
+			}
+			var act = document.activeElement;
+			if (act && act.blur && p.body.contains(act)) {
+				act.blur();
+			}
+			p.pending = {};
+			me._pFill(p.card);
+			me._pRenderNotes();
+			me._pRenderAttachments();
+		}
+		if (cb) {
+			cb();
+		}
+	});
+};
+
+JtKb.prototype._pAddProgress = function(line) {
+	var me = this, p = this._panel;
+	this._pRun(function(done) {
+		me._pState("saving");
+		me._getApi().addProgress(p.card, line, new Date(), function(err, newCard) {
+			if (me._panel !== p) {
+				done();
+				return;
+			}
+			if (err) {
+				if (p.progInput && !p.progInput.value) {
+					p.progInput.value = line;   // keep what was typed
+				}
+				me._pSaveError(err, {});
+				done();
+				return;
+			}
+			me._pSaved(newCard, null);
+			me._getApi().getDetail(p.card, function(e2, d) {
+				if (!e2 && d && me._panel === p) {
+					p.detail = d;
+					if (d.card && me._isEmpty(p.pending)) {
+						p.card = d.card;
+					}
+					me._pRenderNotes();
+				}
+				done();
+			});
+		});
+	});
+};
+
+JtKb.prototype._pConfirmDelete = function() {
+	var me = this, p = this._panel, foot = p.foot;
+	if (foot.querySelector(".JtKb-confirm")) {
+		return;
+	}
+	var box = JtKb.add(foot, JtKb.el("div", "JtKb-confirm"));
+	box.setAttribute("role", "alertdialog");
+	JtKb.add(box, JtKb.el("span", "JtKb-confirmText", this._m("deleteConfirm")));
+	var yes = this._button(box, this._m("deleteYes"), "JtKb-btn JtKb-danger JtKb-delYes", null, function() {
+		yes.disabled = true;
+		me._pRun(function(done) {
+			me._getApi().trash(p.card, function(err) {
+				done();
+				if (err) {
+					if (box.parentNode) {
+						box.parentNode.removeChild(box);
+					}
+					me._toast(me._errText(err), { error: true });
+					me.refresh(true);
+					return;
+				}
+				var subject = p.card.subject;
+				me._removeCard(p.card.id);
+				me._closePanel();
+				me._renderView();
+				me._toast(me._f("deleted", [subject || me._m("noSubject")]));
+				me._scheduleRefresh(300);
+			});
+		});
+	});
+	this._button(box, this._m("cancel"), "JtKb-btn JtKb-delNo", null, function() {
+		box.parentNode.removeChild(box);
+	});
+	yes.focus();
+};
+
+/* close (unsaved changes are dropped: callers ask first through _pGuard) */
+JtKb.prototype._closePanel = function() {
+	var p = this._panel;
+	if (!p) {
+		return;
+	}
+	this._panel = null;
+	JtKb.clear(this._panelEl);
+	this._panelEl.className = "JtKb-panel";
+	this._markPanelCard();
+};
+
+/* highlight the card shown in the panel */
+JtKb.prototype._markPanelCard = function() {
+	var id = this._panel ? String(this._panel.card.id) : null;
+	var els = this._root ? this._root.querySelectorAll(".JtKb-selected") : [];
+	for (var i = 0; i < els.length; i++) {
+		JtKb.toggleClass(els[i], "JtKb-selected", false);
+	}
+	if (id && this._root) {
+		var all = this._root.querySelectorAll("[data-id]");
+		for (i = 0; i < all.length; i++) {
+			if (all[i].getAttribute("data-id") === id) {
+				JtKb.toggleClass(all[i], "JtKb-selected", true);
+			}
+		}
+	}
+};
+
+/* the board was reloaded: show changes made elsewhere in the open panel (not while the user has unsaved edits) */
+JtKb.prototype._panelDataChanged = function(card) {
+	var p = this._panel;
+	if (!p) {
+		return;
+	}
+	var fresh = card && String(card.id) === String(p.card.id) ? card : this._cardById(p.card.id);
+	if (!fresh) {
+		if (!this._moving && !p.busy) {
+			JtKb.toggleClass(this._panelEl, "JtKb-gone", true);
+			this._pState("failed", this._m("errNoSuchItem"));
+			this._pSetEnabled(false);
+		}
+		return;
+	}
+	if (p.busy || !this._isEmpty(p.pending) || p.notesEditing) {
+		return;
+	}
+	if (String(fresh.ms) !== String(p.card.ms) || String(fresh.rev) !== String(p.card.rev)) {
+		var notesChanged = (fresh.fragment !== p.card.fragment) ||
+			JSON.stringify(fresh.firstProgress) !== JSON.stringify(p.card.firstProgress);
+		p.card = fresh;
+		p.col = this._cardColumn(fresh) || p.col;
+		this._pFill(fresh);
+		if (notesChanged || fresh.hasAttach !== !!(p.detail && p.detail.attachments && p.detail.attachments.length)) {
+			this._pLoadDetail();
+		}
+	}
+};

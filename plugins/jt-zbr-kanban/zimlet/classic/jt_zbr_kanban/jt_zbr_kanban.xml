@@ -1,0 +1,13 @@
+<zimlet name="jt_zbr_kanban" version="__VERSION__" target="main" label="${msg.label}" description="${msg.description}">
+    <include>kanban_core.js</include>
+    <include>jt_zbr_kanban.js</include>
+    <include>jt_zbr_kanban_board.js</include>
+    <include>jt_zbr_kanban_panel.js</include>
+    <include>jt_zbr_kanban_gantt.js</include>
+    <include>jt_zbr_kanban_settings.js</include>
+    <includeCSS>jt_zbr_kanban.css</includeCSS>
+    <handlerObject>jt_zbr_kanban_HandlerObject</handlerObject>
+    <userProperties>
+        <property type="string" name="prefs" label="prefs"/>
+    </userProperties>
+</zimlet>

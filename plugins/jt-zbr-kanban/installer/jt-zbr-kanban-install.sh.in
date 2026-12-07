@@ -1,0 +1,310 @@
+#!/bin/bash
+# jt-zbr-kanban installer @VERSION@ - https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-kanban
+#
+# Kanban board and Gantt chart over the native Zimbra Tasks, for the Classic and Modern web client. Zimlets only: no
+# server extension, so installing, upgrading and removing do not restart mailboxd. Downloads the release package,
+# verifies its SHA-256, then deploys on THIS mailbox server the Classic web client zimlet and, where the Modern web
+# client exists (Network Edition) and the package has it, the Modern web client zimlet.
+# With several mailbox servers, run it on each of them (the COS and account settings are shared).
+#
+#   Install / upgrade:  bash jt-zbr-kanban-install.sh [--cos <name> ... | --all-cos | --cos none] [--account <user@domain> ...]
+#     --cos <name>   enable the zimlets for this COS (repeatable); --all-cos for every COS; --cos none for no COS
+#     --account <a>  also enable them for this account (repeatable), for example to try it out before a COS rollout
+#     A first install without --cos / --all-cos enables no COS; an upgrade keeps the current COS selection unless
+#     you name COS again. Accounts enabled earlier stay enabled.
+#
+#   Uninstall:          bash jt-zbr-kanban-install.sh --uninstall [--yes]
+#     Removes both zimlets, their COS entries and the account entries. The tasks themselves are not touched.
+#
+# Options:  --package <file>   use a local package instead of downloading
+#           --no-modern        Classic web client only
+#           --yes, -y          do not ask before uninstalling
+#           -h, --help
+set -euo pipefail
+
+VERSION="@VERSION@"
+PKG_SHA256="@SHA256@"
+PKG_URL="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v${VERSION}/jt-zbr-kanban-${VERSION}.tar.gz"
+Z_CLASSIC=jt_zbr_kanban
+Z_MODERN=jt_zbr_kanban_modern
+
+say()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[33mWARNING:\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+# Every value that reaches a "su -c" command line is checked against one of these first (no quotes, spaces, $ or `).
+COS_RE='^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$'
+ACCT_RE='^[A-Za-z0-9_][A-Za-z0-9._+=-]{0,63}@[A-Za-z0-9]([A-Za-z0-9-]{0,62})(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}))+$'
+ZVAL_RE='^[+!-]?[A-Za-z0-9_.-]{1,128}$'   # a zimbraZimletAvailableZimlets value
+
+COS_LIST=(); ACCOUNTS=(); ALL_COS=0; COS_NONE=0; YES=0; NO_MODERN=0; PACKAGE=""; UNINSTALL=0
+need() { if [ $# -lt 2 ] || [ -z "$2" ]; then die "$1 needs a value (see --help)"; fi; }
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --cos)        need "$@"; if [ "$2" = none ]; then COS_NONE=1; else COS_LIST+=("$2"); fi; shift 2 ;;
+        --all-cos)    ALL_COS=1; shift ;;
+        --account)    need "$@"; ACCOUNTS+=("${2,,}"); shift 2 ;;
+        --no-modern)  NO_MODERN=1; shift ;;
+        --yes|-y)     YES=1; shift ;;
+        --package)    need "$@"; PACKAGE="$2"; shift 2 ;;
+        --uninstall)  UNINSTALL=1; shift ;;
+        -h|--help)    usage 0 ;;
+        *) die "unknown option: $(printf '%q' "$1") (see --help)" ;;
+    esac
+done
+for c in "${COS_LIST[@]}"; do [[ "$c" =~ $COS_RE ]] || die "--cos: invalid name $(printf '%q' "$c")"; done
+for a in "${ACCOUNTS[@]}"; do [[ "$a" =~ $ACCT_RE ]] || die "--account: $(printf '%q' "$a") is not an account address (user@domain)"; done
+picked=$(( ALL_COS + COS_NONE + (${#COS_LIST[@]} > 0 ? 1 : 0) ))
+[ "$picked" -le 1 ] || die "use only one of --cos <name>, --all-cos and --cos none"
+if [ "$UNINSTALL" = 1 ] && { [ "$picked" -gt 0 ] || [ ${#ACCOUNTS[@]} -gt 0 ] || [ -n "$PACKAGE" ]; }; then
+    die "--uninstall takes no --cos, --all-cos, --account or --package"
+fi
+
+[ "$(id -u)" -eq 0 ] || die "run as root"
+[ -x /opt/zimbra/bin/zmcontrol ] || die "this is not a Zimbra server"
+zm() { su - zimbra -c "$*"; }
+SVC=$(zm "zmprov -l gs \$(zmhostname) zimbraServiceEnabled" 2>/dev/null) || SVC=""
+grep -q 'zimbraServiceEnabled: mailbox' <<< "$SVC" \
+    || die "this Zimbra server does not run the mailbox service - run the installer on the mailbox server(s)"
+
+ZB=/opt/zimbra
+CONF=$ZB/conf/jt-zbr-kanban
+STATE=$CONF/accounts          # accounts this installer enabled (one per line); read and written only as zimbra
+deployed() { local out; out=$(zm "zmzimletctl listZimlets" 2>/dev/null) || out=""; grep -qw -- "$1" <<< "$out"; }
+
+# $CONF is inside a directory owned by zimbra: do not follow a planted symbolic link, and touch it only as zimbra
+for p in "$CONF" "$STATE"; do [ -L "$p" ] && die "$p is a symbolic link - refusing to continue (check the server)"; done
+
+# COS names come from LDAP and end up in "su -c" command lines: only plain names are used
+ALLCOS=""
+load_cos() {
+    local c
+    ALLCOS=""
+    while IFS= read -r c; do
+        [ -z "$c" ] && continue
+        if [[ "$c" =~ $COS_RE ]]; then ALLCOS+="$c"$'\n'
+        else warn "skipping a COS with an unusual name: $(printf '%q' "$c")"; fi
+    done <<< "$(zm "zmprov -l gac")"
+    return 0
+}
+cos_values() { zm "zmprov -l gc $1 zimbraZimletAvailableZimlets" | sed -n -E 's/^zimbraZimletAvailableZimlets: (.*)$/\1/p'; }
+acct_values() { zm "zmprov ga $1 zimbraZimletAvailableZimlets" | sed -n -E 's/^zimbraZimletAvailableZimlets: (.*)$/\1/p'; }
+state_accounts() {   # accounts listed in $STATE that still look like account addresses
+    local a
+    zm "cat $STATE 2>/dev/null" 2>/dev/null | while IFS= read -r a; do [[ "$a" =~ $ACCT_RE ]] && printf '%s\n' "$a"; done
+    return 0
+}
+in_list() {  # in_list <word> <newline-separated list>
+    printf '%s\n' "$2" | grep -qxF -- "$1"
+}
+
+# set_cos <cos> <zimlet> <on|off>: "+zimlet" in that COS, or none of its values
+set_cos() {
+    local c=$1 z=$2 v vals has=0
+    vals=$(cos_values "$c")
+    for v in $vals; do
+        [[ "$v" =~ ^[+!]?$z$ ]] && has=1
+    done
+    if [ "$3" = on ]; then
+        [ "$has" = 1 ] && return 0
+        for v in $vals; do [ "$v" = "-$z" ] && zm "zmprov mc $c -zimbraZimletAvailableZimlets '-$z'" >/dev/null; done
+        zm "zmprov mc $c +zimbraZimletAvailableZimlets '+$z'" >/dev/null
+    else
+        for v in $vals; do
+            if [[ "$v" =~ ^[+!-]?$z$ ]]; then zm "zmprov mc $c -zimbraZimletAvailableZimlets '$v'" >/dev/null; fi
+        done
+    fi
+    return 0
+}
+
+# enable_account <account> <zimlet>
+# Zimbra takes an account's own zimbraZimletAvailableZimlets INSTEAD of its COS list, so adding one value alone would
+# hide every other zimlet of the COS from that user. The account therefore gets its current (effective) list plus this
+# zimlet as its own list, also when the COS already has the zimlet: it then stays enabled if the COS drops it later.
+enable_account() {
+    local a=$1 z=$2 v cur has=0 args=()
+    cur=$(acct_values "$a") || return 1
+    for v in $cur; do
+        [[ "$v" =~ $ZVAL_RE ]] || { warn "account $a has an unusual zimlet value $(printf '%q' "$v") - not changed"; return 1; }
+        [ "$v" = "-$z" ] && continue
+        [[ "$v" =~ ^[+!]?$z$ ]] && has=1
+        args+=(zimbraZimletAvailableZimlets "'$v'")
+    done
+    [ "$has" = 1 ] || args+=(zimbraZimletAvailableZimlets "'+$z'")
+    zm "zmprov ma $a ${args[*]}" >/dev/null
+}
+
+# disable_account <account> <restore 0|1>: remove the values of both zimlets. With restore=1 (an account this installer
+# enabled) the account goes back to its COS list when what is left equals that list; otherwise what is left stays.
+disable_account() {
+    local a=$1 v cur rest="" inh found=0 args=()
+    cur=$(acct_values "$a") || return 1
+    for v in $cur; do
+        [[ "$v" =~ $ZVAL_RE ]] || { warn "account $a has an unusual zimlet value $(printf '%q' "$v") - not changed"; return 1; }
+        if [[ "$v" =~ ^[+!-]?($Z_CLASSIC|$Z_MODERN)$ ]]; then found=1; else rest+="$v"$'\n'; fi
+    done
+    [ "$found" = 1 ] || return 0
+    for v in $cur; do
+        if [[ "$v" =~ ^[+!-]?($Z_CLASSIC|$Z_MODERN)$ ]]; then zm "zmprov ma $a -zimbraZimletAvailableZimlets '$v'" >/dev/null; fi
+    done
+    if [ "$2" = 1 ] && [ -n "$rest" ]; then
+        zm "zmprov ma $a zimbraZimletAvailableZimlets ''" >/dev/null   # inherit from the COS again
+        inh=$(acct_values "$a")
+        if [ "$(printf '%s' "$rest" | sort -u)" != "$(printf '%s\n' "$inh" | sed '/^$/d' | sort -u)" ]; then
+            for v in $rest; do args+=(zimbraZimletAvailableZimlets "'$v'"); done
+            zm "zmprov ma $a ${args[*]}" >/dev/null   # the list was changed by someone else: keep it as it was
+        fi
+    fi
+    return 0
+}
+
+# ---------------------------------------------------------------- uninstall
+if [ "$UNINSTALL" = 1 ]; then
+    if [ "$YES" != 1 ]; then
+        ( : </dev/tty ) 2>/dev/null || die "no terminal to confirm on - re-run with --yes"
+        ans=n
+        read -r -p "Remove jt-zbr-kanban (both zimlets, their COS and account entries)? Tasks are not touched. [y/N] " ans </dev/tty || ans=n
+        [[ "$ans" =~ ^[Yy] ]] || die "cancelled"
+    fi
+    say "Removing jt-zbr-kanban from $(zm zmhostname)"
+    # COS first: an account given back to its COS list must not get the zimlets again from there
+    load_cos
+    for c in $ALLCOS; do
+        set_cos "$c" "$Z_CLASSIC" off || warn "could not clean COS $c"
+        set_cos "$c" "$Z_MODERN" off || warn "could not clean COS $c"
+    done
+    # accounts: the ones this installer enabled, and any other account that still has one of the zimlets
+    MINE=$(state_accounts)
+    FOUND=$(zm "zmprov sa '(|(zimbraZimletAvailableZimlets=*$Z_CLASSIC)(zimbraZimletAvailableZimlets=*$Z_MODERN))'" 2>/dev/null) \
+        || { warn "could not search the accounts - only the accounts enabled by this installer are cleaned"; FOUND=""; }
+    n=0
+    for a in $(printf '%s\n%s\n' "$MINE" "$FOUND" | sed '/^$/d' | sort -u); do
+        if ! [[ "$a" =~ $ACCT_RE ]]; then warn "skipping an unusual account name: $(printf '%q' "$a")"; continue; fi
+        r=0; in_list "$a" "$MINE" && r=1
+        if disable_account "$a" "$r"; then n=$((n + 1)); else warn "could not clean account $a"; fi
+    done
+    [ "$n" -gt 0 ] && say "Account entries removed ($n accounts checked)"
+    for z in "$Z_CLASSIC" "$Z_MODERN"; do
+        if deployed "$z"; then
+            if zm "zmzimletctl undeploy $z" >/dev/null 2>&1; then say "Zimlet $z removed"; else warn "could not remove zimlet $z"; fi
+        fi
+    done
+    zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+    zm "rm -rf $CONF" || warn "could not remove $CONF"
+    say "Done. Users no longer see the Kanban tab after reloading the web client. Their tasks are unchanged."
+    exit 0
+fi
+
+# ---------------------------------------------------------------- package
+WORK=$(mktemp -d /tmp/jt-zbr-kanban-install.XXXXXX)
+trap 'rm -rf "$WORK"' EXIT
+chmod 755 "$WORK"
+if [ -z "$PACKAGE" ]; then
+    say "Downloading jt-zbr-kanban $VERSION"
+    curl -fsSL --proto '=https' --proto-redir '=https' -o "$WORK/pkg.tar.gz" "$PKG_URL" || die "download failed: $PKG_URL"
+else   # a local file: check and extract our own copy, not a path someone could swap
+    cp -- "$PACKAGE" "$WORK/pkg.tar.gz" || die "cannot read $(printf '%q' "$PACKAGE")"
+fi
+echo "$PKG_SHA256  $WORK/pkg.tar.gz" | sha256sum -c --quiet - >/dev/null 2>&1 || die "SHA-256 mismatch for the package - not installing"
+tar xzf "$WORK/pkg.tar.gz" -C "$WORK" --no-same-owner
+PKG="$WORK/jt-zbr-kanban-$VERSION"
+{ [ -f "$PKG/VERSION" ] && [ -f "$PKG/zimbra/$Z_CLASSIC.zip" ]; } || die "unexpected package layout"
+chmod -R a+rX "$PKG"
+say "Zimbra server: $(zm zmhostname)"
+
+# accounts must exist before anything is changed
+for a in "${ACCOUNTS[@]}"; do
+    zm "zmprov ga $a zimbraId" >/dev/null 2>&1 || die "no such account: $a"
+done
+load_cos
+for w in "${COS_LIST[@]}"; do in_list "$w" "$ALLCOS" || die "no such COS: $w"; done
+
+# --- Classic web client zimlet. A first zmzimletctl deploy enables it in COS default (see deploy_zimlet), so the COS
+# selection is applied after.
+FIRST=1; deployed "$Z_CLASSIC" && FIRST=0
+BEFORE=()
+if [ "$FIRST" = 0 ]; then
+    for c in $ALLCOS; do
+        for v in $(cos_values "$c"); do [[ "$v" =~ ^[+!]?$Z_CLASSIC$ ]] && BEFORE+=("$c"); done
+    done
+fi
+# shellcheck disable=SC2206  # names checked above: no spaces or glob characters
+if [ "$ALL_COS" = 1 ]; then WANT=($ALLCOS)
+elif [ "$COS_NONE" = 1 ]; then WANT=()
+elif [ ${#COS_LIST[@]} -gt 0 ]; then WANT=("${COS_LIST[@]}")
+else WANT=("${BEFORE[@]}"); fi
+wanted() { local w; for w in "${WANT[@]}"; do [ "$w" = "$1" ] && return 0; done; return 1; }
+apply_cos() {  # apply_cos <zimlet>
+    local c on
+    for c in $ALLCOS; do
+        on=off; wanted "$c" && on=on
+        set_cos "$c" "$1" "$on" || return 1
+    done
+    return 0
+}
+# deploy_zimlet <zimlet> <first 0|1>: zmzimletctl deploy grants a NEW zimlet (no LDAP entry yet) on COS default
+# ("+zimlet"); an upgrade leaves the COS values alone. On a first deploy that grant is taken back in the same su call,
+# before anything else runs, unless COS default was asked for, so its users can get the zimlet only for the few seconds
+# in between (until they reload). apply_cos then sets the exact selection.
+deploy_zimlet() {
+    local z=$1 undo=""
+    cp "$PKG/zimbra/$z.zip" "$WORK/"; chmod 0644 "$WORK/$z.zip"
+    if [ "$2" = 1 ] && in_list default "$ALLCOS" && ! wanted default; then
+        undo="; zmprov mc default -zimbraZimletAvailableZimlets '+$z' >/dev/null 2>&1; exit 0"
+    fi
+    zm "zmzimletctl deploy $WORK/$z.zip >/dev/null 2>&1 || exit 1$undo"
+}
+
+deploy_zimlet "$Z_CLASSIC" "$FIRST" || die "zimlet deployment failed ($Z_CLASSIC)"
+apply_cos "$Z_CLASSIC" || die "could not apply the COS selection"
+if [ ${#WANT[@]} -gt 0 ]; then say "Classic web client: zimlet $VERSION enabled for COS: ${WANT[*]}"
+else say "Classic web client: zimlet $VERSION deployed, enabled for no COS"; fi
+
+# --- accounts (the given ones, and on an upgrade the ones enabled earlier, so a newly added Modern zimlet reaches them)
+# shellcheck disable=SC2207  # state_accounts prints checked addresses only
+OLD_ACCTS=($(state_accounts))
+[ -d "$CONF" ] || zm "mkdir -p $CONF && chmod 0700 $CONF" || die "could not create $CONF"
+has_classic() { local v; for v in $(acct_values "$1"); do [[ "$v" =~ ^[+!]?$Z_CLASSIC$ ]] && return 0; done; return 1; }
+enable_for_accounts() {  # enable_for_accounts <zimlet>
+    local a
+    for a in "${ACCOUNTS[@]}"; do
+        enable_account "$a" "$1" || { warn "could not enable $1 for $a"; continue; }
+        zm "grep -qxF '$a' $STATE 2>/dev/null || echo '$a' >> $STATE"
+    done
+    # accounts enabled earlier: only the Modern zimlet is added, and only while the Classic one is still enabled there
+    # (an account an administrator turned off again stays off)
+    if [ "$1" = "$Z_MODERN" ]; then
+        for a in "${OLD_ACCTS[@]}"; do
+            has_classic "$a" && { enable_account "$a" "$1" || warn "could not enable $1 for $a"; }
+        done
+    fi
+    return 0
+}
+enable_for_accounts "$Z_CLASSIC"
+[ ${#ACCOUNTS[@]} -gt 0 ] && say "Enabled for accounts: ${ACCOUNTS[*]}"
+if [ ${#WANT[@]} -eq 0 ] && [ ${#ACCOUNTS[@]} -eq 0 ] && [ ${#OLD_ACCTS[@]} -eq 0 ]; then
+    warn "nobody can use the zimlet yet - re-run with --cos <name>, --all-cos or --account <user@domain>"
+fi
+
+# --- Modern web client zimlet: only where the Modern web client exists (Network Edition). The Open Source Edition
+# has none, so nothing is installed there; a problem here does not affect the Classic part.
+if [ "$NO_MODERN" = 1 ]; then
+    say "Modern web client zimlet skipped (--no-modern)"
+elif [ ! -d "$ZB/jetty_base/webapps/zimbra/modern" ]; then
+    say "No Modern web client on this server - Classic web client only"
+elif [ ! -f "$PKG/zimbra/$Z_MODERN.zip" ]; then
+    warn "this package has no Modern web client zimlet yet - Classic web client only"
+else
+    FIRST_M=1; deployed "$Z_MODERN" && FIRST_M=0
+    if deploy_zimlet "$Z_MODERN" "$FIRST_M" 2>/dev/null; then
+        apply_cos "$Z_MODERN" || warn "could not apply the COS selection to the Modern web client zimlet"
+        enable_for_accounts "$Z_MODERN"
+        say "Modern web client: zimlet $VERSION enabled for the same COS and accounts"
+    else
+        warn "Modern web client zimlet could not be deployed - the Classic web client is not affected"
+    fi
+fi
+zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+
+say "Done (no mailboxd restart needed). Users see the Kanban tab after reloading the web client (F5)."
