@@ -188,6 +188,7 @@ p.disclaimer { margin: 16px 0 0; padding: 10px 14px; border-left: 3px solid #f59
 table.tbl { width: 100%; border-collapse: collapse; font-size: 14.5px; min-width: 640px; }
 table.tbl th, table.tbl td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 table.tbl th { background: var(--panel-2); color: var(--ink); font-weight: 700; font-size: 13.5px; white-space: nowrap; }
+#compat table.tbl td:first-child, #compat table.tbl td:nth-child(2) { white-space: nowrap; }   /* compatibility: plugin name and version on one line */
 table.tbl tr:last-child td { border-bottom: 0; }
 table.tbl td.ok { color: var(--ok); font-weight: 600; }
 table.tbl td.no { color: var(--muted); }
