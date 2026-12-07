@@ -28,12 +28,25 @@ JtZbrAi.OP = "JT_ZBR_AI_VERDICT";
 JtZbrAi.OP_COMPOSE = "JT_ZBR_AI_COMPOSE";
 JtZbrAi.SUB = ["t", "h", "s", "x", "r"];   // order of the extra bars below a message (h: correspondence history, x: translation)
 
+/* version a is newer than b ("0.1.3" > "0.1.2"); a release that changes only the web client keeps the server's number */
+JtZbrAi.newer = function(a, b) {
+	var x = String(a || "").split(/[.-]/), y = String(b || "").split(/[.-]/);
+	for (var i = 0; i < 3; i++) {
+		var p = parseInt(x[i], 10) || 0, q = parseInt(y[i], 10) || 0;
+		if (p !== q) {
+			return p > q;
+		}
+	}
+	return false;
+};
+
 JtZbrAi.prototype.init = function() {
 	this._info = null;      // {version, features: {verdict: bool, summary: bool, reply: bool}, remaining}
 	this._state = {};       // key -> {phase: form|running|done|error|cancelled, job, view, result, error, status, hidden, form}
 	this._waiting = [];      // message views shown before "info" came back
 	this._ops = [];          // toolbar buttons and context menu items, hidden when no feature is on
 	this._composeOps = [];   // "AI draft" buttons of compose windows
+	JtZbrAi._live = this;   // found by a message window opened from this one (_peer)
 	var me = this;
 	if (window.addEventListener) {
 		window.addEventListener("resize", JtZbrAi.fitSoon);
@@ -137,6 +150,7 @@ JtZbrAi.prototype._showBar = function(msg, msgView) {
 	bar.className = "JtZbrAi";
 	bar.setAttribute("data-msg", id);
 	bar.setAttribute("data-conv", String(JtZbrAi.convSize(msg)));
+	this._borrow(id);
 	this._render(bar, id);
 	var body = msgView._msgBodyDivId && document.getElementById(msgView._msgBodyDivId);
 	if (body && body.parentNode) {
@@ -535,6 +549,7 @@ JtZbrAi.prototype._start = function(key) {
 				st.phase = "done";
 				st.result = data;
 				me._refresh(key);
+				me._share(key);
 			} else {
 				me._fail(key, data && data.error ? data.error : (status ? "internal" : "network"), 0);
 			}
@@ -601,8 +616,95 @@ JtZbrAi.prototype._poll = function(key) {
 				me._poll(key);
 			}
 			me._refresh(key);
+			if (st.phase === "done") {
+				me._share(key);
+			}
 		});
 	}, JtZbrAi.POLL_MS);
+};
+
+/*
+ * A message opened in a separate window runs its own copy of this zimlet, with its own results. Finished results are
+ * handed between that window and the main window it was opened from, so a message checked in one is not sent to the
+ * AI again in the other. Only copies cross (JSON), never objects of the other window; reply drafts in the compose
+ * window ("c:") stay where they are.
+ */
+JtZbrAi.SHARED = ["", "t:", "h:", "s:", "x:", "r:"];
+
+/* the zimlet of the main window, when this is a separate window opened from it */
+JtZbrAi.prototype._peer = function() {
+	try {
+		var o = appCtxt.isChildWindow && window.opener;
+		var p = o && !o.closed && o.JtZbrAi && o.JtZbrAi._live;
+		return p && p !== this && p._state ? p : null;
+	} catch (e) {
+		return null;   // another site or a closed window
+	}
+};
+
+JtZbrAi.doneCopy = function(st) {
+	if (!st || st.phase !== "done" || !st.result) {
+		return null;
+	}
+	return JSON.stringify({ phase: "done", result: st.result, view: st.view || null, hidden: !!st.hidden,
+		form: st.form || null, edited: st.edited === undefined ? null : st.edited });
+};
+
+/* results the main window already has for this message */
+JtZbrAi.prototype._borrow = function(id) {
+	var peer = this._peer();
+	for (var i = 0; peer && i < JtZbrAi.SHARED.length; i++) {
+		var key = JtZbrAi.SHARED[i] + id;
+		if (this._state[key]) {
+			continue;
+		}
+		try {
+			var c = JtZbrAi.doneCopy(peer._state[key]);
+			if (c) {
+				this._state[key] = JSON.parse(c);
+			}
+		} catch (e) {
+			// the main window is closing: nothing borrowed
+		}
+	}
+};
+
+/* a result finished here: the main window gets a copy, unless it is working on the same thing itself */
+JtZbrAi.prototype._share = function(key) {
+	var peer = this._peer(), c = JtZbrAi.doneCopy(this._state[key]);
+	if (!peer || !c || JtZbrAi.kind(key) === "c") {
+		return;
+	}
+	try {
+		peer._adopt(key, c);
+	} catch (e) {
+		// the main window is closing
+	}
+};
+
+/* called by a separate window on the main window's zimlet: show the result there too. Nothing the user is working on
+   here is replaced (a check running, a reply form being filled in or a reply being edited, a finished result). */
+JtZbrAi.SHARED_KEY = /^(?:[thsxr]:)?[1-9][0-9]{0,9}$/;
+JtZbrAi.prototype._adopt = function(key, json) {
+	if (!JtZbrAi.SHARED_KEY.test(String(key))) {
+		return;
+	}
+	var cur = this._state[key];
+	if (cur && cur.phase !== "error" && cur.phase !== "cancelled" && cur.phase !== "idle") {
+		return;
+	}
+	this._state[key] = JSON.parse(json);
+	var id = JtZbrAi.msgOf(key);
+	if (JtZbrAi.kind(key) !== "v") {
+		var bars = document.querySelectorAll(".JtZbrAi");
+		for (var i = 0; i < bars.length; i++) {
+			if (bars[i].getAttribute("data-msg") === id && !bars[i].getAttribute("data-dlg")) {
+				this._subBar(bars[i], key);   // renders the new bar and the message bar (its button goes)
+			}
+		}
+	}
+	this._refresh(key);
+	this._refresh(id);
 };
 
 JtZbrAi.prototype._cancel = function(key) {
@@ -839,7 +941,7 @@ JtZbrAi.prototype._render = function(bar, key) {
 	if (phase === "error") {
 		row.appendChild(el("span", "JtZbrAi-error", this._errorText(st)));
 	}
-	if (kind === "v" && this._info && this._info.version && this._info.version !== JtZbrAi.VERSION) {
+	if (kind === "v" && this._info && JtZbrAi.newer(this._info.version, JtZbrAi.VERSION)) {
 		row.appendChild(el("span", "JtZbrAi-hint", this._t("reload")));
 	}
 	// the message bar offers the other features; each result gets its own bar below
@@ -1026,7 +1128,7 @@ JtZbrAi.prototype._summaryBody = function(r, view) {
 		list.forEach(function(it) {
 			var li = el("li");
 			var text = sec[0] === "actions" ? (it.who ? (it.who === "you" ? me._t("whoYou") : it.who) + me._t("colon") : "") + it.what + (it.due ? " " + me._t("dueTag", { 0: it.due }) : "")
-				: sec[0] === "deadlines" ? it.date + me._t("colon") + it.what : it.text;
+				: sec[0] === "deadlines" ? (it.date ? it.date + me._t("colon") : "") + it.what : it.text;
 			li.appendChild(JtZbrAi.md("span", null, text));
 			(it.msgs || []).forEach(function(no) {
 				li.appendChild(document.createTextNode(" "));

@@ -1,8 +1,10 @@
-# jt-zbr-ai v0.1.2
+# jt-zbr-ai v0.1.3
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
 [jt-zimbra-plugins](../../README_zh-TW.md) 的一部分。
+
+**網站：** [https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/](https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/zh-TW.html)：功能介紹、畫面截圖與安裝指令。
 
 **Zimbra 郵件的 AI 助理**，支援 **Classic 與 Modern 網頁版**：這封信是不是釣魚、這串長信在談什麼、這封外文信在說什麼、回信先打個草稿。
 使用**你自己架設**的 AI 伺服器 (例如自家 GPU 上的 Ollama)；也可以接雲端 AI，但預設關閉。使用者不按就不會動作，
@@ -60,7 +62,7 @@ AI 不會寄出或刪除郵件。
 
 **郵件串摘要，標出每一點來自第幾封**
 
-![郵件串摘要，標出每一點來自第幾封](docs/screenshots/summary-zh_TW.png)
+![10 封郵件串的摘要：已決定的事、待解問題、待辦與期限，每一點都標出來自第幾封](docs/screenshots/summary-zh_TW.png)
 
 **郵件翻譯，可選擇翻成哪種語言**
 
@@ -134,7 +136,7 @@ AI 不會寄出或刪除郵件。
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.2/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.3/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁與 zimlet (Modern 只裝在 Network Edition)，

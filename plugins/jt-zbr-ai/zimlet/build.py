@@ -23,7 +23,7 @@ def props(path):
             continue
         k, sep, v = line.partition('=')
         assert sep, 'bad line in %s: %r' % (path, line)
-        res[k.strip()] = v.strip()
+        res[k.strip()] = v.lstrip().rstrip('\r')   # a trailing space is part of the value (Java keeps it too)
     return res
 
 

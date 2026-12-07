@@ -57,6 +57,15 @@ zimlet(function (context) {
 	var ENDPOINT = '/service/extension/jt-zbr-ai';
 	var SOURCE_URL = 'https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-ai';
 	var VERSION = '__VERSION__';
+	// version a is newer than b; a release that changes only the web client keeps the server's number
+	function newer(a, b) {
+		var x = String(a || '').split(/[.-]/), y = String(b || '').split(/[.-]/);
+		for (var i = 0; i < 3; i++) {
+			var p = parseInt(x[i], 10) || 0, q = parseInt(y[i], 10) || 0;
+			if (p !== q) { return p > q; }
+		}
+		return false;
+	}
 	var POLL_MS = 1000, LONG_WAIT_S = 60;   // 1 s: live progress while the answer streams
 	var ITEM_ID = /^[1-9][0-9]{0,9}$/;
 
@@ -250,7 +259,7 @@ zimlet(function (context) {
 			return h('div', { key: sec[0], class: 'jtzbrai-sec' }, h('div', { class: 'jtzbrai-h' }, t(sec[1])),
 				h('ul', { class: 'jtzbrai-points' }, list.map(function (it, i) {
 					var text = sec[0] === 'actions' ? (it.who ? (it.who === 'you' ? t('whoYou') : it.who) + t('colon') : '') + it.what + (it.due ? ' ' + t('dueTag', { 0: it.due }) : '')
-						: sec[0] === 'deadlines' ? it.date + t('colon') + it.what : it.text;
+						: sec[0] === 'deadlines' ? (it.date ? it.date + t('colon') : '') + it.what : it.text;
 					return h('li', { key: i }, md(text), (it.msgs || []).map(function (no) { return [' ', chip(r, no)]; }));
 				})));
 		});
@@ -464,7 +473,7 @@ zimlet(function (context) {
 		if (st.phase === 'cancelled') { row.push(h('span', { class: 'jtzbrai-hint' }, t(st.byAdmin ? 'cancelledByAdmin' : 'cancelled'))); }
 		if (st.phase === 'error') { row.push(h('span', { class: 'jtzbrai-error', role: 'alert' }, errorText(st))); }
 		if (kind === 'v') {
-			if (info.version && info.version !== VERSION) { row.push(h('span', { class: 'jtzbrai-hint' }, t('reload'))); }
+			if (newer(info.version, VERSION)) { row.push(h('span', { class: 'jtzbrai-hint' }, t('reload'))); }
 			if (feature('verdict') && many && !states['t:' + id]) {
 				actions.push(btn('', withN('btnThread'), t('btnThreadTip'), function () { start('t:' + id); }, 'ai'));
 			}

@@ -4,6 +4,8 @@
 
 [jt-zimbra-plugins](../../README_zh-TW.md) 的外掛之一。
 
+**網站：** [https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/](https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/zh-TW.html)：功能介紹、畫面截圖與安裝指令。
+
 把 **Proxmox Mail Gateway (PMG)** 整合進 **Zimbra 網頁版 (Classic 與 Modern)**。使用者不必離開 Zimbra、也不必再登入一次 PMG，就能管理自己的垃圾郵件隔離區、查看郵件被判定的原因，並信任或封鎖寄件者。
 
 ## 功能

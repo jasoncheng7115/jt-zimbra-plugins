@@ -4,6 +4,8 @@
 
 Part of [jt-zimbra-plugins](../../README.md).
 
+**Website:** [https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/](https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/) — features, screenshots and install commands.
+
 Integrates **Proxmox Mail Gateway (PMG)** into the **Zimbra web client, Classic and Modern**. Users manage their own spam
 quarantine, see why a message was scored the way it was, and trust or block senders — without leaving Zimbra and
 without logging in to PMG a second time.

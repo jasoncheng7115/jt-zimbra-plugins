@@ -1,8 +1,10 @@
-# jt-zbr-ai v0.1.2
+# jt-zbr-ai v0.1.3
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
 Part of [jt-zimbra-plugins](../../README.md).
+
+**Website:** [https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/](https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/) — features, screenshots and install commands.
 
 An **AI assistant for Zimbra mail**, in the **Classic and Modern web client**: is this message phishing, what is this
 long thread about, what does this foreign-language mail say, and a first draft of the reply. It uses an AI server **you** run (for example Ollama on your own
@@ -76,7 +78,7 @@ sent or deleted by the AI.
 
 **Thread summary with the message numbers**
 
-![Thread summary with the message numbers](docs/screenshots/summary-en.png)
+![Summary of a 10-message thread: decisions, open questions, action items and deadlines, each with the messages it comes from](docs/screenshots/summary-en.png)
 
 **Translation, with the target language**
 
@@ -153,7 +155,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.2/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.3/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration

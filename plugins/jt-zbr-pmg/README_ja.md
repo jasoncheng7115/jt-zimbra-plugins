@@ -4,6 +4,8 @@
 
 [jt-zimbra-plugins](../../README_ja.md) のプラグインの一つです。
 
+**Web サイト：** [https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/](https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-pmg/ja.html) — 機能の紹介、スクリーンショット、インストールコマンド。
+
 **Proxmox Mail Gateway（PMG）** を **Zimbra Web クライアント（Classic と Modern）** に統合します。ユーザーは Zimbra から離れることなく、また PMG に改めてログインすることなく、自分の迷惑メール隔離エリアの管理、メールの判定理由の確認、送信者の信頼/ブロックができます。
 
 ## 機能

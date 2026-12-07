@@ -1,8 +1,10 @@
-# jt-zbr-ai v0.1.2
+# jt-zbr-ai v0.1.3
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
 [jt-zimbra-plugins](../../README_ja.md) の一部です。
+
+**Web サイト：** [https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/](https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/ja.html) — 機能の紹介、スクリーンショット、インストールコマンド。
 
 **Zimbra メールの AI アシスタント**。**Classic と Modern の Web クライアント**に対応しています。このメールはフィッシングか、
 長いスレッドは何の話か、外国語のメールに何が書いてあるか、返信の下書き。AI サーバーは**ご自身で用意したもの**（自社 GPU 上の Ollama など）を使います。
@@ -69,7 +71,7 @@
 
 **メール番号付きのスレッド要約**
 
-![メール番号付きのスレッド要約](docs/screenshots/summary-ja.png)
+![10 通のスレッドの要約：決定事項、未解決の問題、やること、期限。各項目に元のメール番号付き](docs/screenshots/summary-ja.png)
 
 **メールの翻訳（翻訳先の言語を選択）**
 
@@ -144,7 +146,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.2/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.1.3/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、zimlet

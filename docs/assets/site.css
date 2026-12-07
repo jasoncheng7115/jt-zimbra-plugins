@@ -109,7 +109,7 @@ ol.flow li b { display: block; color: var(--ink); } ol.flow li span { color: var
 .chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--blue-h); flex: none; }
 .chip:nth-child(3n+2)::before { background: var(--orange); } .chip:nth-child(3n)::before { background: var(--blue-d); }
 .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
-.shots > figure:last-child:nth-child(odd) { grid-column: 1 / -1; width: calc(50% - 11px); justify-self: center; }
+.shots > figure:last-child:nth-child(odd) { grid-column: 1 / -1; width: calc(50% - 11px); justify-self: start; }
 .shots figure { margin: 0; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); transition: .15s; }
 .shots figure:hover { box-shadow: 0 8px 26px rgba(15, 23, 42, .10); transform: translateY(-2px); }
 .shots img { width: 100%; display: block; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-bottom: 1px solid var(--border); }
@@ -267,3 +267,29 @@ svg.arch .al-l { text-anchor: start; }
 .card, .grid > *, .inst > *, .req-stack > * { min-width: 0; }
 .card p, .card li, ul.ticks li, .card h3 { overflow-wrap: anywhere; }
 table.tbl code, p code, li code, .card code { overflow-wrap: anywhere; word-break: break-word; }
+
+/* data-flow diagram (How it works) */
+.dflow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, .85fr) minmax(0, 1.4fr) minmax(130px, .85fr) minmax(0, 1fr); align-items: center; gap: 10px; margin: 6px 0 16px; }
+.dnode { background: #fff; border: 1px solid var(--border); border-top: 3px solid var(--c); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); min-width: 0; }
+.dnode b { display: block; color: var(--ink); font-size: 16px; } .dnode > span { color: var(--muted); font-size: 14px; }
+.dnode ul { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; color: var(--text); } .dnode li + li { margin-top: 3px; }
+.n-user { --c: #2563c4; } .n-zm { --c: #0d9488; } .n-ai { --c: #4f46e5; }
+.dlink { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.dar { position: relative; font-size: 13px; line-height: 1.35; color: var(--text); text-align: center; padding: 0 4px 9px; }
+.dar.r { --c: #2563c4; } .dar.l { --c: #0d9488; }
+.dar::after { content: ""; position: absolute; left: 2px; right: 2px; bottom: 0; height: 2px; background: var(--c); }
+.dar::before { content: ""; position: absolute; bottom: -4px; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.dar.r::before { right: 0; border-left: 9px solid var(--c); } .dar.l::before { left: 0; border-right: 9px solid var(--c); }
+.dar i { font-style: normal; display: inline-flex; width: 20px; height: 20px; border-radius: 50%; background: var(--n, var(--c)); color: #fff; font-size: 12px; font-weight: 700; align-items: center; justify-content: center; margin-right: 5px; vertical-align: 1px; }
+p.dnote { margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); font-size: 14px; color: var(--text); }
+p.dnote.dno { border: 1px dashed #e11d48; background: #fff1f2; color: #9f1239; }
+.dar i.s1 { --n: #2563c4; } .dar i.s2 { --n: #4f46e5; } .dar i.s3 { --n: #0d9488; } .dar i.s4 { --n: #e8590c; }
+p.dnote.dmem { margin-bottom: 18px; }
+@media (max-width: 860px) {
+  .dflow { grid-template-columns: minmax(0, 1fr); }
+  .dlink { flex-direction: row; justify-content: space-around; gap: 12px; }
+  .dar { padding: 0; text-align: left; flex: 1; }
+  .dar::after { display: none; }
+  .dar.r::before, .dar.l::before { position: static; display: inline-block; border: 0; content: "\2193"; color: var(--c); font-size: 18px; font-weight: 700; margin-right: 4px; vertical-align: -2px; }
+  .dar.l::before { content: "\2191"; }
+}

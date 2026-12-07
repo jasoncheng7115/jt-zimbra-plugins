@@ -2,6 +2,24 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.1.3
+
+- **Separate message window**: a message opened in its own window (Classic web client) shows the results already
+  made for it in the main window: AI check, thread check, correspondence history, summary, translation and reply draft,
+  collapsed or expanded as there. Before, the window showed only the button and a click sent the message to the AI
+  again. Results made in the separate window show in the main window too. A check still running in the main window is
+  not taken over.
+- The note "jt-zbr-ai was updated on the server, reload the page" appears only when the server is newer than the page,
+  not after an update of the web client part alone.
+- Summary: a deadline without a date no longer starts with a stray colon; English "Kevin: file…" has its space after
+  the colon again; Japanese text uses full-width parentheses.
+- Documentation: each plugin README links to its page on the project website; the website shows the data flow of
+  "How it works" as a diagram (browser, Zimbra mailbox server, AI server: what goes where and what does not); a new
+  summary screenshot (made-up 10-message thread).
+
+Web client update only: the extension is unchanged, so mailboxd is not restarted. The Administration Console and the
+server keep reporting 0.1.2 until the next release that changes the extension.
+
 ## 0.1.2
 
 **New**:
