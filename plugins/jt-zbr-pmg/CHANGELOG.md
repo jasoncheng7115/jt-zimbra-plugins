@@ -2,6 +2,15 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.1
+
+Upgrade PMG first, then every Zimbra server. The extension changed: mailboxd needs a restart (the installer asks).
+
+- **Verdict follows PMG's own rules**: where "clean", "suspicious" and "spam" begin, and the explanation, now come from PMG's rule database: its active spam level rules (mark, quarantine, block) that apply to all incoming mail. Read only; PMG's configuration is not changed. Each Zimbra server reads them every 10 minutes. When they cannot be read (for example an older jt-zbr-pmg on PMG), PMG's default levels 3 and 5 are used and the explanation says "PMG defaults".
+- **Score shown from "suspicious" up**: the verdict tag shows the spam score, for example "Suspicious 4.2 pts".
+- The "Source" button is now "Sent from", with an icon.
+- Classic web client: the verdict bar lines up on the right with the jt-zbr-ai bar, and the PMG bar is on top in the main window and in a separate window alike.
+
 ## 1.0.0
 
 **Security release — upgrading is recommended.** Upgrade PMG first, then every Zimbra server. The extension changed:

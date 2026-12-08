@@ -1286,6 +1286,8 @@ JtKb.prototype._errText = function(err) {
 		"mail.NO_SUCH_FOLDER": "errNoSuchItem",
 		"kanban.DUE_BEFORE_START": "errDueBeforeStart",
 		"kanban.NOTES_TOO_LARGE": "errNotesTooLarge",
+		"kanban.NOTE_CHANGED": "errNoteChanged",
+		"kanban.NOTE_HTML": "errNoteHtml",
 		"kanban.otherOwner": "errOtherOwner",
 		"kanban.locked": "errLocked",
 		"kanban.broken": "errBroken",

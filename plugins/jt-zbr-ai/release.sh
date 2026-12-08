@@ -3,11 +3,11 @@
 #   jt-zbr-ai-<ver>.tar.gz   pre-built package (extension jar, settings page, Classic and Modern zimlets)
 #   jt-zbr-ai-install.sh     one-line installer with the package's SHA-256 built in
 #   SHA256SUMS
-# Version: ./VERSION (0.x.y, or 0.x.y-dev for local test builds). Needs JDK 17 and extension/lib-compile/.
+# Version: ./VERSION (x.y.z, or x.y.z-dev for local test builds). Needs JDK 17 and extension/lib-compile/.
 set -euo pipefail
 cd "$(dirname "$0")"
 V=$(cat VERSION)
-[[ "$V" =~ ^0\.[0-9]{1,2}\.[0-9]{1,2}(-dev)?$ ]] || { echo "bad VERSION $V" >&2; exit 1; }
+[[ "$V" =~ ^[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}(-dev)?$ ]] || { echo "bad VERSION $V" >&2; exit 1; }
 sed -i "s/^Implementation-Version: .*/Implementation-Version: $V/" extension/MANIFEST.MF
 
 extension/build.sh >/dev/null

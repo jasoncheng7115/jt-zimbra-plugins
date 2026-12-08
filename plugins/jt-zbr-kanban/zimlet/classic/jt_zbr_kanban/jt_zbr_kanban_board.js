@@ -293,9 +293,9 @@ JtKb.prototype._renderDoneColumn = function(board) {
 	el.setAttribute("data-col", JtKb.DONE_ID);
 	el.setAttribute("aria-label", col.name);
 	var cards = this._filtered(this._data.doneCards).slice(0);
-	cards.sort(function(a, b) {
-		var x = a.completed || a.due || "", y = b.completed || b.due || "";
-		return x < y ? 1 : x > y ? -1 : (a.subject || "") < (b.subject || "") ? -1 : 1;
+	cards.sort(function(a, b) {   // newest first, then by subject; consistent (0 for equal) as sort requires
+		var x = a.completed || a.due || "", y = b.completed || b.due || "", s = a.subject || "", t = b.subject || "";
+		return x < y ? 1 : x > y ? -1 : s < t ? -1 : s > t ? 1 : 0;
 	});
 	var head = JtKb.add(el, JtKb.el("div", "JtKb-colHead"));
 	var title = JtKb.add(head, JtKb.el("div", "JtKb-colTitle"));

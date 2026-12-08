@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.0.1
+# jt-zbr-kanban v1.0.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -63,7 +63,12 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 - **Progress log**: add a note from the side panel (saved at once) and it is put at the top of the task notes as
   `[YYYY-MM-DD HH:MM] text`, newest first, one line per entry. The first entry is separated from an existing
   description by a `---` line. The side panel shows the log as a timeline; the newest entry is shown on the card.
+  Each entry can be **edited** (the time stays; Enter saves, Esc cancels) or **deleted** (asks first), written at once;
+  an entry that was changed elsewhere in the meantime is not overwritten and the current version is loaded.
   Because it is plain text in the notes, every client that shows task notes shows the log.
+- **Checklists in the notes**: lines like `- [ ] item` and `- [x] item` are shown as check boxes; a click writes the
+  change at once and touches only that line's mark. The notes editor has **Save** and **Cancel** buttons, and Esc
+  leaves it too (asks first when the text was changed).
 - **Gantt chart** (the **Gantt** button): Day, Week or Month scale with a two-row date header (month and day, month
   and week with the ISO week number, year and month); **Range** Current (2 weeks back to 3 months ahead, the
   default), This week, Next week, This month, Next month, This quarter, Next quarter, This year, All or Custom (start
@@ -162,7 +167,7 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.0.1/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.0.2/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # try it with one account first
 bash jt-zbr-kanban-install.sh --cos default                  # then enable it for a COS
 ```

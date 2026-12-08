@@ -2,6 +2,14 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.0
+
+The first 1.0 release. Compatible with 0.8.0: settings and data are kept.
+
+- Classic web client: the AI bar lines up on the right with the jt-zbr-pmg verdict bar, and the order is the same in the main window and in a separate window (PMG on top, AI below).
+- AI reply draft: whether something was typed above the quote is now found without stripping HTML tags with a regular expression (a GitHub code scanning / CodeQL alert; the old result was only used for that check, never put into the mail).
+- Zimlet only: no mailboxd restart.
+
 ## 0.8.0
 
 The version number jumps from 0.1.4 to 0.8.0: a renumbering, not a breaking change. Settings and data are kept.

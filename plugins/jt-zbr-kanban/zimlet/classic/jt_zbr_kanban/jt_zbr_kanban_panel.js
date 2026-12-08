@@ -10,25 +10,24 @@ JtKb.STATUSES = ["NEED", "INPR", "WAITING", "DEFERRED", "COMP"];
 JtKb.PRIOS = ["high", "normal", "low"];
 JtKb.STAMP_LINE = /^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\]\s?(.*)$/;
 
-/* split plain notes into progress entries (newest first) and the remaining description */
+/* split plain notes into progress entries (newest first) and the remaining description:
+   { entries: [{ line, stamp, text, nth }], lines, restStart, rest } */
 JtKb.splitNotes = function(plain) {
-	var lines = String(plain || "").replace(/\r\n?/g, "\n").split("\n");
-	var entries = [], i = 0;
-	for (; i < lines.length; i++) {
-		var m = JtKb.STAMP_LINE.exec(lines[i]);
-		if (m) {
-			entries.push({ stamp: m[1], text: m[2] });
-		} else if (JtKb.trim(lines[i]) !== "" || !entries.length) {
-			break;
-		}
+	return JtKanban.splitNotes(plain);   // the core's split: the line numbers the panel sends are the core's
+};
+
+/* a key pressed while an input method (zh_TW, ja ...) is composing text belongs to the input method */
+JtKb.composing = function(ev) {
+	return !!(ev && (ev.isComposing || ev.keyCode === 229));
+};
+
+/* keep a key event from the handlers further up (the panel closes on Esc) */
+JtKb.stopEvent = function(ev) {
+	if (ev.stopPropagation) {
+		ev.stopPropagation();
+	} else {
+		ev.cancelBubble = true;
 	}
-	if (entries.length && i < lines.length && JtKb.isDashLine(lines[i])) {
-		i++;
-	}
-	if (!entries.length) {
-		i = 0;
-	}
-	return { entries: entries, rest: JtKb.trim(lines.slice(i).join("\n")) };
 };
 
 /* "---" (three or more dashes, spaces around allowed) */
@@ -171,7 +170,11 @@ JtKb.prototype._openPanel = function(card) {
 			}
 		};
 		pin.onkeydown = function(ev) {
-			if ((ev || window.event).keyCode === 13) {
+			ev = ev || window.event;
+			if (JtKb.composing(ev)) {
+				return true;
+			}
+			if (ev.keyCode === 13) {
 				addProg();
 				return false;
 			}
@@ -216,7 +219,8 @@ JtKb.prototype._openPanel = function(card) {
 		});
 	}
 	el.onkeydown = function(ev) {
-		if ((ev || window.event).keyCode === 27) {
+		ev = ev || window.event;
+		if (ev.keyCode === 27 && !JtKb.composing(ev)) {
 			me._pGuard();
 			return false;
 		}
@@ -389,21 +393,34 @@ JtKb.prototype._pRenderNotes = function() {
 	}
 	var plain = d.notesPlain || "";
 	var parts = JtKb.splitNotes(plain);
+	var html = !!d.notesHtml, big = !!d.notesTruncated;
+	var editable = !p.readOnly && !big;
+	var ed = p.noteEdit, lis = [], hadFocus = !!(ed && ed.focused());   // before the old editor leaves the page
+	p.noteEdit = null;
 	JtKb.clear(p.timeline);
 	for (var i = 0; i < parts.entries.length; i++) {
-		var li = JtKb.add(p.timeline, JtKb.el("li", "JtKb-tlItem"));
-		JtKb.add(li, JtKb.el("span", "JtKb-tlStamp", parts.entries[i].stamp));
-		JtKb.add(li, JtKb.el("span", "JtKb-tlText", parts.entries[i].text));
+		lis.push(this._pRenderEntry(i, parts.entries[i], editable));
 	}
 	if (!parts.entries.length) {
 		JtKb.add(p.timeline, JtKb.el("li", "JtKb-tlEmpty", this._m("progressNone")));
 	}
-	JtKb.setText(p.descEl, parts.rest);
-	JtKb.toggleClass(p.descEl, "JtKb-descEmpty", !parts.rest);
-	if (!parts.rest) {
-		JtKb.setText(p.descEl, this._m("notesNone"));
+	if (ed) {   // an entry was being edited: open it again (the same entry, nearest to where it was) with the typed text
+		var best = -1;
+		for (i = 0; i < parts.entries.length; i++) {
+			// the same entry: same stamp and text, the same occurrence when it is still there, else the nearest
+			if (parts.entries[i].stamp === ed.stamp && parts.entries[i].text === ed.text && (best < 0 ||
+					(parts.entries[i].nth === ed.nth) > (parts.entries[best].nth === ed.nth) ||
+					((parts.entries[i].nth === ed.nth) === (parts.entries[best].nth === ed.nth) && Math.abs(i - ed.index) < Math.abs(best - ed.index)))) {
+				best = i;
+			}
+		}
+		if (best >= 0 && editable) {
+			this._pNoteEdit(best, parts.entries[best], lis[best], ed.ta.value, hadFocus);
+		} else if (ed.ta.value !== ed.text) {
+			this._toast(this._m("errNoteChanged"), { error: true });
+		}
 	}
-	var html = !!d.notesHtml, big = !!d.notesTruncated;
+	this._pRenderDesc(parts, editable && !html);
 	p.notesEditBtn.style.display = !p.readOnly && !html && !big ? "" : "none";
 	JtKb.setText(p.notesHint, p.readOnly ? "" : big ? this._m("errNotesTooLarge") : html ? this._m("notesHtmlHint") : "");
 };
@@ -802,17 +819,75 @@ JtKb.prototype._pEditNotes = function() {
 	}
 	p.notesEditing = true;
 	p.notesEditBtn.style.display = "none";
-	var ta = document.createElement("textarea");
+	var box = p.notesBox = JtKb.el("div", "JtKb-notesBox");
+	var ta = JtKb.add(box, document.createElement("textarea"));
+	var orig = (p.detail && p.detail.notesPlain) || "";
 	ta.className = "JtKb-f-notes";
 	ta.rows = 10;
-	ta.value = (p.detail && p.detail.notesPlain) || "";
+	ta.value = orig;
 	ta.setAttribute("aria-label", this._m("notes"));
-	p.descEl.parentNode.replaceChild(ta, p.descEl);
+	var btns = JtKb.add(box, JtKb.el("div", "JtKb-notesBtns"));
+	this._button(btns, this._m("save"), "JtKb-btn JtKb-primary JtKb-notesSave", null, function() {
+		me._pSave();
+	});
+	this._button(btns, this._m("cancel"), "JtKb-btn JtKb-notesCancel", null, function() {
+		me._pCancelNotesEdit();
+	});
+	p.descEl.parentNode.replaceChild(box, p.descEl);
 	p.notesArea = ta;
 	ta.oninput = function() {
 		me._pChange("notes", { plain: ta.value, html: null });
 	};
+	ta.onkeydown = function(ev) {
+		ev = ev || window.event;
+		if (ev.keyCode !== 27 || JtKb.composing(ev)) {
+			return true;
+		}
+		JtKb.stopEvent(ev);   // not the panel's Esc (close)
+		if (ta.value === orig) {
+			me._pCancelNotesEdit();
+		} else {
+			me._pConfirmCancelNotes();
+		}
+		return false;
+	};
 	ta.focus();
+};
+
+/* Cancel of the notes editor: the notes go back to the saved text, other unsaved fields stay */
+JtKb.prototype._pCancelNotesEdit = function() {
+	var p = this._panel;
+	if (!p || !p.notesEditing) {
+		return;
+	}
+	delete p.pending.notes;
+	this._pEndNotesEdit();
+	this._pState(this._isEmpty(p.pending) ? "clean" : "dirty");
+	this._pUpdateButtons();
+	this._pUpdateBar();
+};
+
+/* Esc in the notes editor with changed text: ask under the editor */
+JtKb.prototype._pConfirmCancelNotes = function() {
+	var me = this, p = this._panel, box = p.notesBox;
+	if (!box || box.querySelector(".JtKb-confirm")) {
+		return;
+	}
+	var c = JtKb.add(box, JtKb.el("div", "JtKb-confirm JtKb-notesDiscard"));
+	c.setAttribute("role", "alertdialog");
+	JtKb.add(c, JtKb.el("span", "JtKb-confirmText", this._m("notesDiscardConfirm")));
+	var yes = this._button(c, this._m("discardYes"), "JtKb-btn JtKb-danger JtKb-notesDiscardYes", null, function() {
+		me._pCancelNotesEdit();
+	});
+	this._button(c, this._m("discardNo"), "JtKb-btn JtKb-notesDiscardNo", null, function() {
+		if (c.parentNode) {
+			c.parentNode.removeChild(c);
+		}
+		if (p.notesArea) {
+			p.notesArea.focus();
+		}
+	});
+	yes.focus();
 };
 
 /* back from the notes editor to the read view */
@@ -822,10 +897,11 @@ JtKb.prototype._pEndNotesEdit = function() {
 		return;
 	}
 	p.notesEditing = false;
-	if (p.notesArea && p.notesArea.parentNode) {
-		p.notesArea.parentNode.replaceChild(p.descEl, p.notesArea);
+	if (p.notesBox && p.notesBox.parentNode) {
+		p.notesBox.parentNode.replaceChild(p.descEl, p.notesBox);
 	}
 	p.notesArea = null;
+	p.notesBox = null;
 	this._pRenderNotes();
 };
 
@@ -960,7 +1036,8 @@ JtKb.prototype._pChange = function(key, value) {
 };
 
 JtKb.prototype._pDirty = function() {
-	return !!(this._panel && !this._isEmpty(this._panel.pending));
+	var p = this._panel;
+	return !!(p && (!this._isEmpty(p.pending) || (p.noteEdit && p.noteEdit.ta.value !== p.noteEdit.text)));
 };
 
 JtKb.prototype._pUpdateButtons = function() {
@@ -1304,6 +1381,328 @@ JtKb.prototype._pAddProgress = function(line) {
 			});
 		});
 	});
+};
+
+/* ---------- progress entries: edit / delete; checklist lines of the notes ---------- */
+
+/* one entry of the progress log; editable: edit and delete buttons */
+JtKb.prototype._pRenderEntry = function(i, e, editable) {
+	var me = this, p = this._panel;
+	var li = JtKb.add(p.timeline, JtKb.el("li", "JtKb-tlItem"));
+	var head = JtKb.add(li, JtKb.el("div", "JtKb-tlHead"));
+	JtKb.add(head, JtKb.el("span", "JtKb-tlStamp", e.stamp));
+	if (editable) {
+		var acts = JtKb.add(head, JtKb.el("span", "JtKb-tlActs"));
+		var eb = this._button(acts, null, "JtKb-tlBtn JtKb-tlEdit", "JtKb-i-edit", function() {
+			me._pNoteEdit(i, e, li);
+		});
+		eb.title = this._m("noteEdit");
+		eb.setAttribute("aria-label", this._m("noteEdit") + ": " + e.stamp);
+		var db = this._button(acts, null, "JtKb-tlBtn JtKb-tlDel", "JtKb-i-trash", function() {
+			me._pNoteConfirmDelete(i, e, li);
+		});
+		db.title = this._m("noteDelete");
+		db.setAttribute("aria-label", this._m("noteDelete") + ": " + e.stamp);
+	}
+	JtKb.add(li, JtKb.el("span", "JtKb-tlText", e.text));
+	return li;
+};
+
+/* progress entries and checklist boxes are written against the latest version of the task (like attachments), so
+   unsaved field edits must be saved or cancelled first; one write at a time */
+JtKb.prototype._pNoteBlocked = function() {
+	var p = this._panel;
+	if (!this._isEmpty(p.pending) || p.notesEditing) {
+		this._toast(this._m("noteSaveFirst"), { error: true });
+		return true;
+	}
+	if (p.busy || p.attaching) {
+		this._toast(this._m("attachBusy"), { error: true });
+		return true;
+	}
+	return false;
+};
+
+/* edit one entry in place: Enter or Save writes it, Esc or Cancel goes back; the timestamp stays */
+JtKb.prototype._pNoteEdit = function(i, e, li, draft, focus) {
+	var me = this, p = this._panel;
+	if (!p || p.readOnly || !li) {
+		return;
+	}
+	if (p.noteEdit) {
+		if (p.noteEdit.ta.value !== p.noteEdit.text) {
+			p.noteEdit.ta.focus();   // another entry is being edited and was changed: finish that first
+			return;
+		}
+		this._pNoteClose();
+		li = p.timeline.childNodes[i];
+		if (!li) {
+			return;
+		}
+	}
+	if (draft === undefined && this._pNoteBlocked()) {
+		return;
+	}
+	var text = li.querySelector(".JtKb-tlText");
+	var box = JtKb.el("div", "JtKb-tlEditor");
+	var ta = JtKb.add(box, document.createElement("textarea"));
+	ta.className = "JtKb-tlInput";
+	ta.rows = 2;
+	ta.value = draft !== undefined ? draft : e.text;
+	ta.setAttribute("aria-label", this._m("noteEdit") + ": " + e.stamp);
+	var btns = JtKb.add(box, JtKb.el("div", "JtKb-tlEditBtns"));
+	this._button(btns, this._m("save"), "JtKb-btn JtKb-primary JtKb-tlSave", null, function() {
+		me._pNoteSave();
+	});
+	this._button(btns, this._m("cancel"), "JtKb-btn JtKb-tlCancel", null, function() {
+		me._pNoteClose();
+	});
+	li.replaceChild(box, text);
+	JtKb.toggleClass(li, "JtKb-tlEditing", true);
+	p.noteEdit = { index: i, stamp: e.stamp, text: e.text, nth: e.nth, ta: ta, li: li,
+		focused: function() { return document.activeElement === ta; } };
+	ta.onkeydown = function(ev) {
+		ev = ev || window.event;
+		if (JtKb.composing(ev)) {
+			return true;
+		}
+		if (ev.keyCode === 13) {
+			me._pNoteSave();
+			return false;
+		}
+		if (ev.keyCode === 27) {
+			JtKb.stopEvent(ev);   // not the panel's Esc (close)
+			if (JtKanban.noteLine(ta.value) === e.text) {
+				me._pNoteClose();
+			} else {
+				me._pNoteConfirmDiscard();
+			}
+			return false;
+		}
+		return true;
+	};
+	if (focus !== false) {
+		ta.focus();
+		try {
+			ta.setSelectionRange(ta.value.length, ta.value.length);
+		} catch (x) {
+			// not supported: the caret stays where the browser puts it
+		}
+	}
+};
+
+/* Esc in the entry editor with changed text: ask inside the entry */
+JtKb.prototype._pNoteConfirmDiscard = function() {
+	var me = this, p = this._panel, ed = p && p.noteEdit;
+	if (!ed || ed.li.querySelector(".JtKb-confirm")) {
+		return;
+	}
+	var c = JtKb.add(ed.li, JtKb.el("div", "JtKb-confirm JtKb-noteDiscard"));
+	c.setAttribute("role", "alertdialog");
+	JtKb.add(c, JtKb.el("span", "JtKb-confirmText", this._m("noteDiscardConfirm")));
+	var yes = this._button(c, this._m("discardYes"), "JtKb-btn JtKb-danger JtKb-noteDiscardYes", null, function() {
+		me._pNoteClose();
+	});
+	this._button(c, this._m("discardNo"), "JtKb-btn JtKb-noteDiscardNo", null, function() {
+		if (c.parentNode) {
+			c.parentNode.removeChild(c);
+		}
+		ed.ta.focus();
+	});
+	yes.focus();
+};
+
+/* back to the read view of the log (drops what was typed) */
+JtKb.prototype._pNoteClose = function() {
+	var p = this._panel;
+	if (!p || !p.noteEdit) {
+		return;
+	}
+	p.noteEdit = null;
+	this._pRenderNotes();
+};
+
+JtKb.prototype._pNoteSave = function() {
+	var p = this._panel, ed = p && p.noteEdit, me = this;
+	if (!ed || p.noteWriting) {
+		return;
+	}
+	var t = JtKanban.noteLine(ed.ta.value);   // as the core writes it
+	if (!t) {
+		this._toast(this._m("noteEmpty"), { error: true });
+		return;
+	}
+	if (t === ed.text) {
+		this._pNoteClose();
+		return;
+	}
+	if (this._pNoteBlocked()) {
+		return;
+	}
+	this._pNoteWrite(function(api, card, cb) {
+		api.editProgress(card, { index: ed.index, stamp: ed.stamp, text: ed.text, nth: ed.nth }, ed.ta.value, cb);
+	}, true);
+};
+
+/* delete: asks inside the entry first */
+JtKb.prototype._pNoteConfirmDelete = function(i, e, li) {
+	var me = this, p = this._panel;
+	if (!p || p.readOnly || li.querySelector(".JtKb-confirm") || this._pNoteBlocked()) {
+		return;
+	}
+	var box = JtKb.add(li, JtKb.el("div", "JtKb-confirm JtKb-noteConfirm"));
+	box.setAttribute("role", "alertdialog");
+	JtKb.add(box, JtKb.el("span", "JtKb-confirmText", this._m("noteDeleteConfirm")));
+	var yes = this._button(box, this._m("noteDeleteYes"), "JtKb-btn JtKb-danger JtKb-noteDelYes", null, function() {
+		yes.disabled = true;
+		if (me._pNoteBlocked()) {
+			yes.disabled = false;
+			return;
+		}
+		me._pNoteWrite(function(api, card, cb) {
+			api.editProgress(card, { index: i, stamp: e.stamp, text: e.text, nth: e.nth }, null, cb);
+		}, false);
+	});
+	var no = this._button(box, this._m("cancel"), "JtKb-btn JtKb-noteDelNo", null, function() {
+		if (box.parentNode) {
+			box.parentNode.removeChild(box);
+		}
+	});
+	no.focus();
+};
+
+/*
+ * One write of the notes (an entry or a checklist box): fields locked meanwhile (see _pAttachLock), then the task as it
+ * is now. A target that changed elsewhere (kanban.NOTE_CHANGED) is not written: the panel shows the current notes.
+ * keepEditor: on other errors the entry editor stays open with the text.
+ */
+JtKb.prototype._pNoteWrite = function(call, keepEditor) {
+	var me = this, p = this._panel;
+	this._pRun(function(done0) {
+		if (me._panel !== p) {
+			done0();
+			return;
+		}
+		p.noteWriting = true;
+		me._pAttachLock(true);
+		var done = function() {
+			p.noteWriting = false;
+			if (me._panel === p) {
+				me._pAttachLock(false);
+			}
+			done0();
+		};
+		me._pState("saving");
+		call(me._getApi(), p.card, function(err, newCard) {
+			if (me._panel !== p) {
+				done();
+				return;
+			}
+			if (err) {
+				var code = err.code;
+				if (code === "mail.INVITE_OUT_OF_DATE" || code === "service.PERM_DENIED" || code === "mail.NO_SUCH_ITEM") {
+					p.noteEdit = null;
+					done();
+					me._pSaveError(err, {});
+					return;
+				}
+				me._pState("failed", me._errText(err));
+				me._toast(me._errText(err), { error: true });
+				if (code === "kanban.NOTE_CHANGED" || code === "kanban.NOTE_HTML" || !keepEditor) {
+					p.noteEdit = null;
+					me._pReloadCard(done);   // show the notes as they are now
+					return;
+				}
+				done();
+				return;
+			}
+			p.noteEdit = null;
+			me._pSaved(newCard, null);
+			me._getApi().getDetail(p.card, function(e2, d) {
+				if (!e2 && d && me._panel === p) {
+					p.detail = d;
+					if (d.card && me._isEmpty(p.pending)) {
+						p.card = d.card;
+					}
+				}
+				if (me._panel === p) {
+					me._pRenderNotes();
+				}
+				done();
+			});
+		});
+	});
+};
+
+/*
+ * The description (notes after the progress log): text as text; checklist lines ("- [ ] item", "- [x] item") as
+ * check boxes that write the change right away (canCheck: plain-text notes the user may change).
+ */
+JtKb.prototype._pRenderDesc = function(parts, canCheck) {
+	var p = this._panel, me = this, lines = parts.lines, a = parts.restStart, b = lines.length, text = [], i;
+	JtKb.clear(p.descEl);
+	while (a < b && JtKb.trim(lines[a]) === "") {
+		a++;
+	}
+	while (b > a && JtKb.trim(lines[b - 1]) === "") {
+		b--;
+	}
+	JtKb.toggleClass(p.descEl, "JtKb-descEmpty", a >= b);
+	if (a >= b) {
+		JtKb.setText(p.descEl, this._m("notesNone"));
+		return;
+	}
+	var flush = function() {
+		if (text.length) {
+			JtKb.add(p.descEl, JtKb.el("div", "JtKb-descText", text.join("\n")));
+			text = [];
+		}
+	};
+	var box = function(line, raw, c, nth) {
+		var row = JtKb.add(p.descEl, JtKb.el("label", "JtKb-check" + (c.checked ? " JtKb-checked" : "")));
+		var ind = /^\s*/.exec(raw)[0].length;
+		if (ind) {
+			row.style.paddingLeft = Math.min(ind, 16) * 0.5 + "em";
+		}
+		var cb = JtKb.add(row, document.createElement("input"));
+		cb.type = "checkbox";
+		cb.checked = c.checked;
+		cb.disabled = !canCheck;
+		JtKb.add(row, JtKb.el("span", "JtKb-checkText", c.text));
+		cb.onclick = function() {
+			me._pToggleCheck(line, raw, nth, cb);
+		};
+	};
+	var seen = {};   // identical lines before each line (the core checks this number too)
+	for (i = 0; i < b; i++) {
+		var raw = lines[i], k = "k" + raw;
+		var nth = seen.hasOwnProperty(k) ? seen[k] : 0;
+		seen[k] = nth + 1;
+		if (i < a) {
+			continue;
+		}
+		var c = JtKanban.checkLine(raw);
+		if (c) {
+			flush();
+			box(i, raw, c, nth);
+		} else {
+			text.push(raw);
+		}
+	}
+	flush();
+};
+
+/* a checklist box was clicked: write that one line, or put the box back */
+JtKb.prototype._pToggleCheck = function(line, raw, nth, cb) {
+	var p = this._panel, checked = cb.checked;
+	if (!p || p.readOnly || p.noteWriting || this._pNoteBlocked()) {
+		cb.checked = !checked;
+		return;
+	}
+	cb.disabled = true;
+	this._pNoteWrite(function(api, card, done) {
+		api.setCheck(card, { line: line, text: raw, nth: nth }, checked, done);
+	}, false);
 };
 
 JtKb.prototype._pConfirmDelete = function() {

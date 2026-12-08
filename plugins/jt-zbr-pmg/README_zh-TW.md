@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.0.0
+# jt-zbr-pmg v1.0.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -16,7 +16,7 @@
   - **PMG 自動帶入使用者的語言與主題**：Zimbra 的介面語言 (英文、繁體中文、日文) 與淺色/深色外觀會傳給 PMG；在 Modern 網頁版切換淺色/深色時，PMG 也會跟著切換。
   - 頁籤上會顯示自上次開啟後，隔離區新增的郵件數量。
   - 登出 Zimbra 時也會一併登出 PMG (關閉或重新整理瀏覽器分頁時也是)。
-- **讀信時顯示判定資訊列**：經過 PMG 的郵件會顯示垃圾郵件分數與等級、SPF 結果、寄件伺服器 (只顯示名稱，點一下顯示完整寄件路徑：每一站的寄件主機、反解名稱、IP、收件主機、協定、時間與延遲)、PMG 加上的主旨標記，並可展開查看所有命中的規則。在新視窗開啟的郵件也會顯示。
+- **讀信時顯示判定資訊列**：經過 PMG 的郵件會顯示垃圾郵件等級 (可疑以上一併顯示分數；正常、可疑、垃圾郵件的分界依 PMG 實際啟用的規則)、SPF 結果、寄件伺服器 (只顯示名稱，點一下顯示完整寄件路徑：每一站的寄件主機、反解名稱、IP、收件主機、協定、時間與延遲)、PMG 加上的主旨標記，並可展開查看所有命中的規則。在新視窗開啟的郵件也會顯示。
   只有真的經過 PMG 的郵件才會顯示 (Zimbra 之外第一台交信過來的伺服器必須是 PMG)，而且每個 PMG 標頭在郵件中只能出現一次；寄件者自行寫進郵件的標頭不會產生資訊列。
 - **信任/封鎖寄件者**：可將寄件者或整個網域加入使用者自己在 PMG 的允許名單或封鎖清單。操作方式有三種：判定資訊列上的按鈕、郵件清單右鍵選單 (**Proxmox MG**)，或把郵件拖曳到 Zimlet 面板的「Proxmox MG」。
   - 每個動作都會先確認，預設停在「取消」，誤按也不會變更。
@@ -109,14 +109,14 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.1/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記 (連同這台伺服器的郵件網域)、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。

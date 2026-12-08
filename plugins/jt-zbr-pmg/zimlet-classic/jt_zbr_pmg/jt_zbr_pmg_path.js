@@ -301,7 +301,7 @@ JtZbrPmg.fitBar = function(bar) {
 		bar.style.maxWidth = "";
 		return;
 	}
-	var w = Math.floor(right - bar.getBoundingClientRect().left - 10);   // keeps the 8px right margin inside
+	var w = Math.floor(right - bar.getBoundingClientRect().left - 8);   // the 8px right margin (same as the jt-zbr-ai bar)
 	bar.style.maxWidth = w > 200 ? w + "px" : "";
 	if (window.ResizeObserver && !clip.__jtZbrPmgFit) {
 		clip.__jtZbrPmgFit = true;

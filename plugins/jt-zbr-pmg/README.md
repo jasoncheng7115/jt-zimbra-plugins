@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.0.0
+# jt-zbr-pmg v1.0.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -20,7 +20,8 @@ without logging in to PMG a second time.
     changes light / dark.
   - The tab shows how many new messages arrived in the quarantine since it was last opened.
   - Signing out of Zimbra signs out of PMG as well (also when the browser tab is closed or reloaded).
-- **Verdict bar in the reading pane** — for mail that passed through PMG: spam score and level, SPF result,
+- **Verdict bar in the reading pane** — for mail that passed through PMG: spam level (with the score from "suspicious" up; where clean, suspicious and spam
+  begin follows PMG's active rules), SPF result,
   sending server (its name only; a click opens the whole delivery path: for each hop the sending host, reverse DNS, IP,
   receiving host, protocol, time and delay), PMG subject tags, and
   an expandable list of every rule that fired. A message opened in a new window shows it too.
@@ -131,7 +132,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -139,7 +140,7 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.1/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <fingerprint> --all-cos
 ```
 It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key stays

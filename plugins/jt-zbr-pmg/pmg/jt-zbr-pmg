@@ -14,6 +14,8 @@
 #          POST /api/v1/rotate  {"cert"}           → {"ok"}    replace the caller's own key (yearly)
 #          POST /api/v1/unenroll {}                → {"ok"}    remove the caller's own keys (uninstall)
 #          POST /api/v1/domains {"domains"?,"token"?} → {"domains","refused"}  read / sync the caller's domain list
+#          POST /api/v1/spamlevels {}              → {"mark","quarantine","block"}  spam score thresholds of PMG's own
+#                                                         active rules for incoming mail (null = no such rule), read only
 #          POST /api/v1/enroll  {"token","name","domains"} → {"ok"}  pin the presented (not yet enrolled) client key,
 #                                                         authorised by a one-time token from `jt-zbr-pmg token`
 #
@@ -58,7 +60,7 @@ use Encode qw(encode);
 use Errno qw(ENOENT);
 use Socket qw(getaddrinfo getnameinfo SOCK_STREAM NI_NUMERICHOST);
 
-my $VERSION   = '1.0.0';   # set by release.sh
+my $VERSION   = '1.0.1';   # set by release.sh
 my $CONF_FILE = $ENV{JT_ZBR_PMG_CONF} // '/etc/jt-zbr-pmg/jt-zbr-pmg.conf';
 my $STATE_DIR = '/var/lib/jt-zbr-pmg';
 my $RUN_DIR   = '/run/jt-zbr-pmg';
@@ -222,6 +224,88 @@ sub rate_ok {
     print $fh join(' ', @t);
     close($fh);
     return $ok;
+}
+
+# Spam score thresholds of PMG's own rule database, for the Zimbra verdict bar (colour and its explanation). Only active
+# rules for incoming mail (direction in or both) that apply to every message count: no From / To / When groups, no
+# what-and / what-invert, and the Spam Filter object not in an inverted (or "and" with other objects) group. PMG runs the
+# rules by priority (highest first) and stops at a final action (Accept 4000, Block 4001, Quarantine 4006): a rule whose
+# level is at or above the level of an earlier final rule is never reached. Per action type the lowest level reached:
+# Quarantine, Block, Header Attribute (4003: "Modify Spam Subject" and the like). PMG matches a Spam Filter object when
+# the score is >= its level. Same order as PMG: priority, then the newer rule (higher id) first. A rule with several
+# final actions only does the first one (Quarantine, then Block, then Accept). Read only (SELECT); nothing is changed.
+# PMG 7 has no attribute tables: no attributes.
+sub spam_levels {
+    require PMG::DBTools;
+    my $dbh = PMG::DBTools::open_ruledb();
+    my %out = (mark => undef, quarantine => undef, block => undef);
+    eval {
+        my $rules = $dbh->selectall_arrayref(
+            "SELECT id FROM Rule WHERE active > 0 AND direction IN (0, 2) ORDER BY priority DESC, id DESC", { Slice => {} });
+        my $attrs = sub {   # [] when the table does not exist (PMG 7)
+            my ($table, $sql) = @_;
+            my ($there) = $dbh->selectrow_array("SELECT to_regclass(?)", undef, $table);
+            return defined($there) ? $dbh->selectall_arrayref($sql, { Slice => {} }) : [];
+        };
+        my %attr;
+        for my $a (@{ $attrs->('rule_attributes', "SELECT rule_id, name, value FROM Rule_Attributes") }) {
+            $attr{ $a->{rule_id} }{ $a->{name} } = $a->{value};
+        }
+        my %gattr;
+        for my $a (@{ $attrs->('objectgroup_attributes', "SELECT objectgroup_id, name, value FROM Objectgroup_Attributes") }) {
+            $gattr{ $a->{objectgroup_id} }{ $a->{name} } = $a->{value};
+        }
+        my $stop;   # lowest level at which an earlier (higher priority) rule for every message already ended the processing
+        my $groups = $dbh->prepare("SELECT objectgroup_id, grouptype FROM RuleGroup WHERE rule_id = ?");
+        my $objs = $dbh->prepare("SELECT objecttype, value FROM Object WHERE objectgroup_id = ?");
+        my $true = sub { my ($v) = @_; defined($v) && $v =~ /^\s*1/ };
+        for my $r (@$rules) {
+            my $ra = $attr{ $r->{id} } // {};
+            next if grep { $true->($ra->{$_}) } qw(what-and what-invert);
+            $groups->execute($r->{id});
+            my (@what, @action, $limited);
+            while (my ($gid, $type) = $groups->fetchrow_array()) {
+                if ($type == 0 || $type == 1 || $type == 2) { $limited = 1 }
+                elsif ($type == 3) { push @what, $gid }
+                elsif ($type == 4) { push @action, $gid }
+            }
+            next if $limited || !@action;
+            my %act;
+            for my $gid (@action) {
+                $objs->execute($gid);
+                $act{ $_->[0] } = 1 for @{ $objs->fetchall_arrayref() };
+            }
+            # PMG runs a rule's actions by action priority and stops at the first final one: Quarantine, Block, Accept
+            my ($final) = grep { $act{$_} } (4006, 4001, 4000);
+            delete $act{$_} for grep { $final && $_ != $final } (4006, 4001, 4000);
+            if (!@what) {   # applies to every message: a final action ends the processing for all scores
+                $stop = 0 if $final;
+                next;
+            }
+            my $level;
+            for my $gid (@what) {
+                my $ga = $gattr{$gid} // {};
+                next if $true->($ga->{invert});
+                $objs->execute($gid);
+                my $rows = $objs->fetchall_arrayref();
+                next if $true->($ga->{and}) && @$rows > 1;
+                for my $o (@$rows) {
+                    next if $o->[0] != 3000 || !defined($o->[1]) || $o->[1] !~ /^\s*(\d{1,3})\s*\z/;
+                    $level = $1 + 0 if !defined($level) || $1 < $level;
+                }
+            }
+            next if !defined($level) || (defined($stop) && $level >= $stop);
+            for ([quarantine => 4006], [block => 4001], [mark => 4003]) {
+                my ($k, $t) = @$_;
+                $out{$k} = $level if $act{$t} && (!defined($out{$k}) || $level < $out{$k});
+            }
+            $stop = $level if $final && (!defined($stop) || $level < $stop);
+        }
+    };
+    my $err = $@;
+    $dbh->disconnect();
+    die $err if $err;
+    return \%out;
 }
 
 sub slurp { my ($f) = @_; open(my $fh, '<', $f) or return ''; local $/; my $t = <$fh>; close($fh); return $t // '' }
@@ -1172,6 +1256,12 @@ my $res = eval {
         close($fh) or die "internal\n";
         syslog('info', 'api sso: %s account=%s pmail=%s code issued (ttl %ds)', $who, $email, $pmail, $ttl);
         { ok => JSON::PP::true, code => $code };
+    } elsif ($target eq '/api/v1/spamlevels') {
+        die "rate\n" if !rate_ok('spamlevels', $client->{name}, 120, 3600);
+        my $lv = spam_levels();
+        syslog('info', 'api spamlevels: %s mark=%s quarantine=%s block=%s', $who,
+            map { $lv->{$_} // '-' } qw(mark quarantine block));
+        { ok => JSON::PP::true, map { ($_ => $lv->{$_}) } qw(mark quarantine block) };
     } elsif ($target eq '/api/v1/unenroll') {
         # A Zimbra server removing ITS OWN keys (all keys with its name) when jt-zbr-pmg is uninstalled.
         my $n = clients_locked(sub {

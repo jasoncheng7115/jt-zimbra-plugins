@@ -152,13 +152,19 @@ JtZbrAi.prototype._showBar = function(msg, msgView) {
 	bar.setAttribute("data-conv", String(JtZbrAi.convSize(msg)));
 	this._borrow(id);
 	this._render(bar, id);
+	// right above the message body, below the jt-zbr-pmg verdict bar whichever zimlet draws first (main window and
+	// separate window load the zimlets in a different order)
 	var body = msgView._msgBodyDivId && document.getElementById(msgView._msgBodyDivId);
 	if (body && body.parentNode) {
 		body.parentNode.insertBefore(bar, body);
 	} else {
 		var el = msgView.getHtmlElement && msgView.getHtmlElement();
 		if (el) {
-			el.insertBefore(bar, el.firstChild);
+			var at = el.firstChild;
+			while (at && at.nodeType === 1 && /(^|\s)JtZbrPmgV(\s|$)/.test(at.className)) {
+				at = at.nextSibling;
+			}
+			el.insertBefore(bar, at);
 		}
 	}
 	for (var i = 0; i < JtZbrAi.SUB.length; i++) {
@@ -174,6 +180,29 @@ JtZbrAi.prototype._showBar = function(msg, msgView) {
  * then run off the right edge. Each bar gets a max-width up to the right edge of the nearest clipping ancestor,
  * recomputed whenever that ancestor is resized.
  */
+/*
+ * Whether editor HTML has any visible text outside its tags (&nbsp; counts as a space). Only answers yes / no: nothing
+ * is removed from or added to the HTML. A "<" without its ">" hides the rest (the editor writes a typed "<" as &lt;).
+ */
+JtZbrAi.htmlHasText = function(html) {
+	var s = String(html || ""), inTag = false;
+	for (var i = 0; i < s.length; i++) {
+		var c = s.charAt(i);
+		if (inTag) {
+			if (c === ">") {
+				inTag = false;
+			}
+		} else if (c === "<") {
+			inTag = true;
+		} else if (c === "&" && s.substr(i, 6) === "&nbsp;") {
+			i += 5;
+		} else if (/\S/.test(c)) {
+			return true;
+		}
+	}
+	return false;
+};
+
 JtZbrAi.fitBars = function() {
 	var bars = document.querySelectorAll(".JtZbrAi");
 	for (var i = 0; i < bars.length; i++) {
@@ -200,7 +229,7 @@ JtZbrAi.fitBar = function(bar) {
 		bar.style.maxWidth = "";
 		return;
 	}
-	var w = Math.floor(right - bar.getBoundingClientRect().left - 6);
+	var w = Math.floor(right - bar.getBoundingClientRect().left - 8);   // the 8px right margin (same as the jt-zbr-pmg bar)
 	bar.style.maxWidth = w > 200 ? w + "px" : "";
 	if (window.ResizeObserver && !clip.__jtZbrAiFit) {
 		clip.__jtZbrAiFit = true;
@@ -638,7 +667,7 @@ JtZbrAi.prototype._insertIntoCompose = function(controller, text) {
 	if (htmlMode) {
 		user = JtZbrAi.balanceDivs(user);   // what precedes the first part can start with the editor's open font container
 	}
-	var typed = /\S/.test(htmlMode ? user.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ") : user);
+	var typed = htmlMode ? JtZbrAi.htmlHasText(user) : /\S/.test(user);
 	var extra = typed ? ai + (htmlMode ? "<br>" : "\n\n") + user : ai;
 	var requote = switched || !(cv.componentContentChanged && cv.componentContentChanged(ZmComposeView.BC_QUOTED_TEXT));
 	cv.resetBody({ extraBodyText: extra, keepAttachments: true, op: requote ? JtZbrAi.incOp(controller) : null });

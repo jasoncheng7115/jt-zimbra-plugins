@@ -1,4 +1,4 @@
-# jt-zbr-ai v0.8.0
+# jt-zbr-ai v1.0.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -139,7 +139,7 @@ AI 不會寄出或刪除郵件。
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v0.8.0/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.0/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁與 zimlet (Modern 只裝在 Network Edition)，

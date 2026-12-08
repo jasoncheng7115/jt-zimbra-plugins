@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.0.0
+# jt-zbr-pmg v1.0.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -16,7 +16,7 @@
   - **PMG はユーザーの言語とテーマを自動で引き継ぎます**：Zimbra の表示言語（英語・繁体字中国語・日本語）とライト/ダークの外観を PMG に渡します。Modern Web クライアントでライト/ダークを切り替えると、PMG も切り替わります。
   - 前回タブを開いて以降に隔離エリアへ届いたメール数をタブに表示します。
   - Zimbra からログアウトすると PMG からもログアウトします（ブラウザのタブを閉じたり再読み込みしたりした場合も同様です）。
-- **閲覧ウィンドウの判定バー**：PMG を経由したメールについて、迷惑メールスコアと判定、SPF の結果、送信サーバー（名前だけを表示し、クリックすると配送経路の全体を表示：経由ごとの送信ホスト、逆引き名、IP、受信ホスト、プロトコル、時刻、遅延）、PMG が付けた件名タグを表示し、該当したすべてのルールを展開して確認できます。新しいウィンドウで開いたメールにも表示します。
+- **閲覧ウィンドウの判定バー**：PMG を経由したメールについて、迷惑メールの判定（「疑わしい」以上はスコアも表示。正常、疑わしい、迷惑メールの境目は PMG で有効なルールに従います）、SPF の結果、送信サーバー（名前だけを表示し、クリックすると配送経路の全体を表示：経由ごとの送信ホスト、逆引き名、IP、受信ホスト、プロトコル、時刻、遅延）、PMG が付けた件名タグを表示し、該当したすべてのルールを展開して確認できます。新しいウィンドウで開いたメールにも表示します。
   判定バーは、実際に PMG を経由したメール（Zimbra の外で最初にメールを渡したサーバーが PMG であること）で、PMG の各ヘッダーがメール内に 1 つだけある場合にのみ表示します。送信者がメールに書き込んだヘッダーでは判定バーは表示されません。
 - **送信者の信頼/ブロック**：送信者またはドメイン全体を、ユーザー自身の PMG 許可リスト/ブロックリストに追加できます。判定バーのボタン、メール一覧の右クリックメニュー（**Proxmox MG**）、または Zimlet パネルの「Proxmox MG」へのドラッグで操作します。
   - どの操作も先に確認します。「キャンセル」にフォーカスがあるため、誤操作しても変更されません。
@@ -109,14 +109,14 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 **1. PMG ホストで**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 PMG 側コンポーネントをインストールし、`jt-zbr-pmg check`（[PMG の前提条件](#pmg-の前提条件)を参照）を実行して、手順 2 で実行するコマンド（1 時間有効なワンタイムトークン付き）を表示します。
 
 **2. Zimbra サーバーで**：手順 1 で表示されたコマンドを貼り付けます。例：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.1/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <フィンガープリント> --all-cos
 ```
 まずフィンガープリント（`--pmg-fp`）で PMG の証明書を確認し、このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンでこのサーバーのメールドメインとともに PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。

@@ -104,7 +104,9 @@ JtKb.prototype._renderGantt = function() {
 	this._gScale = prefs.ganttScale;
 	this._gCards = {};
 	for (i = 0; i < cards.length; i++) {
-		this._gCards[String(cards[i].id)] = cards[i];
+		if (cards[i] && typeof cards[i] === "object") {
+			this._gCards[String(cards[i].id)] = cards[i];
+		}
 	}
 	var grid = JtKb.add(scroll, JtKb.el("div", "JtKb-gGrid"));
 	grid.style.width = (leftW + G.width) + "px";
@@ -521,7 +523,16 @@ JtKb.prototype._gToggleGroup = function(key) {
 	this._renderGantt();
 };
 
+/* one task row; a row that cannot be drawn is left out (counted in _gBadRows) instead of blanking the whole chart */
 JtKb.prototype._gTaskRow = function(parent, bar, depth) {
+	try {
+		this._gTaskRowDraw(parent, bar, depth);
+	} catch (e) {
+		this._gBadRows = (this._gBadRows || 0) + 1;
+	}
+};
+
+JtKb.prototype._gTaskRowDraw = function(parent, bar, depth) {
 	var card = this._gCards[String(bar.id)];
 	if (!card) {
 		return;

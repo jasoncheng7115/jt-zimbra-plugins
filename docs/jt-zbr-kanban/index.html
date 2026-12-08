@@ -52,7 +52,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-kanban <span class="ver">v1.0.1</span></h1>
+    <h1>jt-zbr-kanban <span class="ver">v1.0.2</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -148,7 +148,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.0.1</span>/jt-zbr-kanban-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.0.2</span>/jt-zbr-kanban-install.sh
 <span class="c" data-t="c_account"></span>
 bash jt-zbr-kanban-install.sh --account user@example.com
 <span class="c" data-t="c_cos"></span>
@@ -161,7 +161,7 @@ bash jt-zbr-kanban-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.0.1</span>/jt-zbr-kanban-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.0.2</span>/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -229,9 +229,9 @@ const T = {
   f4_h: 'Shared task lists',
   f4: 'Lists other users share with you are columns too: editable ones with a dashed border and the owner\'s badge, read-only ones with a lock and no drag handle. A share that no longer works says so instead of showing old data.',
   f5_h: 'Side panel',
-  f5: 'Click a card to edit subject, location, priority, status, percent complete, list, start and due date, reminder, tags and notes. Save writes every change at once and Cancel puts the fields back; if the task was changed elsewhere in the meantime, nothing is overwritten. Attachments are added (pick files or drop them) and removed right in the panel.',
+  f5: 'Click a card to edit subject, location, priority, status, percent complete, list, start and due date, reminder, tags and notes. Save writes every change at once and Cancel puts the fields back; if the task was changed elsewhere in the meantime, nothing is overwritten. Attachments are added (pick files or drop them) and removed right in the panel. Checklist lines in the notes (- [ ] / - [x]) are checkboxes you can tick directly.',
   f6_h: 'Progress log',
-  f6: 'Add a line and it is put at the top of the task notes as [YYYY-MM-DD HH:MM] text, newest first. The panel shows the log as a timeline and the card shows the newest entry; every client that shows task notes shows the log.',
+  f6: 'Add a line and it is put at the top of the task notes as [YYYY-MM-DD HH:MM] text, newest first. The panel shows the log as a timeline and the card shows the newest entry; every client that shows task notes shows the log. Each entry can be edited or deleted; its time stays.',
   f7_h: 'Gantt chart',
   f7: 'Day, week or month scale with a two-row date header and a period (Current: 2 weeks back to 3 months ahead, this or next week, month or quarter, this year, all or custom); grouped by list as a tree or flat, by priority or not at all. Drag a bar or its ends (also on short bars) to change dates, undo within 10 seconds; bar labels can be hidden and the name column resized.',
   f8_h: 'Search and quick filters',
@@ -382,9 +382,9 @@ const T = {
   f4_h: '共用工作清單',
   f4: '別人共用給你的清單也是一欄：可編輯的以虛線外框與擁有者圓章標示，唯讀的加上鎖頭、卡片不能拖曳。已失效的共用會直接說明，不顯示舊資料。',
   f5_h: '側欄',
-  f5: '點卡片即可編輯主旨、地點、優先順序、狀態、完成度、工作清單、開始日與到期日、提醒、標記與內文。按「儲存」一次寫回所有變更，按「取消」還原欄位；如果這段時間工作在別處被改過，不會覆寫。附件可直接在側欄加入 (選檔案或拖曳) 與移除。',
+  f5: '點卡片即可編輯主旨、地點、優先順序、狀態、完成度、工作清單、開始日與到期日、提醒、標記與內文。按「儲存」一次寫回所有變更，按「取消」還原欄位；如果這段時間工作在別處被改過，不會覆寫。附件可直接在側欄加入 (選檔案或拖曳) 與移除。內文裡的待辦清單 (- [ ] / - [x]) 顯示成可以直接勾選的核取方塊。',
   f6_h: '進度記錄',
-  f6: '新增一筆，就會以 [YYYY-MM-DD HH:MM] 內容的格式放在工作內文最上面，新的在上。側欄以時間軸顯示，卡片顯示最新一筆；任何能顯示工作內文的用戶端都看得到。',
+  f6: '新增一筆，就會以 [YYYY-MM-DD HH:MM] 內容的格式放在工作內文最上面，新的在上。側欄以時間軸顯示，卡片顯示最新一筆；任何能顯示工作內文的用戶端都看得到。每一筆都可以編輯或刪除，時間維持不變。',
   f7_h: '甘特圖',
   f7: '日、週、月刻度與兩層日期標題，期間可選近期 (前 2 週到後 3 個月)、本週或下週、本月或下個月、本季或下一季、今年、全部或自訂；依清單分組時可選樹狀或平鋪，也可依優先順序分組或不分組。拖曳長條或兩端 (短長條也可以) 改日期，10 秒內可復原；可隱藏長條文字、調整名稱欄寬度。',
   f8_h: '搜尋與快速篩選',
@@ -535,9 +535,9 @@ const T = {
   f4_h: '共有タスクリスト',
   f4: '他のユーザーから共有されたリストも列になります。編集できるリストは破線の枠と所有者のバッジ、読み取り専用のリストは鍵アイコン付きでドラッグできません。無効になった共有は古いデータを出さず、その旨を表示します。',
   f5_h: 'サイドパネル',
-  f5: 'カードをクリックすると、件名、場所、優先度、状態、進捗率、リスト、開始日と期限、リマインダー、タグ、本文を編集できます。「保存」で変更をまとめて書き込み、「キャンセル」で元に戻します。その間に別の場所でタスクが変更されていた場合は上書きしません。添付ファイルもパネルで追加（ファイルを選ぶかドロップ）・削除できます。',
+  f5: 'カードをクリックすると、件名、場所、優先度、状態、進捗率、リスト、開始日と期限、リマインダー、タグ、本文を編集できます。「保存」で変更をまとめて書き込み、「キャンセル」で元に戻します。その間に別の場所でタスクが変更されていた場合は上書きしません。添付ファイルもパネルで追加（ファイルを選ぶかドロップ）・削除できます。本文のチェックリスト（- [ ] / - [x]）はそのままチェックできるチェックボックスになります。',
   f6_h: '進捗記録',
-  f6: '1 行追加すると、[YYYY-MM-DD HH:MM] 内容 の形式でタスク本文の先頭に入り、新しいものが上になります。パネルではタイムライン、カードには最新の 1 件を表示。タスク本文を表示できるクライアントならどれでも記録が見えます。',
+  f6: '1 行追加すると、[YYYY-MM-DD HH:MM] 内容 の形式でタスク本文の先頭に入り、新しいものが上になります。パネルではタイムライン、カードには最新の 1 件を表示。タスク本文を表示できるクライアントならどれでも記録が見えます。各記録は編集・削除でき、時刻はそのまま残ります。',
   f7_h: 'ガントチャート',
   f7: '日・週・月の目盛りと 2 段の日付見出し。期間は直近（2 週間前から 3 か月後）、今週・来週、今月・来月、今四半期・来四半期、今年、すべて、カスタム。リスト別はツリーとフラット、ほかに優先度別・グループなし。バーや両端（短いバーでも可）のドラッグで日付を変更し、10 秒間元に戻せます。バーのラベルを隠したり、名前の列の幅を変えたりできます。',
   f8_h: '検索とクイックフィルター',

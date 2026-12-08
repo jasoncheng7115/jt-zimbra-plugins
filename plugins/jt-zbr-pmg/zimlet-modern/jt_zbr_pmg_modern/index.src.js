@@ -49,7 +49,7 @@ zimlet(function (context) {
 	var HDR_INFO = 'X-PMG-Spam-Info', HDR_SPAM = 'X-SPAM-LEVEL', HDR_SPF = 'Received-SPF', HDR_RCVD = 'Received';
 	var MAX_INFO = 8192, MAX_RCVD = 2048;               // longer headers are cut before any regular expression sees them
 	var LOGOUT_URL_RE = /^https:\/\/[A-Za-z0-9.\-]+(:\d+)?\/logout$/;
-	var LEVEL_MARK = 3, LEVEL_SPAM = 5;               // PMG default rules "Mark Spam" / "Quarantine" levels
+	var LEVEL_MARK = 3, LEVEL_SPAM = 5;               // PMG default rules "Mark Spam" / "Quarantine" levels (PMG's own not known)
 	var SENDER_RE = /^(\*|[a-z0-9._%+\-]{1,64})@[a-z0-9\-]+(\.[a-z0-9\-]+)+$/;
 	var BADGE_FIRST_MS = 8000, BADGE_POLL_MS = 10 * 60 * 1000, DEFAULT_SEEN_AGE = 7 * 86400;
 	var LOAD_TIMEOUT_MS = 30000;
@@ -162,11 +162,37 @@ zimlet(function (context) {
 					hosts: Array.isArray(d.hosts) ? d.hosts.filter(function (n) { return typeof n === 'string' && /^[a-z0-9.\-]{1,253}$/.test(n); }) : [],
 					zrelays: Array.isArray(d.zrelays) ? d.zrelays.filter(function (ip) { return typeof ip === 'string' && /^[0-9a-f.:]{2,45}$/i.test(ip); }) : [],
 					ports: Array.isArray(d.amavisPorts) && d.amavisPorts.length ? d.amavisPorts.filter(function (x) { return typeof x === 'string' && /^[0-9]{1,5}$/.test(x); }) : null,
-					logout: typeof d.logout === 'string' && LOGOUT_URL_RE.test(d.logout) ? d.logout : ''
+					logout: typeof d.logout === 'string' && LOGOUT_URL_RE.test(d.logout) ? d.logout : '',
+					spam: d.spam && typeof d.spam === 'object' ? d.spam : null   // PMG's spam levels, checked by spamLevels
 				};
 			});
 		}
 		return infoPromise;
+	}
+
+	/* The spam score thresholds the verdict uses (same as the Classic zimlet's JtZbrPmg.spamLevels). spam = info.spam: the
+	   lowest level of PMG's own active rules for incoming mail per action ({mark, quarantine, block}); nothing known ->
+	   PMG's defaults (pmg: false). -> {warn, bad (null = never), steps: [[kind, level], ...] ascending, pmg} */
+	function spamLevels(spam) {
+		var num = function (v) { return typeof v === 'number' && v >= 0 && v <= 999 && Math.floor(v) === v ? v : null; };
+		var o = spam && typeof spam === 'object' ? spam : {};
+		var m = num(o.mark), q = num(o.quarantine), b = num(o.block);
+		var pmg = m !== null || q !== null || b !== null;
+		if (!pmg) { m = LEVEL_MARK; q = LEVEL_SPAM; }
+		if (q !== null && b !== null && q >= b) { q = null; }   // blocked before it would be quarantined
+		var hard = q === null ? b : b === null ? q : Math.min(q, b);
+		if (m !== null && hard !== null && m >= hard) { m = null; }   // marked only together with the quarantine / block
+		var steps = [];
+		if (m !== null) { steps.push(['mark', m]); }
+		if (q !== null) { steps.push(['quarantine', q]); }
+		if (b !== null) { steps.push(['block', b]); }
+		return { warn: steps[0][1], bad: hard, steps: steps, pmg: pmg };
+	}
+	function scoreLevel(score, lv) { return lv.bad !== null && score >= lv.bad ? 'bad' : score >= lv.warn ? 'warn' : 'ok'; }
+	function fmtScore(score) { return String(Math.round(score * 10) / 10); }
+	function scoreHelp(lv) {
+		return t('scoreHelpHead') + [t('scoreHelpClean', [lv.warn])].concat(lv.steps.map(function (s) { return t('scoreHelp_' + s[0], [s[1]]); }))
+			.join(t('scoreHelpSep')) + t(lv.pmg ? 'scoreHelpPmg' : 'scoreHelpDefault');
 	}
 
 	// A header value only if the header is there exactly once (a second copy means someone else wrote one).
@@ -192,6 +218,7 @@ zimlet(function (context) {
 			var res = { spam: pickInfo(a[HDR_INFO], a[HDR_SPAM]), spf: once(a[HDR_SPF]), rcvd: a[HDR_RCVD] || [] };
 			return info().then(function (inf) {
 				res.via = viaPmg(res.rcvd, inf.relays, inf.hosts, { zrelays: inf.zrelays, ports: inf.ports });   // came through PMG: else the headers were written by someone else
+				res.levels = spamLevels(inf.spam);
 				headerCache[id] = res;
 				return res;
 			});
@@ -768,12 +795,14 @@ zimlet(function (context) {
 		var spam = hdrs && hdrs.via ? parseSpamLevel(hdrs.spam) : null;
 		if (!spam) { return null; }   // not processed by PMG (internal or sent mail), or the headers were not written by PMG
 		var spf = parseSpf(hdrs.spf);
-		var level = spam.score >= LEVEL_SPAM ? 'bad' : spam.score >= LEVEL_MARK ? 'warn' : 'ok';
+		var lv = hdrs.levels || spamLevels(null);
+		var level = scoreLevel(spam.score, lv);
+		var help = scoreHelp(lv);
 		var levelText = t(level === 'bad' ? 'levelSpam' : level === 'warn' ? 'levelSuspect' : 'levelClean');
 		var spfSev = !spf ? '' : spf.result === 'pass' ? 'ok' : (spf.result === 'fail' || spf.result === 'softfail') ? 'bad' : 'neutral';
 		function popover(which) {
 			var lines = which === 'verdict'
-				? [[levelText, 'head'], [t('popScore', [spam.score])], [t('scoreHelp')]]
+				? [[levelText, 'head'], [t('popScore', [spam.score])], [help]]
 				: [['SPF ' + spf.result, 'head'], [t('spfHelp')], [spf.ip ? t('serverLabel') + (spf.helo || '?') + ' (' + spf.ip + ')' : ''],
 					[t('popSpfRaw'), 'label'], [String(hdrs.spf || '').replace(/\s+/g, ' ').slice(0, 500), 'mono']];
 			return h('div', { class: 'jtzbrpmg-v-pop', role: 'dialog', tabIndex: -1, ref: popRef },
@@ -789,7 +818,8 @@ zimlet(function (context) {
 					onClick: function () { setPop(pop === which ? null : which); } }, content),
 				pop === which ? popover(which) : null);
 		}
-		var chips = [tag('verdict', level, t('scoreHelp'), h('b', null, levelText))];
+		var chips = [tag('verdict', level, help, [h('b', { key: 'l' }, levelText),
+			level !== 'ok' ? h('span', { key: 's', class: 'jtzbrpmg-v-score' }, t('chipScore', [fmtScore(spam.score)])) : null])];
 		if (spf) { chips.push(tag('spf', spfSev, t('spfHelp'), ['SPF ', h('b', null, spf.result)])); }
 		SUBJECT_TAGS.forEach(function (tg) {
 			if (tg.key === 'tagSpam' && level === 'bad') { return; }
@@ -802,12 +832,12 @@ zimlet(function (context) {
 		if (st.sender === 'block') { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-bad' }, h('b', null, t('statusBlocked')))); }
 		if (st.domain === 'welcome') { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-ok' }, h('b', null, t('statusDomainTrusted')))); }
 		if (st.domain === 'block') { chips.push(h('span', { class: 'jtzbrpmg-v-chip jtzbrpmg-bad' }, h('b', null, t('statusDomainBlocked')))); }
-		// "Source": the delivery path (its window starts with the sending server)
-		chips.push(h('button', { type: 'button', class: 'jtzbrpmg-v-btn jtzbrpmg-v-src', title: t('serverHelp') + '. ' + t('pathOpen'),
+		// "Sent from": the delivery path (its window starts with the sending server)
+		chips.push(h('button', { type: 'button', class: 'jtzbrpmg-v-btn jtzbrpmg-v-src', title: t('serverHelp') + '. ' + t('pathOpen'), 'aria-label': t('btnSource'),
 			onClick: function () {
 				setPath(null);
 				receivedHeaders(id).then(function (list) { setPath(parseReceived(list)); }, function () { setPath(false); });
-			} }, t('btnSource')));
+			} }, h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-path', 'aria-hidden': 'true' }), h('span', { class: 'jtzbrpmg-v-btntext' }, t('btnSource'))));
 		// each button turns into its opposite when the address is already on that list
 		function btn(cls, icon, on, onVerb, onShort, onLong, offVerb, offShort, offLong, target) {
 			var tip = t(on ? onLong : offLong) + ': ' + target;
@@ -876,7 +906,8 @@ zimlet(function (context) {
 
 	var exports = {};
 	// for tools/zimlet_parse_test.js (node): the header parsers on their own
-	exports.__test = { parseReceived: parseReceived, viaPmg: viaPmg, pickInfo: pickInfo, parseSpamLevel: parseSpamLevel, once: once };
+	exports.__test = { parseReceived: parseReceived, viaPmg: viaPmg, pickInfo: pickInfo, parseSpamLevel: parseSpamLevel, once: once,
+		spamLevels: spamLevels, scoreLevel: scoreLevel, fmtScore: fmtScore };
 	exports.init = function () {
 		info().then(function (x) { infoNow = x; });
 		context.plugins.register('slot::email-tab-item', TabItem);

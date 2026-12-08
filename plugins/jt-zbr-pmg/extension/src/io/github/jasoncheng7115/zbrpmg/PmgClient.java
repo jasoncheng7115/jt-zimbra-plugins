@@ -133,8 +133,9 @@ final class PmgClient {
     }
 
     /**
-     * For the zimlets: the IP addresses PMG delivers mail from (pmg.relays, else the host of pmg.api.url, resolved)
-     * and the PMG sign-out URL on the SSO port. Nothing secret: both are visible to the user anyway.
+     * For the zimlets: the IP addresses PMG delivers mail from (pmg.relays, else the host of pmg.api.url, resolved),
+     * the PMG sign-out URL on the SSO port and PMG's spam score thresholds. Nothing secret: all of it is visible to the
+     * user anyway (the score and what PMG did with the mail).
      */
     static JSONObject info(Config cfg) throws Exception {
         JSONArray ips = new JSONArray();
@@ -209,8 +210,62 @@ final class PmgClient {
         }
         String sso = cfg.ssoBaseUrl;
         String logout = sso.matches("https://[A-Za-z0-9.\\-]+(:\\d+)?/sso") ? sso.substring(0, sso.length() - 4) + "/logout" : "";
-        return new JSONObject().put("relays", ips).put("hosts", hostNames).put("zrelays", zr).put("amavisPorts", ports)
+        JSONObject out = new JSONObject().put("relays", ips).put("hosts", hostNames).put("zrelays", zr).put("amavisPorts", ports)
                 .put("logout", logout);
+        JSONObject levels = spamLevels(cfg);
+        if (levels != null && levels.length() > 0) {
+            out.put("spam", levels);
+        }
+        return out;
+    }
+
+    private static final long SPAM_CACHE_MS = 10L * 60 * 1000;
+    private static final long SPAM_FAIL_MS = 5L * 60 * 1000;
+    private static volatile Object[] spamCache;   // {JSONObject or null, valid until}
+    private static final java.util.concurrent.atomic.AtomicBoolean spamRefreshing = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * PMG's spam score thresholds for the verdict bar: {"mark","quarantine","block"} with the levels PMG's own rules use
+     * (a key is missing when PMG has no such rule), or null when they are not known (PMG unreachable, or a PMG-side
+     * jt-zbr-pmg older than 1.0.1). Cached for 10 minutes (a failure for 5). One thread asks PMG; requests meanwhile get
+     * the previous value (null before the first answer) instead of waiting: no lock is held during the PMG call.
+     */
+    static JSONObject spamLevels(Config cfg) {
+        Object[] c = spamCache;
+        long now = System.currentTimeMillis();
+        if (c != null && now < (Long) c[1]) {
+            return (JSONObject) c[0];
+        }
+        if (!spamRefreshing.compareAndSet(false, true)) {
+            return c == null ? null : (JSONObject) c[0];
+        }
+        JSONObject out = null;
+        try {
+            JSONObject res = api(cfg, "/spamlevels", new JSONObject());
+            out = new JSONObject();
+            for (String k : new String[] { "mark", "quarantine", "block" }) {
+                Object v = res.opt(k);
+                if (v instanceof Number) {
+                    double d = ((Number) v).doubleValue();
+                    if (d >= 0 && d <= 999 && d == Math.floor(d)) {
+                        out.put(k, (int) d);
+                    }
+                }
+            }
+        } catch (Exception | StackOverflowError e) {
+            ZimbraLog.extensions.info("%s: PMG spam levels not available (the verdict bar uses PMG's defaults): %s",
+                    JtZbrPmgExtension.NAME, e.getMessage());
+            out = null;
+        } finally {
+            if (out == null && c != null && c[0] != null) {
+                out = (JSONObject) c[0];   // PMG not reachable now: keep the last levels it gave, ask again later
+                spamCache = new Object[] { out, System.currentTimeMillis() + SPAM_FAIL_MS };
+            } else {
+                spamCache = new Object[] { out, System.currentTimeMillis() + (out != null ? SPAM_CACHE_MS : SPAM_FAIL_MS) };
+            }
+            spamRefreshing.set(false);
+        }
+        return out;
     }
 
     private static String hostOf(String url) {

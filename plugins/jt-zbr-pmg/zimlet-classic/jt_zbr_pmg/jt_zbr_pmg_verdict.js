@@ -32,9 +32,67 @@ JtZbrPmg.once = function(v) {
 	return typeof v === "string" ? v : null;
 };
 
-// Same thresholds as PMG's default rules "Mark Spam (Level 3)" and "Quarantine/Mark Spam (Level 5)".
+// PMG's default rules "Mark Spam (Level 3)" and "Quarantine/Mark Spam (Level 5)": used when PMG's own levels are not known
 JtZbrPmg.LEVEL_MARK = 3;
 JtZbrPmg.LEVEL_SPAM = 5;
+
+/*
+ * The spam score thresholds the verdict uses. spam = the extension's info.spam: the lowest level of PMG's own active
+ * rules for incoming mail per action ({mark, quarantine, block}; a key is missing when there is no such rule). Nothing
+ * known -> PMG's defaults (pmg: false).
+ *   -> { warn: level from which the mail is "suspicious", bad: level from which it is "spam" (null = never),
+ *        steps: [[kind, level], ...] ascending (kind mark / quarantine / block), pmg: true when read from PMG }
+ */
+JtZbrPmg.spamLevels = function(spam) {
+	var num = function(v) {
+		return typeof v === "number" && v >= 0 && v <= 999 && Math.floor(v) === v ? v : null;
+	};
+	var o = spam && typeof spam === "object" ? spam : {};
+	var m = num(o.mark), q = num(o.quarantine), b = num(o.block);
+	var pmg = m !== null || q !== null || b !== null;
+	if (!pmg) {
+		m = JtZbrPmg.LEVEL_MARK;
+		q = JtZbrPmg.LEVEL_SPAM;
+	}
+	if (q !== null && b !== null && q >= b) {
+		q = null;   // blocked before it would be quarantined
+	}
+	var hard = q === null ? b : b === null ? q : Math.min(q, b);
+	if (m !== null && hard !== null && m >= hard) {
+		m = null;   // marked only together with the quarantine / block
+	}
+	var steps = [];
+	if (m !== null) {
+		steps.push(["mark", m]);
+	}
+	if (q !== null) {
+		steps.push(["quarantine", q]);
+	}
+	if (b !== null) {
+		steps.push(["block", b]);
+	}
+	return { warn: steps[0][1], bad: hard, steps: steps, pmg: pmg };
+};
+
+// "ok" / "warn" / "bad" for a score
+JtZbrPmg.scoreLevel = function(score, lv) {
+	return lv.bad !== null && score >= lv.bad ? "bad" : score >= lv.warn ? "warn" : "ok";
+};
+
+// a score as shown on the verdict tag: at most one decimal
+JtZbrPmg.fmtScore = function(score) {
+	return String(Math.round(score * 10) / 10);
+};
+
+// the explanation of the levels, e.g. "...: below 3 clean, 3 or more marked, 5 or more quarantined (PMG rules)"
+JtZbrPmg.prototype._scoreHelp = function(lv) {
+	var parts = [AjxMessageFormat.format(this.getMessage("scoreHelpClean"), [lv.warn])];
+	for (var i = 0; i < lv.steps.length; i++) {
+		parts.push(AjxMessageFormat.format(this.getMessage("scoreHelp_" + lv.steps[i][0]), [lv.steps[i][1]]));
+	}
+	return this.getMessage("scoreHelpHead") + parts.join(this.getMessage("scoreHelpSep")) +
+		this.getMessage(lv.pmg ? "scoreHelpPmg" : "scoreHelpDefault");
+};
 
 
 // Subject tags written by PMG rules → message key + severity.
@@ -215,7 +273,9 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 	var me = this;
 	var msgOf = function(k) { return enc(me.getMessage(k)); };
 
-	var level = spam.score >= JtZbrPmg.LEVEL_SPAM ? "bad" : spam.score >= JtZbrPmg.LEVEL_MARK ? "warn" : "ok";
+	var lv = JtZbrPmg.spamLevels(inf.spam);
+	var level = JtZbrPmg.scoreLevel(spam.score, lv);
+	var scoreHelp = this._scoreHelp(lv);
 	var levelKey = level === "bad" ? "levelSpam" : level === "warn" ? "levelSuspect" : "levelClean";
 	var spfSev = !spf ? "" : spf.result === "pass" ? "ok" : (spf.result === "fail" || spf.result === "softfail") ? "bad" : "neutral";
 
@@ -223,7 +283,9 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 	html.push("<div class='JtZbrPmgV-row JtZbrPmgV-main'>");
 	html.push("<span class='JtZbrPmgV-brand'><span class='JtZbrPmgV-logo'></span>", msgOf("verdictTitle"), "</span>");
 	html.push("<button type='button' class='JtZbrPmgV-chip JtZbrPmgV-tag JtZbrPmgV-", level, "' data-jtzbrpmgpop='verdict' aria-haspopup='dialog' ",
-		"aria-expanded='false' title='", msgOf("scoreHelp"), "'><b>", msgOf(levelKey), "</b></button>");
+		"aria-expanded='false' title='", enc(scoreHelp), "'><b>", msgOf(levelKey), "</b>",
+		level !== "ok" ? "<span class='JtZbrPmgV-score'>" + enc(AjxMessageFormat.format(this.getMessage("chipScore"), [JtZbrPmg.fmtScore(spam.score)])) + "</span>" : "",
+		"</button>");
 	if (spf) {
 		html.push("<button type='button' class='JtZbrPmgV-chip JtZbrPmgV-tag JtZbrPmgV-", spfSev, "' data-jtzbrpmgpop='spf' aria-haspopup='dialog' ",
 			"aria-expanded='false' title='", msgOf("spfHelp"), "'>SPF <b>", enc(spf.result), "</b></button>");
@@ -238,9 +300,10 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 			html.push("<span class='JtZbrPmgV-chip JtZbrPmgV-", t.sev, "'>", msgOf(t.key), "</span>");
 		}
 	}
-	// "Source": the delivery path (its window starts with the sending server); list status chips go in front of it
+	// "Sent from": the delivery path (its window starts with the sending server); list status chips go in front of it
 	html.push("<span class='JtZbrPmgV-server'><button type='button' class='JtZbrPmgV-btn JtZbrPmgV-src' title='", msgOf("serverHelp"), ". ",
-		msgOf("pathOpen"), "'><span class='JtZbrPmgV-btnText'>", msgOf("btnSource"), "</span></button></span>");
+		msgOf("pathOpen"), "' aria-label='", msgOf("btnSource"), "'><span class='JtZbrPmgV-btnIcon ImgJtZbrPmg-path'></span><span class='JtZbrPmgV-btnText'>",
+		msgOf("btnSource"), "</span></button></span>");
 	// right side: rules (count badge) · trust / block buttons
 	html.push("<span class='JtZbrPmgV-actions'>");
 	if (spam.rules.length) {
@@ -291,7 +354,7 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 		tags[k].onclick = function() {
 			var which = this.getAttribute("data-jtzbrpmgpop");
 			var lines = which === "verdict"
-				? [[me.getMessage(levelKey), true], [AjxMessageFormat.format(me.getMessage("popScore"), [spam.score])], [me.getMessage("scoreHelp")]]
+				? [[me.getMessage(levelKey), true], [AjxMessageFormat.format(me.getMessage("popScore"), [spam.score])], [scoreHelp]]
 				: [["SPF " + spf.result, true], [me.getMessage("spfHelp")], [spf.ip ? me.getMessage("serverLabel") + (spf.helo || "?") + " (" + spf.ip + ")" : ""],
 					[me.getMessage("popSpfRaw"), false, true], [String(hdrs.spf || "").replace(/\s+/g, " ").slice(0, 500), false, false, true]];
 			me._popover(this, lines);
@@ -323,10 +386,15 @@ JtZbrPmg.prototype._renderVerdict = function(msg, msgView, hdrs) {
 		new ResizeObserver(fit).observe(bar);
 	}
 
-	// Put it right above the message body; fall back to the top of the view.
+	// Put it right above the message body, above the jt-zbr-ai bars whichever zimlet draws first (the main window and
+	// a separate window load the zimlets in a different order); fall back to the top of the view.
 	var body = msgView._msgBodyDivId && document.getElementById(msgView._msgBodyDivId);
 	if (body && body.parentNode) {
-		body.parentNode.insertBefore(bar, body);
+		var at = body;
+		while (at.previousSibling && at.previousSibling.nodeType === 1 && /(^|\s)JtZbrAi(\s|$)/.test(at.previousSibling.className)) {
+			at = at.previousSibling;
+		}
+		body.parentNode.insertBefore(bar, at);
 	} else {
 		var el = msgView.getHtmlElement && msgView.getHtmlElement();
 		if (el) {

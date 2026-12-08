@@ -147,6 +147,7 @@
 .JtKb-i-up { background-image: url("img/up.svg"); }
 .JtKb-i-down { background-image: url("img/down.svg"); }
 .JtKb-i-trash { background-image: url("img/trash.svg"); }
+.JtKb-i-edit { background-image: url("img/edit.svg"); }
 .JtKb-tags .JtKb-ico { width: 14px; height: 14px; background-size: 14px 14px; }
 
 /* ---------- toolbar ---------- */
@@ -417,9 +418,15 @@
 	visibility: hidden;
 }
 .JtKb-panel.JtKb-open { transform: none; visibility: visible; }
-.JtKb-pHead { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--kb-border); }
-.JtKb-pTitle { font-weight: bold; font-size: 14px; flex: 1 1 auto; min-width: 0; }
-.JtKb-pHead .JtKb-pClose { margin-left: auto; }
+/* title bar: a tinted header, set apart from the panel body by its colour and a hairline */
+.JtKb-pHead {
+	flex: none; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 46px; padding: 8px 8px 8px 14px;
+	background: var(--kb-surface2); border-bottom: 1px solid var(--kb-border);
+}
+.JtKb-pTitle { font-weight: 600; font-size: 15px; flex: 1 1 auto; min-width: 0; }
+.JtKb-pHead .JtKb-pClose { margin-left: auto; padding: 6px; }
+.JtKb-root .JtKb-pHead .JtKb-pClose:hover { background: rgba(16, 24, 40, .08); }
+.JtKb-root.JtKb-dark .JtKb-pHead .JtKb-pClose:hover { background: rgba(255, 255, 255, .10); }
 .JtKb-saveState { margin-left: auto; font-size: 12px; color: var(--kb-muted); }
 .JtKb-state-saved { color: var(--kb-ok); }
 .JtKb-state-saving { color: var(--kb-muted); }
@@ -468,7 +475,28 @@
 .JtKb-tlItem:first-child::after { top: 9px; }
 .JtKb-tlItem:last-child::after { bottom: auto; height: 9px; }
 .JtKb-tlItem:first-child:last-child::after { display: none; }
+.JtKb-tlHead { display: flex; align-items: center; gap: 4px; height: 18px; }
 .JtKb-tlStamp { display: block; height: 18px; line-height: 18px; font-weight: bold; font-size: 12px; white-space: nowrap; }
+/* edit / delete of an entry: muted, full strength when the entry is pointed at or focused */
+.JtKb-tlActs { margin-left: auto; display: inline-flex; gap: 2px; opacity: .45; transition: opacity .12s; }
+.JtKb-tlItem:hover .JtKb-tlActs, .JtKb-tlItem:focus-within .JtKb-tlActs { opacity: 1; }
+.JtKb-root button.JtKb-tlBtn {
+	display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 20px; padding: 0; margin: 0;
+	border: 1px solid transparent; border-radius: 4px; background: transparent; cursor: pointer;
+}
+.JtKb-root button.JtKb-tlBtn:hover { border-color: var(--kb-border); background: var(--kb-surface); }
+.JtKb-tlBtn .JtKb-ico { width: 14px; height: 14px; background-size: 14px 14px; }
+.JtKb-attaching .JtKb-tlActs, .JtKb-tlEditing .JtKb-tlActs { visibility: hidden; }
+.JtKb-tlEditor { margin-top: 2px; }
+.JtKb-root textarea.JtKb-tlInput { display: block; box-sizing: border-box; width: 100%; resize: vertical; font: inherit; line-height: 1.4; }
+.JtKb-tlEditBtns, .JtKb-notesBtns { display: flex; gap: 6px; margin-top: 6px; }
+.JtKb-noteConfirm, .JtKb-notesDiscard { margin-top: 6px; }
+/* checklist lines of the notes */
+.JtKb-descText { white-space: pre-wrap; }
+.JtKb-root label.JtKb-check { display: flex; align-items: flex-start; gap: 6px; margin: 2px 0; white-space: normal; cursor: pointer; }
+.JtKb-check input { flex: none; margin: 2px 0 0; }
+.JtKb-check input:disabled { cursor: default; }
+.JtKb-checked .JtKb-checkText { color: var(--kb-muted); text-decoration: line-through; }
 .JtKb-tlText { display: block; line-height: 1.4; }
 .JtKb-tlEmpty { color: var(--kb-muted); font-size: 12px; padding: 0; }
 .JtKb-tlEmpty::before, .JtKb-tlEmpty::after { display: none; }
@@ -761,40 +789,59 @@
 /* ---------- export ---------- */
 
 /* ---------- hover card ---------- */
+/* a floating card: it is set apart from the board by elevation (layered soft shadow, thin hairline border) and a thin
+   accent line on top, not by a heavy frame */
 .JtKb-hover {
 	position: fixed;
 	z-index: 1000;
 	display: none;
-	width: 300px;
+	box-sizing: border-box;
+	width: 312px;
 	max-width: calc(100vw - 16px);
-	padding: 0 12px 10px;
-	border-radius: 8px;
+	padding: 0 14px 12px;
+	overflow: hidden;
+	border-radius: 10px;
 	background: var(--kb-surface);
 	color: var(--kb-text);
-	border: 2px solid var(--kb-accent);
-	/* a floating card, clearly above the cards around it: accent frame, a soft accent halo, a deep shadow */
-	box-shadow: 0 0 0 4px var(--kb-accent-bg), 0 14px 36px rgba(16, 24, 40, .38);
+	border: 1px solid rgba(16, 24, 40, .12);
+	border-top: 3px solid var(--kb-accent);
+	box-shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 6px 12px -2px rgba(16, 24, 40, .10), 0 20px 40px -8px rgba(16, 24, 40, .24);
 	font-size: 12px;
-	line-height: 1.45;
+	line-height: 1.5;
 	pointer-events: none;
 }
-.JtKb-hover.JtKb-show { display: block; }
+.JtKb-hover.JtKb-show { display: block; animation: JtKbHvIn .12s ease-out; }
+@keyframes JtKbHvIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .JtKb-hover.JtKb-show { animation: none; } }
 .JtKb-hvHead {
-	display: flex; gap: 5px; align-items: flex-start; margin: 0 -12px 8px; padding: 8px 12px;
-	background: var(--kb-accent-bg); border-bottom: 1px solid var(--kb-border); border-radius: 6px 6px 0 0;
+	display: flex; gap: 6px; align-items: flex-start; margin: 0 -14px 8px; padding: 10px 14px 9px;
+	background: var(--kb-accent-bg); border-bottom: 1px solid rgba(16, 24, 40, .08);
 }
-/* the card or bar the hover card is about */
-.JtKb-hoverSrc { box-shadow: 0 0 0 2px var(--kb-accent), var(--kb-shadow); }
-.JtKb-hvSubj { font-weight: bold; font-size: 13px; word-break: break-word; }
-.JtKb-hvRow { display: flex; gap: 8px; margin: 2px 0; }
-.JtKb-hvLabel { flex: none; width: 64px; color: var(--kb-muted); }
-.JtKb-hvValue { flex: 1 1 auto; min-width: 0; word-break: break-word; }
-.JtKb-hvValue .JtKb-dueTag { margin-left: 6px; }
-.JtKb-hvPct { display: inline-flex; align-items: center; gap: 6px; }
+.JtKb-root.JtKb-dark .JtKb-hover {
+	background: #2a313a;   /* a step lighter than the cards: raised above them */
+	border-color: rgba(255, 255, 255, .10);
+	border-top-color: var(--kb-accent);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 16px -2px rgba(0, 0, 0, .45), 0 24px 48px -8px rgba(0, 0, 0, .6);
+}
+.JtKb-root.JtKb-dark .JtKb-hvHead { border-bottom-color: rgba(255, 255, 255, .08); }
+/* the card or bar the hover card is about: a thin accent ring */
+.JtKb-hoverSrc { box-shadow: 0 0 0 1px var(--kb-accent), 0 2px 6px rgba(16, 24, 40, .12); }
+.JtKb-hvSubj { font-weight: 600; font-size: 13px; line-height: 1.4; word-break: break-word; }
+.JtKb-hvRow { display: flex; align-items: flex-start; gap: 10px; margin: 2px 0; }
+.JtKb-hvLabel { flex: none; width: 64px; line-height: 20px; color: var(--kb-muted); }
+.JtKb-hvValue { flex: 1 1 auto; min-width: 0; line-height: 20px; word-break: break-word; }
+/* bar + number, dates + due tag: centred on the label's line */
+.JtKb-hvPct, .JtKb-hvDates { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; min-height: 20px; vertical-align: top; }
+.JtKb-hvDates .JtKb-dueTag { margin: 0; }
 .JtKb-hvBar { width: 90px; height: 6px; }
-.JtKb-hvTags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.JtKb-hvProg { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--kb-border); color: var(--kb-muted); }
-.JtKb-hvLock { margin-top: 6px; color: var(--kb-muted); font-style: italic; }
+.JtKb-hvTags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 20px; vertical-align: top; }
+/* the latest progress note: its own quiet block under the details */
+.JtKb-hvProg {
+	margin-top: 10px; padding: 7px 10px; border-radius: 6px; background: var(--kb-bg); color: var(--kb-text);
+	display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; word-break: break-word;
+}
+.JtKb-hvProg .JtKb-progStamp { color: var(--kb-muted); font-weight: 600; }
+.JtKb-hvLock { margin-top: 8px; color: var(--kb-muted); font-style: italic; }
 .JtKb-i-tag { background-image: url("img/tag.svg"); }
 
 /* ---------- tag picker menu ---------- */

@@ -2,6 +2,24 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.2
+
+- **Edit or delete a progress entry**: each entry of the progress log in the side panel has edit and delete buttons
+  (muted until you point at the entry or focus it). Editing keeps the time; Enter or **Save** writes it, Esc or **Cancel**
+  leaves it. Delete asks first. Both are written at once against the current task; an entry that was changed elsewhere
+  in the meantime is not overwritten (a message says so and the current version is shown). With unsaved field changes,
+  the panel asks you to save or cancel them first.
+- **Checklists in the notes**: lines such as `- [ ] item`, `* [x] item` or `[ ] item` are shown as check boxes. A click
+  writes the change at once and changes only that line's mark; every other character of the notes stays as it was.
+  Read-only lists show the boxes without letting you change them. Notes with HTML formatting show them read-only.
+- **Notes editor**: **Save** and **Cancel** buttons under the text; Esc leaves it too (asks first when the text was
+  changed) instead of closing the panel.
+- **Side panel title bar**: a tinted background (one step darker than the panel, light and dark themes) and a hairline
+  under it, so it reads as a header.
+- **Hover card**: a lighter look: thin border, accent line on top, soft layered shadow, rounded corners, and the latest
+  progress note in its own block. The card it belongs to gets a thin accent ring.
+- No mailboxd restart needed.
+
 ## 1.0.1
 
 - **Attachments from the side panel**: "Add attachment..." picks one or more files, or drop files on the Attachments

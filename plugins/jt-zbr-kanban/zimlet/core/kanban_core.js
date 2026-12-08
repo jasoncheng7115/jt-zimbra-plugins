@@ -199,7 +199,7 @@ var JtKanban = (function () {
             " " + pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + "]";
     }
 
-    // merge every whitespace run that contains a line break into one space, then trim (linear)
+    // merge every whitespace run that contains a line break (also U+2028 / U+2029) into one space, then trim (linear)
     function oneLine(line) {
         var s = String(line == null ? "" : line), out = [], i = 0, j, n = s.length, nl, c;
         while (i < n) {
@@ -216,7 +216,7 @@ var JtKanban = (function () {
             while (j < n) {
                 c = s.charCodeAt(j);
                 if (!isWs(c)) { break; }
-                if (c === 10 || c === 13) { nl = true; }
+                if (c === 10 || c === 13 || c === 0x2028 || c === 0x2029) { nl = true; }
                 j++;
             }
             out.push(nl ? " " : s.substring(i, j));
@@ -329,6 +329,249 @@ var JtKanban = (function () {
         return out;
     }
 
+    /*
+     * Progress entries as the side panel shows them (JtKb.splitNotes): the leading run of "[YYYY-MM-DD HH:MM] text"
+     * lines of the plain notes (blank lines between them allowed). lines = plain.split("\n") (a "\r" stays at the end
+     * of its line and is not part of the text). -> [{ line: index in lines, stamp, text }]
+     */
+    // [\s\S]: a line (already split at "\n") may hold "\r", U+2028 or U+2029, which "." does not match
+    var PROG_LINE = /^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\]\s?([\s\S]*)$/;
+    // a line without the "\r" of a CRLF line end (other "\r" stay part of the line)
+    function noCr(l) { return l.charAt(l.length - 1) === "\r" ? l.substring(0, l.length - 1) : l; }
+    // the lines of plain notes: split at "\n" only (the same split the core writes with)
+    function noteLines(plain) { return String(plain == null ? "" : plain).split("\n"); }
+    // entries also get nth: how many identical entries (same stamp and text) come before it
+    function progressEntries(lines) {
+        var out = [], i, m, l, seen = {}, k;
+        for (i = 0; i < lines.length; i++) {
+            l = noCr(lines[i]);
+            m = PROG_LINE.exec(l);
+            if (m) {
+                k = "k" + m[1] + "\n" + m[2];
+                seen[k] = (seen[k] || 0) + 1;
+                out.push({ line: i, stamp: m[1], text: m[2], nth: seen[k] - 1 });
+            } else if (trim(l) !== "" || !out.length) { break; }
+        }
+        return out;
+    }
+
+    function isDashLine(l) { return /^\s*-{3,}\s*$/.test(l); }
+
+    /*
+     * Plain notes as the side panel shows them: { entries (progressEntries), lines (without CRLF's "\r"), restStart
+     * (first line of the description: after the entries, the blank lines after them and a "---" line), rest (trimmed) }.
+     * The panel uses exactly these line numbers when it asks the core to change a line.
+     */
+    function splitNotes(plain) {
+        var raw = noteLines(plain), lines = [], entries = progressEntries(raw), i, n = raw.length;
+        for (i = 0; i < n; i++) { lines.push(noCr(raw[i])); }
+        i = 0;
+        if (entries.length) {
+            i = entries[entries.length - 1].line + 1;
+            while (i < n && trim(lines[i]) === "") { i++; }
+            if (i < n && isDashLine(lines[i])) { i++; }
+        }
+        return { entries: entries, lines: lines, restStart: i, rest: trim(lines.slice(i).join("\n")) };
+    }
+
+    /*
+     * Positions of every "<" that starts a tag in the text of an HTML document: comments, quoted attribute values and the
+     * contents of script / style / textarea / title / xmp / noscript / iframe / noembed / noframes elements are skipped,
+     * everything after <plaintext> is text, a "<" not followed by a letter, "/", "!" or "?" is text. One linear pass.
+     * -> positions, ascending; .unsure is true when a script holds "<!--" (its end is then hard to tell: callers refuse)
+     */
+    /*
+     * Tag starts before and after replacing html[from, oldEnd) with something that ends at newEnd: the same outside that
+     * part (after it shifted by the length change) and no unsure scan. Linear.
+     */
+    function sameTagsOutside(before, after, from, oldEnd, newEnd) {
+        var a = [], b = [], i, d = newEnd - oldEnd;
+        if (after.unsure) { return false; }
+        for (i = 0; i < before.length; i++) {
+            if (before[i] < from) { a.push(before[i]); } else if (before[i] >= oldEnd) { a.push(before[i] + d); }
+        }
+        for (i = 0; i < after.length; i++) {
+            if (after[i] < from || after[i] >= newEnd) { b.push(after[i]); }
+        }
+        if (a.length !== b.length) { return false; }
+        for (i = 0; i < a.length; i++) { if (a[i] !== b[i]) { return false; } }
+        return true;
+    }
+
+    // the positions p of at (ascending) where both p and p + off are in starts (ascending): one merge, linear
+    function startsBoth(at, off, starts) {
+        var out = [], a = 0, b = 0, c = 0, p;
+        for (; a < at.length; a++) {
+            p = at[a];
+            while (b < starts.length && starts[b] < p) { b++; }
+            while (c < starts.length && starts[c] < p + off) { c++; }
+            if (starts[b] === p && starts[c] === p + off) { out.push(p); }
+        }
+        return out;
+    }
+
+    function tagStarts(html) {
+        var out = [], n = html.length, i = 0, j, k, c, q, name, close, lower = null;
+        while (i < n) {
+            j = html.indexOf("<", i);
+            if (j < 0) { break; }
+            if (html.substring(j, j + 4) === "<!--") {
+                close = html.indexOf("-->", j + 4);
+                i = close < 0 ? n : close + 3;
+                continue;
+            }
+            c = html.charAt(j + 1);
+            if (!/[A-Za-z\/!?]/.test(c)) { i = j + 1; continue; }
+            out.push(j);
+            k = j + 1;
+            if (c === "/") { k++; }
+            name = "";
+            while (k < n && name.length < 10 && /[A-Za-z0-9]/.test(html.charAt(k))) { name += html.charAt(k); k++; }
+            q = "";
+            while (k < n) {
+                c = html.charAt(k);
+                if (q) { if (c === q) { q = ""; } } else if (c === "\"" || c === "'") { q = c; } else if (c === ">") { break; }
+                k++;
+            }
+            i = k + 1;
+            name = name.toLowerCase();
+            if (html.charAt(j + 1) === "/") { continue; }
+            if (name === "plaintext") { break; }
+            if (/^(script|style|textarea|title|xmp|noscript|iframe|noembed|noframes)$/.test(name)) {
+                if (lower === null) { lower = asciiLower(html); }
+                close = lower.indexOf("</" + name, i);
+                if (name === "script" && lower.substring(i, close < 0 ? n : close).indexOf("<!--") >= 0) { out.unsure = true; }
+                i = close < 0 ? n : close;
+            }
+        }
+        return out;
+    }
+
+    // every index of needle in hay (non-overlapping, linear)
+    function indexesOf(hay, needle) {
+        var out = [], at = 0, k;
+        while ((k = hay.indexOf(needle, at)) >= 0) { out.push(k); at = k + needle.length; }
+        return out;
+    }
+
+    /*
+     * Edit (text) or delete (text === null) one progress entry. ref = { index, stamp, text, nth }: the entry as the
+     * panel showed it; it must still be the entry at that index with exactly that stamp and text and the same number
+     * (nth) of identical entries before it (kanban.NOTE_CHANGED
+     * otherwise: nothing is written). The timestamp stays. Only that line changes; deleting the last entry also drops
+     * the "---" line that separated the entries from the description. HTML notes: the entry's "<p>[stamp] text</p>"
+     * (as addProgress writes it) is changed too; when the HTML does not hold the entries that way, kanban.NOTE_HTML.
+     * -> { plain, html } or { err }
+     */
+    // HTML the entry editing does not touch (case-insensitive): comments / doctype / CDATA ("<!"), processing
+    // instructions, "</" not followed by a letter, and elements whose content is not parsed as normal HTML
+    var COMPLEX_HTML = /<!|<\?|<\/[^A-Za-z]|<\/?(?:svg|math|script|style|textarea|title|noscript|iframe|noembed|noframes|xmp|plaintext|template)/i;
+
+    // a progress entry's text as it is written (line breaks become spaces, trimmed)
+    function noteLine(text) { return trim(oneLine(text)); }
+
+    function changeProgress(plain, html, ref, text) {
+        var lines = noteLines(plain), entries = progressEntries(lines), e, cr, t, i, j;
+        var oldEntry, newEntry, dupBefore = 0, dupAll = 0, at, block, out, k;
+        if (!ref || typeof ref.index !== "number" || ref.index < 0 || ref.index % 1) { return { err: perr("kanban.NOTE_CHANGED", "no such entry") }; }
+        e = entries[ref.index];
+        if (!e || e.stamp !== ref.stamp || e.text !== ref.text || e.nth !== ref.nth) { return { err: perr("kanban.NOTE_CHANGED", "the entry changed") }; }
+        if (text !== null) {
+            t = noteLine(text);
+            if (t === "") { return { err: perr("kanban.EMPTY", "empty progress line") }; }
+        }
+        cr = lines[e.line].charAt(lines[e.line].length - 1) === "\r" ? "\r" : "";
+        oldEntry = "[" + e.stamp + "] " + e.text;
+        newEntry = text === null ? null : "[" + e.stamp + "] " + t;
+        if (text !== null) {
+            lines[e.line] = newEntry + cr;
+        } else {
+            lines.splice(e.line, 1);
+            if (entries.length === 1) {   // no entry left: drop the blank lines and the "---" separator after it
+                j = e.line;
+                while (j < lines.length && trim(lines[j]) === "") { j++; }
+                if (j < lines.length && /^\s*-{3,}\s*$/.test(lines[j])) { lines.splice(e.line, j - e.line + 1); }
+            }
+        }
+        out = { plain: lines.join("\n"), html: null };
+        if (html != null && html !== "") {
+            html = String(html);
+            // only simple HTML is changed here (what addProgress and mail_jason write: <p>, <hr>, <div>, <br> ...):
+            // comments, processing instructions, raw-text and foreign elements make the entry's place uncertain
+            if (COMPLEX_HTML.test(html)) { return { err: perr("kanban.NOTE_HTML", "formatted notes too complex to change here") }; }
+            for (i = 0; i < entries.length; i++) {
+                if (entries[i].stamp === e.stamp && entries[i].text === e.text) {
+                    dupAll++;
+                    if (i < ref.index) { dupBefore++; }
+                }
+            }
+            block = "<p>" + escapeHtml(oldEntry) + "</p>";
+            // only real <p> elements of the text: not inside a comment, a tag, an attribute value or a script / textarea
+            at = indexesOf(html, block);
+            k = at.length ? tagStarts(html) : [];
+            if (k.unsure) { return { err: perr("kanban.NOTE_HTML", "the formatted notes are not simple enough to change here") }; }
+            at = startsBoth(at, block.length - 4, k);
+            if (at.length !== dupAll) { return { err: perr("kanban.NOTE_HTML", "the formatted notes do not hold this entry as written here") }; }
+            at = at[dupBefore];
+            j = at + block.length;
+            // the entry stands between tags or line breaks
+            if (!/^[>\n\r]?$/.test(html.charAt(at - 1)) || !/^[<\n\r]?$/.test(html.charAt(j))) {
+                return { err: perr("kanban.NOTE_HTML", "the entry is not between tags") };
+            }
+            if (newEntry !== null) {
+                block = "<p>" + escapeHtml(newEntry) + "</p>";
+            } else {
+                block = "";
+                if (entries.length === 1) {
+                    i = /^<hr\s*\/?>/i.exec(html.substring(j, j + 16));
+                    if (i) {
+                        j += i[0].length;
+                        if (!/^[<\n\r]?$/.test(html.charAt(j))) { return { err: perr("kanban.NOTE_HTML", "the <hr> is not between tags") }; }
+                    }
+                }
+            }
+            out.html = html.substring(0, at) + block + html.substring(j);
+            // every tag outside the changed part must still be the same tag: nothing may join into a new one
+            if (!sameTagsOutside(k, tagStarts(out.html), at, j, at + block.length)) {
+                return { err: perr("kanban.NOTE_HTML", "the change would alter the formatted notes around the entry") };
+            }
+        }
+        return out;
+    }
+
+    /*
+     * Checklist line of the description: "- [ ] text", "* [x] text", "-[X] text", "[ ] text" (leading spaces allowed).
+     * -> { checked, text } or null
+     */
+    var CHECK_LINE = /^(\s*(?:[-*]\s*)?\[)([ xX])\]([\s\S]*)$/;
+    // line: a line of splitNotes(...).lines exactly (toggleCheck reads the same text)
+    function checkLine(line) {
+        var m = CHECK_LINE.exec(String(line));
+        return m ? { checked: m[2] !== " ", text: trim(m[3]) } : null;
+    }
+
+    /*
+     * Tick / untick one checklist line of plain notes. ref = { line: index in plain.split("\n"), text: that line as
+     * the panel showed it (without a trailing "\r"), nth: how many identical lines come before it }: it must still be
+     * exactly that line with the same number of identical lines above (kanban.NOTE_CHANGED otherwise). Only the character between the brackets changes; every other byte stays. -> { plain } or { err }
+     */
+    function toggleCheck(plain, ref, checked) {
+        var lines = noteLines(plain), l, cr, m, i, nth = 0;
+        if (!ref || typeof ref.line !== "number" || ref.line < 0 || ref.line % 1 || ref.line >= lines.length) {
+            return { err: perr("kanban.NOTE_CHANGED", "no such line") };
+        }
+        l = lines[ref.line];
+        cr = l.charAt(l.length - 1) === "\r" ? "\r" : "";
+        if (cr) { l = l.substring(0, l.length - 1); }
+        if (l !== ref.text) { return { err: perr("kanban.NOTE_CHANGED", "the line changed") }; }
+        for (i = 0; i < ref.line; i++) { if (noCr(lines[i]) === l) { nth++; } }
+        if (nth !== ref.nth) { return { err: perr("kanban.NOTE_CHANGED", "lines were added or removed above") }; }
+        m = CHECK_LINE.exec(l);
+        if (!m) { return { err: perr("kanban.NOTE_CHANGED", "not a checklist line") }; }
+        lines[ref.line] = m[1] + (checked ? "x" : " ") + "]" + m[3] + cr;
+        return { plain: lines.join("\n") };
+    }
+
     // newest progress entry from plain text or a search-hit fragment ("fr"): { stamp: "YYYY-MM-DD HH:MM", text }
     // only the first 1000 characters are looked at
     function firstProgress(text) {
@@ -393,10 +636,15 @@ var JtKanban = (function () {
     }
 
     function cmpStr(a, b) {
+        var r;
         a = String(a || "").toLowerCase();
         b = String(b || "").toLowerCase();
         if (a === b) { return 0; }
-        return a.localeCompare(b) < 0 ? -1 : 1;
+        // different strings can collate as equal (ignorable or zero-width characters, NFC / NFD): then the code units
+        // decide, so the order is consistent (cmpStr(a, b) === -cmpStr(b, a)) as Array.prototype.sort requires
+        r = a.localeCompare(b);
+        if (r) { return r < 0 ? -1 : 1; }
+        return a < b ? -1 : 1;
     }
 
     // due state -> priority -> due date -> subject (stable)
@@ -433,6 +681,7 @@ var JtKanban = (function () {
         if (words.length === 1 && words[0] === "") { words = []; }
         for (i = 0; i < (cards || []).length; i++) {
             c = cards[i];
+            if (!isCard(c)) { continue; }   // a missing entry is never shown (and never breaks a view)
             ok = true;
             if (words.length) {
                 hay = ((c.subject || "") + "\n" + (c.location || "") + "\n" + (c.fragment || "")).toLowerCase();
@@ -586,31 +835,50 @@ var JtKanban = (function () {
      *   ticks: { date, x, w } per day / Monday / first of month. Pixel values; width >= opts.width (scroll if wider).
      */
     function gantt(cards, opts) {
-        var o = opts || {}, scale = o.scale || "week", group = o.group || "list", t = dayNum(o.today);
-        var list = [], i, c, s, e, minD, maxD, from, to, days, dw, width, groups = [], gIndex = {}, bars = [], ticks = [];
-        var weekends = [], key, g, row, n, cols = o.columns || [], colIndex = {}, k, span, dd, sd;
+        var o = opts || {}, t = dayNum(o.today), sel, span, rows, axis;
         if (t === null) { t = Math.floor(new Date().getTime() / DAY_MS); }
+        sel = ganttSelect(cards, o);
+        span = ganttSpan(sel.list, sel.range, o.scale || "week", t, o.width || 0);
+        rows = ganttRows(sel.list, o.group || "list", o.columns || [], span);
+        axis = ganttAxis(span);
+        return { from: ymdOf(span.from), to: ymdOf(span.to), days: span.days, dayWidth: span.dw, width: span.dw * span.days,
+                 todayX: (t - span.from) * span.dw, ticks: axis.ticks, weekends: axis.weekends, bars: rows.bars, groups: rows.groups,
+                 skipped: sel.skipped + rows.skipped };
+    }
+
+    /*
+     * gantt() is split into these small steps on purpose (and its helpers below live at the top level): Zimbra's
+     * server-side zimlet compressor runs out of short names when a function has too many names in scope (this core
+     * file is one big closure) and then gives several variables the same name ("function (ee, ee)"), which broke the
+     * chart. tests/compiled_bundle_check.py checks the compiled bundle for that.
+     */
+
+    // the tasks to show: real tasks only, done ones only when asked, an explicit range (opts.from / opts.to) keeps the
+    // tasks meeting it (and every unscheduled one). -> { list, range: { from, to } (day numbers) or null, skipped }
+    function ganttSelect(cards, o) {
+        var list = [], kept = [], skipped = 0, i, c, s, e, rf = dayNum(o.from), rt = dayNum(o.to);
         for (i = 0; i < (cards || []).length; i++) {
-            if (o.showDone || cards[i].status !== "COMP") { list.push(cards[i]); }
+            c = cards[i];
+            if (!isCard(c)) { skipped++; continue; }   // never a missing card: one bad entry must not stop the chart
+            if (o.showDone || c.status !== "COMP") { list.push(c); }
         }
-        // explicit range (opts.from / opts.to, "YYYY-MM-DD"): only tasks meeting it, the timeline is exactly the range
-        var rf = dayNum(o.from), rt = dayNum(o.to), ranged = rf !== null && rt !== null && rt >= rf, kept;
-        if (ranged) {
-            if (rt - rf > GANTT_MAX_RANGE_DAYS) { rt = rf + GANTT_MAX_RANGE_DAYS; }
-            kept = [];
-            for (i = 0; i < list.length; i++) {
-                s = dayNum(list[i].start);
-                e = dayNum(list[i].due);
-                if (s === null && e === null) { kept.push(list[i]); continue; }   // unscheduled: always listed
-                if (s === null) { s = e; }
-                if (e === null) { e = s; }
-                if (e >= rf && s <= rt) { kept.push(list[i]); }
-            }
-            list = kept;
+        if (rf === null || rt === null || rt < rf) { return { list: list, range: null, skipped: skipped }; }
+        if (rt - rf > GANTT_MAX_RANGE_DAYS) { rt = rf + GANTT_MAX_RANGE_DAYS; }
+        for (i = 0; i < list.length; i++) {
+            s = dayNum(list[i].start);
+            e = dayNum(list[i].due);
+            if (s === null && e === null) { kept.push(list[i]); continue; }   // unscheduled: always listed
+            if (s === null) { s = e; }
+            if (e === null) { e = s; }
+            if (e >= rf && s <= rt) { kept.push(list[i]); }
         }
-        minD = t;
-        maxD = t;
-        for (i = 0; !ranged && i < list.length; i++) {   // default: span of the tasks (clamped below)
+        return { list: kept, range: { from: rf, to: rt }, skipped: skipped };
+    }
+
+    // the timeline: the range, else the tasks' span (clamped around today) per scale -> { scale, from, to, days, dw }
+    function ganttSpan(list, range, scale, t, width) {
+        var minD = t, maxD = t, i, s, e, from, to, days;
+        for (i = 0; !range && i < list.length; i++) {   // default: span of the tasks (clamped below)
             s = dayNum(list[i].start);
             e = dayNum(list[i].due);
             if (s !== null && s < minD) { minD = s; }
@@ -620,9 +888,9 @@ var JtKanban = (function () {
         }
         minD = Math.max(minD, t - GANTT_PAST_DAYS);
         maxD = Math.min(maxD, t + GANTT_FUTURE_DAYS);
-        if (ranged) {
-            from = rf;
-            to = rt;
+        if (range) {
+            from = range.from;
+            to = range.to;
             if (scale !== "day" && scale !== "month") { scale = "week"; }
         } else if (scale === "day") {
             from = minD - 2;
@@ -638,94 +906,123 @@ var JtKanban = (function () {
             while (to - from < 55) { to += 7; }
         }
         days = to - from + 1;
-        dw = Math.max(GANTT_MIN_DW[scale], (o.width || 0) / days);
-        width = dw * days;
+        return { scale: scale, from: from, to: to, days: days, dw: Math.max(GANTT_MIN_DW[scale], width / days) };
+    }
 
+    // groups (sorted) and one bar per task, row by row -> { groups, bars, skipped }
+    function ganttRows(list, group, cols, span) {
+        var groups = [], gIndex = {}, colIndex = {}, bars = [], row = 0, skipped = 0, i, n, g, c;
         for (i = 0; i < cols.length; i++) { colIndex[cols[i].id] = i; }
-        function groupOf(card) {
-            if (group === "priority") { return { id: card.priority || "normal", name: null, order: PRIO_RANK[card.priority || "normal"] }; }
-            if (group === "list") {
-                k = colIndex[card.folderId];
-                return { id: String(card.folderId), name: k === undefined ? null : cols[k].name,
-                         order: k === undefined ? 1000 : k };
-            }
-            return { id: "all", name: null, order: 0 };
-        }
         for (i = 0; i < list.length; i++) {
             c = list[i];
-            g = groupOf(c);
+            g = ganttGroupOf(c, group, colIndex, cols);
             if (gIndex[g.id] === undefined) {
                 gIndex[g.id] = groups.length;
                 groups.push({ id: g.id, name: g.name, order: g.order, first: groups.length, items: [] });
             }
             groups[gIndex[g.id]].items.push(c);
         }
-        groups.sort(function (a, b) { return (a.order - b.order) || (a.first - b.first); });
-        function sortKey(card) {
-            var sn = dayNum(card.start), dn = dayNum(card.due);
-            return sn !== null ? sn : (dn !== null ? dn : null);
-        }
-        row = 0;
+        groups.sort(ganttCmpGroups);
         for (i = 0; i < groups.length; i++) {
             g = groups[i];
-            g.items.sort(function (a, b) {
-                var ka = sortKey(a), kb = sortKey(b), da, db;
-                if (ka !== kb) {
-                    if (ka === null) { return 1; }
-                    if (kb === null) { return -1; }
-                    return ka - kb;
-                }
-                da = dayNum(a.due);
-                db = dayNum(b.due);
-                if (da !== db) { return (da === null ? 1e9 : da) - (db === null ? 1e9 : db); }
-                return cmpStr(a.subject, b.subject);
-            });
+            g.items.sort(ganttCmpItems);
             g.row = row;
             g.rows = g.items.length;
             for (n = 0; n < g.items.length; n++) {
                 c = g.items[n];
-                sd = dayNum(c.start);
-                dd = dayNum(c.due);
-                key = { id: c.id, kind: "none", x: 0, w: 0, row: row, locked: !!(c.readOnly || cardLocked(c)),
-                        start: c.start || null, due: c.due || null, group: g.id, clippedStart: false, clippedEnd: false };
-                if (sd !== null && dd !== null && sd <= dd) {
-                    key.kind = "bar";
-                    key.clippedStart = sd < from;
-                    key.clippedEnd = dd > to;
-                    s = Math.min(Math.max(sd, from), to);
-                    e = Math.max(Math.min(dd, to), from);
-                    if (e < s) { e = s; }
-                    key.x = (s - from) * dw;
-                    key.w = (e - s + 1) * dw;
-                } else if (dd !== null || sd !== null) {
-                    key.kind = "milestone";
-                    s = dd !== null ? dd : sd;
-                    key.clippedStart = s < from;
-                    key.clippedEnd = s > to;
-                    s = Math.min(Math.max(s, from), to);
-                    key.x = (s - from) * dw + dw / 2;
-                }
-                bars.push(key);
+                if (!isCard(c)) { g.rows--; skipped++; continue; }
+                bars.push(ganttBar(c, g.id, row, span));
                 row++;
             }
             delete g.items;
             delete g.order;
             delete g.first;
         }
+        return { groups: groups, bars: bars, skipped: skipped };
+    }
+
+    // one task's bar (start and due), milestone (one date) or "none" (no date)
+    function ganttBar(c, groupId, row, span) {
+        var from = span.from, to = span.to, dw = span.dw, sd = dayNum(c.start), dd = dayNum(c.due), s, e;
+        var key = { id: c.id, kind: "none", x: 0, w: 0, row: row, locked: !!(c.readOnly || cardLocked(c)),
+                    start: c.start || null, due: c.due || null, group: groupId, clippedStart: false, clippedEnd: false };
+        if (sd !== null && dd !== null && sd <= dd) {
+            key.kind = "bar";
+            key.clippedStart = sd < from;
+            key.clippedEnd = dd > to;
+            s = Math.min(Math.max(sd, from), to);
+            e = Math.max(Math.min(dd, to), from);
+            if (e < s) { e = s; }
+            key.x = (s - from) * dw;
+            key.w = (e - s + 1) * dw;
+        } else if (dd !== null || sd !== null) {
+            key.kind = "milestone";
+            s = dd !== null ? dd : sd;
+            key.clippedStart = s < from;
+            key.clippedEnd = s > to;
+            s = Math.min(Math.max(s, from), to);
+            key.x = (s - from) * dw + dw / 2;
+        }
+        return key;
+    }
+
+    // date ticks per scale and the weekend bands
+    function ganttAxis(span) {
+        var ticks = [], weekends = [], from = span.from, to = span.to, dw = span.dw, n, w;
         for (n = from; n <= to; n++) {
-            if (scale === "day") {
+            if (span.scale === "day") {
                 ticks.push({ date: ymdOf(n), x: (n - from) * dw, w: dw });
-            } else if (scale === "week") {
+            } else if (span.scale === "week") {
                 if (weekdayOf(n) === 1) { ticks.push({ date: ymdOf(n), x: (n - from) * dw, w: 7 * dw }); }
             } else if (n === monthStart(n)) {
-                span = Math.min(monthEnd(n), to) - n + 1;
-                ticks.push({ date: ymdOf(n), x: (n - from) * dw, w: span * dw });
+                w = Math.min(monthEnd(n), to) - n + 1;
+                ticks.push({ date: ymdOf(n), x: (n - from) * dw, w: w * dw });
             }
             if (weekdayOf(n) === 6) { weekends.push({ x: (n - from) * dw, w: (n + 1 <= to ? 2 : 1) * dw }); }
             else if (weekdayOf(n) === 0 && n === from) { weekends.push({ x: 0, w: dw }); }
         }
-        return { from: ymdOf(from), to: ymdOf(to), days: days, dayWidth: dw, width: width,
-                 todayX: (t - from) * dw, ticks: ticks, weekends: weekends, bars: bars, groups: groups };
+        return { ticks: ticks, weekends: weekends };
+    }
+
+    // a card object (not null, undefined, a number ...)
+    function isCard(c) { return !!c && typeof c === "object"; }
+
+    // gantt helpers (top level with parameters, see above)
+    function ganttGroupOf(card, group, colIndex, cols) {
+        var k;
+        if (group === "priority") { return { id: card.priority || "normal", name: null, order: PRIO_RANK[card.priority || "normal"] }; }
+        if (group === "list") {
+            k = colIndex[card.folderId];
+            return { id: String(card.folderId), name: k === undefined ? null : cols[k].name, order: k === undefined ? 1000 : k };
+        }
+        return { id: "all", name: null, order: 0 };
+    }
+
+    function ganttCmpGroups(a, b) { return (a.order - b.order) || (a.first - b.first); }
+
+    // start, else due, else null (unscheduled: last)
+    function ganttSortKey(card) {
+        var sn, dn;
+        if (!isCard(card)) { return null; }
+        sn = dayNum(card.start);
+        dn = dayNum(card.due);
+        return sn !== null ? sn : dn;
+    }
+
+    function ganttCmpItems(a, b) {
+        var ka, kb, da, db, oa = isCard(a), ob = isCard(b);
+        if (!oa || !ob) { return oa === ob ? 0 : (oa ? -1 : 1); }   // (cannot happen: filtered before)
+        ka = ganttSortKey(a);
+        kb = ganttSortKey(b);
+        if (ka !== kb) {
+            if (ka === null) { return 1; }
+            if (kb === null) { return -1; }
+            return ka - kb;
+        }
+        da = dayNum(a.due);
+        db = dayNum(b.due);
+        if (da !== db) { return (da === null ? 1e9 : da) - (db === null ? 1e9 : db); }
+        return cmpStr(a.subject, b.subject);
     }
 
     /*
@@ -1231,107 +1528,132 @@ var JtKanban = (function () {
      *   cards exist; only that many are returned (the UI should say the board is incomplete).
      *   truncatedDetail: { open: bool, done: bool }.
      */
+    /*
+     * load is split into small methods that share one state object (st) instead of one function with deeply nested
+     * callbacks: Zimbra's zimlet compressor gives variables the same name when too many names are in scope (see gantt).
+     */
     Api.prototype.load = function (prefs, today, cb) {
-        var self = this, p = normPrefs(prefs), tz = this._tz();
-        var cutoff = dayNum(today);
+        var self = this, p = normPrefs(prefs), cutoff = dayNum(today);
         if (cutoff === null) { cutoff = Math.floor(new Date().getTime() / DAY_MS); }
         cutoff = cutoff - p.doneDays + 1;
         this._call("GetFolderRequest", { _jsns: NS_MAIL, view: "task", tr: 1 }, function (err, fr) {
-            var cols, terms = [], i, owners = [], ownerSeen = {}, pending = 2, result = {}, failed = null, sbase, cbase, batch;
-            var maxOpen = self._opts.maxOpen || 2000, maxDone = self._opts.maxDone || 500, trunc = { open: false, done: false };
             if (err) { cb(err); return; }
-            cols = columnsFromFolders(fr);
-            self._remember(cols);
-            for (i = 0; i < cols.length; i++) {
-                if (!cols[i].broken && !inList(p.hidden, cols[i].id)) {
-                    terms.push("inid:" + (cols[i].id.indexOf(":") >= 0 ? "\"" + cols[i].id + "\"" : cols[i].id));
-                }
-                if (cols[i].owner.email && !ownerSeen[cols[i].owner.email]) {
-                    ownerSeen[cols[i].owner.email] = true;
-                    owners.push(cols[i].owner.email);
+            self._loadLists(fr, p, cutoff, cb);
+        });
+    };
+
+    // the lists (columns); then, in parallel, the owners' display names and the tasks (st.pending = 2)
+    Api.prototype._loadLists = function (fr, p, cutoff, cb) {
+        var st = { api: this, cols: columnsFromFolders(fr), pending: 2, result: {}, failed: null, trunc: { open: false, done: false }, cb: cb };
+        var cols = st.cols, terms = [], owners = [], ownerSeen = {}, i;
+        this._remember(cols);
+        for (i = 0; i < cols.length; i++) {
+            if (!cols[i].broken && !inList(p.hidden, cols[i].id)) {
+                terms.push("inid:" + (cols[i].id.indexOf(":") >= 0 ? "\"" + cols[i].id + "\"" : cols[i].id));
+            }
+            if (cols[i].owner.email && !ownerSeen[cols[i].owner.email]) {
+                ownerSeen[cols[i].owner.email] = true;
+                owners.push(cols[i].owner.email);
+            }
+        }
+        if (owners.length) { this._loadOwners(st, owners); } else { loadFinish(st); }
+        if (!terms.length) { st.result = { cards: [], doneCards: [] }; loadFinish(st); return; }
+        this._loadTasks(st, terms.join(" OR "), cutoff);
+    };
+
+    // one part of the load is done; the last one answers
+    function loadFinish(st) {
+        var out = { columns: [], cards: [], doneCards: [] }, i;
+        if (--st.pending > 0) { return; }
+        if (st.failed) { st.cb(st.failed); return; }
+        for (i = 0; i < st.cols.length; i++) { out.columns.push(publicColumn(st.cols[i])); }
+        out.cards = st.result.cards || [];
+        out.doneCards = st.result.doneCards || [];
+        out.tags = st.api._tagList || [];
+        out.truncated = st.trunc.open || st.trunc.done;
+        out.truncatedDetail = st.trunc;
+        st.cb(null, out);
+    }
+
+    function loadFail(st, err) {
+        st.failed = err;
+        loadFinish(st);
+    }
+
+    // owner display names for shared lists (best effort)
+    Api.prototype._loadOwners = function (st, owners) {
+        var batch = { _jsns: NS_ZIMBRA, onerror: "continue", GetShareInfoRequest: [] }, i;
+        for (i = 0; i < owners.length; i++) {
+            batch.GetShareInfoRequest.push({ _jsns: NS_ACCT, requestId: String(i), owner: { by: "name", _content: owners[i] } });
+        }
+        this._call("BatchRequest", batch, function (e2, br) {
+            ownerNames(st.cols, e2 ? {} : batchItems(br, "GetShareInfoResponse"));
+            loadFinish(st);
+        });
+    };
+
+    function ownerNames(cols, items) {
+        var names = {}, k, sh, j, c;
+        for (k in items) {
+            if (Object.prototype.hasOwnProperty.call(items, k) && items[k].resp) {
+                sh = items[k].resp.share || [];
+                if (!isArray(sh)) { sh = [sh]; }
+                for (j = 0; j < sh.length; j++) {
+                    if (sh[j].ownerId && sh[j].ownerName) { names[sh[j].ownerId] = sh[j].ownerName; }
+                    if (sh[j].ownerEmail && sh[j].ownerName) { names[String(sh[j].ownerEmail).toLowerCase()] = sh[j].ownerName; }
                 }
             }
-
-            function finish() {
-                var out = { columns: [], cards: [], doneCards: [] };
-                if (--pending > 0) { return; }
-                if (failed) { cb(failed); return; }
-                for (i = 0; i < cols.length; i++) { out.columns.push(publicColumn(cols[i])); }
-                out.cards = result.cards || [];
-                out.doneCards = result.doneCards || [];
-                out.tags = self._tagList || [];
-                out.truncated = trunc.open || trunc.done;
-                out.truncatedDetail = trunc;
-                cb(null, out);
+        }
+        for (j = 0; j < cols.length; j++) {
+            c = cols[j];
+            if (c.owner.zid || c.owner.email) {
+                c.owner.name = names[c.owner.zid] || names[String(c.owner.email || "").toLowerCase()] || null;
             }
+        }
+    }
 
-            // owner display names for shared lists (best effort)
-            if (owners.length) {
-                batch = { _jsns: NS_ZIMBRA, onerror: "continue", GetShareInfoRequest: [] };
-                for (i = 0; i < owners.length; i++) {
-                    batch.GetShareInfoRequest.push({ _jsns: NS_ACCT, requestId: String(i), owner: { by: "name", _content: owners[i] } });
-                }
-                self._call("BatchRequest", batch, function (e2, br) {
-                    var items = e2 ? {} : batchItems(br, "GetShareInfoResponse"), names = {}, k, sh, j, c;
-                    for (k in items) {
-                        if (Object.prototype.hasOwnProperty.call(items, k) && items[k].resp) {
-                            sh = items[k].resp.share || [];
-                            if (!isArray(sh)) { sh = [sh]; }
-                            for (j = 0; j < sh.length; j++) {
-                                if (sh[j].ownerId && sh[j].ownerName) { names[sh[j].ownerId] = sh[j].ownerName; }
-                                if (sh[j].ownerEmail && sh[j].ownerName) { names[String(sh[j].ownerEmail).toLowerCase()] = sh[j].ownerName; }
-                            }
-                        }
-                    }
-                    for (j = 0; j < cols.length; j++) {
-                        c = cols[j];
-                        if (c.owner.zid || c.owner.email) {
-                            c.owner.name = names[c.owner.zid] || names[String(c.owner.email || "").toLowerCase()] || null;
-                        }
-                    }
-                    finish();
-                });
-            } else {
-                finish();
+    // first pages of open and done tasks and the tags in one batch
+    Api.prototype._loadTasks = function (st, query, cutoff) {
+        var self = this, maxOpen = this._opts.maxOpen || 2000, maxDone = this._opts.maxDone || 500, sbase, cbase, batch;
+        sbase = { _jsns: NS_MAIL, query: query, types: "task", limit: Math.min(500, maxOpen), offset: 0,
+                  allowableTaskStatus: OPEN_STATUSES, sortBy: "none" };
+        cbase = { _jsns: NS_MAIL, query: query, types: "task", limit: Math.min(200, maxDone), offset: 0,
+                  allowableTaskStatus: "COMP", sortBy: "dateDesc" };
+        batch = { _jsns: NS_ZIMBRA, onerror: "continue",
+                  SearchRequest: [extend({ requestId: "open" }, sbase), extend({ requestId: "done" }, cbase)],
+                  GetTagRequest: { _jsns: NS_MAIL, requestId: "tags" } };
+        this._call("BatchRequest", batch, function (e3, br) {
+            var items, tg;
+            if (e3) { loadFail(st, e3); return; }
+            items = batchItems(br, "GetTagResponse");
+            if (items.tags && items.tags.resp) {
+                tg = tagsFromResponse(items.tags.resp);
+                self._tagMap = tg.map;
+                self._tagList = tg.list;
             }
+            items = batchItems(br, "SearchResponse");
+            if (!items.open || !items.done) { loadFail(st, perr("kanban.BAD_RESPONSE", "batch search")); return; }
+            if (items.open.err || items.done.err) { loadFail(st, items.open.err || items.done.err); return; }
+            self._loadHits(st, { base: sbase, resp: items.open.resp, max: maxOpen }, { base: cbase, resp: items.done.resp, max: maxDone }, cutoff);
+        });
+    };
 
-            if (!terms.length) { result = { cards: [], doneCards: [] }; finish(); return; }
-            sbase = { _jsns: NS_MAIL, query: terms.join(" OR "), types: "task", limit: Math.min(500, maxOpen), offset: 0,
-                      allowableTaskStatus: OPEN_STATUSES, sortBy: "none" };
-            cbase = { _jsns: NS_MAIL, query: terms.join(" OR "), types: "task", limit: Math.min(200, maxDone), offset: 0,
-                      allowableTaskStatus: "COMP", sortBy: "dateDesc" };
-            batch = { _jsns: NS_ZIMBRA, onerror: "continue",
-                      SearchRequest: [extend({ requestId: "open" }, sbase), extend({ requestId: "done" }, cbase)],
-                      GetTagRequest: { _jsns: NS_MAIL, requestId: "tags" } };
-            self._call("BatchRequest", batch, function (e3, br) {
-                var items, openR, doneR;
-                if (e3) { failed = e3; finish(); return; }
-                items = batchItems(br, "GetTagResponse");
-                if (items.tags && items.tags.resp) {
-                    var tg = tagsFromResponse(items.tags.resp);
-                    self._tagMap = tg.map;
-                    self._tagList = tg.list;
-                }
-                items = batchItems(br, "SearchResponse");
-                openR = items.open;
-                doneR = items.done;
-                if (!openR || !doneR) { failed = perr("kanban.BAD_RESPONSE", "batch search"); finish(); return; }
-                if (openR.err || doneR.err) { failed = openR.err || doneR.err; finish(); return; }
-                self._searchAll(sbase, openR.resp, null, maxOpen, function (e4, openHits, t4) {
-                    if (e4) { failed = e4; finish(); return; }
-                    trunc.open = t4;
-                    // done hits come newest-modified first: stop paging once a page ends before the window
-                    self._searchAll(cbase, doneR.resp, function (hits) {
-                        return mdDay(hits[hits.length - 1], tz) < cutoff;
-                    }, maxDone, function (e5, doneHits, t5) {
-                        if (e5) { failed = e5; finish(); return; }
-                        // capped while the oldest fetched hit was still inside the window: more done cards exist
-                        trunc.done = !!(t5 && doneHits.length && mdDay(doneHits[doneHits.length - 1], tz) >= cutoff);
-                        self._buildCards(openHits, doneHits, cutoff, function (e6, r) {
-                            if (e6) { failed = e6; } else { result = r; }
-                            finish();
-                        });
-                    });
+    // the further pages, then the cards
+    Api.prototype._loadHits = function (st, open, done, cutoff) {
+        var self = this, tz = this._tz();
+        this._searchAll(open.base, open.resp, null, open.max, function (e4, openHits, t4) {
+            if (e4) { loadFail(st, e4); return; }
+            st.trunc.open = t4;
+            // done hits come newest-modified first: stop paging once a page ends before the window
+            self._searchAll(done.base, done.resp, function (hits) {
+                return mdDay(hits[hits.length - 1], tz) < cutoff;
+            }, done.max, function (e5, doneHits, t5) {
+                if (e5) { loadFail(st, e5); return; }
+                // capped while the oldest fetched hit was still inside the window: more done cards exist
+                st.trunc.done = !!(t5 && doneHits.length && mdDay(doneHits[doneHits.length - 1], tz) >= cutoff);
+                self._buildCards(openHits, doneHits, cutoff, function (e6, r) {
+                    if (e6) { st.failed = e6; } else { st.result = r; }
+                    loadFinish(st);
                 });
             });
         });
@@ -1527,6 +1849,42 @@ var JtKanban = (function () {
     };
 
     /*
+     * editProgress(card, ref, text, cb) -> cb(err, newCard): change (text) or delete (text === null) one progress
+     *   entry, ref = { index, stamp, text } as shown (see changeProgress). Re-reads the task and writes against that
+     *   version, like addProgress; the entry must still be there unchanged (kanban.NOTE_CHANGED).
+     */
+    Api.prototype.editProgress = function (card, ref, text, cb) {
+        var self = this;
+        this._getMsg(card.invId, function (err, msg) {
+            var cur, r;
+            if (err) { cb(err); return; }
+            cur = notesOf(msg);
+            if (cur.truncated || cur.large) { cb(perr("kanban.NOTES_TOO_LARGE", "notes too large to edit here")); return; }
+            r = changeProgress(cur.plain, cur.html, ref, text);
+            if (r.err) { cb(r.err); return; }
+            self._modify(card, msg, { notes: r }, msg, cb);
+        });
+    };
+
+    /*
+     * setCheck(card, ref, checked, cb) -> cb(err, newCard): tick / untick one checklist line of the description,
+     *   ref = { line, text } (see toggleCheck). Plain-text notes only (kanban.NOTE_HTML when the task has HTML notes).
+     */
+    Api.prototype.setCheck = function (card, ref, checked, cb) {
+        var self = this;
+        this._getMsg(card.invId, function (err, msg) {
+            var cur, r;
+            if (err) { cb(err); return; }
+            cur = notesOf(msg);
+            if (cur.truncated || cur.large) { cb(perr("kanban.NOTES_TOO_LARGE", "notes too large to edit here")); return; }
+            if (cur.html != null && cur.html !== "") { cb(perr("kanban.NOTE_HTML", "formatted notes")); return; }
+            r = toggleCheck(cur.plain, ref, checked);
+            if (r.err) { cb(r.err); return; }
+            self._modify(card, msg, { notes: { plain: r.plain, html: null } }, msg, cb);
+        });
+    };
+
+    /*
      * addAttachments(card, aids, cb) -> cb(err, newCard): files uploaded to /service/upload (their upload ids) are
      *   added to the task; its other fields and attachments stay as the server has them (re-read first, like
      *   addProgress).
@@ -1620,6 +1978,9 @@ var JtKanban = (function () {
         can: can,
         planMove: planMove,
         insertProgress: insertProgress,
+        checkLine: checkLine,
+        splitNotes: splitNotes,
+        noteLine: noteLine,
         firstProgress: firstProgress,
         gantt: gantt,
         ganttDrag: ganttDrag,
@@ -1628,6 +1989,7 @@ var JtKanban = (function () {
         addDays: addDays,
         // internals exposed for unit tests
         _i: { trim: trim, tagsOf: tagsOf, tagsFromResponse: tagsFromResponse, oneLine: oneLine, applyChanges: applyChanges, buildModify: buildModify, cardFromHit: cardFromHit, cardFromMsg: cardFromMsg, ymdFromDt: ymdFromDt, notesOf: notesOf, bodyMp: bodyMp,
+            progressEntries: progressEntries, changeProgress: changeProgress, toggleCheck: toggleCheck, tagStarts: tagStarts,
               columnsFromFolders: columnsFromFolders, attachParts: attachParts, alarmInfo: alarmInfo, stamp: stamp,
               dayNum: dayNum, localToUtc: localToUtc, READONLY: READONLY }
     };

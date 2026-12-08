@@ -33,9 +33,10 @@ import com.zimbra.cs.servlet.util.CsrfUtil;
  *   unwelcome / unblock {"sender"}  → {"ok": true}   remove again
  *   status   {"sender": addr}       → {"sender": .., "domain": ..}  where the address / its domain is listed
  *                                     addr = local@domain or *@domain
- *   info     {}                     → {"relays": [ip, ...], "logout": url}  (no PMG call) the addresses PMG delivers
- *                                     mail from (verdict bar: only for mail that really came through PMG) and the
- *                                     PMG sign-out URL (Zimbra logout)
+ *   info     {}                     → {"relays": [ip, ...], "logout": url, "spam"?: {"mark","quarantine","block"}}
+ *                                     the addresses PMG delivers mail from (verdict bar: only for mail that really came
+ *                                     through PMG), the PMG sign-out URL (Zimbra logout) and PMG's spam score
+ *                                     thresholds (one cached PMG call per server every 10 minutes; missing = unknown)
  *
  * Every action that reaches PMG is limited per account (RATE_* per minute) → 429.
  *
@@ -141,7 +142,7 @@ public class SsoHandler extends ExtensionHttpHandler {
             sendJson(resp, 400, "{\"error\":\"action\"}");
             return;
         }
-        if ("info".equals(action)) {   // local only, no PMG call
+        if ("info".equals(action)) {   // local, plus PMG's spam levels (cached, see PmgClient.spamLevels)
             try {
                 sendJson(resp, 200, PmgClient.info(cfg).toString());
             } catch (Exception e) {

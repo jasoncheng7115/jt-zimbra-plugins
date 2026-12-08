@@ -15,7 +15,7 @@ jt_zbr_pmg_HandlerObject.prototype.constructor = jt_zbr_pmg_HandlerObject;
 
 var JtZbrPmg = jt_zbr_pmg_HandlerObject;
 
-JtZbrPmg.VERSION = "1.0.0";   // set by release.sh
+JtZbrPmg.VERSION = "1.0.1";   // set by release.sh
 JtZbrPmg.ENDPOINT = "/service/extension/jt-zbr-pmg";
 // HTML encoding for text AND attribute values. Zimbra's AjxStringUtil.htmlEncode only encodes < > &, so a quote in a
 // mail header (e.g. the HELO name) could end a quoted attribute and inject markup — always use this one.
@@ -69,7 +69,8 @@ JtZbrPmg.prototype._loadInfo = function() {
 		var ports = status === 200 && data && Array.isArray(data.amavisPorts) ? data.amavisPorts.filter(function(p) {
 			return typeof p === "string" && /^[0-9]{1,5}$/.test(p);
 		}) : [];
-		this._info = { relays: relays, hosts: hosts, zrelays: zrelays, ports: ports.length ? ports : null, logout: logout };
+		var spam = status === 200 && data && data.spam && typeof data.spam === "object" ? data.spam : null;   // checked by spamLevels
+		this._info = { relays: relays, hosts: hosts, zrelays: zrelays, ports: ports.length ? ports : null, logout: logout, spam: spam };
 		var w = this._infoWait;
 		this._infoWait = [];
 		for (var i = 0; i < w.length; i++) {

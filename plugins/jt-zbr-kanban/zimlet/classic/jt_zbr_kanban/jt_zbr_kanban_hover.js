@@ -144,7 +144,7 @@ JtKb.prototype._hoverContent = function(hc, card) {
 	if (card.start || card.due) {
 		var dates = this._rangeText(card.start, card.due);
 		var label = card.status === "COMP" ? "" : this._dueLabel(ds);
-		var dv = JtKb.el("span");
+		var dv = JtKb.el("span", "JtKb-hvDates");
 		JtKb.add(dv, document.createTextNode((card.start ? card.start + " - " : "") + (card.due || "")));
 		if (label) {
 			JtKb.add(dv, JtKb.el("span", "JtKb-tag JtKb-dueTag JtKb-dueTag-" + ds.state, label));
