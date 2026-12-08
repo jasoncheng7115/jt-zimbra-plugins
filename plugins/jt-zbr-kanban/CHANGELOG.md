@@ -6,8 +6,8 @@
 
 - **Attachments from the side panel**: "Add attachment..." picks one or more files, or drop files on the Attachments
   section; each attachment has a remove button that asks first. The other fields and attachments of the task stay
-  as they are, and fields being edited keep what was typed. Files larger than the server's upload limit are refused
-  with a message.
+  as they are; with unsaved field changes the panel asks you to save or cancel them first, and the fields are locked
+  while an attachment is written. Files larger than the server's upload limit are refused with a message.
 - **Column width** (Settings): a fixed width in pixels (200 to 600, default 284), or "Fit to screen width", where the
   open columns share the width of the window (at least 180 pixels each, then the board scrolls sideways). Applies to
   the board and the Tags view; phones keep one column at a time.
