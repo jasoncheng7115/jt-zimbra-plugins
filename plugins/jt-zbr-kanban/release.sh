@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 V=$(cat VERSION)
-[[ "$V" =~ ^0\.[0-9]{1,2}\.[0-9]{1,2}(-dev)?$ ]] || { echo "bad VERSION $V" >&2; exit 1; }
+[[ "$V" =~ ^[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}(-dev)?$ ]] || { echo "bad VERSION $V" >&2; exit 1; }
 NUM=${V%-dev}
 
 [ -f zimlet/build.py ] || { echo "zimlet/build.py is missing: the zimlet build is not there yet, nothing to package" >&2; exit 1; }

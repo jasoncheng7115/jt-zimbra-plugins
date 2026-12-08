@@ -157,8 +157,9 @@ var JtKbExport = (function() {
 	/* ---------------- styles shared by both formats ---------------- */
 
 	// a style = { b: bold, i: italic, sz: font size, fc: font colour, bg: fill "RRGGBB", al: left|center|right,
-	//             wrap, bd: "thin" (grey all round) | "bottom", red: today outline (left + right red), num: "date" | "pct",
-	//             ind: tree depth 1..7 (left aligned; about 16 px per level like the Gantt: xlsx indent 2 per level, ods 12 pt) }
+	//             wrap, bd: "thin" (grey all round) | "bottom" | "gap" (white band above and below: Gantt bars stay apart),
+	//             wk: grey line on the left (week start in the Gantt day scale), num: "date" | "pct",
+	//             vt: top-aligned (else centred), ind: tree depth 1..7 (left aligned; about 16 px per level like the Gantt: xlsx indent 2 per level, ods 12 pt) }
 	function StyleSet() {
 		this.list = [];
 		this.index = {};
@@ -184,6 +185,17 @@ var JtKbExport = (function() {
 		return depth > 0 ? Math.min(depth, 7) : 0;
 	}
 
+	// column width (characters) that shows a header label next to the filter button; CJK characters count double
+	function labelWidth(t) {
+		var w = 0, i, c;
+		t = String(t || "");
+		for (i = 0; i < t.length; i++) {
+			c = t.charCodeAt(i);
+			w += c >= 0x1100 ? 2.1 : 1.15;
+		}
+		return Math.ceil(w + 5);
+	}
+
 	var STATE_FILL = { overdue: "8B1A1A", today: "D32F2F", tomorrow: "D6336C", week: "E8710A", later: "1A66C2", none: "9AA5B1",
 		comp: "B8C0C8" };
 
@@ -200,21 +212,25 @@ var JtKbExport = (function() {
 		var S = {
 			title: st.id({ b: 1, sz: 15, fc: accent }),
 			sub: st.id({ i: 1, fc: "5F6B76" }),
-			head: st.id({ b: 1, bg: mixHex(accent, 0.8), al: "center", bd: "thin" }),
+			head: st.id({ b: 1, bg: accent, fc: "FFFFFF", al: "center", bd: "thin" }),
 			group: st.id({ b: 1, bg: "E6E9ED", bd: "bottom" })
 		};
 		var cols = model.columns, list = { name: model.sheetList, cols: [], colStyles: [], rows: [], merges: [], freezeRow: 3, freezeCol: 0,
-			printTitleRows: 3, landscape: true, dataBar: null }, i, j, r, row, c, v;
+			printTitleRows: 3, landscape: true, dataBar: null, noGrid: true }, i, j, r, row, c, v;
 		var nc = cols.length;
-		for (j = 0; j < nc; j++) { list.cols.push(cols[j].width || 14); list.colStyles.push(null); }
+		for (j = 0; j < nc; j++) {
+			var cw = cols[j].key === "subject" ? Math.max(cols[j].width || 0, 56) : cols[j].width || 14;
+			list.cols.push(Math.max(cw, labelWidth(cols[j].label)));
+			list.colStyles.push(null);
+		}
 		list.rows.push({ height: 24, cells: [{ v: model.title, t: "s", s: S.title }] });
 		list.merges.push([0, 0, 0, nc - 1]);
 		list.rows.push({ cells: [{ v: model.subtitle || "", t: "s", s: S.sub }] });
 		list.merges.push([1, 0, 1, nc - 1]);
-		row = { height: 20, cells: [] };
+		row = { height: 22, cells: [] };
 		for (j = 0; j < nc; j++) { row.cells.push({ v: cols[j].label, t: "s", s: S.head }); }
 		list.rows.push(row);
-		var zebra = 0, pctCol = -1;
+		var zebra = 0;
 		for (i = 0; i < model.rows.length; i++) {
 			r = model.rows[i];
 			if (r.group !== undefined) {
@@ -238,21 +254,19 @@ var JtKbExport = (function() {
 					row.cells.push(v ? { v: v, t: "d", s: st.id(base) } : { t: "e", s: st.id(base) });
 				} else if (cols[j].type === "pct") {
 					base.num = "pct";
-					pctCol = j;
+					base.al = "right";
 					row.cells.push(v === null || v === undefined || v === "" ? { t: "e", s: st.id(base) } : { v: +v, t: "p", s: st.id(base) });
 				} else {
 					if (cols[j].type === "wrap") { base.wrap = 1; }
 					if (cols[j].type === "center") { base.al = "center"; }
 					if (cols[j].key === "subject" && indent(r.depth)) { base.al = "left"; base.ind = indent(r.depth); }
+					if (cols[j].key === "list") { base.fc = "6B7785"; }   // repeated on every row (for filters): kept quiet
 					row.cells.push({ v: v === null || v === undefined ? "" : String(v), t: "s", s: st.id(base) });
 				}
 			}
 			list.rows.push(row);
 		}
 		list.filter = { r1: 2, c1: 0, r2: Math.max(2, list.rows.length - 1), c2: nc - 1 };
-		if (pctCol >= 0 && list.rows.length > 3) {
-			list.dataBar = { col: pctCol, r1: 3, r2: list.rows.length - 1, color: accent };
-		}
 		var sheets = [list];
 
 		var g = model.gantt;
@@ -286,14 +300,24 @@ var JtKbExport = (function() {
 				}
 			}
 			var n = Math.max(1, tcols.length);
-			var gs = { name: model.sheetGantt, cols: [34], colStyles: [null], rows: [], merges: [], freezeRow: 4, freezeCol: 1,
-				printTitleRows: 4, landscape: true, dataBar: null, filter: null };
-			var weekendStyle = st.id({ bg: "EEF1F4" }), todayStyle = st.id({ red: 1 }), todayWeekend = st.id({ red: 1, bg: "EEF1F4" });
-			for (j = 0; j < n; j++) {
-				var tc = tcols[j];
-				gs.cols.push(unit === "day" ? 3.2 : unit === "week" ? 5.5 : 6.5);
+			var gs = { name: model.sheetGantt, cols: [46], colStyles: [null], rows: [], merges: [], freezeRow: 4, freezeCol: 1,
+				printTitleRows: 4, landscape: true, dataBar: null, filter: null, noGrid: true };
+			// the background of a timeline column: weekend grey, today pale red, a thin line where a week starts (day scale)
+			var TODAY_BG = "FCE4E4", WEEKEND_BG = "F0F2F5", todayCol = -1;
+			var colBg = function(tc) {
 				var isToday = today !== null && tc && today >= tc.a && today <= tc.b;
-				gs.colStyles.push(isToday ? (tc.weekend ? todayWeekend : todayStyle) : tc && tc.weekend ? weekendStyle : null);
+				return isToday ? TODAY_BG : tc && tc.weekend ? WEEKEND_BG : null;
+			};
+			var weekStart = function(tc) {
+				return unit === "day" && tc && new Date(tc.a * 86400000).getUTCDay() === 1;
+			};
+			for (j = 0; j < n; j++) {
+				var tc = tcols[j], cbg = colBg(tc), cst = {};
+				gs.cols.push(unit === "day" ? 3.4 : unit === "week" ? 5.8 : 6.8);
+				if (cbg) { cst.bg = cbg; }
+				if (weekStart(tc)) { cst.wk = 1; }
+				if (cbg === TODAY_BG) { todayCol = j; }
+				gs.colStyles.push(cbg || cst.wk ? st.id(cst) : null);
 			}
 			gs.rows.push({ height: 24, cells: [{ v: model.title + " - " + model.sheetGantt, t: "s", s: S.title }] });
 			gs.merges.push([0, 0, 0, Math.min(n, 30)]);
@@ -301,7 +325,8 @@ var JtKbExport = (function() {
 			gs.merges.push([1, 0, 1, Math.min(n, 30)]);
 			// two header rows: month (day / week scale) or year (month scale), then day / week / month
 			var mh = { cells: [{ v: g.nameLabel || "", t: "s", s: S.head }] }, dh = { cells: [{ t: "e", s: S.head }] };
-			var dayHead = st.id({ b: 1, bg: mixHex(accent, 0.8), al: "center", bd: "thin", sz: 8 });
+			var dayHead = st.id({ b: 1, bg: mixHex(accent, 0.85), al: "center", bd: "thin", sz: 8 });
+			var todayHead = st.id({ b: 1, bg: "D32F2F", fc: "FFFFFF", al: "center", bd: "thin", sz: 8 });
 			var curTop = null, startCol = 1;
 			for (j = 0; j < n; j++) {
 				if (tcols[j].topKey !== curTop) {
@@ -312,7 +337,7 @@ var JtKbExport = (function() {
 				} else {
 					mh.cells.push({ t: "e", s: S.head });
 				}
-				dh.cells.push({ v: tcols[j].label, t: "s", s: dayHead });
+				dh.cells.push({ v: tcols[j].label, t: "s", s: j === todayCol ? todayHead : dayHead });
 			}
 			if (n > startCol) { gs.merges.push([2, startCol, 2, n]); }
 			gs.merges.push([2, 0, 3, 0]);
@@ -329,18 +354,25 @@ var JtKbExport = (function() {
 					continue;
 				}
 				// the name is clipped to its cell (wrapped text in a fixed-height row), so it never runs over the bars
-				row = { height: 16, cells: [{ v: r.name, t: "s", s: st.id(indent(r.depth) ? { bd: "bottom", wrap: 1, al: "left", ind: indent(r.depth) } : { bd: "bottom", wrap: 1 }) }] };
+				// top-aligned: a long name shows its whole first line, the rest is clipped by the row
+				row = { height: 20, cells: [{ v: r.name, t: "s", s: st.id(indent(r.depth) ? { bd: "bottom", wrap: 1, vt: 1, al: "left", ind: indent(r.depth) } : { bd: "bottom", wrap: 1, vt: 1 }) }] };
 				var sd = dayNum(r.start), ed = dayNum(r.due), color = STATE_FILL[r.state] || STATE_FILL.none;
 				if (sd === null) { sd = ed; }
 				if (ed === null) { ed = sd; }
 				for (j = 0; j < n; j++) {
 					var a = tcols[j].a, b = tcols[j].b;
 					var hit = sd !== null && ed !== null && ed >= a && sd <= b;
+					var mk = color + "|" + (colBg(tcols[j]) || "") + "|" + (weekStart(tcols[j]) ? 1 : 0);
 					if (hit && r.milestone) {
-						if (mileStyles[color] === undefined) { mileStyles[color] = st.id({ fc: color, al: "center", b: 1 }); }
-						row.cells.push({ v: "\u25c6", t: "s", s: mileStyles[color] });
+						if (mileStyles[mk] === undefined) {
+							var ms = { fc: color, al: "center", b: 1 };
+							if (colBg(tcols[j])) { ms.bg = colBg(tcols[j]); }
+							if (weekStart(tcols[j])) { ms.wk = 1; }
+							mileStyles[mk] = st.id(ms);
+						}
+						row.cells.push({ v: "\u25c6", t: "s", s: mileStyles[mk] });
 					} else if (hit) {
-						if (barStyles[color] === undefined) { barStyles[color] = st.id({ bg: color }); }
+						if (barStyles[color] === undefined) { barStyles[color] = st.id({ bg: color, bd: "gap" }); }
 						row.cells.push({ t: "e", s: barStyles[color] });
 					} else {
 						row.cells.push(null);   // column style (weekend / today) shows
@@ -390,14 +422,15 @@ var JtKbExport = (function() {
 				fl = fillIdx[s.bg];
 			}
 			bd = 0;
-			k = (s.bd || "") + (s.red ? "red" : "");
+			k = (s.bd || "") + (s.wk ? "wk" : "");
 			if (k) {
 				if (borderIdx[k] === undefined) {
 					borderIdx[k] = borders.length;
-					var L = s.red ? '<left style="medium"><color rgb="FFD32F2F"/></left>' : (s.bd === "thin" ? '<left style="thin">' + GREY + "</left>" : "<left/>");
-					var R = s.red ? '<right style="medium"><color rgb="FFD32F2F"/></right>' : (s.bd === "thin" ? '<right style="thin">' + GREY + "</right>" : "<right/>");
-					var T = s.bd === "thin" ? '<top style="thin">' + GREY + "</top>" : "<top/>";
-					var B = s.bd ? '<bottom style="thin">' + GREY + "</bottom>" : "<bottom/>";
+					var WHITE = '<color rgb="FFFFFFFF"/>';
+					var L = s.bd === "thin" || s.wk ? '<left style="thin">' + GREY + "</left>" : "<left/>";
+					var R = s.bd === "thin" ? '<right style="thin">' + GREY + "</right>" : "<right/>";
+					var T = s.bd === "thin" ? '<top style="thin">' + GREY + "</top>" : s.bd === "gap" ? '<top style="thick">' + WHITE + "</top>" : "<top/>";
+					var B = s.bd === "gap" ? '<bottom style="thick">' + WHITE + "</bottom>" : s.bd ? '<bottom style="thin">' + GREY + "</bottom>" : "<bottom/>";
 					borders.push("<border>" + L + R + T + B + "<diagonal/></border>");
 				}
 				bd = borderIdx[k];
@@ -406,7 +439,7 @@ var JtKbExport = (function() {
 			xml = '<xf numFmtId="' + numId + '" fontId="' + fi + '" fillId="' + fl + '" borderId="' + bd + '" xfId="0"' +
 				(numId ? ' applyNumberFormat="1"' : "") + (fi ? ' applyFont="1"' : "") + (fl ? ' applyFill="1"' : "") + (bd ? ' applyBorder="1"' : "");
 			if (s.al || s.wrap) {
-				xml += ' applyAlignment="1"><alignment' + (s.al ? ' horizontal="' + s.al + '"' : "") + ' vertical="' + (s.wrap ? "top" : "center") + '"' +
+				xml += ' applyAlignment="1"><alignment' + (s.al ? ' horizontal="' + s.al + '"' : "") + ' vertical="' + (s.vt ? "top" : "center") + '"' +
 					(s.ind ? ' indent="' + (s.ind * 2) + '"' : "") + (s.wrap ? ' wrapText="1"' : "") + "/></xf>";
 			} else {
 				xml += ' applyAlignment="1"><alignment vertical="center"/></xf>';
@@ -431,7 +464,7 @@ var JtKbExport = (function() {
 			'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
 			'xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac">');
 		out.push('<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
-		out.push('<sheetViews><sheetView workbookViewId="0"' + (idx === 0 ? ' tabSelected="1"' : "") + ">");
+		out.push('<sheetViews><sheetView workbookViewId="0"' + (sh.noGrid ? ' showGridLines="0"' : "") + (idx === 0 ? ' tabSelected="1"' : "") + ">");
 		if (sh.freezeRow || sh.freezeCol) {
 			var tl = colName(sh.freezeCol) + (sh.freezeRow + 1);
 			out.push('<pane' + (sh.freezeCol ? ' xSplit="' + sh.freezeCol + '"' : "") + (sh.freezeRow ? ' ySplit="' + sh.freezeRow + '"' : "") +
@@ -548,10 +581,11 @@ var JtKbExport = (function() {
 			s = styles[i];
 			p = '<style:style style:name="ce' + i + '" style:family="table-cell" style:parent-style-name="Default"' +
 				(s.num === "date" ? ' style:data-style-name="NDate"' : s.num === "pct" ? ' style:data-style-name="NPct"' : "") + ">";
-			p += '<style:table-cell-properties style:vertical-align="' + (s.wrap ? "top" : "middle") + '"' + (s.wrap ? ' fo:wrap-option="wrap"' : "") +
+			p += '<style:table-cell-properties style:vertical-align="' + (s.vt ? "top" : "middle") + '"' + (s.wrap ? ' fo:wrap-option="wrap"' : "") +
 				(s.bg ? ' fo:background-color="#' + s.bg + '"' : "") +
-				(s.red ? ' fo:border-left="0.06cm solid #D32F2F" fo:border-right="0.06cm solid #D32F2F"' : "") +
-				(s.bd === "thin" ? ' fo:border="0.03pt solid #D3D9DF"' : s.bd === "bottom" ? ' fo:border-bottom="0.03pt solid #D3D9DF"' : "") + "/>";
+				(s.bd === "thin" ? ' fo:border="0.03pt solid #D3D9DF"' : s.bd === "bottom" ? ' fo:border-bottom="0.03pt solid #D3D9DF"' :
+					s.bd === "gap" ? ' fo:border-top="0.08cm solid #FFFFFF" fo:border-bottom="0.08cm solid #FFFFFF"' : "") +
+				(s.wk && s.bd !== "thin" ? ' fo:border-left="0.03pt solid #D3D9DF"' : "") + "/>";
 			if (s.al) {
 				p += '<style:paragraph-properties fo:text-align="' + (s.al === "center" ? "center" : s.al === "right" ? "end" : "start") + '"' +
 					(s.ind ? ' fo:margin-left="' + (s.ind * 12) + 'pt"' : "") + "/>";
@@ -678,6 +712,7 @@ var JtKbExport = (function() {
 		for (i = 0; i < sheets.length; i++) {
 			var s = sheets[i];
 			cfg += '<config:config-item-map-entry config:name="' + esc(sheetName(s.name, i)) + '">' +
+				(s.noGrid ? '<config:config-item config:name="ShowGrid" config:type="boolean">false</config:config-item>' : "") +
 				(s.freezeCol ? '<config:config-item config:name="HorizontalSplitMode" config:type="short">2</config:config-item>' +
 					'<config:config-item config:name="HorizontalSplitPosition" config:type="int">' + s.freezeCol + "</config:config-item>" +
 					'<config:config-item config:name="PositionRight" config:type="int">' + s.freezeCol + "</config:config-item>" : "") +

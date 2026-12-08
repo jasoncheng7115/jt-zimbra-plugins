@@ -55,6 +55,11 @@ JtKb.prototype._exportCells = function(card) {
 	};
 };
 
+/* the spreadsheet font of the language (i18n "exportFont"): a font name only, else Calibri */
+JtKb.exportFont = function(name) {
+	return /^[A-Za-z][A-Za-z0-9 \-]{0,40}$/.test(String(name || "")) ? String(name) : "Calibri";
+};
+
 /* groups and cards in the order of the current view: [{ group, depth, cards: [], depths: [] (Gantt: each task row's tree depth) }] */
 JtKb.prototype._exportGroups = function() {
 	var out = [], i, j, me = this;
@@ -172,7 +177,7 @@ JtKb.prototype._exportModel = function() {
 	}
 	return {
 		title: this._m("exportTitle"), subtitle: stamp + " \u00b7 " + this._exportSummary(),
-		sheetList: this._m("exportSheetList"), sheetGantt: this._m("exportSheetGantt"), accent: hex, font: "Calibri",
+		sheetList: this._m("exportSheetList"), sheetGantt: this._m("exportSheetGantt"), accent: hex, font: JtKb.exportFont(this._m("exportFont")),
 		columns: [
 			{ key: "list", label: this._m("list"), width: 24 }, { key: "subject", label: this._m("subject"), width: 42, type: "wrap" },
 			{ key: "location", label: this._m("location"), width: 18 }, { key: "priority", label: this._m("priority"), width: 10, type: "center" },

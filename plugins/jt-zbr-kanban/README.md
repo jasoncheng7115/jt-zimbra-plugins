@@ -1,4 +1,4 @@
-# jt-zbr-kanban v0.1.5
+# jt-zbr-kanban v1.0.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -17,7 +17,8 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 - **Board** (the **Kanban** tab): one column per task list (folder), in folder order. In **Settings** columns can be
   reordered and hidden, and each list (and the Done column) can be set to start expanded or collapsed; the arrow in a
   column header collapses or expands it for the current visit. Sub-lists are columns too (the tooltip shows their
-  path), and system lists such as Tasks show Zimbra's localized name.
+  path), and system lists such as Tasks show Zimbra's localized name. The column width is set in Settings: a fixed
+  width in pixels (200 to 600), or fit to the screen width (open columns share it).
   - Cards show the subject, a due label in words (3 days overdue, Today, Tomorrow, Wed 12/09, 12/25), priority,
     percent complete, location, a bell when a reminder is set, a paperclip when the task has attachments, the task's
     tags and the newest progress note. Pointing at a card (or giving it keyboard focus) shows the task's details in a
@@ -56,7 +57,9 @@ made in the native Tasks view, on a phone or by other tools show up on the board
   date, reminder, tags and notes. Changes stay in the panel until **Save**, which writes every changed field at once
   (a changed list moves the task); **Cancel** puts the fields back, and closing the panel with unsaved changes asks
   first. **Move to Trash** asks for confirmation inside the page. If the task was changed elsewhere in the meantime,
-  nothing is overwritten: the panel says so and loads the current version.
+  nothing is overwritten: the panel says so and loads the current version. **Attachments** can be added right in the
+  panel (**Add attachment...** or drop files on the Attachments section, several at once) or removed (asks first); the
+  rest of the task stays as it is. With unsaved field changes, the panel asks you to save or cancel them first.
 - **Progress log**: add a note from the side panel (saved at once) and it is put at the top of the task notes as
   `[YYYY-MM-DD HH:MM] text`, newest first, one line per entry. The first entry is separated from an existing
   description by a `---` line. The side panel shows the log as a timeline; the newest entry is shown on the card.
@@ -70,12 +73,12 @@ made in the native Tasks view, on a phone or by other tools show up on the board
   date is a diamond. Drag a bar to move it or drag its ends (handles work on short bars too) to change the start or
   due date (whole days); a change can be undone for 10 seconds. **Bar labels** hides the text beside the bars, and the
   task-name column can be resized by dragging its edge (double click resets it). Tasks without dates are listed as
-  "Unscheduled": drag on the timeline to give one a due date. Completed tasks are hidden unless **Show completed** is
+  "Unscheduled" (collapsible): drag on the timeline to give one a due date. Completed tasks are hidden unless **Show completed** is
   on.
 - **Export** (the **Export...** menu): what is shown (view, filters, search, tag filter, Gantt period and grouping) as
   Excel (.xlsx), OpenDocument (.ods) or CSV, built in the browser: a title row with the filters, frozen header,
   autofilter, real date cells, and for the Gantt chart a sheet with a date header, weekend shading, the today column
-  and colored bars. Text is written as text, never as a formula.
+  tinted, separate colored bars and the tree indent. Text is written as text, never as a formula.
 - **Stays current**: while the board is open and in use, changes made elsewhere (another window, a phone, a CalDAV
   client) show up within about half a minute (Modern web client: within a minute); **Refresh** in the toolbar or
   Zimbra's own refresh button (top right, Classic web client) reloads at once.
@@ -109,6 +112,14 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 ![Tags view: one column per tag; dragging a card changes its tags](docs/screenshots/tags-en.png)
 
+**The exported spreadsheet: the task list sheet**
+
+![The exported spreadsheet: the task list sheet](docs/screenshots/export-list-en.png)
+
+**The exported spreadsheet: the Gantt chart sheet**
+
+![The exported spreadsheet: the Gantt chart sheet](docs/screenshots/export-gantt-en.png)
+
 ### Modern web client
 
 **The Kanban tab under Integrations**
@@ -123,9 +134,9 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 ![Gantt chart](docs/screenshots/modern-gantt-en.png)
 
-**On a phone: one column at a time, column tabs**
+**On a phone: the board (one column at a time, column tabs), the side panel, the Gantt chart**
 
-![On a phone: one column at a time, column tabs](docs/screenshots/modern-phone-en.png)
+![On a phone: the board (one column at a time, column tabs), the side panel, the Gantt chart](docs/screenshots/modern-phone-en.png)
 
 ## How it works
 
@@ -151,7 +162,7 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v0.1.5/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.0.1/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # try it with one account first
 bash jt-zbr-kanban-install.sh --cos default                  # then enable it for a COS
 ```

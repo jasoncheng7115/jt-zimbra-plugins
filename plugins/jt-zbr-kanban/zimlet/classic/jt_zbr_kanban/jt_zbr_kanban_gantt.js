@@ -164,9 +164,12 @@ JtKb.prototype._renderGantt = function() {
 	}
 	if (unscheduled.length) {
 		any = true;
+		// collapsible in every grouping; its key cannot clash with a list id or "owner:<zid>"
+		var unColl = JtKb.indexOf(prefs.ganttCollapsed, JtKb.G_UNSCHEDULED) >= 0;
 		this._gGroupRow(bodyEl, this._m("ganttUnscheduled"), unscheduled.length,
-			this._prefs.dragEnabled !== false ? this._m("ganttUnscheduledHint") : null);
-		for (i = 0; i < unscheduled.length; i++) {
+			this._prefs.dragEnabled !== false ? this._m("ganttUnscheduledHint") : null,
+			{ key: JtKb.G_UNSCHEDULED, collapsed: unColl });
+		for (i = 0; !unColl && i < unscheduled.length; i++) {
 			this._gTaskRow(bodyEl, unscheduled[i]);
 		}
 	}
@@ -390,6 +393,8 @@ JtKb.prototype._groupName = function(grp, mode) {
 	}
 	return "";
 };
+
+JtKb.G_UNSCHEDULED = "~none";   // prefs.ganttCollapsed key of the "no dates" group
 
 JtKb.prototype._gGroupRow = function(parent, name, count, hint, opt) {
 	opt = opt || {};

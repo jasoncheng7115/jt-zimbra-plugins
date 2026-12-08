@@ -855,8 +855,11 @@ var JtKanban = (function () {
             if (!isArray(parts)) { parts = [parts]; }
             for (i = 0; i < parts.length; i++) {
                 p = parts[i];
-                if (p.part && !p.body && (p.cd === "attachment" || p.filename || p.ci)) { out.push(p); }
-                walk(p.mp);
+                if (p.part && !p.body && (p.cd === "attachment" || p.filename || p.ci)) {
+                    out.push(p);   // its own parts (an attached message's files) travel inside it
+                } else {
+                    walk(p.mp);
+                }
             }
         }
         walk(msg && msg.mp);
@@ -1033,10 +1036,18 @@ var JtKanban = (function () {
         return { comp: c, su: c.name || "", notes: curNotes || { plain: "", html: null } };
     }
 
-    function buildModify(msg, comp, su, ms, rev, notes) {
+    // att (optional): { aids: [upload ids to add], remove: [part numbers to leave out] }; every other part is kept
+    function buildModify(msg, comp, su, ms, rev, notes, att) {
         var parts = attachParts(msg), m = { su: su, inv: { comp: [comp] }, mp: bodyMp(notes) }, i, mp = [];
-        for (i = 0; i < parts.length; i++) { mp.push({ mid: String(msg.id), part: parts[i].part }); }
+        var drop = (att && att.remove) || [];
+        for (i = 0; i < parts.length; i++) {
+            if (!inList(drop, String(parts[i].part))) { mp.push({ mid: String(msg.id), part: parts[i].part }); }
+        }
         if (mp.length) { m.attach = { mp: mp }; }
+        if (att && att.aids && att.aids.length) {
+            m.attach = m.attach || {};
+            m.attach.aid = att.aids.join(",");
+        }
         return { _jsns: NS_MAIL, id: String(msg.id), comp: "0", ms: ms, rev: rev, m: m };
     }
 
@@ -1403,7 +1414,7 @@ var JtKanban = (function () {
         }
         r = applyChanges(compOf(msg), changes, this._tz(), cur);
         if (r.err) { cb(r.err); return; }
-        body = buildModify(msg, r.comp, r.su, ver.ms, ver.rev, r.notes);
+        body = buildModify(msg, r.comp, r.su, ver.ms, ver.rev, r.notes, changes && changes._attach);
         this._call("ModifyTaskRequest", body, function (err, resp) {
             if (err) { cb(err); return; }
             self._getMsg((resp && resp.invId) || msg.id, function (e2, m2) {
@@ -1516,6 +1527,46 @@ var JtKanban = (function () {
     };
 
     /*
+     * addAttachments(card, aids, cb) -> cb(err, newCard): files uploaded to /service/upload (their upload ids) are
+     *   added to the task; its other fields and attachments stay as the server has them (re-read first, like
+     *   addProgress).
+     * removeAttachment(card, att, cb) -> cb(err, newCard): att = { part, name, size } from getDetail. When that part
+     *   is not the same file any more (the task changed meanwhile) or is an inline image of the notes, nothing is
+     *   removed: mail.INVITE_OUT_OF_DATE.
+     */
+    var AID_RE = /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,199}$/;
+    Api.prototype.addAttachments = function (card, aids, cb) {
+        var self = this, i;
+        if (!aids || !aids.length) { cb(perr("kanban.EMPTY", "nothing uploaded")); return; }
+        for (i = 0; i < aids.length; i++) {
+            if (typeof aids[i] !== "string" || !AID_RE.test(aids[i])) { cb(perr("kanban.BAD_UPLOAD", "bad upload id")); return; }
+        }
+        this._getMsg(card.invId, function (err, msg) {
+            if (err) { cb(err); return; }
+            self._modify(card, msg, { _attach: { aids: aids.slice(0) } }, msg, cb);
+        });
+    };
+
+    Api.prototype.removeAttachment = function (card, att, cb) {
+        var self = this;
+        if (!att || att.part == null) { cb(perr("kanban.EMPTY", "no attachment")); return; }
+        this._getMsg(card.invId, function (err, msg) {
+            var parts, i, hit = null;
+            if (err) { cb(err); return; }
+            parts = attachParts(msg);
+            for (i = 0; i < parts.length; i++) {
+                if (String(parts[i].part) === String(att.part)) { hit = parts[i]; }
+            }
+            // the same file as shown: name, and size when the caller knows it; inline images of the notes stay
+            if (!hit || hit.ci || String(hit.filename || "") !== String(att.name || "") ||
+                    (att.size != null && +(hit.s || 0) !== +att.size)) {
+                cb(perr("mail.INVITE_OUT_OF_DATE", "attachment changed")); return;
+            }
+            self._modify(card, msg, { _attach: { remove: [String(att.part)] } }, msg, cb);
+        });
+    };
+
+    /*
      * getDetail(card, cb) -> cb(err, { card, notesPlain, notesHtml, notesTruncated, attachments: [{ part, name, size, url, type }],
      *                                  alarm: { date, time } | { relative, minutes, before, related } | null })
      *   Notes longer than 256 K characters are cut and notesTruncated is true: show them read-only, because
@@ -1531,7 +1582,7 @@ var JtKanban = (function () {
             notes = notesOf(msg);
             parts = attachParts(msg);
             for (i = 0; i < parts.length; i++) {
-                att.push({ part: parts[i].part, name: parts[i].filename || "", size: parts[i].s || 0, type: parts[i].ct || "",
+                att.push({ part: parts[i].part, name: parts[i].filename || "", size: parts[i].s || 0, type: parts[i].ct || "", inline: !!parts[i].ci,
                            url: "/service/home/~/?auth=co&id=" + encodeURIComponent(String(msg.id)) + "&part=" + encodeURIComponent(parts[i].part) });
             }
             cb(null, { card: self._cardFromMsg(msg, card), notesPlain: notes.plain.substring(0, NOTES_PARSE_MAX),

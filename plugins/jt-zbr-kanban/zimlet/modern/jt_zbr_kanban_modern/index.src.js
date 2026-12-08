@@ -570,6 +570,10 @@ __CLASSIC__
 	};
 
 	// phones: every column fills the screen, so none is collapsed and there is no collapse button
+	// attachment uploads (/service/upload) carry the Modern client's current CSRF token
+	proto._csrfToken = function () {
+		return csrf();
+	};
 	proto._isCollapsed = function () {
 		return this._narrow ? false : classic.isCollapsed.apply(this, arguments);
 	};

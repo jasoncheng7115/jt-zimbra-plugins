@@ -32,6 +32,9 @@ JtKb.SOURCE_URL = "https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main
 JtKb.REFRESH_DELAY_MS = 1000;   // change notifications are merged for this long before reloading
 JtKb.NOOP_MS = 30000;           // while the tab is shown: ask the server for pending notifications this often
 JtKb.PREF_KEY = "prefs";
+JtKb.COL_W_MIN = 200;
+JtKb.COL_W_MAX = 600;
+JtKb.COL_W_DEFAULT = 284;
 JtKb.DONE_ID = "done";
 JtKb.DEFAULT_PREFS = {
 	order: [], hidden: [], enterStatus: {}, doneDays: 14, doneCollapsed: false,
@@ -44,9 +47,11 @@ JtKb.DEFAULT_PREFS = {
 	ganttLabels: true,       // text (subject + dates) to the right of Gantt bars / diamonds
 	ganttNameWidth: 0,       // Gantt task-name column width in px (0 = default)
 	view: "board",           // last view: board | gantt | tags
+	colWidthMode: "fixed",   // board / Tags view column width: fixed (colWidth px) | fit (share the screen width)
+	colWidth: 284,           // px, JtKb.COL_W_MIN..JtKb.COL_W_MAX
 	progressStyle: "barNumber",  // percent complete on cards / Gantt: barNumber | bar | color | none
 	ganttTree: true,    // Gantt "group by list": nested lists as a tree (false = flat)
-	ganttCollapsed: [], // collapsed Gantt tree groups (list ids, "owner:<zid>")
+	ganttCollapsed: [], // collapsed Gantt groups (list ids, "owner:<zid>", "~none" = no dates)
 	ganttRange: { preset: "current" }   // Gantt period: { preset: current|week|nextWeek|month|nextMonth|quarter|nextQuarter|year|all } or { from, to }
 };
 JtKb.PROGRESS_STYLES = ["barNumber", "bar", "color", "none"];
@@ -588,6 +593,8 @@ JtKb.prototype._loadPrefs = function() {
 	if (JtKb.indexOf(JtKb.PROGRESS_STYLES, p.progressStyle) < 0) { p.progressStyle = "barNumber"; }
 	if (!p.enterStatus || typeof p.enterStatus !== "object") { p.enterStatus = {}; }
 	p.doneDays = Math.max(1, Math.min(365, parseInt(p.doneDays, 10) || 14));
+	if (p.colWidthMode !== "fit") { p.colWidthMode = "fixed"; }
+	p.colWidth = Math.max(JtKb.COL_W_MIN, Math.min(JtKb.COL_W_MAX, parseInt(p.colWidth, 10) || JtKb.COL_W_DEFAULT));
 	if (JtKb.indexOf(["day", "week", "month"], p.ganttScale) < 0) { p.ganttScale = "week"; }
 	if (JtKb.indexOf(["list", "priority", "none"], p.ganttGroup) < 0) { p.ganttGroup = "list"; }
 	p.dragEnabled = p.dragEnabled !== false;
@@ -709,6 +716,20 @@ JtKb.prototype._applyTheme = function(theme) {
 	JtKb.toggleClass(this._root, "JtKb-dark", dark);
 	JtKb.toggleClass(this._bar, "JtKb-dark", dark);
 	this._applyAccent(dark);
+};
+
+/* column width of the board and the Tags view (Settings): a fixed width in px, or all columns share the screen width */
+JtKb.prototype._applyColWidth = function() {
+	var fit = this._prefs.colWidthMode === "fit", els = [this._boardEl, this._tagsEl];
+	var w = Math.max(JtKb.COL_W_MIN, Math.min(JtKb.COL_W_MAX, parseInt(this._prefs.colWidth, 10) || JtKb.COL_W_DEFAULT));
+	for (var i = 0; i < els.length; i++) {
+		if (els[i]) {
+			JtKb.toggleClass(els[i], "JtKb-fit", fit);
+			if (els[i].style.setProperty) {
+				els[i].style.setProperty("--kb-colw", w + "px");
+			}
+		}
+	}
 };
 
 /* ---------- page ---------- */
@@ -962,6 +983,7 @@ JtKb.prototype._renderView = function() {
 		}
 	}
 	this._hideHover();
+	this._applyColWidth();
 	if (this._view === "gantt") {
 		this._renderGantt();
 	} else if (this._view === "tags") {

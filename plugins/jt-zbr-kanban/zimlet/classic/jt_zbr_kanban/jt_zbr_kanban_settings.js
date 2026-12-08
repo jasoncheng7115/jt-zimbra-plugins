@@ -228,6 +228,33 @@ JtKb.prototype._openSettings = function() {
 		po.value = JtKb.PROGRESS_STYLES[i];
 	}
 	psel.value = work.progressStyle || "barNumber";
+	var cw = JtKb.add(dlg, JtKb.el("label", "JtKb-setDays JtKb-setColW"));
+	JtKb.add(cw, JtKb.el("span", null, this._m("colWidth")));
+	var cwMode = JtKb.add(cw, document.createElement("select"));
+	cwMode.className = "JtKb-setColWMode";
+	var cwModes = ["fixed", "fit"];
+	for (i = 0; i < cwModes.length; i++) {
+		var co = JtKb.add(cwMode, JtKb.el("option", null, this._m("colWidth_" + cwModes[i])));
+		co.value = cwModes[i];
+	}
+	cwMode.value = work.colWidthMode === "fit" ? "fit" : "fixed";
+	var cwPx = JtKb.add(cw, document.createElement("input"));
+	cwPx.type = "number";
+	cwPx.min = String(JtKb.COL_W_MIN);
+	cwPx.max = String(JtKb.COL_W_MAX);
+	cwPx.step = "10";
+	cwPx.className = "JtKb-setColWPx";
+	cwPx.value = String(work.colWidth || JtKb.COL_W_DEFAULT);
+	cwPx.setAttribute("aria-label", this._m("colWidth") + " (" + this._m("colWidthPx") + ")");
+	var cwHint = JtKb.add(cw, JtKb.el("span", "JtKb-hint"));
+	var cwSync = function() {
+		var fit = cwMode.value === "fit";
+		cwPx.disabled = fit;
+		cwPx.style.display = fit ? "none" : "";
+		JtKb.setText(cwHint, me._m(fit ? "colWidthFitHint" : "colWidthPx"));
+	};
+	cwMode.onchange = cwSync;
+	cwSync();
 	var dd = JtKb.add(dlg, JtKb.el("label", "JtKb-setDays"));
 	JtKb.add(dd, JtKb.el("span", null, this._m("setDoneDays")));
 	var days = JtKb.add(dd, document.createElement("input"));
@@ -250,6 +277,9 @@ JtKb.prototype._openSettings = function() {
 		work.doneHidden = false;
 		days.value = "14";
 		psel.value = "barNumber";
+		cwMode.value = "fixed";
+		cwPx.value = String(JtKb.COL_W_DEFAULT);
+		cwSync();
 		order = JtKanban.orderColumns(all, { order: [], hidden: [] });
 		order.push(doneRow);
 		renderRows();
@@ -265,8 +295,18 @@ JtKb.prototype._openSettings = function() {
 			days.focus();
 			return;
 		}
+		var w = parseInt(cwPx.value, 10);
+		if (cwMode.value !== "fit" && !(w >= JtKb.COL_W_MIN && w <= JtKb.COL_W_MAX)) {
+			JtKb.setText(err, me._m("colWidthErr"));
+			cwPx.focus();
+			return;
+		}
 		work.doneDays = n;
 		work.progressStyle = psel.value;
+		work.colWidthMode = cwMode.value === "fit" ? "fit" : "fixed";
+		if (w >= JtKb.COL_W_MIN && w <= JtKb.COL_W_MAX) {
+			work.colWidth = w;
+		}
 		work.tagOrder = [];
 		for (var t = 0; t < tagOrder.length; t++) {
 			work.tagOrder.push(String(tagOrder[t].id));

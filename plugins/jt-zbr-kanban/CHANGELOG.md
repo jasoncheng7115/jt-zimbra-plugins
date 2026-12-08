@@ -2,6 +2,26 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.1
+
+- **Attachments from the side panel**: "Add attachment..." picks one or more files, or drop files on the Attachments
+  section; each attachment has a remove button that asks first. The other fields and attachments of the task stay
+  as they are, and fields being edited keep what was typed. Files larger than the server's upload limit are refused
+  with a message.
+- **Column width** (Settings): a fixed width in pixels (200 to 600, default 284), or "Fit to screen width", where the
+  open columns share the width of the window (at least 180 pixels each, then the board scrolls sideways). Applies to
+  the board and the Tags view; phones keep one column at a time.
+- **Gantt chart**: the "Unscheduled" group can be collapsed like the other groups (remembered).
+- **Exported spreadsheets look cleaner**: header row in the accent colour, columns wide enough for their header next to
+  the filter button, a wider subject column, no gridlines (thin row lines only), the list name repeated on each row in
+  grey, no percent data bar (0% showed a stub). Gantt sheet: bars with a white gap between rows instead of one block,
+  the today column tinted with its date in red instead of two red lines, a thin line at each week start, a wider name
+  column. The font follows the language (Microsoft JhengHei, Meiryo, Calibri).
+- **Hover card stands out** from the cards around it: accent frame, a soft halo, a deeper shadow and a tinted title;
+  the card it belongs to is outlined while it shows.
+- Screenshots: the exported sheets, and three phone screens in one picture.
+- No mailboxd restart needed.
+
 ## 0.1.5
 
 - **Export** is now a toolbar button with a popup menu, like the tag picker (arrow keys, Enter, Esc), instead of the

@@ -192,9 +192,12 @@ JtKb.prototype._openPanel = function(card) {
 	p.notesHint = JtKb.add(desc, JtKb.el("div", "JtKb-hint"));
 
 	// attachments
-	var att = JtKb.add(body, JtKb.el("div", "JtKb-pSection"));
-	JtKb.add(att, JtKb.el("h3", null, this._m("attachments")));
+	var att = p.attSection = JtKb.add(body, JtKb.el("div", "JtKb-pSection JtKb-attSection"));
+	var ah = JtKb.add(att, JtKb.el("h3", null, this._m("attachments")));
 	p.attEl = JtKb.add(att, JtKb.el("ul", "JtKb-attList"));
+	if (!p.readOnly) {
+		this._pAttachUi(att, ah);
+	}
 
 	// footer: Save / Cancel, result message, delete (asks inside the panel)
 	var foot = p.foot = JtKb.add(el, JtKb.el("div", "JtKb-pFoot"));
@@ -406,8 +409,14 @@ JtKb.prototype._pRenderNotes = function() {
 };
 
 JtKb.prototype._pRenderAttachments = function() {
-	var p = this._panel, list = (p.detail && p.detail.attachments) || [];
+	var p = this._panel, list = (p.detail && p.detail.attachments) || [], me = this;
+	p.attGen = (p.attGen || 0) + 1;   // a remove confirmed on an older list is not carried out
 	JtKb.clear(p.attEl);
+	var rm = function(a, li) {
+		return function() {
+			me._pConfirmRemoveAttach(a, li);
+		};
+	};
 	for (var i = 0; i < list.length; i++) {
 		var a = list[i], li = JtKb.add(p.attEl, JtKb.el("li"));
 		var url = String(a.url || "");
@@ -426,16 +435,369 @@ JtKb.prototype._pRenderAttachments = function() {
 		if (a.size) {
 			JtKb.add(li, JtKb.el("span", "JtKb-attSize", JtKb.fmtSize(a.size)));
 		}
+		if (!p.readOnly && !a.inline) {
+			var x = this._button(li, "\u00d7", "JtKb-attRemove", null, rm(a, li));
+			x.title = this._m("attachRemove");
+			x.setAttribute("aria-label", this._m("attachRemove") + ": " + (a.name || a.part));
+		}
 	}
 	if (!list.length) {
 		JtKb.add(p.attEl, JtKb.el("li", "JtKb-hint", this._m("attachNone")));
 	}
 };
 
+/* ---------- attachments: add (file picker or drop), remove ---------- */
+
+/* "Add attachment..." in the section header, a hidden file input, a drop target and a status line */
+JtKb.prototype._pAttachUi = function(section, head) {
+	var me = this, p = this._panel;
+	var input = p.attInput = JtKb.add(section, document.createElement("input"));
+	input.type = "file";
+	input.multiple = true;
+	input.className = "JtKb-attInput";
+	input.tabIndex = -1;
+	input.setAttribute("aria-hidden", "true");
+	input.onchange = function() {
+		var files = [], i;
+		for (i = 0; input.files && i < input.files.length; i++) {
+			files.push(input.files[i]);
+		}
+		input.value = "";
+		me._pAddAttachments(files);
+	};
+	p.attAddBtn = this._button(head, this._m("attachAdd"), "JtKb-linkBtn JtKb-attAdd", null, function() {
+		input.click();
+	});
+	p.attMsg = JtKb.add(section, JtKb.el("div", "JtKb-hint JtKb-attMsg", this._m("attachDrop")));
+	p.attMsg.setAttribute("role", "status");
+	var hasFiles = function(ev) {
+		var t = ev.dataTransfer && ev.dataTransfer.types;
+		if (!t) {
+			return false;
+		}
+		for (var i = 0; i < t.length; i++) {
+			if (t[i] === "Files") {
+				return true;
+			}
+		}
+		return false;
+	};
+	section.ondragover = function(ev) {
+		ev = ev || window.event;
+		if (!hasFiles(ev)) {
+			return true;
+		}
+		ev.dataTransfer.dropEffect = "copy";
+		JtKb.toggleClass(section, "JtKb-attOver", true);
+		if (ev.preventDefault) {
+			ev.preventDefault();
+		}
+		return false;
+	};
+	section.ondragleave = function(ev) {
+		ev = ev || window.event;
+		if (!ev.relatedTarget || !section.contains(ev.relatedTarget)) {
+			JtKb.toggleClass(section, "JtKb-attOver", false);
+		}
+	};
+	section.ondrop = function(ev) {
+		ev = ev || window.event;
+		JtKb.toggleClass(section, "JtKb-attOver", false);
+		if (!hasFiles(ev)) {
+			return true;
+		}
+		if (ev.preventDefault) {
+			ev.preventDefault();
+		}
+		var files = [], f = ev.dataTransfer.files;
+		for (var i = 0; f && i < f.length; i++) {
+			files.push(f[i]);
+		}
+		me._pAddAttachments(files);
+		return false;
+	};
+};
+
+JtKb.prototype._pAttMsg = function(text, error) {
+	var p = this._panel;
+	if (p && p.attMsg) {
+		JtKb.setText(p.attMsg, text || this._m("attachDrop"));
+		JtKb.toggleClass(p.attMsg, "JtKb-fieldErr", !!error);
+	}
+};
+
+/* CSRF token for /service/upload (Modern overrides this) */
+JtKb.prototype._csrfToken = function() {
+	var t = null;
+	try {
+		t = window.appCtxt && window.ZmSetting && appCtxt.get(ZmSetting.CSRF_TOKEN);
+	} catch (e) {
+		t = null;
+	}
+	return t || window.csrfToken || "";
+};
+
+/* the server's answer to /service/upload?fmt=raw,extended: "200,'null',[{"aid":"...","filename":"...",...}]" */
+JtKb.parseUpload = function(txt) {
+	var m = /^\s*(\d{3})\s*,\s*'[^']*'\s*(?:,([\s\S]*))?$/.exec(String(txt || ""));
+	if (!m) {
+		return { status: 0, aid: null };
+	}
+	var list = null;
+	if (m[2]) {
+		try {
+			list = JSON.parse(m[2]);
+		} catch (e) {
+			list = null;
+		}
+	}
+	var a = list && list.length ? list[0] : null;
+	return { status: +m[1], aid: a && typeof a.aid === "string" ? a.aid : null };
+};
+
+/* file name for the upload's Content-Disposition: printable ASCII as is, everything else as &#N; per UTF-16 unit
+   (the server turns each one back into a char, so a surrogate pair stays a pair); quotes and backslashes too */
+JtKb.uploadName = function(name) {
+	var s = String(name || "file"), out = "", i, c, n = Math.min(s.length, 255);
+	if (n < s.length && s.charCodeAt(n - 1) >= 0xd800 && s.charCodeAt(n - 1) <= 0xdbff) {
+		n--;   // never cut a pair in half
+	}
+	for (i = 0; i < n; i++) {
+		c = s.charCodeAt(i);
+		out += c >= 32 && c < 127 && c !== 34 && c !== 92 && c !== 38 && c !== 59 ? s.charAt(i) : "&#" + c + ";";
+	}
+	return out;
+};
+
+JtKb.UPLOAD_TIMEOUT_MS = 300000;
+
+/* upload one file: cb(err, aid) */
+JtKb.prototype._uploadFile = function(file, cb) {
+	var xhr, done = false;
+	var finish = function(err, aid) {
+		if (!done) {
+			done = true;
+			cb(err, aid);
+		}
+	};
+	try {
+		xhr = new XMLHttpRequest();
+		xhr.open("POST", "/service/upload?fmt=raw,extended", true);
+		xhr.timeout = JtKb.UPLOAD_TIMEOUT_MS;
+		xhr.ontimeout = function() {
+			finish({ code: "kanban.UPLOAD", message: "timeout" });
+		};
+		xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+		xhr.setRequestHeader("Content-Disposition", "attachment; filename=\"" + JtKb.uploadName(file.name) + "\"");
+		var tok = this._csrfToken();
+		if (tok) {
+			xhr.setRequestHeader("X-Zimbra-Csrf-Token", tok);
+		}
+		xhr.onreadystatechange = function() {
+			if (xhr.readyState !== 4) {
+				return;
+			}
+			var r = JtKb.parseUpload(xhr.responseText);
+			if (xhr.status === 200 && r.status === 200 && r.aid) {
+				finish(null, r.aid);
+			} else if (xhr.status === 413 || r.status === 413) {
+				finish({ code: "kanban.TOO_LARGE", message: "upload too large" });
+			} else if (xhr.status === 0) {
+				finish({ code: "kanban.NETWORK", message: "network" });
+			} else {
+				finish({ code: "kanban.UPLOAD", message: "HTTP " + xhr.status + " / " + r.status });
+			}
+		};
+		xhr.send(file);
+	} catch (e) {
+		finish({ code: "kanban.UPLOAD", message: String(e && e.message || e) });
+	}
+};
+
+/* attachments are written against the latest version of the task, so unsaved field edits (whose conflict check
+   needs the version they started from) must be saved or cancelled first */
+JtKb.prototype._pAttachBlocked = function() {
+	var p = this._panel;
+	if (!this._isEmpty(p.pending) || p.notesEditing) {
+		this._pAttMsg(this._m("attachSaveFirst"), true);
+		return true;
+	}
+	if (p.busy) {
+		this._pAttMsg(this._m("attachBusy"), true);
+		return true;
+	}
+	return false;
+};
+
+/* fields locked while an attachment is uploaded and written: an edit made meanwhile would be checked against the
+   version after the attachment write, so a change by someone else in between could be overwritten unnoticed */
+JtKb.prototype._pAttachLock = function(on) {
+	var p = this._panel;
+	if (!p) {
+		return;
+	}
+	p.attaching = !!on;
+	this._pSetEnabled(!on && !p.readOnly);
+	if (p.notesEditBtn) {
+		p.notesEditBtn.disabled = !!on;
+	}
+	if (p.attAddBtn) {
+		p.attAddBtn.disabled = !!on;
+	}
+	JtKb.toggleClass(p.body, "JtKb-attaching", !!on);
+};
+
+/* an attachment write failed: conflicts and lost rights reload the panel like a failed Save */
+JtKb.prototype._pAttachError = function(err) {
+	var code = err && err.code;
+	if (code === "mail.INVITE_OUT_OF_DATE" || code === "service.PERM_DENIED" || code === "mail.NO_SUCH_ITEM") {
+		this._pSaveError(err, {});
+	}
+};
+
+/* upload the files one after another, then add them to the task in one write */
+JtKb.prototype._pAddAttachments = function(files) {
+	var me = this, p = this._panel;
+	if (!p || p.readOnly || !files || !files.length || this._pAttachBlocked()) {
+		return;
+	}
+	this._pRun(function(done0) {
+		var aids = [], i = 0;
+		me._pAttachLock(true);
+		var done = function() {
+			if (me._panel === p) {
+				me._pAttachLock(false);
+			}
+			done0();
+		};
+		var fail = function(err, name) {
+			var code = err && err.code;
+			me._pAttMsg(code === "kanban.TOO_LARGE" ? me._f("errUploadTooLarge", [name]) :
+				code === "kanban.UPLOAD" || code === "kanban.NETWORK" ? me._f("errUpload", [name]) : me._errText(err), true);
+			done();
+		};
+		var next = function() {
+			if (me._panel !== p) {
+				done();
+				return;
+			}
+			if (i < files.length) {
+				var f = files[i++];
+				me._pAttMsg(me._f("attachUploading", [f.name, i, files.length]));
+				me._uploadFile(f, function(err, aid) {
+					if (err) {
+						fail(err, f.name);
+						return;
+					}
+					aids.push(aid);
+					next();
+				});
+				return;
+			}
+			me._pState("saving");
+			me._getApi().addAttachments(p.card, aids, function(err, newCard) {
+				if (me._panel !== p) {
+					done();
+					return;
+				}
+				if (err) {
+					me._pState(me._isEmpty(p.pending) ? "clean" : "dirty");
+					fail(err, "");
+					me._pAttachError(err);
+					return;
+				}
+				me._pAttMsg(me._f("attachAdded", [files.length]));
+				me._pAfterAttach(newCard, done);
+			});
+		};
+		next();
+	});
+};
+
+/* after an attachment write (fields were locked, nothing pending): the whole task again, as on the server now */
+JtKb.prototype._pAfterAttach = function(newCard, done) {
+	var me = this, p = this._panel;
+	if (newCard) {
+		this._pSaved(newCard, null);
+	}
+	this._getApi().getDetail(p.card, function(e2, d) {
+		if (!e2 && d && me._panel === p) {
+			p.detail = d;
+			if (d.card && me._isEmpty(p.pending) && !p.notesEditing) {
+				p.card = d.card;
+				me._replaceCard(d.card);
+				me._pFill(p.card);
+				me._pRenderTags();
+				me._pRenderNotes();
+			}
+			me._pRenderAttachments();
+		}
+		done();
+	});
+};
+
+/* remove: asks inside the attachment row first */
+JtKb.prototype._pConfirmRemoveAttach = function(a, li) {
+	var me = this, p = this._panel;
+	if (!p || p.readOnly || li.querySelector(".JtKb-confirm") || this._pAttachBlocked()) {
+		return;
+	}
+	var gen = p.attGen;
+	var box = JtKb.add(li, JtKb.el("div", "JtKb-confirm JtKb-attConfirm"));
+	box.setAttribute("role", "alertdialog");
+	JtKb.add(box, JtKb.el("span", "JtKb-confirmText", this._f("attachRemoveConfirm", [a.name || a.part])));
+	var yes = this._button(box, this._m("attachRemoveYes"), "JtKb-btn JtKb-danger JtKb-attRemoveYes", null, function() {
+		yes.disabled = true;
+		if (me._pAttachBlocked()) {
+			yes.disabled = false;
+			return;
+		}
+		me._pRun(function(done0) {
+			if (me._panel !== p || p.attGen !== gen) {   // the list changed since this was asked: ask again
+				done0();
+				return;
+			}
+			me._pAttachLock(true);
+			var done = function() {
+				if (me._panel === p) {
+					me._pAttachLock(false);
+				}
+				done0();
+			};
+			me._pState("saving");
+			me._getApi().removeAttachment(p.card, { part: a.part, name: a.name, size: a.size }, function(err, newCard) {
+				if (me._panel !== p) {
+					done();
+					return;
+				}
+				if (err) {
+					me._pState(me._isEmpty(p.pending) ? "clean" : "dirty");
+					me._pAttMsg(me._errText(err), true);
+					if (err.code === "service.PERM_DENIED" || err.code === "mail.NO_SUCH_ITEM") {
+						done();   // unlock first: a deleted task stays locked by _pSaveError
+						me._pAttachError(err);
+						return;
+					}
+					me._pAfterAttach(null, done);   // show the task and its files as they are now
+					return;
+				}
+				me._pAttMsg(me._m("attachRemoved"));
+				me._pAfterAttach(newCard, done);
+			});
+		});
+	});
+	var no = this._button(box, this._m("cancel"), "JtKb-btn JtKb-attRemoveNo", null, function() {
+		if (box.parentNode) {
+			box.parentNode.removeChild(box);
+		}
+	});
+	no.focus();
+};
+
 /* plain-text notes (tasks without an HTML part): edit the whole text, saved like the other fields */
 JtKb.prototype._pEditNotes = function() {
 	var me = this, p = this._panel;
-	if (p.notesEditing || p.readOnly) {
+	if (p.notesEditing || p.readOnly || p.attaching) {
 		return;
 	}
 	p.notesEditing = true;
@@ -579,6 +941,10 @@ JtKb.prototype._pOrig = function(key) {
 JtKb.prototype._pChange = function(key, value) {
 	var p = this._panel;
 	if (!p || p.readOnly) {
+		return;
+	}
+	if (p.attaching) {   // fields are locked while an attachment is written (see _pAttachLock)
+		this._pAttMsg(this._m("attachBusy"), true);
 		return;
 	}
 	var same = key === "tags" ? JSON.stringify(value.slice(0).sort()) === JSON.stringify(this._pOrig(key).sort())

@@ -69,6 +69,7 @@ JtKb.prototype._hideHover = function() {
 	window.clearTimeout(this._hoverTimer);
 	if (this._hoverOn) {
 		this._hoverOn.removeAttribute("aria-describedby");
+		JtKb.toggleClass(this._hoverOn, "JtKb-hoverSrc", false);
 	}
 	this._hoverOn = null;
 	if (this._hoverEl) {
@@ -86,6 +87,7 @@ JtKb.prototype._showHover = function(el) {
 	JtKb.clear(hc);
 	this._hoverContent(hc, card);
 	hc.className = "JtKb-hover JtKb-show";
+	JtKb.toggleClass(el, "JtKb-hoverSrc", true);   // the item the card belongs to stands out too
 	el.setAttribute("aria-describedby", hc.id);
 	// beside the item (right, else left), kept inside the window
 	var r = el.getBoundingClientRect(), w = hc.offsetWidth, h = hc.offsetHeight;

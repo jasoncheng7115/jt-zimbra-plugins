@@ -53,7 +53,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-kanban <span class="ver">v0.1.5</span></h1>
+    <h1>jt-zbr-kanban <span class="ver">v1.0.1</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -104,6 +104,8 @@
     <figure><a class="shotlink" href="shots/en/shared.webp" data-shot="shared" data-cap="s_shared"><img src="shots/en/shared.webp" alt="" loading="lazy"></a><figcaption data-t="s_shared"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/gantt.webp" data-shot="gantt" data-cap="s_gantt"><img src="shots/en/gantt.webp" alt="" loading="lazy"></a><figcaption data-t="s_gantt"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/tags.webp" data-shot="tags" data-cap="s_tags"><img src="shots/en/tags.webp" alt="" loading="lazy"></a><figcaption data-t="s_tags"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/export-list.webp" data-shot="export-list" data-cap="s_xlist"><img src="shots/en/export-list.webp" alt="" loading="lazy"></a><figcaption data-t="s_xlist"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/export-gantt.webp" data-shot="export-gantt" data-cap="s_xgantt"><img src="shots/en/export-gantt.webp" alt="" loading="lazy"></a><figcaption data-t="s_xgantt"></figcaption></figure>
   </div>
   <h3 class="shots-h" data-t="s_modern_h"></h3>
   <div class="shots">
@@ -147,7 +149,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">0.1.5</span>/jt-zbr-kanban-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.0.1</span>/jt-zbr-kanban-install.sh
 <span class="c" data-t="c_account"></span>
 bash jt-zbr-kanban-install.sh --account user@example.com
 <span class="c" data-t="c_cos"></span>
@@ -160,7 +162,7 @@ bash jt-zbr-kanban-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">0.1.5</span>/jt-zbr-kanban-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.0.1</span>/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -228,7 +230,7 @@ const T = {
   f4_h: 'Shared task lists',
   f4: 'Lists other users share with you are columns too: editable ones with a dashed border and the owner\'s badge, read-only ones with a lock and no drag handle. A share that no longer works says so instead of showing old data.',
   f5_h: 'Side panel',
-  f5: 'Click a card to edit subject, location, priority, status, percent complete, list, start and due date, reminder, tags and notes. Save writes every change at once and Cancel puts the fields back; if the task was changed elsewhere in the meantime, nothing is overwritten.',
+  f5: 'Click a card to edit subject, location, priority, status, percent complete, list, start and due date, reminder, tags and notes. Save writes every change at once and Cancel puts the fields back; if the task was changed elsewhere in the meantime, nothing is overwritten. Attachments are added (pick files or drop them) and removed right in the panel.',
   f6_h: 'Progress log',
   f6: 'Add a line and it is put at the top of the task notes as [YYYY-MM-DD HH:MM] text, newest first. The panel shows the log as a timeline and the card shows the newest entry; every client that shows task notes shows the log.',
   f7_h: 'Gantt chart',
@@ -244,7 +246,7 @@ const T = {
   f12_h: 'Tags view',
   f12: 'One column per tag plus "No tags"; a task with several tags appears in each of them. Drag a card to another tag column to change its tags. The board remembers the last view used.',
   f13_h: 'Export',
-  f13: 'What is shown, with its filters, as Excel (.xlsx), OpenDocument (.ods) or CSV, built in the browser: real date cells, autofilter and a Gantt sheet with colored bars. Text is written as text, never as a formula.',
+  f13: 'What is shown, with its filters, as Excel (.xlsx), OpenDocument (.ods) or CSV, built in the browser: real date cells, autofilter and a Gantt sheet with separate colored bars, the today column and the tree indent. Text is written as text, never as a formula.',
   f14_h: 'Modern web client and phones',
   f14: 'On Network Edition the same board, Gantt chart, Tags view and side panel in a Kanban tab under Integrations, with the same settings as in the Classic web client. On phones one column at a time: column tabs or swipe, touch and hold to drag a card.',
   s_h: 'Screenshots',
@@ -255,11 +257,13 @@ const T = {
   s_shared: 'Shared task lists: editable (dashed border, owner badge) and read-only (lock)',
   s_gantt: 'Gantt chart: week scale with the two-row date header, lists as a tree, today line',
   s_tags: 'Tags view: one column per tag; dragging a card changes its tags',
+  s_xlist: 'The exported spreadsheet: the task list sheet',
+  s_xgantt: 'The exported spreadsheet: the Gantt chart sheet',
   s_modern_h: 'Modern web client',
   sm_board: 'The Kanban tab under Integrations',
   sm_panel: 'Side panel',
   sm_gantt: 'Gantt chart',
-  sm_phone: 'On a phone: one column at a time, column tabs',
+  sm_phone: 'On a phone: the board (one column at a time, column tabs), the side panel, the Gantt chart',
   h_h: 'How it works',
   h_sub: 'The board is a zimlet in the browser; the data stays in Zimbra Tasks.',
   d_user_h: 'Browser',
@@ -379,7 +383,7 @@ const T = {
   f4_h: '共用工作清單',
   f4: '別人共用給你的清單也是一欄：可編輯的以虛線外框與擁有者圓章標示，唯讀的加上鎖頭、卡片不能拖曳。已失效的共用會直接說明，不顯示舊資料。',
   f5_h: '側欄',
-  f5: '點卡片即可編輯主旨、地點、優先順序、狀態、完成度、工作清單、開始日與到期日、提醒、標記與內文。按「儲存」一次寫回所有變更，按「取消」還原欄位；如果這段時間工作在別處被改過，不會覆寫。',
+  f5: '點卡片即可編輯主旨、地點、優先順序、狀態、完成度、工作清單、開始日與到期日、提醒、標記與內文。按「儲存」一次寫回所有變更，按「取消」還原欄位；如果這段時間工作在別處被改過，不會覆寫。附件可直接在側欄加入 (選檔案或拖曳) 與移除。',
   f6_h: '進度記錄',
   f6: '新增一筆，就會以 [YYYY-MM-DD HH:MM] 內容的格式放在工作內文最上面，新的在上。側欄以時間軸顯示，卡片顯示最新一筆；任何能顯示工作內文的用戶端都看得到。',
   f7_h: '甘特圖',
@@ -395,7 +399,7 @@ const T = {
   f12_h: '標記檢視',
   f12: '每個標記一欄，另有「沒有標記」欄；有多個標記的工作會出現在每個標記欄。把卡片拖到另一個標記欄就會改變標記。會記住上次使用的檢視。',
   f13_h: '匯出',
-  f13: '把目前顯示的內容連同篩選條件匯出成 Excel (.xlsx)、OpenDocument (.ods) 或 CSV，在瀏覽器中產生：真正的日期儲存格、自動篩選，以及有彩色長條的甘特圖工作表。文字一律以文字寫入，不會成為公式。',
+  f13: '把目前顯示的內容連同篩選條件匯出成 Excel (.xlsx)、OpenDocument (.ods) 或 CSV，在瀏覽器中產生：真正的日期儲存格、自動篩選，以及彩色長條彼此分開、標示今天、保留樹狀內縮的甘特圖工作表。文字一律以文字寫入，不會成為公式。',
   f14_h: 'Modern 網頁版與手機',
   f14: '在 Network Edition 上，Integrations (整合) 下的「看板」分頁有相同的看板、甘特圖、標記檢視與側欄，設定與 Classic 網頁版共用。手機上一次顯示一欄：用欄位分頁或左右滑動切換，長按卡片即可拖曳。',
   s_h: '畫面',
@@ -406,11 +410,13 @@ const T = {
   s_shared: '共用工作清單：可編輯 (虛線外框、擁有者圓章) 與唯讀 (鎖頭)',
   s_gantt: '甘特圖：週刻度與兩層日期標題、工作清單樹狀分組、今天線',
   s_tags: '標記檢視：每個標記一欄，拖曳卡片即可改變標記',
+  s_xlist: '匯出的試算表：工作清單工作表',
+  s_xgantt: '匯出的試算表：甘特圖工作表',
   s_modern_h: 'Modern 網頁版',
   sm_board: 'Integrations (整合) 下的「看板」分頁',
   sm_panel: '側欄',
   sm_gantt: '甘特圖',
-  sm_phone: '手機：一次顯示一欄，用欄位分頁切換',
+  sm_phone: '手機：看板 (一次一欄，用欄位分頁切換)、側欄、甘特圖',
   h_h: '運作方式',
   h_sub: '看板是瀏覽器裡的 zimlet；資料留在 Zimbra 工作裡。',
   d_user_h: '瀏覽器',
@@ -530,7 +536,7 @@ const T = {
   f4_h: '共有タスクリスト',
   f4: '他のユーザーから共有されたリストも列になります。編集できるリストは破線の枠と所有者のバッジ、読み取り専用のリストは鍵アイコン付きでドラッグできません。無効になった共有は古いデータを出さず、その旨を表示します。',
   f5_h: 'サイドパネル',
-  f5: 'カードをクリックすると、件名、場所、優先度、状態、進捗率、リスト、開始日と期限、リマインダー、タグ、本文を編集できます。「保存」で変更をまとめて書き込み、「キャンセル」で元に戻します。その間に別の場所でタスクが変更されていた場合は上書きしません。',
+  f5: 'カードをクリックすると、件名、場所、優先度、状態、進捗率、リスト、開始日と期限、リマインダー、タグ、本文を編集できます。「保存」で変更をまとめて書き込み、「キャンセル」で元に戻します。その間に別の場所でタスクが変更されていた場合は上書きしません。添付ファイルもパネルで追加（ファイルを選ぶかドロップ）・削除できます。',
   f6_h: '進捗記録',
   f6: '1 行追加すると、[YYYY-MM-DD HH:MM] 内容 の形式でタスク本文の先頭に入り、新しいものが上になります。パネルではタイムライン、カードには最新の 1 件を表示。タスク本文を表示できるクライアントならどれでも記録が見えます。',
   f7_h: 'ガントチャート',
@@ -546,7 +552,7 @@ const T = {
   f12_h: 'タグ表示',
   f12: 'タグごとに 1 列と「タグなし」列。複数のタグを持つタスクはそれぞれの列に表示されます。カードを別のタグの列へドラッグするとタグが変わります。最後に使った表示を記憶します。',
   f13_h: 'エクスポート',
-  f13: '表示中の内容をフィルター条件とともに Excel（.xlsx）、OpenDocument（.ods）、CSV でブラウザー内で作成します。日付のセル、オートフィルター、色付きのバーのガントチャートのシート。文字は常に文字として書き込み、数式にはなりません。',
+  f13: '表示中の内容をフィルター条件とともに Excel（.xlsx）、OpenDocument（.ods）、CSV でブラウザー内で作成します。日付のセル、オートフィルター、互いに離れた色付きのバー・今日の列・ツリーのインデントのあるガントチャートのシート。文字は常に文字として書き込み、数式にはなりません。',
   f14_h: 'Modern Web クライアントとスマートフォン',
   f14: 'Network Edition では、Integrations（統合）の「かんばん」タブで同じボード、ガントチャート、タグ表示、サイドパネルを使え、設定は Classic Web クライアントと共通です。スマートフォンでは 1 列ずつ表示し、列のタブかスワイプで切り替え、カードを長押ししてドラッグします。',
   s_h: 'スクリーンショット',
@@ -557,11 +563,13 @@ const T = {
   s_shared: '共有タスクリスト：編集可能（破線の枠、所有者バッジ）と読み取り専用（鍵）',
   s_gantt: 'ガントチャート：週の目盛りと 2 段の日付見出し、リストのツリー、今日の線',
   s_tags: 'タグ表示：タグごとに 1 列、カードのドラッグでタグを変更',
+  s_xlist: 'エクスポートしたスプレッドシート：タスク一覧のシート',
+  s_xgantt: 'エクスポートしたスプレッドシート：ガントチャートのシート',
   s_modern_h: 'Modern Web クライアント',
   sm_board: 'Integrations（統合）の「かんばん」タブ',
   sm_panel: 'サイドパネル',
   sm_gantt: 'ガントチャート',
-  sm_phone: 'スマートフォン：1 列ずつ表示、列のタブで切り替え',
+  sm_phone: 'スマートフォン：ボード（1 列ずつ、列のタブで切り替え）、サイドパネル、ガントチャート',
   h_h: '仕組み',
   h_sub: 'かんばんはブラウザー内の zimlet で、データは Zimbra のタスクに残ります。',
   d_user_h: 'ブラウザー',
