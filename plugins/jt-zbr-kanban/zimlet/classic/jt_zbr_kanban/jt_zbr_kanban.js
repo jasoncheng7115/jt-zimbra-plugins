@@ -760,8 +760,9 @@ JtKb.prototype._render = function() {
 	tf.className = "JtKb-btn JtKb-tagFilter";
 	tf.title = this._m("tagFilter");
 	tf.setAttribute("aria-haspopup", "listbox");
+	tf.setAttribute("aria-expanded", "false");
 	tf.onclick = function() {
-		if (me._menuEl) {
+		if (me._menuOpenFor(tf)) {
 			me._closeTagMenu();
 			return;
 		}
@@ -1318,16 +1319,47 @@ JtKb.prototype._hideToast = function() {
 	}
 };
 
-/* initials for an owner badge */
+/* initials for an owner badge: two letters for Latin names, one character for CJK names (two do not fit) */
+// Hangul Jamo, CJK radicals, kana, bopomofo, ideographs (ext. A and the main block), Hangul syllables, compatibility
+// ideographs, half-width katakana; CJK punctuation and enclosed symbols are left out
+JtKb.CJK_RE = /^[\u1100-\u11ff\u2e80-\u2fdf\u3040-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff66-\uff9f]/;
+
+JtKb.firstChar = function(s) {
+	var c = s.charCodeAt(0);
+	return c >= 0xd800 && c <= 0xdbff ? s.substr(0, 2) : s.charAt(0);   // keep a surrogate pair whole
+};
+
 JtKb.initials = function(name) {
 	name = String(name || "?");
 	if (name.indexOf("@") >= 0) {
 		name = name.substring(0, name.indexOf("@"));
 	}
 	name = JtKb.trim(name.substr(0, 200));
-	var parts = name.split(/[\s._-]+/);
-	var s = parts.length > 1 ? parts[0].charAt(0) + parts[1].charAt(0) : name.substr(0, 2);
-	return s.toUpperCase();
+	if (!name) {
+		return "?";
+	}
+	var all = name.split(/[\s._-]+/), parts = [];
+	for (var i = 0; i < all.length && parts.length < 2; i++) {
+		if (all[i]) {
+			parts.push(all[i]);
+		}
+	}
+	if (!parts.length) {
+		return "?";   // only separators
+	}
+	name = parts[0];
+	var a = JtKb.firstChar(name);
+	if (JtKb.CJK_RE.test(a)) {
+		return a;
+	}
+	if (a.length > 1) {
+		return a;   // emoji or another character outside the basic plane: one is enough
+	}
+	var s = parts.length > 1 ? a + JtKb.firstChar(parts[1]) : name.substr(0, 2);
+	if (JtKb.CJK_RE.test(s.substr(1)) || s.charCodeAt(1) >= 0xd800 && s.charCodeAt(1) <= 0xdbff) {
+		s = a;   // a Latin letter followed by a CJK character or an emoji
+	}
+	return s.toUpperCase().substr(0, 2);   // e.g. German sharp s becomes "SS"
 };
 
 JtKb.prototype._ownerName = function(owner) {

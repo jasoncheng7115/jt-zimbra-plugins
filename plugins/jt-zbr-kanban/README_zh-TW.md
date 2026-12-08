@@ -1,4 +1,4 @@
-# jt-zbr-kanban v0.1.4
+# jt-zbr-kanban v0.1.5
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -126,7 +126,7 @@ CalDAV 用戶端看到的是同一份資料，修改是雙向同步：在看板�
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v0.1.4/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v0.1.5/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # 先用一個帳號試用
 bash jt-zbr-kanban-install.sh --cos default                  # 再對 COS 開放
 ```

@@ -1,4 +1,4 @@
-# jt-zbr-kanban v0.1.4
+# jt-zbr-kanban v0.1.5
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -147,7 +147,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v0.1.4/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v0.1.5/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # まず 1 つのアカウントで試す
 bash jt-zbr-kanban-install.sh --cos default                  # その後 COS に対して有効にする
 ```

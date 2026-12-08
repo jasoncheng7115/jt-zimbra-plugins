@@ -6,24 +6,31 @@
 JtKb.EXPORT_FORMATS = ["xlsx", "ods", "csv"];
 
 JtKb.prototype._exportControl = function(bar) {
-	var me = this, sel = JtKb.add(bar, document.createElement("select"));
-	sel.className = "JtKb-export";
-	sel.title = this._m("exportTip");
-	sel.setAttribute("aria-label", this._m("exportTip"));
-	var o = JtKb.add(sel, JtKb.el("option", null, this._m("exportMenu")));
-	o.value = "";
-	for (var i = 0; i < JtKb.EXPORT_FORMATS.length; i++) {
-		var f = JtKb.add(sel, JtKb.el("option", null, this._m("export_" + JtKb.EXPORT_FORMATS[i])));
-		f.value = JtKb.EXPORT_FORMATS[i];
-	}
-	sel.onchange = function() {
-		var fmt = sel.value;
-		sel.value = "";
-		if (fmt) {
-			me.exportAs(fmt);
+	var me = this;
+	// a button with the same popup menu as the tag picker (arrow keys, Enter, Esc, click outside)
+	var b = this._button(bar, this._m("exportMenu"), "JtKb-btn JtKb-export", "JtKb-i-export", function() {
+		if (me._menuOpenFor(b)) {
+			me._closeTagMenu();
+			return;
 		}
-	};
-	return sel;
+		var items = [];
+		for (var i = 0; i < JtKb.EXPORT_FORMATS.length; i++) {
+			items.push({ id: JtKb.EXPORT_FORMATS[i], name: me._m("export_" + JtKb.EXPORT_FORMATS[i]), plain: true });
+		}
+		me._openTagMenu(b, { items: items, selected: null, label: me._m("exportTip"), onPick: function(fmt) {
+			for (var k = 0; k < JtKb.EXPORT_FORMATS.length; k++) {
+				if (JtKb.EXPORT_FORMATS[k] === fmt) {
+					me.exportAs(fmt);
+					return;
+				}
+			}
+		} });
+	});
+	b.title = this._m("exportTip");
+	b.setAttribute("aria-label", this._m("exportTip"));
+	b.setAttribute("aria-haspopup", "listbox");
+	b.setAttribute("aria-expanded", "false");
+	return b;
 };
 
 JtKb.prototype._prioText = function(p) {
@@ -48,7 +55,7 @@ JtKb.prototype._exportCells = function(card) {
 	};
 };
 
-/* groups and cards in the order of the current view: [{ group, depth, cards: [] }] */
+/* groups and cards in the order of the current view: [{ group, depth, cards: [], depths: [] (Gantt: each task row's tree depth) }] */
 JtKb.prototype._exportGroups = function() {
 	var out = [], i, j, me = this;
 	if (this._view === "gantt" && this._ganttEl) {
@@ -57,16 +64,17 @@ JtKb.prototype._exportGroups = function() {
 		for (i = 0; i < rows.length; i++) {
 			if (JtKb.hasClass(rows[i], "JtKb-gGroupRow")) {
 				var nm = rows[i].querySelector(".JtKb-gGroupName");
-				cur = { group: nm ? nm.textContent : "", depth: +(rows[i].getAttribute("data-depth") || 0), cards: [] };
+				cur = { group: nm ? nm.textContent : "", depth: +(rows[i].getAttribute("data-depth") || 0), cards: [], depths: [] };
 				out.push(cur);
 			} else {
 				var card = this._gCards && this._gCards[rows[i].getAttribute("data-id")];
 				if (card) {
 					if (!cur) {
-						cur = { group: null, depth: 0, cards: [] };
+						cur = { group: null, depth: 0, cards: [], depths: [] };
 						out.push(cur);
 					}
 					cur.cards.push(card);
+					cur.depths.push(+(rows[i].getAttribute("data-depth") || 0));
 				}
 			}
 		}
@@ -148,9 +156,10 @@ JtKb.prototype._exportModel = function() {
 		}
 		for (j = 0; j < groups[i].cards.length; j++) {
 			c = groups[i].cards[j];
-			rows.push({ cells: this._exportCells(c) });
+			var dp = groups[i].depths ? groups[i].depths[j] || 0 : 0;   // the Gantt's tree indent, kept in the sheets
+			rows.push({ cells: this._exportCells(c), depth: dp });
 			ds = JtKanban.dueState(c, this._today) || { state: "none" };
-			grows.push({ name: c.subject || this._m("noSubject"), start: c.start, due: c.due,
+			grows.push({ name: c.subject || this._m("noSubject"), depth: dp, start: c.start, due: c.due,
 				state: c.status === "COMP" ? "comp" : ds.state, milestone: !c.start && !!c.due });
 		}
 	}

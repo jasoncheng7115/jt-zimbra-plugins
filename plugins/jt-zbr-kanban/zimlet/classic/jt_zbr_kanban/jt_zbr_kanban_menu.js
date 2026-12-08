@@ -13,6 +13,8 @@ JtKb.prototype._openTagMenu = function(anchor, opts) {
 	var me = this;
 	this._closeTagMenu();
 	var menu = this._menuEl = JtKb.add(this._root, JtKb.el("div", "JtKb-menu"));
+	this._menuAnchor = anchor;
+	anchor.setAttribute("aria-expanded", "true");
 	menu.setAttribute("role", "listbox");
 	if (opts.label) {
 		menu.setAttribute("aria-label", opts.label);
@@ -136,4 +138,13 @@ JtKb.prototype._closeTagMenu = function() {
 		this._menuEl.parentNode.removeChild(this._menuEl);
 	}
 	this._menuEl = null;
+	if (this._menuAnchor) {
+		this._menuAnchor.setAttribute("aria-expanded", "false");
+		this._menuAnchor = null;
+	}
+};
+
+/* a menu button: a second click on the same button closes its menu; another button's menu is replaced */
+JtKb.prototype._menuOpenFor = function(anchor) {
+	return !!this._menuEl && this._menuAnchor === anchor;
 };

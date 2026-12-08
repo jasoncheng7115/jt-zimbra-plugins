@@ -170,7 +170,8 @@ JtKb.prototype._renderBoard = function() {
 
 JtKb.prototype._ownerBadge = function(owner, cls) {
 	var name = this._ownerName(owner), label = this._ownerLabel(owner);
-	var b = JtKb.el("span", "JtKb-badge" + (cls ? " " + cls : ""), JtKb.initials(name));
+	var ini = JtKb.initials(name);
+	var b = JtKb.el("span", "JtKb-badge" + (JtKb.CJK_RE.test(ini) ? " JtKb-badgeCjk" : "") + (cls ? " " + cls : ""), ini);
 	b.title = label;
 	b.setAttribute("aria-label", label);
 	return b;

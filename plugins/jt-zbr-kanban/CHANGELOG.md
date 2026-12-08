@@ -2,6 +2,19 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.1.5
+
+- **Export** is now a toolbar button with a popup menu, like the tag picker (arrow keys, Enter, Esc), instead of the
+  browser's drop-down list, so it looks the same in every browser and theme.
+- **Export of the Gantt chart** keeps the tree: nested lists and their tasks are indented in the .xlsx and .ods sheets
+  as on screen (a real cell indent, not spaces). CSV has no group rows, so it is unchanged.
+- **Owner badges**: names in Chinese, Japanese or Korean show one character instead of two cramped ones; Latin names
+  still show two letters.
+- **Larger tag text**: tags and the small labels on cards (due date, location, status) use 12 px instead of 11 px.
+- **Settings**: tags in the "Tag columns" table showed their colour dot above the name; they now look the same as on
+  the board.
+- No mailboxd restart needed.
+
 ## 0.1.4
 
 - **Modern web client** (first public Modern version, Network Edition): the same board, Gantt chart, Tags view, side

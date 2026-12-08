@@ -11,10 +11,11 @@
  *     title, subtitle, sheetList, sheetGantt, font,
  *     accent: "RRGGBB",
  *     columns: [{ key, label, width, type: "text" | "date" | "pct" | "wrap" }],
- *     rows: [{ group: "name", depth } | { cells: { key: value } }],          value: string, "YYYY-MM-DD" (date), 0..100 (pct)
+ *     rows: [{ group: "name", depth } | { cells: { key: value }, depth }],   value: string, "YYYY-MM-DD" (date), 0..100 (pct)
  *     gantt: null | { from, to, unit: "day" | "week" | "month", today, nameLabel, monthFormat: "{0} year {1} month {2} name",
  *                     monthShortFormat: "{0} month {1} name", monthNames: [12 short names],
- *                     rows: [{ group, depth } | { name, start, due, state, milestone }] }
+ *                     rows: [{ group, depth } | { name, depth, start, due, state, milestone }] }
+ *   depth: tree level (Gantt with nested lists) - written as a cell indent (xlsx indent, ods left margin), not as spaces
  *   }
  * ES3 only (Zimbra compiles Classic zimlet scripts with an old parser).
  */
@@ -156,7 +157,8 @@ var JtKbExport = (function() {
 	/* ---------------- styles shared by both formats ---------------- */
 
 	// a style = { b: bold, i: italic, sz: font size, fc: font colour, bg: fill "RRGGBB", al: left|center|right,
-	//             wrap, bd: "thin" (grey all round) | "bottom", red: today outline (left + right red), num: "date" | "pct" }
+	//             wrap, bd: "thin" (grey all round) | "bottom", red: today outline (left + right red), num: "date" | "pct",
+	//             ind: tree depth 1..7 (left aligned; about 16 px per level like the Gantt: xlsx indent 2 per level, ods 12 pt) }
 	function StyleSet() {
 		this.list = [];
 		this.index = {};
@@ -174,6 +176,12 @@ var JtKbExport = (function() {
 		var r = parseInt(hex.substr(0, 2), 16), g = parseInt(hex.substr(2, 2), 16), b = parseInt(hex.substr(4, 2), 16);
 		function h(v) { v = Math.round(v + (255 - v) * t); return (v < 16 ? "0" : "") + v.toString(16).toUpperCase(); }
 		return h(r) + h(g) + h(b);
+	}
+
+	// tree depth for a cell indent (Excel allows indent 0..15, two per level)
+	function indent(depth) {
+		depth = Math.floor(+depth || 0);
+		return depth > 0 ? Math.min(depth, 7) : 0;
 	}
 
 	var STATE_FILL = { overdue: "8B1A1A", today: "D32F2F", tomorrow: "D6336C", week: "E8710A", later: "1A66C2", none: "9AA5B1",
@@ -210,7 +218,7 @@ var JtKbExport = (function() {
 		for (i = 0; i < model.rows.length; i++) {
 			r = model.rows[i];
 			if (r.group !== undefined) {
-				row = { cells: [{ v: (r.depth ? new Array(r.depth + 1).join("    ") : "") + r.group, t: "s", s: S.group }] };
+				row = { cells: [{ v: r.group, t: "s", s: indent(r.depth) ? st.id({ b: 1, bg: "E6E9ED", bd: "bottom", al: "left", ind: indent(r.depth) }) : S.group }] };
 				for (j = 1; j < nc; j++) { row.cells.push({ t: "e", s: S.group }); }
 				list.merges.push([list.rows.length, 0, list.rows.length, nc - 1]);
 				list.rows.push(row);
@@ -235,6 +243,7 @@ var JtKbExport = (function() {
 				} else {
 					if (cols[j].type === "wrap") { base.wrap = 1; }
 					if (cols[j].type === "center") { base.al = "center"; }
+					if (cols[j].key === "subject" && indent(r.depth)) { base.al = "left"; base.ind = indent(r.depth); }
 					row.cells.push({ v: v === null || v === undefined ? "" : String(v), t: "s", s: st.id(base) });
 				}
 			}
@@ -313,14 +322,14 @@ var JtKbExport = (function() {
 			for (i = 0; i < g.rows.length; i++) {
 				r = g.rows[i];
 				if (r.group !== undefined) {
-					row = { cells: [{ v: (r.depth ? new Array(r.depth + 1).join("    ") : "") + r.group, t: "s", s: S.group }] };
+					row = { cells: [{ v: r.group, t: "s", s: indent(r.depth) ? st.id({ b: 1, bg: "E6E9ED", bd: "bottom", al: "left", ind: indent(r.depth) }) : S.group }] };
 					for (j = 0; j < n; j++) { row.cells.push({ t: "e", s: S.group }); }
 					gs.merges.push([gs.rows.length, 0, gs.rows.length, n]);
 					gs.rows.push(row);
 					continue;
 				}
 				// the name is clipped to its cell (wrapped text in a fixed-height row), so it never runs over the bars
-				row = { height: 16, cells: [{ v: r.name, t: "s", s: st.id({ bd: "bottom", wrap: 1 }) }] };
+				row = { height: 16, cells: [{ v: r.name, t: "s", s: st.id(indent(r.depth) ? { bd: "bottom", wrap: 1, al: "left", ind: indent(r.depth) } : { bd: "bottom", wrap: 1 }) }] };
 				var sd = dayNum(r.start), ed = dayNum(r.due), color = STATE_FILL[r.state] || STATE_FILL.none;
 				if (sd === null) { sd = ed; }
 				if (ed === null) { ed = sd; }
@@ -398,7 +407,7 @@ var JtKbExport = (function() {
 				(numId ? ' applyNumberFormat="1"' : "") + (fi ? ' applyFont="1"' : "") + (fl ? ' applyFill="1"' : "") + (bd ? ' applyBorder="1"' : "");
 			if (s.al || s.wrap) {
 				xml += ' applyAlignment="1"><alignment' + (s.al ? ' horizontal="' + s.al + '"' : "") + ' vertical="' + (s.wrap ? "top" : "center") + '"' +
-					(s.wrap ? ' wrapText="1"' : "") + "/></xf>";
+					(s.ind ? ' indent="' + (s.ind * 2) + '"' : "") + (s.wrap ? ' wrapText="1"' : "") + "/></xf>";
 			} else {
 				xml += ' applyAlignment="1"><alignment vertical="center"/></xf>';
 			}
@@ -544,7 +553,8 @@ var JtKbExport = (function() {
 				(s.red ? ' fo:border-left="0.06cm solid #D32F2F" fo:border-right="0.06cm solid #D32F2F"' : "") +
 				(s.bd === "thin" ? ' fo:border="0.03pt solid #D3D9DF"' : s.bd === "bottom" ? ' fo:border-bottom="0.03pt solid #D3D9DF"' : "") + "/>";
 			if (s.al) {
-				p += '<style:paragraph-properties fo:text-align="' + (s.al === "center" ? "center" : s.al === "right" ? "end" : "start") + '"/>';
+				p += '<style:paragraph-properties fo:text-align="' + (s.al === "center" ? "center" : s.al === "right" ? "end" : "start") + '"' +
+					(s.ind ? ' fo:margin-left="' + (s.ind * 12) + 'pt"' : "") + "/>";
 			}
 			p += '<style:text-properties style:font-name="' + esc(font) + '"' + (s.b ? ' fo:font-weight="bold" style:font-weight-asian="bold"' : "") +
 				(s.i ? ' fo:font-style="italic"' : "") + (s.sz ? ' fo:font-size="' + s.sz + 'pt" style:font-size-asian="' + s.sz + 'pt"' : "") +

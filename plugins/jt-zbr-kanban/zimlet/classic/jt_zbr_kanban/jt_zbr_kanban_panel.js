@@ -524,7 +524,12 @@ JtKb.prototype._pRenderTags = function() {
 			var addBtn = JtKb.add(box, JtKb.el("button", "JtKb-linkBtn JtKb-tagAdd", "+ " + this._m("tagAdd")));
 			addBtn.type = "button";
 			addBtn.setAttribute("aria-haspopup", "listbox");
+			addBtn.setAttribute("aria-expanded", "false");
 			addBtn.onclick = function() {
+				if (me._menuOpenFor(addBtn)) {
+					me._closeTagMenu();
+					return;
+				}
 				me._openTagMenu(addBtn, { items: avail, label: me._m("tagAdd"), onPick: function(id) {
 					var cur = me._pTagIds();
 					cur.push(String(id));

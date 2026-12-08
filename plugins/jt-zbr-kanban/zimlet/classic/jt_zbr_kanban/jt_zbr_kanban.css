@@ -127,6 +127,7 @@
 .JtKb-dark .JtKb-ico { filter: brightness(1.7); }
 .JtKb-dark .JtKb-i-done, .JtKb-dark .JtKb-i-trash, .JtKb-dark .JtKb-i-shared, .JtKb-dark .JtKb-i-sharedIn { filter: none; }
 .JtKb-i-refresh { background-image: url("img/refresh.svg"); }
+.JtKb-i-export { background-image: url("img/export.svg"); }
 .JtKb-i-board { background-image: url("img/board.svg"); }
 .JtKb-i-gantt { background-image: url("img/gantt.svg"); }
 .JtKb-i-plus { background-image: url("img/plus.svg"); }
@@ -268,6 +269,7 @@
 	font-weight: bold;
 	letter-spacing: -.3px;
 }
+.JtKb-badgeCjk { font-size: 11px; font-weight: normal; letter-spacing: 0; }
 .JtKb-quickAdd { flex: none; padding: 0 8px; }
 .JtKb-quickAdd.JtKb-open { padding-bottom: 8px; }
 .JtKb-quickInput { width: 100%; }
@@ -342,8 +344,8 @@
 	border-radius: 3px;
 	background: var(--kb-surface2);
 	color: var(--kb-muted);
-	font-size: 11px;
-	line-height: 18px;
+	font-size: 12px;
+	line-height: 20px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -531,7 +533,7 @@
 .JtKb-setTable td { padding: 5px 6px; border-bottom: 1px solid var(--kb-border); vertical-align: middle; }
 .JtKb-setMove { white-space: nowrap; }
 .JtKb-setMove .JtKb-iconBtn { margin-right: 2px; }
-.JtKb-setName span { display: block; }
+.JtKb-setName > span:not(.JtKb-tagChip) { display: block; }   /* list name + owner lines; a tag chip keeps its own layout */
 .JtKb-setOwner { font-size: 11px; color: var(--kb-muted); }
 .JtKb-setBroken .JtKb-setName > span:first-child { color: var(--kb-muted); }
 .JtKb-setDays { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
@@ -721,12 +723,12 @@
 /* ---------- tags ---------- */
 .JtKb-tagChip {
 	display: inline-flex; align-items: center; gap: 4px;
-	max-width: 120px; padding: 0 7px 0 6px; border-radius: 9px; border: 1px solid transparent; box-sizing: border-box;
-	font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; overflow: hidden;
+	max-width: 140px; padding: 0 8px 0 7px; border-radius: 10px; border: 1px solid transparent; box-sizing: border-box;
+	font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; overflow: hidden;
 }
-.JtKb-tagDot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.JtKb-tagDot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .JtKb-tagName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.JtKb-tagMore { border-radius: 9px; }
+.JtKb-tagMore { border-radius: 10px; }
 .JtKb-pTagList { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .JtKb-pTagChip { max-width: 200px; font-size: 12px; line-height: 22px; padding: 0 4px 0 8px; }
 .JtKb-tagRemove { border: 0; background: transparent; padding: 0; width: 16px; height: 16px; cursor: pointer; display: inline-flex; color: inherit; }
@@ -741,7 +743,6 @@
 .JtKb-noTagCol { border-top-style: dashed; }
 
 /* ---------- export ---------- */
-.JtKb-export, .JtKb-bar .JtKb-export { max-width: 120px; height: 24px; min-height: 24px; padding: 0 4px; flex: none; }
 
 /* ---------- hover card ---------- */
 .JtKb-hover {

@@ -525,6 +525,7 @@ JtKb.prototype._gTaskRow = function(parent, bar, depth) {
 	var state = card.status === "COMP" ? "comp" : ds.state;
 	var row = JtKb.add(parent, JtKb.el("div", "JtKb-gRow JtKb-gTaskRow"));
 	row.setAttribute("data-id", String(card.id));
+	row.setAttribute("data-depth", String(depth || 0));
 	var left = JtKb.add(row, JtKb.el("div", "JtKb-gLeft JtKb-gTaskName"));
 	left.setAttribute("data-id", String(card.id));
 	if (depth) {
