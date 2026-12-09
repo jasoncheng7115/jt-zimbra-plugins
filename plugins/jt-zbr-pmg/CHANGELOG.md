@@ -2,6 +2,19 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.2
+
+Only the Zimbra servers need the upgrade: the extension and the PMG side are unchanged.
+
+- Modern web client: the PMG verdict bar and the jt-zbr-ai bar have the same height (same line height for the buttons
+  and tags of both bars).
+- Modern web client: the zimlet description starts with the project name, like the Classic one ("jt-zbr-pmg: ...").
+- README and Pages: new section "Users do not see the plugin". An account with its own zimlet list
+  (`zimbraZimletAvailableZimlets` set on the account itself) does not use the COS list; the section shows how to find
+  these accounts and add the zimlets. The one-account `zmprov ma` line was removed from Configuration: on an account
+  without its own list it creates a list with only this zimlet, and the account loses the other zimlets of its COS.
+- Zimlet update only, no mailboxd restart.
+
 ## 1.0.1
 
 Upgrade PMG first, then every Zimbra server. The extension changed: mailboxd needs a restart (the installer asks).

@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.0.2
+# jt-zbr-kanban v1.0.3
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -140,7 +140,7 @@ CalDAV 用戶端看到的是同一份資料，修改是雙向同步：在看板�
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.0.2/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.0.3/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # 先用一個帳號試用
 bash jt-zbr-kanban-install.sh --cos default                  # 再對 COS 開放
 ```
@@ -158,6 +158,29 @@ bash jt-zbr-kanban-install.sh --cos default                  # 再對 COS 開放
 
 其他選項：`--package <檔案>` (用已下載的安裝包安裝)、`--no-modern` (只安裝 Classic 網頁版)。`--help` 列出全部選項。
 接著使用者按 **F5 / Ctrl+R / Cmd+R** 重新整理網頁版，就會看到「看板」分頁 (Modern 網頁版在 **Integrations** 下)。
+
+### 使用者看不到外掛
+
+帳號可以有自己的 zimlet 清單 (直接在帳號上設定 `zimbraZimletAvailableZimlets`，例如在管理主控台中設定)。這時 Zimbra 會改用這份清單，不再使用 COS 的清單，因此為 COS 啟用 zimlet (`--cos`、`--all-cos`) 不會影響這個帳號。zimlet 名稱：`jt_zbr_kanban` (Classic 網頁版) 與 `jt_zbr_kanban_modern` (Modern 網頁版，Network Edition)。
+
+**1. 找出有自己清單的帳號**，並查看其中一個帳號的清單：
+
+```
+su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"                    # 有自己清單的帳號
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"         # 某個帳號的清單
+```
+
+`zmprov ga` 也會顯示從 COS 繼承的值；只有 `zmprov sa` 的搜尋結果能看出哪些帳號有自己的清單。帳號清單中若有 `-jt_zbr_kanban`，表示這個看板是刻意為這個帳號停用的，不要直接加回去。安裝程式的 `--account` 會把這個值換成 `+jt_zbr_kanban`，所以只有確定要讓使用者使用看板時，才對這種帳號執行。
+
+**2. 為單一帳號啟用看板**：執行安裝程式 (`--account` 可重複)。安裝程式會把看板加進帳號自己的清單，保留帳號其他的 zimlet。沒有自己清單的帳號，會以目前的清單 (COS 的 zimlet) 加上看板作為自己的清單，所以 COS 的 zimlet 都會保留。COS 的選擇維持不變；以 `--account` 啟用的帳號，清單裡已經有看板：
+
+```
+bash jt-zbr-kanban-install.sh --account user@example.com
+```
+
+**改為重設帳號的清單** (這個外掛不需要)：`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` 會移除帳號自己的清單，讓帳號重新使用 COS 的清單。這會移除這個帳號**所有**個別的 zimlet 設定，包括刻意停用的 zimlet (`-名稱`)，之後帳號會取得 COS 的全部 zimlet。請先用 `zmprov ga` 查看清單，確定要這樣做才使用。
+
+使用者重新載入網頁版後生效。
 
 ## 升級
 

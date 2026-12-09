@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.0.2
+# jt-zbr-kanban v1.0.3
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -167,7 +167,7 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.0.2/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.0.3/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # try it with one account first
 bash jt-zbr-kanban-install.sh --cos default                  # then enable it for a COS
 ```
@@ -187,6 +187,42 @@ Who gets the board:
 Other options: `--package <file>` (install from a downloaded package), `--no-modern` (Classic web client only).
 `--help` shows all. Users then reload the web client with **F5 / Ctrl+R / Cmd+R** and find the **Kanban** tab (Modern
 web client: under **Integrations**).
+
+### Users do not see the plugin
+
+An account can have its own zimlet list (`zimbraZimletAvailableZimlets` set on the account itself, for example in the
+Administration Console). Zimbra then uses that list instead of the COS list, so enabling the zimlet for the COS
+(`--cos`, `--all-cos`) does not reach that account.
+Zimlet names: `jt_zbr_kanban` (Classic web client) and `jt_zbr_kanban_modern` (Modern web client, Network Edition).
+
+**1. Find the accounts that have their own list** and look at the list of one of them:
+
+```
+su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"                    # accounts with their own list
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"         # the list of one account
+```
+
+`zmprov ga` also shows the values inherited from the COS; only the `zmprov sa` search tells which accounts have their
+own list. A value `-jt_zbr_kanban` in an account's list means the board was turned off for that account on purpose: do
+not just add it. The installer's `--account` replaces that value with `+jt_zbr_kanban`, so run it for such an account
+only if the user should get the board after all.
+
+**2. Enable the board for one account** with the installer (`--account` is repeatable). It adds the board to the
+account's own list and keeps the account's other zimlets. An account without its own list gets its current list (the
+zimlets of its COS) plus the board as its own list, so it keeps its COS zimlets. The COS selection stays as it is;
+accounts enabled with `--account` already have the board in their own list:
+
+```
+bash jt-zbr-kanban-install.sh --account user@example.com
+```
+
+**Resetting the account's list instead** (not needed for this plugin):
+`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` removes the account's own list, so the
+account follows its COS list again. It removes **all** of the account's own zimlet choices, including zimlets turned off
+for it on purpose (`-name`), so the account then gets every zimlet of its COS. Check the list with `zmprov ga` first and
+use it only when that is what you want.
+
+Users see the change after reloading the web client.
 
 ## Upgrade
 

@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 1.0.1
+
+- Modern 網頁版：AI 資訊列的外框與按鈕尺寸 (內距、間距、12 px 的按鈕與相同的行高、圓角) 和 jt-zbr-pmg 的判定資訊列相同，兩條資訊列的高度一致。
+- README 與 Pages：新增「使用者看不到外掛」一節。帳號有自己的 zimlet 清單 (直接在帳號上設定 `zimbraZimletAvailableZimlets`) 時，不會使用 COS 的清單；這一節說明如何找出這些帳號並加入 zimlet。
+- 只有 zimlet 變更，不需要重新啟動 mailboxd。
+
 ## 1.0.0
 
 第一個 1.0 版本。與 0.8.0 相容，設定與資料都會保留。

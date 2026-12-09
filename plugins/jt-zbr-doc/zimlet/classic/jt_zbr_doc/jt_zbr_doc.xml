@@ -1,0 +1,5 @@
+<zimlet name="jt_zbr_doc" version="__VERSION__" target="main view-window" label="${msg.label}" description="${msg.description}">
+    <include>jt_zbr_doc.js</include>
+    <includeCSS>jt_zbr_doc.css</includeCSS>
+    <handlerObject>jt_zbr_doc_HandlerObject</handlerObject>
+</zimlet>

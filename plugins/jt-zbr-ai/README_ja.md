@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.0
+# jt-zbr-ai v1.0.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -166,7 +166,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.0/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.1/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、zimlet
@@ -182,6 +182,30 @@ bash jt-zbr-ai-install.sh --cos default
 1. AI サーバーを追加し（例：`http://192.0.2.40:11434/v1`）、「接続テスト」を押します。
 2. 機能ごとにサーバーとモデルを選び、有効にします。
 3. ユーザーは **F5 / Ctrl+R / Cmd+R** で Web クライアントを再読み込みします。
+
+### ユーザーにプラグインが表示されない
+
+アカウントは自身の zimlet リストを持てます（アカウント自体に設定した `zimbraZimletAvailableZimlets`。管理コンソールで設定した場合など）。その場合 Zimbra は COS のリストではなくこのリストを使うため、COS で zimlet を有効にしても（`--cos`、`--all-cos`）このアカウントには反映されません。zimlet 名：`jt_zbr_ai`（Classic Web クライアント）と `jt_zbr_ai_modern`（Modern Web クライアント、Network Edition）。
+
+**1. 自身のリストを持つアカウントを探し**、そのうち 1 つのアカウントのリストを確認します：
+
+```
+su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"                    # 自身のリストを持つアカウント
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"         # 1 つのアカウントのリスト
+```
+
+`zmprov ga` は COS から継承した値も表示します。自身のリストを持つアカウントは `zmprov sa` の検索結果で判断してください。アカウントのリストに `-jt_zbr_ai` がある場合は、そのアカウントでzimletが意図的に無効にされています。そのまま追加しないでください。それでも使えるようにする場合は、先にこの値を削除してください（`-zimbraZimletAvailableZimlets -jt_zbr_ai`。`-jt_zbr_ai_modern` も同様）。
+
+**2. 1 つのアカウントに zimlet を追加する**：上の `zmprov sa` の検索結果に出たアカウントだけに使ってください。自身のリストを持たないアカウントに実行すると、リストがこれらの値だけになり、COS のほかの zimlet が使えなくなります。アカウントのほかの zimlet はそのままです：
+
+```
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_ai"
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_ai_modern"
+```
+
+**代わりにアカウントのリストをリセットする場合**（このプラグインには不要）：`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` でアカウント自身のリストが削除され、アカウントは再び COS のリストに従います。このアカウント個別の zimlet 設定は、意図的に無効にした zimlet（`-名前`）も含めて**すべて**消え、アカウントは COS のすべての zimlet を使えるようになります。先に `zmprov ga` でリストを確認し、それが目的の場合だけ使ってください。
+
+ユーザーが Web クライアントを再読み込みすると反映されます。
 
 ## 設定
 
@@ -234,7 +258,7 @@ jt-zbr-ai-config show > settings.json; jt-zbr-ai-config import settings.json   #
 履歴に残るため）。入力を求められたとき（表示なし）に入力するか、パイプで渡します。その間に設定が変更されていた場合（管理
 コンソールや別のコマンド）は保存しません。管理コンソールもコマンドラインでの変更を上書きしません。このツールは設定処理を
 zimbra ユーザーとして実行し、root の端末には触れません。`import` のファイルは root が読み込みます。zimlet を表示する COS は、インストーラー（`--cos <名前>`、`--all-cos`）または
-`zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_ai` で設定します。
+`zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_ai` で設定します。自身の zimlet リストを持つアカウントは COS のリストを使いません。[ユーザーにプラグインが表示されない](#ユーザーにプラグインが表示されない)を参照してください。
 
 ## アップグレード
 

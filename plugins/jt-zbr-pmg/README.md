@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.0.1
+# jt-zbr-pmg v1.0.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -132,7 +132,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.1/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.2/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -140,7 +140,7 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.1/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.2/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <fingerprint> --all-cos
 ```
 It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key stays
@@ -149,7 +149,8 @@ the extension and the zimlet, enables the zimlet for every COS (or only `--cos <
 mailboxd (webmail, IMAP and ActiveSync stop for one to two minutes).
 
 **3. Users** see the **Proxmox MG** tab after reloading the web client with **F5 / Ctrl+R / Cmd+R** (or logging out
-and in). A forced reload (Ctrl+Shift+R) may show the old page.
+and in). A forced reload (Ctrl+Shift+R) may show the old page. No tab for some accounts: see
+[Users do not see the plugin](#users-do-not-see-the-plugin).
 
 Options: `--clients <cidr,...>` (PMG: networks allowed to use the browser sign-in, default the private ranges),
 `--url <quarantine-url>` (PMG), `--pmg-fp <sha256>` (Zimbra: PMG certificate fingerprint), `--cos <name>` (repeatable), `--yes` (restart without asking), `--no-restart`,
@@ -223,6 +224,42 @@ after the header was added shows the verdict bar.
 
 The verdict bar appears for mail that **passed through PMG** after the header was added: mail from outside, and
 mail released from the quarantine. Internal mail and sent mail have no PMG header and show no bar.
+
+### Users do not see the plugin
+
+An account can have its own zimlet list (`zimbraZimletAvailableZimlets` set on the account itself, for example in the
+Administration Console). Zimbra then uses that list instead of the COS list, so enabling the zimlet for the COS
+(`--cos`, `--all-cos`) does not reach that account.
+Zimlet names: `jt_zbr_pmg` (Classic web client) and `jt_zbr_pmg_modern` (Modern web client, Network Edition).
+
+**1. Find the accounts that have their own list** and look at the list of one of them:
+
+```
+su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"                    # accounts with their own list
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"         # the list of one account
+```
+
+`zmprov ga` also shows the values inherited from the COS; only the `zmprov sa` search tells which accounts have their
+own list. A value `-jt_zbr_pmg` in an account's list means the zimlet was turned off for that account on purpose: do not
+just add it. If the user should get it after all, remove that value first (`-zimbraZimletAvailableZimlets -jt_zbr_pmg`,
+the same for `-jt_zbr_pmg_modern`).
+
+**2. Add the zimlets for one account.** Only for an account that the `zmprov sa` search above lists: an account without
+its own list would get a list with only these values and lose the other zimlets of its COS. The account's other zimlets
+stay as they are:
+
+```
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg"
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"
+```
+
+**Resetting the account's list instead** (not needed for this plugin):
+`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` removes the account's own list, so the
+account follows its COS list again. It removes **all** of the account's own zimlet choices, including zimlets turned off
+for it on purpose (`-name`), so the account then gets every zimlet of its COS. Check the list with `zmprov ga` first and
+use it only when that is what you want.
+
+Users see the change after reloading the web client.
 
 ## Authentication combinations
 
@@ -416,9 +453,9 @@ and then `sso.baseUrl` and `pmg.api.url` on every Zimbra server.
   su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg"           # Classic web client
   su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"    # Modern web client (Network Edition)
   su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"           # remove from the COS
-  su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg" # one account
   ```
-  Users see the change after reloading the web client.
+  Users see the change after reloading the web client. An account with its own zimlet list does not use the COS list:
+  see [Users do not see the plugin](#users-do-not-see-the-plugin).
 
 ## Security
 

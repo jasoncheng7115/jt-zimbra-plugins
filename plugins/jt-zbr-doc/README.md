@@ -1,0 +1,463 @@
+# jt-zbr-doc v0.1.0
+
+**English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
+
+Part of [jt-zimbra-plugins](../../README.md).
+
+**Website:** [https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-doc/](https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-doc/) — features, screenshots and install commands.
+
+**Online documents for Zimbra**: view and edit Word, Excel, PowerPoint and OpenDocument files from the **Briefcase** and
+from **mail attachments**, in the **Classic and Modern web client**, on a document server **you** run. The document
+server talks to Zimbra through the WOPI protocol. This first version supports **OxOffice Online (OxOOL)**; the server
+connection is a separate layer, so further document servers can be added later without changing the rest.
+
+## Features
+
+- **Briefcase**: **View online** and **Edit online** in the toolbar and in the right-click menu. Every save becomes a
+  **new Briefcase revision** (Zimbra keeps the older ones); nothing is overwritten without a trace.
+- **Editing together**: everybody who opens the same Briefcase document, also in a shared folder, joins the same
+  editing session on the same document server. Zimbra's share permissions apply: a read-only share opens read-only,
+  and after a share is revoked the next save is refused.
+- **Mail attachments**: **View online** (read only) and **Save to Briefcase and edit**: choose a Briefcase folder (your
+  own or a shared folder you may write to), the copy is saved there and opens for editing. A name that is already
+  taken gets " (2)", " (3)" and so on.
+- **Classic web client**:
+  - Documents open in a **Zimbra tab** inside the web client or in a **new browser tab**; the administrator sets the
+    default, and the right-click menu offers the other place. Several documents can be open at once, each in its own
+    tab.
+  - The **Briefcase reading pane** shows supported files in the online viewer (read only) instead of Zimbra's own
+    preview. PDF files (also older versions) show in Zimbra's built-in PDF viewer right in the pane instead of only
+    a link; images keep Zimbra's preview. Older versions of other files (#1, #2 ...) keep Zimbra's preview for now.
+  - A short "Saved" notice appears after each save.
+- **Modern web client** (Network Edition): **View online** next to an attachment, an attachment viewer with
+  **Open in online viewer** and **Save to Briefcase and edit**, and **View online** / **Edit online** in the Briefcase
+  menu and toolbar. Documents open in a new browser tab.
+- **Zimbra Docs on Network Edition**: by default both stay available; the Briefcase menu of the Modern web client also
+  offers **Edit with Zimbra Docs**. With the setting "Leave the Briefcase to Zimbra Docs" (`zimbraDocs=yield`) the plugin
+  adds nothing to the Modern Briefcase.
+- **Several mailbox servers**: a request from the document server may reach any mailbox server; it is forwarded,
+  signed, to the server that holds the mailbox (see [Limitations](#limitations)).
+- **File types come from the document server** (WOPI discovery), limited to the office formats the administrator
+  allows: by default doc, docx, docm, dot, dotx, odt, ott, rtf, xls, xlsx, xlsm, xlt, xltx, ods, ots, csv, ppt, pptx,
+  pptm, pot, potx, odp, otp, odg.
+- **Administration Console page** (Home > Configure > jt-zbr-doc, global administrators only): document servers with
+  **Test connection** (product, version, file types, proof key), file type to server table, allowed file types, view
+  only, size limit, access token lifetime, default opening place, Zimbra Docs, a new access token key; **Recent
+  sessions** and **Unusual use**. The same settings are available on the command line (`jt-zbr-doc-config`).
+- **Three languages**: English, 繁體中文, 日本語. The editor opens in the language set in the user's Zimbra preferences
+  (English when none is set).
+
+## Screenshots
+
+Synthetic test environment (Zimbra Open Source Edition with OxOOL), fictional documents and names only.
+
+### Classic web client
+
+**Mail attachments: View online and Save to Briefcase and edit**
+
+![Mail attachments: View online and Save to Briefcase and edit](docs/screenshots/attachments-en.png)
+
+**Save to Briefcase and edit: choose a Briefcase folder**
+
+![Save to Briefcase and edit: choose a Briefcase folder](docs/screenshots/save-to-briefcase-en.png)
+
+**Briefcase: View online and Edit online in the toolbar, the document in the reading pane**
+
+![Briefcase: View online and Edit online in the toolbar, the document in the reading pane](docs/screenshots/briefcase-en.png)
+
+**Briefcase right-click menu**
+
+![Briefcase right-click menu](docs/screenshots/briefcase-menu-en.png)
+
+**A spreadsheet open read-only in a Zimbra tab**
+
+![A spreadsheet open read-only in a Zimbra tab](docs/screenshots/view-tab-en.png)
+
+**A document open for editing in a Zimbra tab; every save is a new Briefcase revision**
+
+![A document open for editing in a Zimbra tab; every save is a new Briefcase revision](docs/screenshots/edit-tab-en.png)
+
+### Administration Console
+
+**Settings: document server with its status, file types and limits**
+
+![Settings: document server with its status, file types and limits](docs/screenshots/admin-settings-en.png)
+
+Screenshots of the Modern web client will follow; it is part of Zimbra Network Edition, and the test environment of
+these screenshots runs the Open Source Edition.
+
+## How it works
+
+```
+ browser (Classic / Modern)          Zimbra mailbox server                         document server (OxOOL)
+ "Edit online" ── session + CSRF ──► extension: format, size, permission
+ one-time ticket ◄──────────────────  → ticket (60 s, single use)
+ host page   ── ticket (form POST) ─► access token (signed, 10 h)
+ editor frame ── access token (form POST, not in the URL) ─────────────────────► editor (/browser/)
+                                      WOPI: file info, read, save       ◄─────── WOPI calls, signed (proof key)
+                                      every call checked again;
+                                      save = new Briefcase revision
+```
+
+- The document server never receives a Zimbra login token: it gets an access token for one file, one user and one
+  mode (view or edit).
+- Files are read and saved by the extension **as the user who opened them**, with Zimbra's own permission checks.
+- Settings are stored in Zimbra LDAP, so every mailbox server uses the same settings. The keys are derived from
+  Zimbra's own server key; no secret is stored in the settings.
+
+## Requirements
+
+- **Zimbra 10.1**, Open Source or Network Edition. Tested on **OSE 10.1.21** (Classic web client and Administration
+  Console, full test run) and **NE 10.1.22** (Classic web client, opening a Briefcase document). The Modern web client
+  part is installed only where the Modern web client exists (Network Edition); see [Limitations](#limitations).
+- **A WOPI document server**: version 0.1.0 supports **OxOffice Online (OxOOL)**, tested with OxOffice Online
+  Community 5.0.1. It must offer proof keys in its discovery (OxOOL does by default).
+- **Network**:
+
+  | From | To | Port | Purpose |
+  |---|---|---|---|
+  | Users' browsers | document server | 443/tcp (HTTPS) | editor pages and the editing connection (WebSocket) |
+  | Document server | Zimbra external URL | 443/tcp or your Zimbra HTTPS port | WOPI: read and save files |
+  | Every mailbox server | document server | 443/tcp (HTTPS) | discovery: file types and proof keys; Test connection |
+  | Mailbox server | other mailbox servers | Zimbra's mailbox HTTPS port | only with several mailbox servers: forwarded WOPI calls |
+
+- The document server must trust Zimbra's HTTPS certificate (see [Document server settings](#document-server-settings)).
+
+## Installation
+
+Run as **root** on **every mailbox server**:
+```
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.1.0/jt-zbr-doc-install.sh
+bash jt-zbr-doc-install.sh --cos default
+```
+The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
+Administration Console page, the command line tool and the zimlets (Modern only on Network Edition), and asks before
+restarting mailboxd (webmail, IMAP and ActiveSync stop for one to two minutes).
+
+`--cos <name>` (repeatable) or `--all-cos` chooses who gets the zimlet; without it the zimlet is installed but enabled
+for no COS, so you can set up the document server first. Other options: `--yes` (restart without asking),
+`--no-restart`, `--package <file>` (install from a downloaded package), `--no-modern` (Classic web client only).
+`--help` shows all.
+
+Then:
+1. Set up the document server for Zimbra (next section).
+2. **Administration Console → Home → Configure → jt-zbr-doc**: add the document server (ID, name, URL such as
+   `https://office.example.com`, the allowed source IP address of the document server such as `192.0.2.10/32`), mark it
+   as the default server, click **Test connection**, then **Save**.
+3. Check **Zimbra external URL**: it must be exactly the address the document server uses to reach Zimbra, for example
+   `https://mail.example.com` (empty: worked out from the Zimbra server settings).
+4. Users reload the web client with **F5 / Ctrl+R / Cmd+R**.
+
+## Configuration
+
+Everything is set in the Administration Console page or with the command line tool `jt-zbr-doc-config` (see below);
+users cannot change it.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Document servers | — | up to 10; ID (fixed after saving), name, type (WOPI, OxOOL), URL (`https://` only), **allowed source IP addresses** (required: empty refuses every request), default server |
+| File type to server | empty | a file type listed here opens on the chosen server, all others on the default server; each file always goes to one server, so people editing together meet there |
+| Allowed file types | built-in office formats | the list above; a list entered here replaces it. Only types that the server also supports are offered |
+| View only | off | users can only view; enforced on the server, not only by hiding buttons |
+| Maximum file size | 100 MB | 1 to 1024 MB |
+| Access token lifetime | 600 minutes | 5 to 1440 minutes: how long an opened document keeps working |
+| Default opening place | Zimbra tab | or a new browser tab (Classic web client; the Modern web client always uses a new browser tab) |
+| Zimbra Docs (Network Edition) | offer both | or leave the Briefcase to Zimbra Docs (`yield`) |
+| Zimbra external URL | worked out by Zimbra | the address in WOPI requests; requests are verified against it, so it must match exactly |
+| Access token key | — | **Generate new key** stops every open document and every access token at once, on every mailbox server |
+
+The allowed source IP addresses are the addresses Zimbra sees for the document server's requests. Zimbra's own proxy is
+taken into account (the address it forwards is used). If the document server reaches Zimbra through another reverse
+proxy, Zimbra sees that proxy's address; let the document server reach Zimbra directly instead (for example with an
+internal DNS entry for the Zimbra external URL).
+
+Settings are cached for up to one minute, so a change reaches every mailbox server within a minute, without a restart.
+A copy is kept in `/opt/zimbra/conf/jt-zbr-doc/settings.json` (zimbra only) and restored automatically after a
+reinstall.
+
+### Document server settings
+
+For OxOOL, in `oxoolwsd.xml` (usually `/etc/oxool/oxoolwsd.xml`; restart OxOOL afterwards):
+
+1. **WOPI host allow list: only Zimbra.** Set `storage.wopi.alias_groups` to `mode="groups"` with one group per Zimbra
+   external URL (scheme, host and port exactly as in the "Zimbra external URL" setting), and remove the default
+   `host` entries for private networks below it:
+   ```xml
+   <alias_groups desc="..." mode="groups">
+     <group>
+       <host desc="Zimbra" allow="true">https://mail.example.com:443</host>
+     </group>
+   </alias_groups>
+   ```
+   With the default `mode="first"` OxOOL accepts only the first WOPI host that connects after a restart.
+2. **TLS to Zimbra**: when Zimbra's certificate is not from a public certificate authority, put the system CAs plus
+   your CA into one PEM file and set `storage.ssl.ca_file_path` to it.
+3. **Proof keys**: OxOOL signs its WOPI requests and publishes the keys in its discovery. **Test connection** shows
+   "Proof key: present"; without a proof key every request from the server is refused.
+4. **Embedding**: OxOOL allows its own pages and the WOPI host to embed the editor. Do not add other sites
+   (`net.content_security_policy` `frame-ancestors`; `net.frame_ancestors` on older versions).
+
+OxOOL's watermark module needs `UserExtraInfo` in the file information; the plugin always sends it.
+
+### Command line
+
+The installer adds `/usr/local/sbin/jt-zbr-doc-config` (run as root on a mailbox server). It applies the same checks as
+the Administration Console page and writes every change to the system log (tag `jt-zbr-doc`). The settings are shared
+by all mailbox servers.
+
+```
+jt-zbr-doc-config show                                             # all settings as JSON
+jt-zbr-doc-config set servers.office.url=https://office.example.com servers.office.name=OxOOL \
+    servers.office.allowIps=192.0.2.10/32 servers.office.default=true
+jt-zbr-doc-config set zimbraUrl=https://mail.example.com
+jt-zbr-doc-config set formatMap.odt=office                         # empty value removes the row
+jt-zbr-doc-config set allowedFormats=docx,xlsx,pptx,odt,ods,odp     # empty value: built-in office formats
+jt-zbr-doc-config set viewOnly=true maxSizeMB=50 tokenTtlMin=480 openIn=window zimbraDocs=yield
+jt-zbr-doc-config unset servers.office                             # remove a server and its table rows
+jt-zbr-doc-config regenerate                                       # new access token key
+jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
+```
+
+| Key | Values |
+|---|---|
+| `servers.<id>.name` / `.type` / `.url` / `.default` / `.allowIps` | name; `wopi`; `https://` URL; `true` / `false`; CIDR list separated by commas. A new id adds a server |
+| `formatMap.<ext>` | server id, empty = remove |
+| `allowedFormats` | extensions separated by commas, empty = built-in list |
+| `viewOnly` | `true` / `false` |
+| `maxSizeMB` / `tokenTtlMin` | 1 to 1024 / 5 to 1440 |
+| `openIn` | `tab` (Zimbra tab) or `window` (new browser tab) |
+| `zimbraDocs` | `offer` or `yield` |
+| `zimbraUrl` | `https://host[:port]`, empty = worked out by Zimbra |
+
+`set` changes all given values together; if one is invalid nothing is saved. If the settings were changed in the
+meantime (in the console or by another command), nothing is saved. Which COS see the zimlet at all is set with the
+installer (`--cos <name>`, `--all-cos`) or with `zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_doc`.
+
+## Making the document server reachable from the internet
+
+Users outside the office need to reach the document server from their browser. Done this way, the document server can
+still read no file without an access token from Zimbra:
+
+1. **WOPI host allow list: only the Zimbra external URLs** (see above). This is the most important step: with the
+   default private-network entries, anybody could make the document server fetch documents from any host in your
+   internal network.
+2. **Publish only what browsers need**, through a reverse proxy:
+   - from the internet: `/browser/` (editor pages; the first request is a POST) and `/oxool/` (the editing connection
+     over **WebSocket**, plus downloads and inserted pictures);
+   - LAN only (blocked at the reverse proxy): `/oxool/convert-to` (conversion service), `/oxool/adminws` and
+     `/browser/dist/admin/` (admin console), `/hosting/discovery` (read by the mailbox servers).
+   - Behind a reverse proxy OxOOL sees the proxy's address for every client, so its own `net.post_allow` list no longer
+     protects the conversion service; block it at the reverse proxy.
+3. **Only Zimbra may embed the editor** (OxOOL default: its own pages and the WOPI host; add nothing else).
+4. **TLS everywhere**: HTTPS with a valid certificate and HSTS on the reverse proxy; OxOOL's own port (9980) reachable
+   only from the reverse proxy (`ssl.termination` when TLS ends at the proxy).
+5. **Limits**: connections and requests per source address on the reverse proxy; OxOOL's maximum file size and
+   document limits.
+6. **Web application firewall**: the WebSocket path must pass (connection upgrade, long-lived connections, no request
+   body rules on it); keep the rules on everything else. If Zimbra itself is behind a WAF, the document server's WOPI
+   requests must pass too: POST bodies up to the maximum file size and the `X-WOPI-*` headers.
+7. **Admin console**: strong password, LAN only; keep OxOOL up to date.
+
+On the Zimbra side, the allowed source IP addresses of the document server stay the only addresses whose WOPI calls are
+accepted, and each call is checked with the proof key.
+
+## Upgrade
+
+Run the installer of the new version on every mailbox server:
+```
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v<new-version>/jt-zbr-doc-install.sh
+bash jt-zbr-doc-install.sh
+```
+Settings and the COS selection are kept. mailboxd is restarted (after asking) only if the extension changed. Users
+reload the web client afterwards.
+
+## Uninstall
+
+```
+bash jt-zbr-doc-install.sh --uninstall          # add --purge to delete the settings copy and the unusual use list too
+```
+Removes the zimlets (from every COS), the Administration Console page, the command line tool and the extension, and
+asks before restarting mailboxd. The settings in LDAP are removed with the page; without `--purge` they come back from
+the local copy on a later install. Documents in the Briefcase are not touched.
+
+## Troubleshooting
+
+### Users do not see the plugin
+
+The installer enables the zimlet in the COS you name. An account that has its **own** `zimbraZimletAvailableZimlets`
+list ignores the COS list. The server checks the same list, so such users get "Online documents are not enabled for your
+account". `jt_zbr_doc` is the Classic web client zimlet, `jt_zbr_doc_modern` the Modern one (Network Edition).
+
+**1. Find the accounts that have their own list** and look at the list of one of them:
+
+```
+su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"                    # accounts with their own list
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"         # the list of one account
+```
+
+`zmprov ga` also shows the values inherited from the COS; only the `zmprov sa` search tells which accounts have their
+own list. A value `-jt_zbr_doc` in an account's list means the zimlet was turned off for that account on purpose: do not
+just add it. If the user should get it after all, remove that value first (`-zimbraZimletAvailableZimlets -jt_zbr_doc`,
+the same for `-jt_zbr_doc_modern`).
+
+**2. Add the zimlets for one account.** Only for an account that the `zmprov sa` search above lists: an account without
+its own list would get a list with only these values and lose the other zimlets of its COS. The account's other zimlets
+stay as they are:
+
+```
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_doc"
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_doc_modern"
+```
+
+**Resetting the account's list instead** (not needed for this plugin):
+`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` removes the account's own list, so the
+account follows its COS list again. It removes **all** of the account's own zimlet choices, including zimlets turned off
+for it on purpose (`-name`), so the account then gets every zimlet of its COS. Check the list with `zmprov ga` first and
+use it only when that is what you want.
+
+Users reload the web client afterwards.
+
+### Printing
+
+Printing works when the document is open in a browser tab of its own. Inside a Zimbra tab the editor runs in a
+sandboxed frame and the browser blocks printing; use **Open in new browser tab (to print)** in the tab's toolbar, or
+download the document as PDF from the editor and print that.
+
+### Known issue: file name hard to read in edit mode
+
+In edit mode OxOOL shows the file name in dark text on its blue header bar. This is OxOOL's styling; the plugin cannot
+change it.
+
+## Security and privacy
+
+### Who may open what
+
+- **The user comes only from the Zimbra session.** No field of a request names an account. Delegated sessions (an
+  administrator's "view mail") are refused, and the account must be active and have the zimlet enabled; all of this
+  is checked on the server.
+- **Zimbra's own permissions decide.** Files are read and saved as the user who opened them, on the mailbox of the
+  owner, through Zimbra's permission checks: a read-only share can only be viewed, a revoked share cannot be saved any
+  more. "No such file" and "no permission" give the same answer, so file ids cannot be probed.
+- **Editing needs everything at once**: write permission, a format the server can edit, and "View only" off. Mail
+  attachments are always read only; the server refuses any write to them.
+- Every user request needs the CSRF token and a custom request header (cross-site requests cannot send it).
+
+### Tickets and access tokens
+
+- **Open** returns a **one-time ticket**: 32 random bytes, valid 60 seconds, usable once, bound to the account, kept
+  only in the memory of that mailbox server. The web client posts it in a form body, never in a URL. Each account may
+  open at most 60 documents and save at most 20 attachments a minute, and hold at most 30 unused tickets.
+- The host page checks that the signed-in account is the ticket's account and creates the **access token** for the
+  document server: signed with HMAC-SHA256 and bound to the user, the file (Briefcase item, or message and attachment
+  part), the mode (view or edit), the document server and an expiry (default 10 hours, at most 24), with a random id.
+- The token key is derived from Zimbra's own server key (`zimbraAuthTokenKey`) and a generation number. Nothing
+  secret is stored in the settings. **Generate new key** makes every token invalid at once on every mailbox server.
+- The Zimbra login token is never given to the document server.
+- The access token reaches the editor in a form body. The WOPI protocol then has the document server send it in the
+  query string of its calls to Zimbra, so Zimbra's own access log (`/opt/zimbra/log/access_log.*`, readable by zimbra
+  only) and the logs of any proxy in front of Zimbra contain it: keep such logs readable by administrators only. A
+  token is good for one file and one user, and expires.
+
+### Requests from the document server
+
+Every WOPI call is checked in this order: token signature and expiry → the token is for the requested file → source
+address on the server's allow list (empty refuses everything) → **proof key** (RSA SHA-256 signature with the keys from
+the server's discovery, current and previous key, timestamp within 20 minutes, URL built from the configured Zimbra
+external URL; keys shorter than 2048 bits are refused) → the account is still active and still has the zimlet → the
+permissions are checked again, as the user, on every call.
+
+- **Saves**: the WOPI lock is checked; when the document was changed in the meantime the save is refused with a
+  conflict instead of overwriting the newer version; every save is a new revision; the size limit applies. Creating,
+  renaming and deleting files through WOPI is not supported.
+- **Discovery** is read only from the configured URL: no redirects, 10 second timeouts, at most 5 MB, link-local and
+  multicast addresses refused.
+
+### The host page
+
+- POST only, with the Zimbra session and the ticket. Response headers: `Cache-Control: no-store`,
+  `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`,
+  `Cross-Origin-Opener-Policy: same-origin`, and a Content Security Policy with `default-src 'none'`, the document
+  server as the only frame and form target, `frame-ancestors 'self'`, scripts and styles only with a per-response nonce.
+- The page drops `window.opener`, so the editor cannot navigate the Zimbra tab that opened it. Inside a Zimbra tab the
+  editor runs in a sandboxed frame that cannot navigate the Zimbra page. The file name is HTML-escaped. Messages from
+  the editor are accepted only from the document server's origin and the editor frame.
+
+### Several mailbox servers
+
+- A WOPI call for a mailbox on another server is forwarded after the checks above, signed with HMAC-SHA256 (key derived
+  from Zimbra's server key) over method, path, query, time, length, a hash of the body, the WOPI headers that are passed
+  on and a one-time nonce; at most 60 seconds old, and each nonce is accepted once.
+- The target comes only from Zimbra's server list, never from the request. The receiving server checks the signature
+  before it reads the body, then checks the token and the permissions again.
+
+### Settings
+
+- Only **global administrators** can change the settings, only on the admin port, with the CSRF token and the custom
+  header; delegated administrators are refused. Every change is written to the system log (`event=admin`).
+- The command line tool runs as root only; its settings code runs as zimbra. Users never receive the settings, only
+  the file types and options the web client needs.
+
+### Logs and unusual use
+
+- **System log** (`syslog`, facility user, tag `jt-zbr-doc`: `/var/log/syslog` on Ubuntu, `/var/log/messages` on RHEL)
+  and `mailbox.log`: opens, saves, conflicts and refusals with the reason (`deny`, `proof_fail`, `ip_deny`, `token_bad`),
+  forwarded calls and settings changes, with user, file name and source address. **No file content, tokens or URL query
+  strings** in these lines. At most 120 lines a minute, with a separate budget for high-risk events so that a flood of
+  other events cannot hide them.
+- **Unusual use**: requests without a valid CSRF token, invalid or foreign tokens, proof-key failures, calls from
+  addresses not on the allow list, delegated sessions, used or expired tickets, settings calls on the wrong port or by
+  accounts that are not global administrators, and bursts of opened documents. They go to the system log, Zimbra's
+  `audit.log` and the **Unusual use** tab of the Administration Console (kept 30 days, zimbra only). The same event
+  from the same user or address within 10 minutes is counted on one entry.
+- **Recent sessions** in the Administration Console: account, file name, time and document server of the last 200
+  opens and saves (memory only, no content).
+
+### Checked for every release
+
+- **Unit tests**: access tokens, proof keys, address lists, file names and ids, settings, discovery, signatures of
+  forwarded calls and limits.
+- **Tests on a test server with OxOOL** (113): the user and admin interfaces, the host page headers, WOPI calls with
+  forged, expired or foreign tokens, from addresses not on the allow list, without or with forged or old proof keys,
+  forwarding without a valid signature; editing and saving, conflicts, read-only and revoked shares, attachments, view
+  only, a new key, and the logs.
+- **The Classic web client and the Administration Console** in a real browser (42 checks).
+- **Source code scans**: Semgrep (Java, JavaScript, secrets and security-audit rule sets), SpotBugs with FindSecBugs,
+  ShellCheck, every regular expression against long hostile inputs, and the ES3 syntax check that Zimbra's server-side
+  zimlet compiler needs; on GitHub, CodeQL scans every change. A new finding fails the release check.
+- **The installer** checks the package's SHA-256, never follows symbolic links, writes in zimbra's directories only as
+  zimbra, keeps the extension directory owned by root, and checks COS names from LDAP before using them.
+- Every release is installed and verified on a production mail server before it is published. See
+  [SECURITY](../../SECURITY.md) to report a problem.
+
+## Limitations
+
+- Version 0.1.0 supports OxOffice Online (OxOOL) only. Collabora Online, ONLYOFFICE Docs and Euro-Office are planned.
+- No new blank documents, no "Save as" and no renaming from the editor.
+- Mail attachments are view only; to edit one, save it to the Briefcase.
+- The Modern web client part is new in this release: it passed its offline tests but has not yet been verified on a
+  running Network Edition server. Use `--no-modern` to install the Classic web client part only. The Modern web client
+  always opens documents in a new browser tab.
+- Several mailbox servers: forwarding is built in and tested for its checks, but not yet on an installation with more
+  than one mailbox server.
+- When the default document server cannot be reached, documents do not open; there is no automatic switch to another
+  server (that could split one document across two servers).
+- Recent sessions and unusual use are shown per mailbox server (the server the Administration Console is connected to).
+
+## Building from source
+
+Only needed for development. `release.sh` builds the release assets into `dist/release/` (package, installer,
+SHA256SUMS). It needs JDK 17 and these jars from a Zimbra server (`/opt/zimbra/lib/jars/`) in
+`extension/lib-compile/`: `zimbrastore.jar`, `zimbracommon.jar`, `zimbraclient.jar`, `zimbrasoap.jar`,
+`javax.servlet-api-3.1.0.jar`, `json.jar`, `mail-1.4.7.jar`, `activation-1.1.1.jar`, `guava-28.1-jre.jar`,
+`commons-lang-2.6.jar`, `log4j-api-2.17.1.jar`, `log4j-core-2.17.1.jar` (versions as shipped with Zimbra 10.1). The jars
+are used for compiling only and are not part of this project.
+
+## License
+
+[GNU Affero General Public License v3.0](../../LICENSE) (AGPL-3.0-only).
+
+## Disclaimer
+
+This project is not affiliated with or endorsed by Synacor, Inc. (Zimbra) or the makers of OxOffice Online. Zimbra and
+other names are trademarks of their respective owners. Use at your own risk and test in a non-production environment
+first.

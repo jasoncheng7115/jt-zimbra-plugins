@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-pmg <span class="ver">v1.0.1</span></h1>
+    <h1>jt-zbr-pmg <span class="ver">v1.0.2</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -226,19 +226,19 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<span class="v-cur">0.4.8</span>/jt-zbr-pmg-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<span class="v-cur">1.0.2</span>/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10</pre></div>
       <ul class="ticks"><li data-t="i1a"></li><li data-t="i1b"></li><li data-th="i1c"></li><li data-th="i1d"></li></ul>
     </div>
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">2</span><div><h3 data-t="i2_h"></h3><p data-t="i2_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<span class="v-cur">0.4.8</span>/jt-zbr-pmg-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<span class="v-cur">1.0.2</span>/jt-zbr-pmg-install.sh
 printf '%s\n' &lt;token&gt; | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp &lt;fingerprint&gt; --all-cos</pre></div>
       <ul class="ticks"><li data-th="i2a"></li><li data-t="i2b"></li><li data-th="i2c"></li><li data-th="i2d"></li></ul>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<span class="v-cur">0.4.8</span>/jt-zbr-pmg-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v<span class="v-cur">1.0.2</span>/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -247,6 +247,19 @@ bash jt-zbr-pmg-install.sh</pre></div>
       <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>bash jt-zbr-pmg-install.sh --uninstall
 <span class="c" data-t="c_purge"></span></pre></div>
       <ul class="ticks"><li data-t="x1"></li></ul>
+    </div>
+    <div class="iblock c-help" id="no-plugin">
+      <div class="ihead"><span class="ic">?</span><div><h3 data-t="np_h"></h3><p data-th="np_d"></p></div></div>
+      <p data-th="np_s1"></p>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"</pre></div>
+      <ul class="ticks"><li data-th="np2"></li><li data-th="np3"></li></ul>
+      <p data-th="np_s2"></p>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre><span class="c" data-t="c_np_add"></span>
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg"
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"</pre></div>
+      <ul class="ticks"><li data-th="np1"></li><li data-t="np4"></li></ul>
+      <p data-th="np_reset"></p>
     </div>
   </div>
   <h3 class="shots-h" id="cli" style="margin-top:44px" data-t="cli_h"></h3>
@@ -381,6 +394,16 @@ const T = {
   x_h: 'Uninstall', x_d: 'On every Zimbra server first, then on PMG.',
   c_purge: '# add --purge to delete configuration and keys as well',
   x1: 'Zimbra servers remove the zimlet and extension and de-register their key on PMG. PMG\'s own configuration is unchanged.',
+  np_h: 'Users do not see the plugin',
+  np_d: 'An account with its own zimlet list (<code>zimbraZimletAvailableZimlets</code> set on the account itself, for example in the Administration Console) does not use the COS list, so enabling the zimlet for its COS does not reach that account.',
+  np1: 'Zimlet names: <code>jt_zbr_pmg</code> (Classic web client), <code>jt_zbr_pmg_modern</code> (Modern web client)',
+  np2: '<code>zmprov ga</code> also shows the values inherited from the COS; only the <code>zmprov sa</code> search tells which accounts have their own list',
+  np_s1: '<b>1. Find the accounts that have their own list</b> and look at the list of one of them:',
+  np3: 'A value <code>-jt_zbr_pmg</code> in an account\'s list means the zimlet was turned off for that account on purpose: do not just add it. If the user should get it after all, remove that value first (<code>-zimbraZimletAvailableZimlets -jt_zbr_pmg</code>, the same for <code>-jt_zbr_pmg_modern</code>)',
+  np_s2: '<b>2. Add the zimlets for one account</b>, only for an account that the <code>zmprov sa</code> search above lists: an account without its own list would get a list with only these values and lose the other zimlets of its COS. The account\'s other zimlets stay as they are.',
+  c_np_add: '# only for an account that the zmprov sa search above lists (the _modern line: Network Edition)',
+  np_reset: '<b>Resetting the account\'s list instead</b> (not needed for this plugin): <code>su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets \'\'"</code> removes the account\'s own list, so the account follows its COS list again. It removes <b>all</b> of the account\'s own zimlet choices, including zimlets turned off for it on purpose (<code>-name</code>), so the account then gets every zimlet of its COS. Check the list with <code>zmprov ga</code> first and use it only when that is what you want.',
+  np4: 'Users see the change after reloading the web client',
   in_more: 'All options, the configuration files and the prerequisites on PMG:', in_more_link: 'README →',
   sec_h: 'Security', sec_sub: 'No SSH and no stored passwords between Zimbra and PMG.',
   sec1_h: 'Mutual TLS', sec1: 'The two servers talk over HTTPS with mutual TLS, plus a source-address allow list on PMG.',
@@ -538,6 +561,16 @@ const T = {
   x_h: '移除', x_d: '先在每一台 Zimbra 伺服器上，再到 PMG。',
   c_purge: '# 加上 --purge 會一併刪除設定與金鑰',
   x1: 'Zimbra 伺服器會移除 zimlet 與擴充，並在 PMG 註銷自己的金鑰。PMG 本身的設定不會變動。',
+  np_h: '使用者看不到外掛',
+  np_d: '帳號若有自己的 zimlet 清單 (直接在帳號上設定 <code>zimbraZimletAvailableZimlets</code>，例如在管理主控台中設定)，就不會使用 COS 的清單，因此為其 COS 啟用 zimlet 不會影響這個帳號。',
+  np1: 'zimlet 名稱：<code>jt_zbr_pmg</code> (Classic 網頁版)、<code>jt_zbr_pmg_modern</code> (Modern 網頁版)',
+  np2: '<code>zmprov ga</code> 也會顯示從 COS 繼承的值；只有 <code>zmprov sa</code> 的搜尋結果能看出哪些帳號有自己的清單',
+  np_s1: '<b>1. 找出有自己清單的帳號</b>，並查看其中一個帳號的清單：',
+  np3: '帳號清單中若有 <code>-jt_zbr_pmg</code>，表示這個 zimlet 是刻意為這個帳號停用的，不要直接加回去。確定要讓使用者使用時，先移除這個值 (<code>-zimbraZimletAvailableZimlets -jt_zbr_pmg</code>，<code>-jt_zbr_pmg_modern</code> 也一樣)',
+  np_s2: '<b>2. 為單一帳號加入 zimlet</b>：只用於上面 <code>zmprov sa</code> 搜尋列出的帳號。沒有自己清單的帳號執行後，會得到只有這些值的清單，COS 的其他 zimlet 就看不到了。帳號原有的其他 zimlet 維持不變。',
+  c_np_add: '# 只用於上面 zmprov sa 搜尋列出的帳號 (_modern 那一行只適用 Network Edition)',
+  np_reset: '<b>改為重設帳號的清單</b> (這個外掛不需要)：<code>su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets \'\'"</code> 會移除帳號自己的清單，讓帳號重新使用 COS 的清單。這會移除這個帳號<b>所有</b>個別的 zimlet 設定，包括刻意停用的 zimlet (<code>-名稱</code>)，之後帳號會取得 COS 的全部 zimlet。請先用 <code>zmprov ga</code> 查看清單，確定要這樣做才使用。',
+  np4: '使用者重新載入網頁版後生效',
   in_more: '所有選項、設定檔與 PMG 端的前提條件：', in_more_link: 'README →',
   sec_h: '安全性', sec_sub: 'Zimbra 與 PMG 之間不用 SSH，也不存密碼。',
   sec1_h: '雙向 TLS', sec1: '兩台伺服器以 HTTPS 雙向 TLS 溝通，PMG 另有來源位址允許清單。',
@@ -695,6 +728,16 @@ const T = {
   x_h: 'アンインストール', x_d: '先に各 Zimbra サーバー、次に PMG で実行します。',
   c_purge: '# --purge を付けると設定と鍵も削除します',
   x1: 'Zimbra サーバーは zimlet と拡張を削除し、PMG 上の自分の鍵を登録解除します。PMG 自体の設定は変わりません。',
+  np_h: 'ユーザーにプラグインが表示されない',
+  np_d: 'アカウント自身の zimlet リスト（アカウントに直接設定した <code>zimbraZimletAvailableZimlets</code>。管理コンソールで設定した場合など）があると、COS のリストは使われません。そのため COS で zimlet を有効にしても、このアカウントには反映されません。',
+  np1: 'zimlet 名：<code>jt_zbr_pmg</code>（Classic Web クライアント）、<code>jt_zbr_pmg_modern</code>（Modern Web クライアント）',
+  np2: '<code>zmprov ga</code> は COS から継承した値も表示します。自身のリストを持つアカウントは <code>zmprov sa</code> の検索結果で判断してください',
+  np_s1: '<b>1. 自身のリストを持つアカウントを探し</b>、そのうち 1 つのアカウントのリストを確認します：',
+  np3: 'アカウントのリストに <code>-jt_zbr_pmg</code> がある場合は、そのアカウントで意図的に無効にされています。そのまま追加しないでください。それでも使えるようにする場合は、先にこの値を削除してください（<code>-zimbraZimletAvailableZimlets -jt_zbr_pmg</code>。<code>-jt_zbr_pmg_modern</code> も同様）',
+  np_s2: '<b>2. 1 つのアカウントに zimlet を追加する</b>：上の <code>zmprov sa</code> の検索結果に出たアカウントだけに使ってください。自身のリストを持たないアカウントに実行すると、リストがこれらの値だけになり、COS のほかの zimlet が使えなくなります。アカウントのほかの zimlet はそのままです。',
+  c_np_add: '# 上の zmprov sa の検索結果に出たアカウントのみ（_modern の行は Network Edition のみ）',
+  np_reset: '<b>代わりにアカウントのリストをリセットする場合</b>（このプラグインには不要）：<code>su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets \'\'"</code> でアカウント自身のリストが削除され、アカウントは再び COS のリストに従います。このアカウント個別の zimlet 設定は、意図的に無効にした zimlet（<code>-名前</code>）も含めて<b>すべて</b>消え、アカウントは COS のすべての zimlet を使えるようになります。先に <code>zmprov ga</code> でリストを確認し、それが目的の場合だけ使ってください。',
+  np4: 'ユーザーが Web クライアントを再読み込みすると反映されます',
   in_more: 'すべてのオプション、設定ファイル、PMG 側の前提条件：', in_more_link: 'README →',
   sec_h: 'セキュリティ', sec_sub: 'Zimbra と PMG の間で SSH もパスワードの保存も使いません。',
   sec1_h: '相互 TLS', sec1: '2 台のサーバーは HTTPS の相互 TLS で通信し、PMG 側では送信元アドレスの許可リストも使います。',

@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.0.1
+# jt-zbr-pmg v1.0.2
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -109,19 +109,19 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 **1. PMG ホストで**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.1/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.2/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 PMG 側コンポーネントをインストールし、`jt-zbr-pmg check`（[PMG の前提条件](#pmg-の前提条件)を参照）を実行して、手順 2 で実行するコマンド（1 時間有効なワンタイムトークン付き）を表示します。
 
 **2. Zimbra サーバーで**：手順 1 で表示されたコマンドを貼り付けます。例：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.1/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.2/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <フィンガープリント> --all-cos
 ```
 まずフィンガープリント（`--pmg-fp`）で PMG の証明書を確認し、このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンでこのサーバーのメールドメインとともに PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。
 
-**3. ユーザー**は Web クライアントを **F5/Ctrl+R/Cmd+R** で再読み込み（またはログアウトして再ログイン）すると「**Proxmox MG**」タブが表示されます。強制再読み込み（Ctrl+Shift+R）では古いページのままになることがあります。
+**3. ユーザー**は Web クライアントを **F5/Ctrl+R/Cmd+R** で再読み込み（またはログアウトして再ログイン）すると「**Proxmox MG**」タブが表示されます。強制再読み込み（Ctrl+Shift+R）では古いページのままになることがあります。タブが表示されないアカウントがある場合は、[ユーザーにプラグインが表示されない](#ユーザーにプラグインが表示されない)を参照してください。
 
 オプション：`--clients <CIDR,...>`（PMG：ブラウザのサインインを許可するネットワーク。既定はプライベートアドレス）、`--url <隔離エリアの URL>`（PMG）、`--pmg-fp <sha256>`（Zimbra：PMG 証明書のフィンガープリント）、`--cos <名前>`（複数指定可）、`--yes`（確認せずに再起動）、`--no-restart`、`--package <ファイル>`（ダウンロード済みのパッケージを使用。インターネットに接続できない場合など）、`--no-modern`（Zimbra：Classic Web クライアントのみ）、`--domains <ドメイン,...>`（Zimbra：PMG に登録するドメイン。下記参照）。
 ワンタイムトークンは標準入力からのみ読み込みます（表示されたコマンドと同じ `--token -`）。そのため、プロセス一覧やシェルの履歴には残りません。
@@ -166,6 +166,30 @@ Zimbra の判定バーは、PMG がそのメールをどう判定したかを表
 | ユーザーのブラウザーが信頼する証明書（PMG 管理画面 → Certificates：ACME/Let's Encrypt、または社内 CA） | ブラウザーは Proxmox MG タブで PMG の隔離エリア画面とサインインのリダイレクトを開きます。自己署名証明書ではそこで証明書エラーになります |
 
 判定バーが表示されるのは、ヘッダーを追加した後に **PMG を経由した** メール（外部からのメール、隔離エリアから配信したメール）です。内部メールや送信済みメールには PMG のヘッダーがないため表示されません。
+
+### ユーザーにプラグインが表示されない
+
+アカウントは自身の zimlet リストを持てます（アカウント自体に設定した `zimbraZimletAvailableZimlets`。管理コンソールで設定した場合など）。その場合 Zimbra は COS のリストではなくこのリストを使うため、COS で zimlet を有効にしても（`--cos`、`--all-cos`）このアカウントには反映されません。zimlet 名：`jt_zbr_pmg`（Classic Web クライアント）と `jt_zbr_pmg_modern`（Modern Web クライアント、Network Edition）。
+
+**1. 自身のリストを持つアカウントを探し**、そのうち 1 つのアカウントのリストを確認します：
+
+```
+su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"                    # 自身のリストを持つアカウント
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"         # 1 つのアカウントのリスト
+```
+
+`zmprov ga` は COS から継承した値も表示します。自身のリストを持つアカウントは `zmprov sa` の検索結果で判断してください。アカウントのリストに `-jt_zbr_pmg` がある場合は、そのアカウントでzimletが意図的に無効にされています。そのまま追加しないでください。それでも使えるようにする場合は、先にこの値を削除してください（`-zimbraZimletAvailableZimlets -jt_zbr_pmg`。`-jt_zbr_pmg_modern` も同様）。
+
+**2. 1 つのアカウントに zimlet を追加する**：上の `zmprov sa` の検索結果に出たアカウントだけに使ってください。自身のリストを持たないアカウントに実行すると、リストがこれらの値だけになり、COS のほかの zimlet が使えなくなります。アカウントのほかの zimlet はそのままです：
+
+```
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg"
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"
+```
+
+**代わりにアカウントのリストをリセットする場合**（このプラグインには不要）：`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` でアカウント自身のリストが削除され、アカウントは再び COS のリストに従います。このアカウント個別の zimlet 設定は、意図的に無効にした zimlet（`-名前`）も含めて**すべて**消え、アカウントは COS のすべての zimlet を使えるようになります。先に `zmprov ga` でリストを確認し、それが目的の場合だけ使ってください。
+
+ユーザーが Web クライアントを再読み込みすると反映されます。
 
 ## 認証の組み合わせ
 
@@ -324,9 +348,8 @@ systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
   su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg"           # Classic Web クライアント
   su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"    # Modern Web クライアント（Network Edition）
   su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"           # COS から外す
-  su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg" # 1 アカウント
   ```
-  ユーザーが Web クライアントを再読み込みすると反映されます。
+  ユーザーが Web クライアントを再読み込みすると反映されます。自身の zimlet リストを持つアカウントは COS のリストを使いません。[ユーザーにプラグインが表示されない](#ユーザーにプラグインが表示されない)を参照してください。
 
 ## セキュリティ
 

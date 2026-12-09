@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 1.0.2
+
+只需要升級 Zimbra 伺服器：擴充程式與 PMG 端都沒有變更。
+
+- Modern 網頁版：PMG 判定資訊列與 jt-zbr-ai 資訊列的高度一致 (兩條資訊列的按鈕與標籤使用相同的行高)。
+- Modern 網頁版：zimlet 說明和 Classic 一樣以專案名稱開頭 (「jt-zbr-pmg：…」)。
+- README 與 Pages：新增「使用者看不到外掛」一節。帳號有自己的 zimlet 清單 (直接在帳號上設定 `zimbraZimletAvailableZimlets`) 時，不會使用 COS 的清單；這一節說明如何找出這些帳號並加入 zimlet。「設定」一節移除單一帳號的 `zmprov ma` 範例：對沒有自己清單的帳號執行時，會產生只有這個 zimlet 的清單，帳號就看不到 COS 的其他 zimlet。
+- 只更新 zimlet，不需要重新啟動 mailboxd。
+
 ## 1.0.1
 
 先升級 PMG，再升級每一台 Zimbra 伺服器。擴充程式有變更：需要重新啟動 mailboxd (安裝程式會詢問)。

@@ -1,0 +1,449 @@
+package io.github.jasoncheng7115.zbrdoc;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+
+import javax.net.ssl.HttpsURLConnection;
+import javax.servlet.ReadListener;
+import javax.servlet.ServletInputStream;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletRequestWrapper;
+import javax.servlet.http.HttpServletResponse;
+
+import org.json.JSONObject;
+
+import com.zimbra.common.net.SocketFactories;
+import com.zimbra.common.util.ZimbraLog;
+import com.zimbra.cs.account.Account;
+import com.zimbra.cs.account.Provisioning;
+import com.zimbra.cs.account.Server;
+import com.zimbra.cs.httpclient.URLUtil;
+
+/**
+ * Requests between mailbox servers (PLAN 11.5). A doc server's WOPI request may arrive at any mailbox server; once
+ * the token, source address and proof key are checked there, a request for a mailbox on another server is
+ * forwarded to /service/extension/jt-zbr-doc/fwd/... on the owner's server, signed with
+ *   X-JtZbrDoc-Fwd: &lt;ts&gt;.&lt;length&gt;.&lt;hex(sha256(body))&gt;.&lt;nonce&gt;.&lt;base64url(HMAC(forward key,
+ *                   method|path|query|ts|length|hex(sha256(body))|nonce|signed headers))&gt;
+ * (forward key from zimbraAuthTokenKey, {@link Keys#forwardKey()}; at most 60 seconds old; each nonce is accepted
+ * once). The signed headers are the WOPI headers that are passed on (override, locks, time stamps, save flags) and
+ * the client address header, each as name=length:value, or name= when absent. The body's length and hash
+ * are inside the signed header, so the receiver checks the HMAC before it reads a single byte of the body (an
+ * unauthenticated caller cannot make it buffer anything), then reads exactly the signed length (Content-Length must
+ * match; more data is refused) and compares the hash. The receiving server checks the token and the permissions again. The target comes only from Zimbra's server list (Provisioning.getServer of the
+ * owner account), never from the request. With every mailbox on one server nothing is ever forwarded.
+ */
+final class Forward {
+
+    static final String HEADER = "X-JtZbrDoc-Fwd";
+    static final String IP_HEADER = "X-JtZbrDoc-Fwd-Ip";
+    private static final long MAX_SKEW_MS = 60_000L;
+    private static final String[] REQUEST_HEADERS = { "X-WOPI-Override", "X-WOPI-Lock", "X-WOPI-OldLock", "X-OXOOL-WOPI-Timestamp",
+        "X-LOOL-WOPI-Timestamp", "X-COOL-WOPI-Timestamp", "X-OXOOL-WOPI-IsAutosave", "X-LOOL-WOPI-IsAutosave",
+        "X-COOL-WOPI-IsAutosave", "X-OXOOL-WOPI-IsExitSave", "X-LOOL-WOPI-IsExitSave", "X-COOL-WOPI-IsExitSave",
+        "X-OXOOL-WOPI-IsModifiedByUser", "X-LOOL-WOPI-IsModifiedByUser", "X-COOL-WOPI-IsModifiedByUser", "Content-Type" };
+    /** passed-on request headers that are covered by the signature (Content-Type is not: the HTTP client may set it) */
+    static final String[] SIGNED_HEADERS = { "X-WOPI-Override", "X-WOPI-Lock", "X-WOPI-OldLock", "X-OXOOL-WOPI-Timestamp",
+        "X-LOOL-WOPI-Timestamp", "X-COOL-WOPI-Timestamp", "X-OXOOL-WOPI-IsAutosave", "X-LOOL-WOPI-IsAutosave",
+        "X-COOL-WOPI-IsAutosave", "X-OXOOL-WOPI-IsExitSave", "X-LOOL-WOPI-IsExitSave", "X-COOL-WOPI-IsExitSave",
+        "X-OXOOL-WOPI-IsModifiedByUser", "X-LOOL-WOPI-IsModifiedByUser", "X-COOL-WOPI-IsModifiedByUser", IP_HEADER };
+    private static final int MAX_NONCES = 200_000;
+    private static final java.util.LinkedHashMap<String, Long> NONCES = new java.util.LinkedHashMap<>();   // nonce -> ts
+    private static final java.security.SecureRandom RNG = new java.security.SecureRandom();
+    private static final String[] RESPONSE_HEADERS = { "X-WOPI-Lock", "X-WOPI-ItemVersion", "X-WOPI-LockFailureReason", "Content-Type" };
+
+    private Forward() {
+    }
+
+    /**
+     * Signed header for a request whose body has the given length and SHA-256; headers: the values of
+     * {@link #SIGNED_HEADERS} the request will carry (name -> value; null for absent).
+     */
+    static String sign(byte[] key, String method, String path, String query, long ts, long length, byte[] bodySha,
+        java.util.function.Function<String, String> headers) throws Exception {
+        String hex = HexFormat.of().formatHex(bodySha);
+        byte[] n = new byte[16];
+        RNG.nextBytes(n);
+        String nonce = Tokens.b64(n);
+        return ts + "." + length + "." + hex + "." + nonce + "."
+            + Tokens.b64(Tokens.hmac(key, data(method, path, query, ts, length, hex, nonce, headers)));
+    }
+
+    private static String data(String method, String path, String query, long ts, long length, String hex, String nonce,
+        java.util.function.Function<String, String> headers) {
+        StringBuilder sb = new StringBuilder(method).append('|').append(path).append('|').append(query == null ? "" : query)
+            .append('|').append(ts).append('|').append(length).append('|').append(hex).append('|').append(nonce);
+        for (String h : SIGNED_HEADERS) {
+            String v = headers == null ? null : headers.apply(h);
+            sb.append('|').append(h.toLowerCase(java.util.Locale.ROOT)).append('=');
+            if (v != null) {
+                sb.append(v.length()).append(':').append(v);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** true the first time a nonce is seen within the signing window; bounded, fails closed when full. */
+    static boolean freshNonce(String nonce, long ts, long now) {
+        synchronized (NONCES) {
+            NONCES.values().removeIf(t -> Math.abs(now - t) > 2 * MAX_SKEW_MS);
+            if (NONCES.containsKey(nonce) || NONCES.size() >= MAX_NONCES) {
+                return false;
+            }
+            NONCES.put(nonce, ts);
+            return true;
+        }
+    }
+
+    /** A header that passed {@link #verify}: the body that must follow. */
+    static final class Signed {
+        final long length;
+        final byte[] sha;
+
+        Signed(long length, byte[] sha) {
+            this.length = length;
+            this.sha = sha;
+        }
+    }
+
+    /**
+     * Checks the signed header before anything of the body is read: format, time window, HMAC over method, path,
+     * query, time stamp, length and body hash. Returns the signed length and hash, or null.
+     */
+    static Signed verify(byte[] key, String header, String method, String path, String query,
+        java.util.function.Function<String, String> headers, long now) {
+        try {
+            if (header == null || header.length() > 240) {
+                return null;
+            }
+            String[] p = header.split("\\.", -1);
+            if (p.length != 5 || !p[0].matches("[0-9]{1,15}") || !p[1].matches("[0-9]{1,15}") || !p[2].matches("[0-9a-f]{64}")
+                || !p[3].matches("[A-Za-z0-9_-]{22}") || !p[4].matches("[A-Za-z0-9_-]{43}")) {
+                return null;
+            }
+            long ts = Long.parseLong(p[0]), length = Long.parseLong(p[1]);
+            if (Math.abs(now - ts) > MAX_SKEW_MS) {
+                return null;
+            }
+            byte[] expect = Tokens.hmac(key, data(method, path, query, ts, length, p[2], p[3], headers));
+            byte[] got = java.util.Base64.getUrlDecoder().decode(p[4]);
+            if (!MessageDigest.isEqual(expect, got)) {
+                return null;
+            }
+            if (!freshNonce(p[3], ts, now)) {
+                return null;   // a replay of a request that was already accepted
+            }
+            return new Signed(length, HexFormat.of().parseHex(p[2]));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static Server homeServer(Account owner) throws Exception {
+        Server s = Provisioning.getInstance().getServer(owner);
+        if (s == null) {
+            throw new IOException("no home server");
+        }
+        return s;
+    }
+
+    private static HttpURLConnection open(String url, String method) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(java.net.Proxy.NO_PROXY);
+        if (c instanceof HttpsURLConnection) {
+            ((HttpsURLConnection) c).setSSLSocketFactory(SocketFactories.defaultSSLSocketFactory());   // Zimbra's trust store
+        }
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(10_000);
+        c.setReadTimeout(180_000);
+        c.setUseCaches(false);
+        c.setRequestMethod(method);
+        return c;
+    }
+
+    /** Spools the request body (at most max bytes) to a private temporary file while hashing it. */
+    private static Path spool(InputStream in, long max, MessageDigest md) throws IOException {
+        Path tmp = Files.createTempFile("jt-zbr-doc-fwd", ".tmp", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        try (OutputStream out = Files.newOutputStream(tmp, StandardOpenOption.WRITE)) {
+            byte[] buf = new byte[65536];
+            long n = 0;
+            int r;
+            while ((r = in.read(buf)) != -1) {
+                n += r;
+                if (n > max) {
+                    throw new IOException("too large");
+                }
+                md.update(buf, 0, r);
+                out.write(buf, 0, r);
+            }
+        } catch (IOException e) {
+            Files.deleteIfExists(tmp);
+            throw e;
+        }
+        return tmp;
+    }
+
+    /**
+     * Reads exactly length bytes (the signed length) into a private temporary file while hashing them; null when the
+     * stream ends early or carries more than that.
+     */
+    private static Path spoolExact(InputStream in, long length, MessageDigest md) throws IOException {
+        Path tmp = Files.createTempFile("jt-zbr-doc-fwd", ".tmp", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        boolean ok = false;
+        try (OutputStream out = Files.newOutputStream(tmp, StandardOpenOption.WRITE)) {
+            byte[] buf = new byte[65536];
+            long left = length;
+            while (left > 0) {
+                int r = in.read(buf, 0, (int) Math.min(buf.length, left));
+                if (r == -1) {
+                    return null;
+                }
+                md.update(buf, 0, r);
+                out.write(buf, 0, r);
+                left -= r;
+            }
+            if (in.read() != -1) {
+                return null;   // more than the signed length
+            }
+            ok = true;
+            return tmp;
+        } finally {
+            if (!ok) {
+                Files.deleteIfExists(tmp);
+            }
+        }
+    }
+
+    /** Forwards a WOPI request (already checked here) to the owner's mailbox server and relays the answer. */
+    static void wopi(HttpServletRequest req, HttpServletResponse resp, String method, String rest, Account owner, String user,
+        String ip, long maxBytes) throws IOException {
+        Path body = null;
+        try {
+            Server target = homeServer(owner);
+            String path = "/service/extension/" + JtZbrDocExtension.NAME + "/fwd" + WopiConnector.CALLBACK + rest;
+            String query = req.getQueryString();
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            if ("POST".equals(method)) {
+                body = spool(req.getInputStream(), maxBytes, md);
+            }
+            byte[] sha = md.digest();
+            long len = body == null ? 0 : Files.size(body);
+            long ts = System.currentTimeMillis();
+            String url = URLUtil.getServiceURL(target, path, true) + (query == null ? "" : "?" + query);
+            HttpURLConnection c = open(url, method);
+            java.util.Map<String, String> sent = new java.util.HashMap<>();
+            for (String h : REQUEST_HEADERS) {
+                String v = req.getHeader(h);
+                if (v != null) {
+                    c.setRequestProperty(h, v);
+                    sent.put(h, v);
+                }
+            }
+            String fwdIp = ip == null ? "" : ip;
+            c.setRequestProperty(IP_HEADER, fwdIp);
+            sent.put(IP_HEADER, fwdIp);
+            c.setRequestProperty(HEADER, sign(Keys.forwardKey(), method, path, query, ts, len, sha, sent::get));
+            if (body != null) {
+                c.setDoOutput(true);
+                c.setFixedLengthStreamingMode(Files.size(body));
+                try (OutputStream out = c.getOutputStream()) {
+                    Files.copy(body, out);
+                }
+            }
+            int code = c.getResponseCode();
+            Events.log("fwd", "user", user, "target", target.getName(), "status", String.valueOf(code));
+            resp.setStatus(code);
+            Http.noStore(resp);
+            for (String h : RESPONSE_HEADERS) {
+                String v = c.getHeaderField(h);
+                if (v != null) {
+                    resp.setHeader(h, v);
+                }
+            }
+            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            if (in != null) {
+                try (InputStream i = in) {
+                    i.transferTo(resp.getOutputStream());
+                }
+            }
+        } catch (Exception e) {
+            ZimbraLog.extensions.warn("%s: forward failed: %s", JtZbrDocExtension.NAME, e.getClass().getSimpleName());
+            Events.log("fwd", "user", user, "status", "failed");
+            if (!resp.isCommitted()) {
+                Http.sendStatus(resp, 502);
+            }
+        } finally {
+            if (body != null) {
+                Files.deleteIfExists(body);
+            }
+        }
+    }
+
+    /** Meta of a file whose owner mailbox is on another server (user API "open"). */
+    static Store.Meta meta(Account owner, String openerId, String fileId, long maxBytes) throws Http.Reject {
+        try {
+            Server target = homeServer(owner);
+            String path = "/service/extension/" + JtZbrDocExtension.NAME + "/fwd/meta";
+            byte[] body = new JSONObject().put("opener", openerId).put("fileId", fileId).put("max", maxBytes).toString()
+                .getBytes(StandardCharsets.UTF_8);
+            long ts = System.currentTimeMillis();
+            HttpURLConnection c = open(URLUtil.getServiceURL(target, path, true), "POST");
+            c.setRequestProperty(HEADER, sign(Keys.forwardKey(), "POST", path, null, ts, body.length,
+                MessageDigest.getInstance("SHA-256").digest(body), h -> null));
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(body.length);
+            try (OutputStream out = c.getOutputStream()) {
+                out.write(body);
+            }
+            int code = c.getResponseCode();
+            if (code == 404) {
+                throw new Http.Reject(404, "not_found");
+            }
+            if (code != 200) {
+                throw new Http.Reject(502, "server");
+            }
+            try (InputStream in = c.getInputStream()) {
+                return Store.Meta.fromJson(new JSONObject(new String(Http.readLimited(in, 65536), StandardCharsets.UTF_8)));
+            }
+        } catch (Http.Reject r) {
+            throw r;
+        } catch (Exception e) {
+            ZimbraLog.extensions.warn("%s: forward (meta) failed: %s", JtZbrDocExtension.NAME, e.getClass().getSimpleName());
+            throw new Http.Reject(502, "server");
+        }
+    }
+
+    /**
+     * /fwd/... on the receiving server: the signed header is checked before the body is read; then exactly the signed
+     * length is read and its hash compared; then the normal handling without address/proof checks.
+     */
+    static void receive(HttpServletRequest req, HttpServletResponse resp, String method, String sub) throws IOException {
+        Path body = null;
+        String ip = Anomalies.ip(req);
+        try {
+            Signed sig = verify(Keys.forwardKey(), req.getHeader(HEADER), method, req.getRequestURI(), req.getQueryString(),
+                req::getHeader, System.currentTimeMillis());
+            long declared = req.getContentLengthLong();   // -1 when absent or chunked
+            boolean post = "POST".equals(method);
+            if (sig == null || (post ? declared != sig.length : (sig.length != 0 || declared > 0))) {
+                // nothing of the body has been read: no or bad signature, stale time stamp, length not the signed one
+                Events.log("deny", "reason", "fwd_signature", "ip", ip);
+                Anomalies.record("fwd_signature", Anomalies.HIGH, "", ip, "", 1);
+                Http.sendStatus(resp, 403);
+                return;
+            }
+            if (sig.length > Settings.get().maxBytes()) {
+                Http.sendStatus(resp, 413);
+                return;
+            }
+            if (post) {
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                body = spoolExact(req.getInputStream(), sig.length, md);
+                if (body == null || !MessageDigest.isEqual(md.digest(), sig.sha)) {
+                    Events.log("deny", "reason", "fwd_body", "ip", ip);
+                    Anomalies.record("fwd_signature", Anomalies.HIGH, "", ip, "body", 1);
+                    Http.sendStatus(resp, 403);
+                    return;
+                }
+            }
+            final Path b = body;
+            HttpServletRequest wrapped = new HttpServletRequestWrapper(req) {
+                @Override
+                public ServletInputStream getInputStream() throws IOException {
+                    final InputStream in = b == null ? new ByteArrayInputStream(new byte[0]) : Files.newInputStream(b);
+                    return new ServletInputStream() {
+                        @Override
+                        public int read() throws IOException {
+                            return in.read();
+                        }
+
+                        @Override
+                        public int read(byte[] buf, int off, int len) throws IOException {
+                            return in.read(buf, off, len);
+                        }
+
+                        @Override
+                        public void close() throws IOException {
+                            in.close();
+                        }
+
+                        @Override
+                        public boolean isFinished() {
+                            return false;
+                        }
+
+                        @Override
+                        public boolean isReady() {
+                            return true;
+                        }
+
+                        @Override
+                        public void setReadListener(ReadListener l) {
+                            throw new IllegalStateException();
+                        }
+                    };
+                }
+
+                @Override
+                public long getContentLengthLong() {
+                    try {
+                        return b == null ? 0 : Files.size(b);
+                    } catch (IOException e) {
+                        return -1;
+                    }
+                }
+            };
+            if (sub.equals("/meta") && "POST".equals(method)) {
+                meta(wrapped, resp);
+                return;
+            }
+            for (Connector c : Connectors.all()) {
+                if (sub.startsWith(c.callbackPrefix())) {
+                    c.callback(wrapped, resp, method, sub, true);
+                    return;
+                }
+            }
+            Http.sendStatus(resp, 404);
+        } catch (Exception e) {
+            if (!resp.isCommitted()) {
+                Http.sendStatus(resp, e.getMessage() != null && e.getMessage().contains("too large") ? 413 : 500);
+            }
+        } finally {
+            if (body != null) {
+                Files.deleteIfExists(body);
+            }
+        }
+    }
+
+    private static void meta(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+        JSONObject in = Http.readJson(req, 4096);
+        Store.Ref ref = Store.parseFileId(in.optString("fileId", ""));
+        if (ref == null) {
+            Http.sendStatus(resp, 400);
+            return;
+        }
+        try {
+            Account opener = Http.activeAccount(in.optString("opener", ""));
+            Account owner = Store.owner(ref);
+            if (!Store.local(owner)) {
+                Http.sendStatus(resp, 400);
+                return;
+            }
+            long max = Math.min(Settings.get().maxBytes(), Math.max(0, in.optLong("max", 0)));
+            Http.sendJson(resp, 200, Store.meta(opener, owner, ref, max).toJson());
+        } catch (Http.Reject r) {
+            Http.sendStatus(resp, 404);
+        }
+    }
+}

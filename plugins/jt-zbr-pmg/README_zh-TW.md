@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.0.1
+# jt-zbr-pmg v1.0.2
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -109,19 +109,19 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.1/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.2/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.1/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.2/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記 (連同這台伺服器的郵件網域)、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。
 
-**3. 使用者**以 **F5/Ctrl+R/Cmd+R** 重新整理網頁版 (或登出再登入) 後，就會看到「**Proxmox MG**」頁籤。強制重新載入 (Ctrl+Shift+R) 可能仍顯示舊頁面。
+**3. 使用者**以 **F5/Ctrl+R/Cmd+R** 重新整理網頁版 (或登出再登入) 後，就會看到「**Proxmox MG**」頁籤。強制重新載入 (Ctrl+Shift+R) 可能仍顯示舊頁面。某些帳號看不到頁籤時，見[使用者看不到外掛](#使用者看不到外掛)。
 
 選項：`--clients <網段,...>` (PMG：允許使用瀏覽器登入的網段，預設為私有網段)、`--url <隔離區網址>` (PMG)、`--pmg-fp <sha256>` (Zimbra：PMG 憑證指紋)、`--cos <名稱>` (可重複)、`--yes` (不詢問直接重新啟動)、`--no-restart`、`--package <檔案>` (使用已下載的安裝包，例如無法連上網際網路時)、`--no-modern` (Zimbra：只裝 Classic 網頁版)、`--domains <網域,...>` (Zimbra：要向 PMG 登記的網域，見下方說明)。
 一次性 token 只從標準輸入讀取 (`--token -`，與印出的指令相同)，因此不會出現在程序清單或 shell 歷史記錄中。
@@ -166,6 +166,30 @@ Zimbra 的判定資訊列顯示的是 PMG 對這封信的判定結果。PMG 可�
 | 使用者瀏覽器信任的憑證 (PMG 管理介面 → Certificates：ACME/Let's Encrypt，或公司內部 CA) | 瀏覽器會在 Proxmox MG 頁籤中開啟 PMG 的隔離區頁面與登入轉址；若是自簽憑證，該處會出現憑證錯誤 |
 
 判定資訊列只會出現在加上標頭之後、**經過 PMG** 的郵件：外部寄來的信，以及從隔離區放行的信。內部信與寄件備份沒有 PMG 標頭，不會顯示。
+
+### 使用者看不到外掛
+
+帳號可以有自己的 zimlet 清單 (直接在帳號上設定 `zimbraZimletAvailableZimlets`，例如在管理主控台中設定)。這時 Zimbra 會改用這份清單，不再使用 COS 的清單，因此為 COS 啟用 zimlet (`--cos`、`--all-cos`) 不會影響這個帳號。zimlet 名稱：`jt_zbr_pmg` (Classic 網頁版) 與 `jt_zbr_pmg_modern` (Modern 網頁版，Network Edition)。
+
+**1. 找出有自己清單的帳號**，並查看其中一個帳號的清單：
+
+```
+su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"                    # 有自己清單的帳號
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"         # 某個帳號的清單
+```
+
+`zmprov ga` 也會顯示從 COS 繼承的值；只有 `zmprov sa` 的搜尋結果能看出哪些帳號有自己的清單。帳號清單中若有 `-jt_zbr_pmg`，表示這個 zimlet 是刻意為這個帳號停用的，不要直接加回去。確定要讓使用者使用時，先移除這個值 (`-zimbraZimletAvailableZimlets -jt_zbr_pmg`，`-jt_zbr_pmg_modern` 也一樣)。
+
+**2. 為單一帳號加入 zimlet**：只用於上面 `zmprov sa` 搜尋列出的帳號。沒有自己清單的帳號執行後，會得到只有這些值的清單，COS 的其他 zimlet 就看不到了。帳號原有的其他 zimlet 維持不變：
+
+```
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg"
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"
+```
+
+**改為重設帳號的清單** (這個外掛不需要)：`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` 會移除帳號自己的清單，讓帳號重新使用 COS 的清單。這會移除這個帳號**所有**個別的 zimlet 設定，包括刻意停用的 zimlet (`-名稱`)，之後帳號會取得 COS 的全部 zimlet。請先用 `zmprov ga` 查看清單，確定要這樣做才使用。
+
+使用者重新載入網頁版後生效。
 
 ## 認證組合
 
@@ -324,9 +348,8 @@ systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
   su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg"           # Classic 網頁版
   su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"    # Modern 網頁版 (Network Edition)
   su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"           # 從 COS 移除
-  su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_pmg" # 單一帳號
   ```
-  使用者重新載入網頁版後生效。
+  使用者重新載入網頁版後生效。有自己 zimlet 清單的帳號不會使用 COS 的清單，見[使用者看不到外掛](#使用者看不到外掛)。
 
 ## 安全性
 

@@ -52,7 +52,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-kanban <span class="ver">v1.0.2</span></h1>
+    <h1>jt-zbr-kanban <span class="ver">v1.0.3</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -148,7 +148,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.0.2</span>/jt-zbr-kanban-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.0.3</span>/jt-zbr-kanban-install.sh
 <span class="c" data-t="c_account"></span>
 bash jt-zbr-kanban-install.sh --account user@example.com
 <span class="c" data-t="c_cos"></span>
@@ -161,7 +161,7 @@ bash jt-zbr-kanban-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.0.2</span>/jt-zbr-kanban-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.0.3</span>/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -170,6 +170,18 @@ bash jt-zbr-kanban-install.sh</pre></div>
       <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>bash jt-zbr-kanban-install.sh --uninstall
 <span class="c" data-t="c_yes"></span></pre></div>
       <ul class="ticks"><li data-t="x1"></li></ul>
+    </div>
+    <div class="iblock c-help" id="no-plugin">
+      <div class="ihead"><span class="ic">?</span><div><h3 data-t="np_h"></h3><p data-th="np_d"></p></div></div>
+      <p data-th="np_s1"></p>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"</pre></div>
+      <ul class="ticks"><li data-th="np2"></li><li data-th="np_minus_k"></li></ul>
+      <p data-th="np_s2_k"></p>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre><span class="c" data-t="c_np_add_k"></span>
+bash jt-zbr-kanban-install.sh --account user@example.com</pre></div>
+      <ul class="ticks"><li data-th="np1"></li><li data-th="np3_k"></li><li data-t="np4"></li></ul>
+      <p data-th="np_reset"></p>
     </div>
   </div>
   <p class="guide-note" style="margin-top:22px"><span data-t="in_more"></span> <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-kanban/README.md" data-doc="plugins/jt-zbr-kanban/README" data-t="in_more_link"></a></p>
@@ -322,6 +334,17 @@ const T = {
   x_d: 'Removes the zimlet, its COS entries and its account entries.',
   c_yes: '# asks first; add --yes to skip the question',
   x1: 'The tasks are not touched. The board settings stay in the accounts as unused zimlet properties.',
+  np_h: 'Users do not see the plugin',
+  np_d: 'An account with its own zimlet list (<code>zimbraZimletAvailableZimlets</code> set on the account itself, for example in the Administration Console) does not use the COS list, so enabling the zimlet for its COS does not reach that account.',
+  np1: 'Zimlet names: <code>jt_zbr_kanban</code> (Classic web client), <code>jt_zbr_kanban_modern</code> (Modern web client)',
+  np2: '<code>zmprov ga</code> also shows the values inherited from the COS; only the <code>zmprov sa</code> search tells which accounts have their own list',
+  np_s1: '<b>1. Find the accounts that have their own list</b> and look at the list of one of them:',
+  np_minus_k: 'A value <code>-jt_zbr_kanban</code> in an account\'s list means the board was turned off for that account on purpose: do not just add it. The installer\'s <code>--account</code> replaces that value with <code>+jt_zbr_kanban</code>, so run it for such an account only if the user should get the board after all',
+  np_s2_k: '<b>2. Enable the board for one account</b> with the installer (<code>--account</code> is repeatable). An account without its own list gets its current list (the zimlets of its COS) plus the board as its own list, so it keeps its COS zimlets.',
+  c_np_add_k: '# adds the board to the account\'s own list, keeps its other zimlets',
+  np_reset: '<b>Resetting the account\'s list instead</b> (not needed for this plugin): <code>su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets \'\'"</code> removes the account\'s own list, so the account follows its COS list again. It removes <b>all</b> of the account\'s own zimlet choices, including zimlets turned off for it on purpose (<code>-name</code>), so the account then gets every zimlet of its COS. Check the list with <code>zmprov ga</code> first and use it only when that is what you want.',
+  np3_k: 'Accounts enabled with <code>--account</code> already have the board in their own list; <code>--account</code> leaves the COS selection as it is',
+  np4: 'Users see the change after reloading the web client',
   in_more: 'All options and details:',
   in_more_link: 'README',
   sec_h: 'Security and privacy',
@@ -475,6 +498,17 @@ const T = {
   x_d: '移除 zimlet，以及它在 COS 與帳號上的設定。',
   c_yes: '# 會先詢問；加上 --yes 可略過詢問',
   x1: '工作不會被動到。看板設定會以未使用的 zimlet 屬性留在帳號裡。',
+  np_h: '使用者看不到外掛',
+  np_d: '帳號若有自己的 zimlet 清單 (直接在帳號上設定 <code>zimbraZimletAvailableZimlets</code>，例如在管理主控台中設定)，就不會使用 COS 的清單，因此為其 COS 啟用 zimlet 不會影響這個帳號。',
+  np1: 'zimlet 名稱：<code>jt_zbr_kanban</code> (Classic 網頁版)、<code>jt_zbr_kanban_modern</code> (Modern 網頁版)',
+  np2: '<code>zmprov ga</code> 也會顯示從 COS 繼承的值；只有 <code>zmprov sa</code> 的搜尋結果能看出哪些帳號有自己的清單',
+  np_s1: '<b>1. 找出有自己清單的帳號</b>，並查看其中一個帳號的清單：',
+  np_minus_k: '帳號清單中若有 <code>-jt_zbr_kanban</code>，表示看板是刻意為這個帳號停用的，不要直接加回去。安裝程式的 <code>--account</code> 會把這個值換成 <code>+jt_zbr_kanban</code>，所以只有確定要讓使用者使用看板時，才對這種帳號執行',
+  np_s2_k: '<b>2. 為單一帳號啟用看板</b>：執行安裝程式 (<code>--account</code> 可重複)。沒有自己清單的帳號，會以目前的清單 (COS 的 zimlet) 加上看板作為自己的清單，所以 COS 的 zimlet 都會保留。',
+  c_np_add_k: '# 把看板加進帳號自己的清單，保留其他 zimlet',
+  np_reset: '<b>改為重設帳號的清單</b> (這個外掛不需要)：<code>su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets \'\'"</code> 會移除帳號自己的清單，讓帳號重新使用 COS 的清單。這會移除這個帳號<b>所有</b>個別的 zimlet 設定，包括刻意停用的 zimlet (<code>-名稱</code>)，之後帳號會取得 COS 的全部 zimlet。請先用 <code>zmprov ga</code> 查看清單，確定要這樣做才使用。',
+  np3_k: '以 <code>--account</code> 啟用的帳號，清單裡已經有看板；<code>--account</code> 不會改變 COS 的選擇',
+  np4: '使用者重新載入網頁版後生效',
   in_more: '所有選項與細節：',
   in_more_link: 'README',
   sec_h: '資安與隱私',
@@ -628,6 +662,17 @@ const T = {
   x_d: 'zimlet と、その COS とアカウントの設定を削除します。',
   c_yes: '# 最初に確認します。--yes で確認を省略',
   x1: 'タスクには触れません。かんばんの設定は使われない zimlet プロパティとしてアカウントに残ります。',
+  np_h: 'ユーザーにプラグインが表示されない',
+  np_d: 'アカウント自身の zimlet リスト（アカウントに直接設定した <code>zimbraZimletAvailableZimlets</code>。管理コンソールで設定した場合など）があると、COS のリストは使われません。そのため COS で zimlet を有効にしても、このアカウントには反映されません。',
+  np1: 'zimlet 名：<code>jt_zbr_kanban</code>（Classic Web クライアント）、<code>jt_zbr_kanban_modern</code>（Modern Web クライアント）',
+  np2: '<code>zmprov ga</code> は COS から継承した値も表示します。自身のリストを持つアカウントは <code>zmprov sa</code> の検索結果で判断してください',
+  np_s1: '<b>1. 自身のリストを持つアカウントを探し</b>、そのうち 1 つのアカウントのリストを確認します：',
+  np_minus_k: 'アカウントのリストに <code>-jt_zbr_kanban</code> がある場合は、そのアカウントでかんばんが意図的に無効にされています。そのまま追加しないでください。インストーラーの <code>--account</code> はこの値を <code>+jt_zbr_kanban</code> に置き換えるため、このようなアカウントには、かんばんを使えるようにすると決めた場合だけ実行してください',
+  np_s2_k: '<b>2. 1 つのアカウントでかんばんを有効にする</b>：インストーラーを実行します（<code>--account</code> は複数指定可）。自身のリストを持たないアカウントは、現在のリスト（COS の zimlet）にかんばんを加えたものが自身のリストになるため、COS の zimlet はすべて残ります。',
+  c_np_add_k: '# アカウント自身のリストにかんばんを追加し、他の zimlet は残す',
+  np_reset: '<b>代わりにアカウントのリストをリセットする場合</b>（このプラグインには不要）：<code>su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets \'\'"</code> でアカウント自身のリストが削除され、アカウントは再び COS のリストに従います。このアカウント個別の zimlet 設定は、意図的に無効にした zimlet（<code>-名前</code>）も含めて<b>すべて</b>消え、アカウントは COS のすべての zimlet を使えるようになります。先に <code>zmprov ga</code> でリストを確認し、それが目的の場合だけ使ってください。',
+  np3_k: '<code>--account</code> で有効にしたアカウントのリストには、すでにかんばんが入っています。<code>--account</code> は COS の選択を変えません',
+  np4: 'ユーザーが Web クライアントを再読み込みすると反映されます',
   in_more: 'すべてのオプションと詳細：',
   in_more_link: 'README',
   sec_h: 'セキュリティとプライバシー',

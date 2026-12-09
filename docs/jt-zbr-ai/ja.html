@@ -54,7 +54,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-ai <span class="ver">v1.0.0</span></h1>
+    <h1>jt-zbr-ai <span class="ver">v1.0.1</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -167,7 +167,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.0.0</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.0.1</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default</pre></div>
       <ul class="ticks"><li data-t="i1a"></li><li data-th="i1b"></li><li data-t="i1c"></li></ul>
     </div>
@@ -177,7 +177,7 @@ bash jt-zbr-ai-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.0.0</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.0.1</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -186,6 +186,19 @@ bash jt-zbr-ai-install.sh</pre></div>
       <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>bash jt-zbr-ai-install.sh --uninstall
 <span class="c" data-t="c_purge"></span></pre></div>
       <ul class="ticks"><li data-t="x1"></li></ul>
+    </div>
+    <div class="iblock c-help" id="no-plugin">
+      <div class="ihead"><span class="ic">?</span><div><h3 data-t="np_h"></h3><p data-th="np_d"></p></div></div>
+      <p data-th="np_s1"></p>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"</pre></div>
+      <ul class="ticks"><li data-th="np2"></li><li data-th="np3"></li></ul>
+      <p data-th="np_s2"></p>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre><span class="c" data-t="c_np_add"></span>
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_ai"
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_ai_modern"</pre></div>
+      <ul class="ticks"><li data-th="np1"></li><li data-t="np4"></li></ul>
+      <p data-th="np_reset"></p>
     </div>
     <div class="iblock c-upgrade" id="cli" style="grid-column: 1 / -1">
       <div class="ihead"><span class="ic">$</span><div><h3 data-t="cli_h"></h3><p data-th="cli_d"></p></div></div>
@@ -367,6 +380,16 @@ const T = {
   x_d: 'Removes the zimlets, the settings page and the extension.',
   c_purge: '# add --purge to delete the settings copy and statistics too',
   x1: 'Without --purge, the settings come back on a later install.',
+  np_h: 'Users do not see the plugin',
+  np_d: 'An account with its own zimlet list (<code>zimbraZimletAvailableZimlets</code> set on the account itself, for example in the Administration Console) does not use the COS list, so enabling the zimlet for its COS does not reach that account.',
+  np1: 'Zimlet names: <code>jt_zbr_ai</code> (Classic web client), <code>jt_zbr_ai_modern</code> (Modern web client)',
+  np2: '<code>zmprov ga</code> also shows the values inherited from the COS; only the <code>zmprov sa</code> search tells which accounts have their own list',
+  np_s1: '<b>1. Find the accounts that have their own list</b> and look at the list of one of them:',
+  np3: 'A value <code>-jt_zbr_ai</code> in an account\'s list means the zimlet was turned off for that account on purpose: do not just add it. If the user should get it after all, remove that value first (<code>-zimbraZimletAvailableZimlets -jt_zbr_ai</code>, the same for <code>-jt_zbr_ai_modern</code>)',
+  np_s2: '<b>2. Add the zimlets for one account</b>, only for an account that the <code>zmprov sa</code> search above lists: an account without its own list would get a list with only these values and lose the other zimlets of its COS. The account\'s other zimlets stay as they are.',
+  c_np_add: '# only for an account that the zmprov sa search above lists (the _modern line: Network Edition)',
+  np_reset: '<b>Resetting the account\'s list instead</b> (not needed for this plugin): <code>su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets \'\'"</code> removes the account\'s own list, so the account follows its COS list again. It removes <b>all</b> of the account\'s own zimlet choices, including zimlets turned off for it on purpose (<code>-name</code>), so the account then gets every zimlet of its COS. Check the list with <code>zmprov ga</code> first and use it only when that is what you want.',
+  np4: 'Users see the change after reloading the web client',
   in_more: 'All options, the settings table and limits:',
   in_more_link: 'README',
   sec_h: 'Security and privacy',
@@ -541,6 +564,16 @@ const T = {
   x_d: '移除 zimlet、設定頁與擴充程式。',
   c_purge: '# 加上 --purge 會一併刪除設定副本與統計',
   x1: '沒有加 --purge 時，之後重新安裝會還原設定。',
+  np_h: '使用者看不到外掛',
+  np_d: '帳號若有自己的 zimlet 清單 (直接在帳號上設定 <code>zimbraZimletAvailableZimlets</code>，例如在管理主控台中設定)，就不會使用 COS 的清單，因此為其 COS 啟用 zimlet 不會影響這個帳號。',
+  np1: 'zimlet 名稱：<code>jt_zbr_ai</code> (Classic 網頁版)、<code>jt_zbr_ai_modern</code> (Modern 網頁版)',
+  np2: '<code>zmprov ga</code> 也會顯示從 COS 繼承的值；只有 <code>zmprov sa</code> 的搜尋結果能看出哪些帳號有自己的清單',
+  np_s1: '<b>1. 找出有自己清單的帳號</b>，並查看其中一個帳號的清單：',
+  np3: '帳號清單中若有 <code>-jt_zbr_ai</code>，表示這個 zimlet 是刻意為這個帳號停用的，不要直接加回去。確定要讓使用者使用時，先移除這個值 (<code>-zimbraZimletAvailableZimlets -jt_zbr_ai</code>，<code>-jt_zbr_ai_modern</code> 也一樣)',
+  np_s2: '<b>2. 為單一帳號加入 zimlet</b>：只用於上面 <code>zmprov sa</code> 搜尋列出的帳號。沒有自己清單的帳號執行後，會得到只有這些值的清單，COS 的其他 zimlet 就看不到了。帳號原有的其他 zimlet 維持不變。',
+  c_np_add: '# 只用於上面 zmprov sa 搜尋列出的帳號 (_modern 那一行只適用 Network Edition)',
+  np_reset: '<b>改為重設帳號的清單</b> (這個外掛不需要)：<code>su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets \'\'"</code> 會移除帳號自己的清單，讓帳號重新使用 COS 的清單。這會移除這個帳號<b>所有</b>個別的 zimlet 設定，包括刻意停用的 zimlet (<code>-名稱</code>)，之後帳號會取得 COS 的全部 zimlet。請先用 <code>zmprov ga</code> 查看清單，確定要這樣做才使用。',
+  np4: '使用者重新載入網頁版後生效',
   in_more: '所有選項、設定表與限制：',
   in_more_link: 'README',
   sec_h: '資安與隱私',
@@ -715,6 +748,16 @@ const T = {
   x_d: 'zimlet、設定ページ、拡張機能を削除します。',
   c_purge: '# --purge を付けると設定のコピーと統計も削除します',
   x1: '--purge を付けなければ、次回のインストール時に設定が復元されます。',
+  np_h: 'ユーザーにプラグインが表示されない',
+  np_d: 'アカウント自身の zimlet リスト（アカウントに直接設定した <code>zimbraZimletAvailableZimlets</code>。管理コンソールで設定した場合など）があると、COS のリストは使われません。そのため COS で zimlet を有効にしても、このアカウントには反映されません。',
+  np1: 'zimlet 名：<code>jt_zbr_ai</code>（Classic Web クライアント）、<code>jt_zbr_ai_modern</code>（Modern Web クライアント）',
+  np2: '<code>zmprov ga</code> は COS から継承した値も表示します。自身のリストを持つアカウントは <code>zmprov sa</code> の検索結果で判断してください',
+  np_s1: '<b>1. 自身のリストを持つアカウントを探し</b>、そのうち 1 つのアカウントのリストを確認します：',
+  np3: 'アカウントのリストに <code>-jt_zbr_ai</code> がある場合は、そのアカウントで意図的に無効にされています。そのまま追加しないでください。それでも使えるようにする場合は、先にこの値を削除してください（<code>-zimbraZimletAvailableZimlets -jt_zbr_ai</code>。<code>-jt_zbr_ai_modern</code> も同様）',
+  np_s2: '<b>2. 1 つのアカウントに zimlet を追加する</b>：上の <code>zmprov sa</code> の検索結果に出たアカウントだけに使ってください。自身のリストを持たないアカウントに実行すると、リストがこれらの値だけになり、COS のほかの zimlet が使えなくなります。アカウントのほかの zimlet はそのままです。',
+  c_np_add: '# 上の zmprov sa の検索結果に出たアカウントのみ（_modern の行は Network Edition のみ）',
+  np_reset: '<b>代わりにアカウントのリストをリセットする場合</b>（このプラグインには不要）：<code>su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets \'\'"</code> でアカウント自身のリストが削除され、アカウントは再び COS のリストに従います。このアカウント個別の zimlet 設定は、意図的に無効にした zimlet（<code>-名前</code>）も含めて<b>すべて</b>消え、アカウントは COS のすべての zimlet を使えるようになります。先に <code>zmprov ga</code> でリストを確認し、それが目的の場合だけ使ってください。',
+  np4: 'ユーザーが Web クライアントを再読み込みすると反映されます',
   in_more: 'すべてのオプション、設定表、制限：',
   in_more_link: 'README',
   sec_h: 'セキュリティとプライバシー',

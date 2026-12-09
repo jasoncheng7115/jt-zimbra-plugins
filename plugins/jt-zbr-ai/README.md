@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.0
+# jt-zbr-ai v1.0.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -175,7 +175,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.0/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.1/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration
@@ -190,6 +190,42 @@ Then, in the **Administration Console → Home → Configure → jt-zbr-ai**:
 1. Add the AI server, for example `http://192.0.2.40:11434/v1`, and click **Test connection**.
 2. For each feature choose the server and the model, and enable it.
 3. Users reload the web client with **F5 / Ctrl+R / Cmd+R**.
+
+### Users do not see the plugin
+
+An account can have its own zimlet list (`zimbraZimletAvailableZimlets` set on the account itself, for example in the
+Administration Console). Zimbra then uses that list instead of the COS list, so enabling the zimlet for the COS
+(`--cos`, `--all-cos`) does not reach that account.
+Zimlet names: `jt_zbr_ai` (Classic web client) and `jt_zbr_ai_modern` (Modern web client, Network Edition).
+
+**1. Find the accounts that have their own list** and look at the list of one of them:
+
+```
+su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"                    # accounts with their own list
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"         # the list of one account
+```
+
+`zmprov ga` also shows the values inherited from the COS; only the `zmprov sa` search tells which accounts have their
+own list. A value `-jt_zbr_ai` in an account's list means the zimlet was turned off for that account on purpose: do not
+just add it. If the user should get it after all, remove that value first (`-zimbraZimletAvailableZimlets -jt_zbr_ai`,
+the same for `-jt_zbr_ai_modern`).
+
+**2. Add the zimlets for one account.** Only for an account that the `zmprov sa` search above lists: an account without
+its own list would get a list with only these values and lose the other zimlets of its COS. The account's other zimlets
+stay as they are:
+
+```
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_ai"
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_ai_modern"
+```
+
+**Resetting the account's list instead** (not needed for this plugin):
+`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` removes the account's own list, so the
+account follows its COS list again. It removes **all** of the account's own zimlet choices, including zimlets turned off
+for it on purpose (`-name`), so the account then gets every zimlet of its COS. Check the list with `zmprov ga` first and
+use it only when that is what you want.
+
+Users see the change after reloading the web client.
 
 ## Configuration
 
@@ -245,7 +281,8 @@ line itself (it would end up in the shell history): it is asked for without echo
 were changed in the meantime (in the console or by another command), nothing is saved; the console page likewise refuses
 to save over a change made on the command line. The tool runs the settings code as the zimbra user without access to
 root's terminal; `import` reads the file as root. Which COS see the zimlet at all is set with the installer
-(`--cos <name>`, `--all-cos`) or with `zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_ai`.
+(`--cos <name>`, `--all-cos`) or with `zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_ai`. An account with its own
+zimlet list does not use the COS list: see [Users do not see the plugin](#users-do-not-see-the-plugin).
 
 ## Upgrade
 

@@ -1,0 +1,326 @@
+#!/bin/bash
+# jt-zbr-doc installer @VERSION@ - https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-doc
+#
+# Online documents for Zimbra: view and edit Office files (mail attachments, Briefcase) on a document server the
+# administrator sets up (version 1: OxOOL through WOPI). Downloads the release package, verifies its SHA-256, then
+# installs on THIS mailbox server: the server extension, the Administration Console settings page
+# (Home > Configure > jt-zbr-doc), the Classic web client zimlet and, where the Modern web client exists, its zimlet.
+# With several mailbox servers, run it on each of them.
+#
+#   Install / upgrade:  bash jt-zbr-doc-install.sh [--cos <name> ... | --all-cos] [--yes] [--no-restart] [--no-modern]
+#     The user zimlet is enabled only for the COS you name (none on a first install without --cos / --all-cos);
+#     an upgrade keeps the current COS selection unless you name COS again.
+#     After installing, add the document server in the Administration Console: Home > Configure > jt-zbr-doc,
+#     or on the command line with jt-zbr-doc-config (show / set KEY=VALUE / unset / import / regenerate).
+#
+#   Uninstall:          bash jt-zbr-doc-install.sh --uninstall [--purge] [--yes] [--no-restart]
+#     Settings are kept in /opt/zimbra/conf/jt-zbr-doc/settings.json and come back on a later install;
+#     --purge deletes them (and the list of unusual activity).
+#
+# Options:  --package <file>   use a local package instead of downloading
+#           --yes              restart mailboxd without asking (only needed when the extension changed)
+#           --no-restart       do not restart mailboxd (do it later yourself)
+#           --no-modern        Classic web client only
+#           -h, --help
+set -euo pipefail
+
+VERSION="@VERSION@"
+PKG_SHA256="@SHA256@"
+PKG_URL="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v${VERSION}/jt-zbr-doc-${VERSION}.tar.gz"
+
+say()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[33mWARNING:\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+COS_LIST=(); ALL_COS=0; YES=0; NO_RESTART=0; NO_MODERN=0; PACKAGE=""; UNINSTALL=0; PURGE=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --cos)        [ $# -ge 2 ] || die "--cos needs a name"; COS_LIST+=("$2"); shift 2 ;;
+        --all-cos)    ALL_COS=1; shift ;;
+        --no-modern)  NO_MODERN=1; shift ;;
+        --yes|-y)     YES=1; shift ;;
+        --no-restart) NO_RESTART=1; shift ;;
+        --package)    [ $# -ge 2 ] || die "--package needs a file"; PACKAGE="$2"; shift 2 ;;
+        --uninstall)  UNINSTALL=1; shift ;;
+        --purge)      PURGE=1; shift ;;
+        -h|--help)    usage 0 ;;
+        *) die "unknown option: $1 (see --help)" ;;
+    esac
+done
+for c in "${COS_LIST[@]}"; do [[ "$c" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || die "--cos: invalid value '$c'"; done
+[ "$ALL_COS" = 1 ] && [ ${#COS_LIST[@]} -gt 0 ] && die "use either --cos or --all-cos"
+[ "$PURGE" = 1 ] && [ "$UNINSTALL" = 0 ] && die "--purge only goes with --uninstall"
+
+[ "$(id -u)" -eq 0 ] || die "run as root"
+[ -x /opt/zimbra/bin/zmcontrol ] || die "this is not a Zimbra server"
+zm() { su - zimbra -c "$*"; }
+if [ ! -d /opt/zimbra/lib/ext ] || ! zm "zmprov -l gs \$(zmhostname) zimbraServiceEnabled" | grep -q 'zimbraServiceEnabled: mailbox'; then
+    die "this Zimbra server does not run the mailbox service - run the installer on the mailbox server(s)"
+fi
+
+ZB=/opt/zimbra
+EXT=$ZB/lib/ext/jt-zbr-doc
+JARNAME=jt-zbr-doc.jar
+CONF=$ZB/conf/jt-zbr-doc
+CLI=/usr/local/sbin/jt-zbr-doc-config
+DEPLOYED=$ZB/zimlets-deployed
+PENDING=$CONF/.restart-pending   # a new extension is installed, mailboxd not restarted yet (survives an aborted run)
+
+restart_mailboxd() {   # restart_mailboxd <reason>
+    if [ "$NO_RESTART" = 1 ]; then
+        warn "restart mailboxd later ($1):  su - zimbra -c 'zmmailboxdctl restart'"; return
+    fi
+    local ans=y
+    if [ "$YES" != 1 ]; then
+        read -r -p "Restart mailboxd now ($1)? Webmail, IMAP and ActiveSync stop for 1-2 minutes. [y/N] " ans </dev/tty || ans=n
+    fi
+    if [[ "$ans" =~ ^[Yy] ]]; then
+        say "Restarting mailboxd"
+        zm "zmmailboxdctl restart" >/dev/null || die "mailboxd restart failed (check: su - zimbra -c 'zmcontrol status')"
+        if [ -d "$CONF" ]; then zm "rm -f $PENDING"; fi
+    else
+        warn "restart mailboxd later ($1):  su - zimbra -c 'zmmailboxdctl restart'"
+    fi
+}
+deployed() { zm "zmzimletctl listZimlets" 2>/dev/null | grep -qw -- "$1"; }
+
+# COS names come from LDAP and end up in "su -c" command lines: only plain names are used
+ALLCOS=""
+load_cos() {
+    local c
+    ALLCOS=""
+    while IFS= read -r c; do
+        [ -z "$c" ] && continue
+        if [[ "$c" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then ALLCOS+="$c"$'\n'
+        else warn "skipping a COS with an unusual name: $(printf '%q' "$c")"; fi
+    done <<< "$(zm "zmprov -l gac")"
+}
+cos_values() {  # cos_values <cos> <zimlet>: the COS's own values for this zimlet (+x, -x, !x or x), one per line
+    zm "zmprov -l gc $1 zimbraZimletAvailableZimlets" | sed -n -E "s/^zimbraZimletAvailableZimlets: ([+!-]?$2)\$/\\1/p"
+}
+had_cos() { cos_values "$1" "$2" | grep -Eq "^\\+?$2\$"; }   # enabled (+x or x) in this COS
+
+# ---------------------------------------------------------------- uninstall
+if [ "$UNINSTALL" = 1 ]; then
+    say "Removing jt-zbr-doc from $(zm zmhostname)"
+    if [ -f "$CONF/settings.json" ]; then say "Settings backup: $CONF/settings.json"; fi
+    for z in jt_zbr_doc jt_zbr_doc_modern jt_zbr_doc_admin; do
+        if deployed "$z"; then
+            if zm "zmzimletctl undeploy $z" >/dev/null 2>&1; then say "Zimlet $z removed"; else warn "could not remove zimlet $z"; fi
+        fi
+    done
+    zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+    rm -f "$CLI"
+    if [ -d "$EXT" ] && [ ! -L "$EXT" ]; then
+        rm -rf "$EXT"
+        say "Extension removed"
+        restart_mailboxd "to unload the extension"
+    elif [ -L "$EXT" ]; then
+        warn "$EXT is a symbolic link - not touched (check the server)"
+    fi
+    if [ "$PURGE" = 1 ]; then
+        if [ -L "$CONF" ]; then warn "$CONF is a symbolic link - not touched (check the server)"
+        else zm "rm -rf $CONF"; say "Settings backup and the list of unusual activity deleted"; fi
+    elif [ -d "$CONF" ]; then
+        say "Kept $CONF (settings come back on a later install; --purge deletes them)"
+    fi
+    say "Done. Users no longer see the online document links after reloading the web client."
+    exit 0
+fi
+
+# ---------------------------------------------------------------- package
+WORK=$(mktemp -d /tmp/jt-zbr-doc-install.XXXXXX)
+trap 'rm -rf "$WORK"' EXIT
+chmod 755 "$WORK"
+if [ -z "$PACKAGE" ]; then
+    say "Downloading jt-zbr-doc $VERSION"
+    curl -fsSL --proto '=https' -o "$WORK/pkg.tar.gz" "$PKG_URL" || die "download failed: $PKG_URL"
+else   # a local file: check and extract our own copy, not a path someone could swap
+    cp -- "$PACKAGE" "$WORK/pkg.tar.gz" || die "cannot read $PACKAGE"
+fi
+echo "$PKG_SHA256  $WORK/pkg.tar.gz" | sha256sum -c --quiet - 2>/dev/null || die "SHA-256 mismatch for the package - not installing"
+tar xzf "$WORK/pkg.tar.gz" -C "$WORK" --no-same-owner
+PKG="$WORK/jt-zbr-doc-$VERSION"
+[ -f "$PKG/VERSION" ] || die "unexpected package layout"
+for f in "$JARNAME" jt_zbr_doc_admin.zip jt_zbr_doc.zip; do [ -f "$PKG/zimbra/$f" ] || die "package lacks $f"; done
+chmod -R a+rX "$PKG"
+say "Zimbra server: $(zm zmhostname)"
+
+# Same files in a zimlet package and in the deployed zimlet? (unchanged zimlets are not deployed again, so a re-run
+# changes nothing and the COS lists do not flicker.) Without python3 every zimlet is deployed again.
+same_zimlet() {  # same_zimlet <zip> <deployed dir>
+    command -v python3 >/dev/null 2>&1 || return 1
+    python3 - "$1" "$2" <<'PY'
+import os, sys, zipfile
+z, d = sys.argv[1], sys.argv[2]
+if not os.path.isdir(d):
+    sys.exit(1)
+with zipfile.ZipFile(z) as f:
+    for n in f.namelist():
+        if n.endswith('/'):
+            continue
+        p = os.path.join(d, n)
+        if not os.path.isfile(p) or open(p, 'rb').read() != f.read(n):
+            sys.exit(1)
+sys.exit(0)
+PY
+}
+
+NEED_RESTART=0; WHY=""
+# $CONF is inside a directory owned by zimbra: never follow a planted symlink, and write there only as zimbra
+for p in "$CONF" "$PENDING"; do [ -L "$p" ] && die "$p is a symbolic link - refusing to continue (check the server)"; done
+zm "mkdir -p $CONF && chmod 0700 $CONF" || die "could not create $CONF"
+if [ -f "$PENDING" ]; then NEED_RESTART=1; WHY="the previous installation was not restarted yet"; fi
+
+# --- extension: replaced (and mailboxd restarted) only when the jar is not byte for byte the same. The whole file is
+# compared, MANIFEST included, so a new version is installed even when no class changed.
+[ -L "$EXT" ] && die "$EXT is a symbolic link - refusing to continue (check the server)"
+install -d -o root -g root -m 0755 "$EXT"   # root's, like Zimbra's own extensions
+NEWSUM=$(sha256sum "$PKG/zimbra/$JARNAME" | cut -d' ' -f1)
+OLDSUM=""
+[ -f "$EXT/$JARNAME" ] && [ ! -L "$EXT/$JARNAME" ] && OLDSUM=$(sha256sum "$EXT/$JARNAME" | cut -d' ' -f1)
+if [ "$NEWSUM" != "$OLDSUM" ]; then
+    zm "touch $PENDING"
+    rm -f "$EXT/$JARNAME"   # never write through a file or link left there
+    install -o root -g root -m 0644 "$PKG/zimbra/$JARNAME" "$EXT/$JARNAME"
+    NEED_RESTART=1; WHY="to load the new extension"
+    if [ -z "$OLDSUM" ]; then say "Installed the extension $VERSION"; else say "Updated the extension to $VERSION"; fi
+else
+    say "Extension $VERSION unchanged"
+fi
+# anything else in the directory (an older jar under another name) would be loaded too
+for f in "$EXT"/*; do
+    [ "$f" = "$EXT/$JARNAME" ] || [ ! -e "$f" ] || { rm -rf -- "$f"; warn "removed $(basename "$f") from $EXT"; }
+done
+
+# --- command line settings tool (root only; runs the settings code of the extension as zimbra, no shell in between)
+cat > "$WORK/jt-zbr-doc-config" <<'CLIEOF'
+#!/bin/bash
+# jt-zbr-doc settings from the command line (installed by jt-zbr-doc-install.sh). Run as root.
+#   jt-zbr-doc-config show | set KEY=VALUE ... | unset servers.ID | import FILE | regenerate
+# Same checks as the Administration Console page; changes go to the system log (tag jt-zbr-doc).
+# The settings code runs as zimbra in a new session without root's terminal; an import file is read here and
+# reaches it through a pipe; its output comes back through files.
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "jt-zbr-doc-config: run as root" >&2; exit 1; }
+JAR=/opt/zimbra/lib/ext/jt-zbr-doc/jt-zbr-doc.jar
+[ -f "$JAR" ] || { echo "jt-zbr-doc-config: jt-zbr-doc is not installed on this server" >&2; exit 1; }
+IN=""; ARGS=("$@")
+if [ "${1:-}" = import ]; then
+    [ $# = 2 ] || { echo "usage: jt-zbr-doc-config import FILE" >&2; exit 2; }
+    { [ -f "$2" ] && [ ! -L "$2" ]; } || { echo "jt-zbr-doc-config: $2 is not a regular file" >&2; exit 2; }
+    [ "$(stat -c %s -- "$2")" -le 1048576 ] || { echo "jt-zbr-doc-config: $2 is larger than 1 MB" >&2; exit 2; }
+    IN=$(cat -- "$2"); ARGS=(import -)
+fi
+OUT=$(mktemp); ERR=$(mktemp)
+trap 'rm -f "$OUT" "$ERR"' EXIT
+cd /
+rc=0
+printf '%s\n' "$IN" | /usr/bin/setsid -w /usr/sbin/runuser -u zimbra -- /usr/bin/env -i PATH=/usr/bin:/bin HOME=/opt/zimbra \
+    LANG=C.UTF-8 EXT_JAR_PATH="$JAR" JT_ZBR_DOC_BY="${SUDO_USER:-root}" \
+    /opt/zimbra/bin/zmjava io.github.jasoncheng7115.zbrdoc.Cli "${ARGS[@]}" >"$OUT" 2>"$ERR" || rc=$?
+cat "$OUT"; cat "$ERR" >&2
+exit "$rc"
+CLIEOF
+[ -L "$CLI" ] && rm -f "$CLI"
+install -d -o root -g root -m 0755 "$(dirname "$CLI")"
+install -o root -g root -m 0700 "$WORK/jt-zbr-doc-config" "$CLI"
+
+load_cos
+
+# --- Administration Console settings page. Settings live in its LDAP entry (a redeploy keeps them; an undeploy
+# deletes them, and the extension restores them from $CONF/settings.json).
+cp "$PKG/zimbra/jt_zbr_doc_admin.zip" "$WORK/"; chmod 0644 "$WORK/jt_zbr_doc_admin.zip"
+if deployed jt_zbr_doc_admin && same_zimlet "$WORK/jt_zbr_doc_admin.zip" "$DEPLOYED/jt_zbr_doc_admin"; then
+    say "Settings page unchanged"
+else
+    zm "zmzimletctl deploy $WORK/jt_zbr_doc_admin.zip" >/dev/null 2>&1 || die "settings page (admin zimlet) deployment failed"
+    say "Settings page installed (Administration Console: Home > Configure > jt-zbr-doc; reload the console)"
+fi
+for c in $ALLCOS; do   # an admin zimlet belongs to no user COS: its settings must never reach users' browsers
+    for v in $(cos_values "$c" jt_zbr_doc_admin); do
+        zm "zmprov mc $c -zimbraZimletAvailableZimlets '$v'" >/dev/null 2>&1 || warn "could not remove the settings page from COS $c"
+    done
+done
+
+# --- Classic web client zimlet (deploy enables it in COS default, so restore / apply the COS selection afterwards)
+FIRST=1; deployed jt_zbr_doc && FIRST=0
+BEFORE=(); if [ $FIRST = 0 ]; then for c in $ALLCOS; do had_cos "$c" jt_zbr_doc && BEFORE+=("$c"); done; fi
+# shellcheck disable=SC2206  # names checked above: no spaces or glob characters
+if [ "$ALL_COS" = 1 ]; then WANT=($ALLCOS)
+elif [ ${#COS_LIST[@]} -gt 0 ]; then WANT=("${COS_LIST[@]}")
+else WANT=("${BEFORE[@]}"); fi
+for w in "${WANT[@]}"; do echo "$ALLCOS" | grep -qx -- "$w" || die "no such COS: $w"; done
+apply_cos() {  # apply_cos <zimlet>
+    local c on w v
+    for c in $ALLCOS; do
+        on=0; for w in "${WANT[@]}"; do [ "$w" = "$c" ] && on=1; done
+        if [ $on = 1 ]; then
+            had_cos "$c" "$1" || zm "zmprov mc $c +zimbraZimletAvailableZimlets +$1" >/dev/null
+        else
+            for v in $(cos_values "$c" "$1"); do zm "zmprov mc $c -zimbraZimletAvailableZimlets '$v'" >/dev/null; done
+        fi
+    done
+    return 0
+}
+cp "$PKG/zimbra/jt_zbr_doc.zip" "$WORK/"; chmod 0644 "$WORK/jt_zbr_doc.zip"
+if [ $FIRST = 0 ] && same_zimlet "$WORK/jt_zbr_doc.zip" "$DEPLOYED/jt_zbr_doc"; then
+    say "Zimlet $VERSION unchanged"
+else
+    zm "zmzimletctl deploy $WORK/jt_zbr_doc.zip" >/dev/null 2>&1 || die "zimlet deployment failed"
+    say "Zimlet $VERSION deployed"
+fi
+apply_cos jt_zbr_doc
+if [ ${#WANT[@]} -gt 0 ]; then say "Zimlet enabled for COS: ${WANT[*]}"
+else warn "zimlet deployed but enabled for no COS - re-run with --cos <name> or --all-cos once the document server is set up"; fi
+
+# --- Modern web client zimlet: only where the Modern web client exists (Network Edition). The Open Source Edition
+# has none, so nothing is installed there and nothing can fail; a problem here never affects the Classic part.
+if [ "$NO_MODERN" = 1 ]; then
+    say "Modern web client zimlet skipped (--no-modern)"
+elif [ -d "$ZB/jetty_base/webapps/zimbra/modern" ] && [ -f "$PKG/zimbra/jt_zbr_doc_modern.zip" ]; then
+    cp "$PKG/zimbra/jt_zbr_doc_modern.zip" "$WORK/"; chmod 0644 "$WORK/jt_zbr_doc_modern.zip"
+    if deployed jt_zbr_doc_modern && same_zimlet "$WORK/jt_zbr_doc_modern.zip" "$DEPLOYED/jt_zbr_doc_modern"; then
+        apply_cos jt_zbr_doc_modern || true
+        say "Modern web client: zimlet unchanged, same COS as the Classic one"
+    elif zm "zmzimletctl deploy $WORK/jt_zbr_doc_modern.zip" >/dev/null 2>&1; then
+        apply_cos jt_zbr_doc_modern || true
+        say "Modern web client: zimlet $VERSION enabled for the same COS"
+    else
+        warn "Modern web client zimlet could not be deployed - the Classic web client is not affected"
+    fi
+else
+    say "No Modern web client on this server - Classic web client only"
+fi
+zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+
+# --- accounts with their own zimlet list (zimbraZimletAvailableZimlets on the account) ignore the COS list, so the
+# COS setting above does not reach them. Only reported, never changed: what those accounts get is the admin's choice.
+override_note() {  # override_note <zimlet>
+    local names off n
+    # accounts with a list that has no value for the zimlet at all ("+z", "!z", "z" = has it; "-z" = turned off on purpose)
+    names=$(zm "zmprov -l sa '(&(zimbraZimletAvailableZimlets=*)(!(zimbraZimletAvailableZimlets=+$1))(!(zimbraZimletAvailableZimlets=!$1))(!(zimbraZimletAvailableZimlets=$1))(!(zimbraZimletAvailableZimlets=-$1)))'" 2>/dev/null \
+        | grep -E '^[^[:space:]]+@[^[:space:]]+$' || true)
+    off=$(zm "zmprov -l sa '(zimbraZimletAvailableZimlets=-$1)'" 2>/dev/null | grep -E '^[^[:space:]]+@[^[:space:]]+$' || true)
+    if [ -n "$names" ]; then
+        n=$(printf '%s\n' "$names" | wc -l)
+        warn "$n account(s) have their own zimlet list, which overrides the COS: they do not get $1 from the COS"
+        printf '%s\n' "$names" | head -20 | sed 's/^/           /' >&2
+        [ "$n" -le 20 ] || printf '           ... and %s more\n' "$((n - 20))" >&2
+        printf '         To give it to one of THESE accounts: zmprov ma <account> +zimbraZimletAvailableZimlets +%s\n' "$1" >&2
+    fi
+    if [ -n "$off" ]; then
+        n=$(printf '%s\n' "$off" | wc -l)
+        say "$n account(s) have $1 turned off on purpose (-$1 in their own list); left as they are"
+    fi
+    return 0
+}
+if [ ${#WANT[@]} -gt 0 ]; then
+    override_note jt_zbr_doc
+    if [ "$NO_MODERN" != 1 ] && deployed jt_zbr_doc_modern; then override_note jt_zbr_doc_modern; fi
+fi
+
+if [ "$NEED_RESTART" = 1 ]; then restart_mailboxd "$WHY"; else say "No restart needed"; fi
+say "Done. Next: Administration Console > Home > Configure > jt-zbr-doc: add the document server, test it."
+say "Users see the online document links after reloading the web client."

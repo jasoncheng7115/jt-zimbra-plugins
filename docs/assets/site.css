@@ -156,6 +156,7 @@ a.shotlink:hover::after, a.shotlink:focus-visible::after { opacity: 1; }
 .iblock.c-install { grid-column: 1 / -1; --c: #2563c4; --c2: #3a86e6; }
 .iblock.c-upgrade { --c: #059669; --c2: #34d399; }
 .iblock.c-remove { --c: #e11d48; --c2: #fb7185; }
+.iblock.c-help { grid-column: 1 / -1; --c: #d97706; --c2: #fbbf24; }
 .ihead { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
 .ihead .ic { width: 34px; height: 34px; border-radius: 10px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700;
   background: linear-gradient(135deg, var(--c2), var(--c)); box-shadow: 0 2px 8px color-mix(in srgb, var(--c) 35%, transparent); }
@@ -215,6 +216,17 @@ pre.diag { font-size: 13px; line-height: 1.6; white-space: pre; }
 .pcard .plinks .btn { padding: 8px 14px; font-size: 14px; }
 .pcard.soon { border-style: dashed; border-top-style: solid; background: var(--panel-2); justify-content: center; align-items: flex-start; --c: #94a3b8; }
 .pcard img.pshot { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top left; border-radius: 10px; border: 1px solid var(--border); }
+/* line up the rows of the cards side by side (head, screenshot, text, tags, buttons): each card spans 5 rows of the
+   plugin grid and shares them (subgrid), so the tag chips and buttons start at the same height in every card of a row.
+   Browsers without subgrid keep the flex column above (buttons at the bottom, tags right after the text). */
+@supports (grid-template-rows: subgrid) {
+  .plugins { row-gap: 0; margin-bottom: -22px; }
+  .pcard { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 12px; align-content: start; margin-bottom: 22px; }
+  .pcard .tags { align-self: start; }
+  .pcard .plinks { align-self: end; margin-top: 0; }
+  .pcard.soon { display: flex; }
+  .pcard.soon .plinks { align-self: auto; margin-top: auto; }
+}
 /* narrow screens: keep logo, GitHub and language in the bar (the footer still links to all plugins) */
 @media (max-width: 560px) { header.top .wrap { gap: 10px; } .home-top { display: none; } .brand { font-size: 17px; } }
 /* plain-language scenario cards (which setup fits me), things to avoid, technical details folded away */
@@ -294,3 +306,14 @@ p.dnote.dmem { margin-bottom: 18px; }
   .dar.r::before, .dar.l::before { position: static; display: inline-block; border: 0; content: "\2193"; color: var(--c); font-size: 18px; font-weight: 700; margin-right: 4px; vertical-align: -2px; }
   .dar.l::before { content: "\2191"; }
 }
+
+/* compatibility matrix: one row per plugin, a tick per Zimbra edition / web client, tested versions in small print */
+table.tbl.matrix { min-width: 760px; }
+table.tbl.matrix th, table.tbl.matrix td { vertical-align: middle; }
+table.tbl.matrix th:nth-child(n+3):nth-child(-n+6), table.tbl.matrix td.m-ok { text-align: center; white-space: nowrap; }
+table.tbl.matrix td.m-ok .m-y { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
+  background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); font-weight: 700; font-size: 13px; line-height: 1; }
+table.tbl.matrix small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.35; white-space: nowrap; }
+table.tbl.matrix td.m-other { min-width: 220px; }
+table.tbl.matrix td.m-other small { white-space: normal; }
+#compat .m-note { margin: 10px 2px 0; color: var(--muted); font-size: 13px; }

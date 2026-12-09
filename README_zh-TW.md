@@ -10,9 +10,10 @@
 
 | 外掛 | 說明 | 網頁版 | 版本 |
 |---|---|---|---|
-| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_zh-TW.md) | 整合 Proxmox Mail Gateway：在 Zimbra 內以單一登入開啟自己的垃圾郵件隔離區、讀信時顯示 PMG 判定資訊、信任/封鎖寄件者 | Classic、Modern | 1.0.1 |
-| [jt-zbr-ai](plugins/jt-zbr-ai/README_zh-TW.md) | AI 助理：判讀是否為釣魚信 (固定規則加上你自己的 AI 伺服器)、郵件串摘要、翻譯、回信草稿；不會自動寄出 | Classic、Modern | 1.0.0 |
-| [jt-zbr-kanban](plugins/jt-zbr-kanban/README_zh-TW.md) | Zimbra 工作的看板、甘特圖與標記檢視：工作清單就是欄，拖曳卡片即可搬移或完成工作，支援共用清單、進度記錄與匯出；只有 zimlet，沒有伺服器擴充程式 | Classic、Modern | 1.0.2 |
+| [jt-zbr-pmg](plugins/jt-zbr-pmg/README_zh-TW.md) | 整合 Proxmox Mail Gateway：在 Zimbra 內以單一登入開啟自己的垃圾郵件隔離區、讀信時顯示 PMG 判定資訊、信任/封鎖寄件者 | Classic、Modern | 1.0.2 |
+| [jt-zbr-ai](plugins/jt-zbr-ai/README_zh-TW.md) | AI 助理：判讀是否為釣魚信 (固定規則加上你自己的 AI 伺服器)、郵件串摘要、翻譯、回信草稿；不會自動寄出 | Classic、Modern | 1.0.1 |
+| [jt-zbr-kanban](plugins/jt-zbr-kanban/README_zh-TW.md) | Zimbra 工作的看板、甘特圖與標記檢視：工作清單就是欄，拖曳卡片即可搬移或完成工作，支援共用清單、進度記錄與匯出；只有 zimlet，沒有伺服器擴充程式 | Classic、Modern | 1.0.3 |
+| [jt-zbr-doc](plugins/jt-zbr-doc/README_zh-TW.md) | 線上文件：在自己的 WOPI 文件伺服器 (OxOffice Online) 上，檢視、編輯公事包與郵件附件中的 Word、Excel、PowerPoint 與 OpenDocument 檔案；每次存檔都是公事包的新版本 | Classic、Modern | 0.1.0 |
 
 ## 相容性
 

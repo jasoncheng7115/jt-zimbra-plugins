@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.0
+# jt-zbr-ai v1.0.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -155,7 +155,7 @@ AI 不會寄出或刪除郵件。
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.0/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.1/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁與 zimlet (Modern 只裝在 Network Edition)，
@@ -169,6 +169,30 @@ AI 伺服器。其他選項：`--yes` (不詢問直接重啟)、`--no-restart`�
 1. 新增 AI 伺服器，例如 `http://192.0.2.40:11434/v1`，按「測試連線」。
 2. 每個功能選擇伺服器與模型，並啟用。
 3. 使用者按 **F5 / Ctrl+R / Cmd+R** 重新整理網頁版。
+
+### 使用者看不到外掛
+
+帳號可以有自己的 zimlet 清單 (直接在帳號上設定 `zimbraZimletAvailableZimlets`，例如在管理主控台中設定)。這時 Zimbra 會改用這份清單，不再使用 COS 的清單，因此為 COS 啟用 zimlet (`--cos`、`--all-cos`) 不會影響這個帳號。zimlet 名稱：`jt_zbr_ai` (Classic 網頁版) 與 `jt_zbr_ai_modern` (Modern 網頁版，Network Edition)。
+
+**1. 找出有自己清單的帳號**，並查看其中一個帳號的清單：
+
+```
+su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"                    # 有自己清單的帳號
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"         # 某個帳號的清單
+```
+
+`zmprov ga` 也會顯示從 COS 繼承的值；只有 `zmprov sa` 的搜尋結果能看出哪些帳號有自己的清單。帳號清單中若有 `-jt_zbr_ai`，表示這個 zimlet 是刻意為這個帳號停用的，不要直接加回去。確定要讓使用者使用時，先移除這個值 (`-zimbraZimletAvailableZimlets -jt_zbr_ai`，`-jt_zbr_ai_modern` 也一樣)。
+
+**2. 為單一帳號加入 zimlet**：只用於上面 `zmprov sa` 搜尋列出的帳號。沒有自己清單的帳號執行後，會得到只有這些值的清單，COS 的其他 zimlet 就看不到了。帳號原有的其他 zimlet 維持不變：
+
+```
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_ai"
+su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_ai_modern"
+```
+
+**改為重設帳號的清單** (這個外掛不需要)：`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` 會移除帳號自己的清單，讓帳號重新使用 COS 的清單。這會移除這個帳號**所有**個別的 zimlet 設定，包括刻意停用的 zimlet (`-名稱`)，之後帳號會取得 COS 的全部 zimlet。請先用 `zmprov ga` 查看清單，確定要這樣做才使用。
+
+使用者重新載入網頁版後生效。
 
 ## 設定
 
@@ -220,7 +244,7 @@ jt-zbr-ai-config show > settings.json; jt-zbr-ai-config import settings.json   #
 `set` 會一次套用所有指定的值；只要有一個不合法就全部不儲存。API 金鑰不接受直接寫在命令列上 (會留在 shell 歷史記錄裡)：
 執行時會提示輸入 (不顯示)，或從管線讀取。設定在這段期間被變更過 (管理主控台或另一個指令) 就不儲存；管理主控台也不會蓋掉
 命令列剛做的變更。這個工具以 zimbra 使用者執行設定程式，拿不到 root 的終端機；`import` 的檔案由 root 讀取。
-哪些 COS 看得到 zimlet，用安裝程式 (`--cos <名稱>`、`--all-cos`) 或 `zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_ai` 設定。
+哪些 COS 看得到 zimlet，用安裝程式 (`--cos <名稱>`、`--all-cos`) 或 `zmprov mc <cos> +zimbraZimletAvailableZimlets +jt_zbr_ai` 設定。有自己 zimlet 清單的帳號不會使用 COS 的清單，見[使用者看不到外掛](#使用者看不到外掛)。
 
 ## 升級
 

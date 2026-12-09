@@ -15,7 +15,7 @@ jt_zbr_pmg_HandlerObject.prototype.constructor = jt_zbr_pmg_HandlerObject;
 
 var JtZbrPmg = jt_zbr_pmg_HandlerObject;
 
-JtZbrPmg.VERSION = "1.0.1";   // set by release.sh
+JtZbrPmg.VERSION = "1.0.2";   // set by release.sh
 JtZbrPmg.ENDPOINT = "/service/extension/jt-zbr-pmg";
 // HTML encoding for text AND attribute values. Zimbra's AjxStringUtil.htmlEncode only encodes < > &, so a quote in a
 // mail header (e.g. the HELO name) could end a quoted attribute and inject markup — always use this one.

@@ -2,6 +2,15 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.3
+
+- **Settings** opens at its top instead of scrolled down to the **Save** button (the keyboard focus is still on Save).
+- Modern web client: the "Allow dragging" check box in the toolbar is vertically centred on its label.
+- README and Pages: new section "Users do not see the plugin". An account with its own zimlet list
+  (`zimbraZimletAvailableZimlets` set on the account itself) does not use the COS list; the section shows how to find
+  these accounts and enable the board for them (installer `--account`).
+- No mailboxd restart needed.
+
 ## 1.0.2
 
 - **Edit or delete a progress entry**: each entry of the progress log in the side panel has edit and delete buttons

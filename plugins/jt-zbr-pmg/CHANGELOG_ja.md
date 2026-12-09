@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) | [繁體中文](CHANGELOG_zh-TW.md) | **日本語**
 
+## 1.0.2
+
+アップグレードが必要なのは Zimbra サーバーだけです。拡張機能と PMG 側は変わりません。
+
+- Modern Web クライアント：PMG の判定バーと jt-zbr-ai のバーの高さをそろえました（両方のバーのボタンとタグを同じ行の高さに）。
+- Modern Web クライアント：zimlet の説明を Classic と同じくプロジェクト名で始めました（「jt-zbr-pmg：…」）。
+- README と Pages：「ユーザーにプラグインが表示されない」の節を追加しました。アカウント自身の zimlet リスト（アカウント自体に設定した `zimbraZimletAvailableZimlets`）がある場合、COS のリストは使われません。該当するアカウントの探し方と zimlet の追加方法を説明します。「設定」の節から 1 アカウント向けの `zmprov ma` の例を削除しました。自身のリストがないアカウントに実行すると、この zimlet だけのリストができ、COS の他の zimlet が表示されなくなるためです。
+- zimlet のみの更新で、mailboxd の再起動は不要です。
+
 ## 1.0.1
 
 先に PMG を、次に各 Zimbra サーバーをアップグレードしてください。拡張機能が変わったため mailboxd の再起動が必要です（インストーラーが確認します）。

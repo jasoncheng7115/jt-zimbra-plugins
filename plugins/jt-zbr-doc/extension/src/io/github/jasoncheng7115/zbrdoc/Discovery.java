@@ -1,0 +1,375 @@
+package io.github.jasoncheng7115.zbrdoc;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.PublicKey;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
+/**
+ * WOPI discovery of a doc server: which formats it can view / edit (urlsrc per extension) and its proof keys.
+ * Fetched only from the configured URL: no redirects, 10 s timeouts, at most 5 MB, link-local / multicast /
+ * unspecified addresses refused. Kept in memory only (never written to the settings): 1 hour, a failure 30 seconds.
+ */
+final class Discovery {
+
+    static final int MAX_BYTES = 5 * 1024 * 1024;
+    static final int TIMEOUT_MS = 10_000;
+    private static final long TTL_MS = 3600_000L;
+    private static final long FAIL_TTL_MS = 30_000L;
+    private static final long PROOF_REFRESH_MS = 60_000L;
+
+    private static final Map<String, Info> CACHE = new ConcurrentHashMap<>();
+
+    private Discovery() {
+    }
+
+    static final class Info {
+        /** ext → urlsrc (placeholders removed) */
+        final Map<String, String> view, edit;
+        final PublicKey key, oldKey;
+        final String product, version, error;
+        final long fetched;
+
+        Info(Map<String, String> view, Map<String, String> edit, PublicKey key, PublicKey oldKey, String product, String version,
+            String error, long fetched) {
+            this.view = Collections.unmodifiableMap(view);
+            this.edit = Collections.unmodifiableMap(edit);
+            this.key = key;
+            this.oldKey = oldKey;
+            this.product = product;
+            this.version = version;
+            this.error = error;
+            this.fetched = fetched;
+        }
+
+        static Info failed(String error) {
+            return new Info(new TreeMap<>(), new TreeMap<>(), null, null, "", "", error, System.currentTimeMillis());
+        }
+
+        boolean ok() {
+            return error == null;
+        }
+
+        boolean canView(String ext) {
+            return view.containsKey(ext) || edit.containsKey(ext);
+        }
+
+        boolean canEdit(String ext) {
+            return edit.containsKey(ext);
+        }
+
+        /** urlsrc for the mode: view prefers a view action and falls back to edit (opened read-only). */
+        String urlsrc(String ext, boolean editMode) {
+            if (editMode) {
+                return edit.get(ext);
+            }
+            String v = view.get(ext);
+            return v != null ? v : edit.get(ext);
+        }
+
+        /** Console status: {ok, product, version, view:[ext], edit:[ext], proofKey, proofKeyOld, lastError, checked}. */
+        JSONObject status() throws org.json.JSONException {
+            JSONArray v = new JSONArray();
+            for (String e : union()) {
+                v.put(e);
+            }
+            JSONArray ed = new JSONArray();
+            for (String e : edit.keySet()) {
+                ed.put(e);
+            }
+            return new JSONObject().put("ok", ok()).put("product", product).put("version", version).put("view", v).put("edit", ed)
+                .put("proofKey", key != null).put("proofKeyOld", oldKey != null)
+                .put("lastError", error == null ? JSONObject.NULL : error).put("checked", fetched);
+        }
+
+        java.util.Set<String> union() {
+            java.util.Set<String> s = new java.util.TreeSet<>(view.keySet());
+            s.addAll(edit.keySet());
+            return s;
+        }
+    }
+
+    /** Cached discovery of a configured server (fetched on first use or after expiry). */
+    static Info get(Settings.Server s) {
+        String k = s.id + "|" + s.url;
+        Info i = CACHE.get(k);
+        long now = System.currentTimeMillis();
+        if (i != null && now - i.fetched < (i.ok() ? TTL_MS : FAIL_TTL_MS)) {
+            return i;
+        }
+        synchronized (k.intern()) {
+            i = CACHE.get(k);
+            if (i != null && System.currentTimeMillis() - i.fetched < (i.ok() ? TTL_MS : FAIL_TTL_MS)) {
+                return i;
+            }
+            Info f = fetch(s.url);
+            if (!f.ok() && i != null && i.ok() && now - i.fetched < 4 * TTL_MS) {
+                return i;   // keep a good copy a while when the server is briefly unreachable
+            }
+            CACHE.put(k, f);
+            return f;
+        }
+    }
+
+    /** After a proof failure: fetch again (keys may have been rotated), at most once a minute. */
+    static Info refreshForProof(Settings.Server s) {
+        String k = s.id + "|" + s.url;
+        synchronized (k.intern()) {
+            Info i = CACHE.get(k);
+            if (i != null && System.currentTimeMillis() - i.fetched < PROOF_REFRESH_MS) {
+                return i;
+            }
+            Info f = fetch(s.url);
+            if (f.ok()) {
+                CACHE.put(k, f);
+                return f;
+            }
+            return i == null ? f : i;
+        }
+    }
+
+    static void clear() {
+        CACHE.clear();
+    }
+
+    /** Uncached fetch (the console's "test connection" uses this). Never throws. */
+    static Info fetch(String serverUrl) {
+        long now = System.currentTimeMillis();
+        if (serverUrl == null || !serverUrl.toLowerCase(Locale.ROOT).startsWith("https://")) {
+            return Info.failed("https");   // an http entry from an older settings version: fail closed
+        }
+        try {
+            Settings.checkNotZimbra(serverUrl, Settings.zimbraOrigins(Settings.get().zimbraUrl()));
+        } catch (IllegalArgumentException e) {
+            return Info.failed("zimbra_origin");   // never frame Zimbra itself with allow-same-origin
+        }
+        byte[] xml;
+        try {
+            xml = httpGet(serverUrl + "/hosting/discovery", MAX_BYTES);
+        } catch (IOException e) {
+            return Info.failed(e.getMessage() == null ? "io" : e.getMessage());
+        } catch (Exception e) {
+            return Info.failed("io");
+        }
+        Info parsed;
+        try {
+            parsed = parse(xml, now);
+        } catch (Exception e) {
+            return Info.failed("parse");
+        }
+        String bad = foreignOrigin(parsed, serverUrl);
+        if (bad != null) {
+            return Info.failed("origin");   // the browser would post the access token there
+        }
+        String product = "", version = "";
+        try {
+            JSONObject c = new JSONObject(new String(httpGet(serverUrl + "/hosting/capabilities", 65536), StandardCharsets.UTF_8));
+            product = Anomalies.clean(c.optString("productName", ""), 80);
+            version = Anomalies.clean(c.optString("productVersion", ""), 40);
+        } catch (Exception e) {
+            // optional
+        }
+        return new Info(new TreeMap<>(parsed.view), new TreeMap<>(parsed.edit), parsed.key, parsed.oldKey, product, version,
+            parsed.error, now);
+    }
+
+    /** Parses a discovery document (no DTDs, no external entities). */
+    static Info parse(byte[] xml, long now) throws Exception {
+        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+        f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        f.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        f.setExpandEntityReferences(false);
+        f.setXIncludeAware(false);
+        f.setNamespaceAware(false);
+        Document d = f.newDocumentBuilder().parse(new ByteArrayInputStream(xml));
+        Map<String, String> view = new TreeMap<>(), edit = new TreeMap<>();
+        NodeList actions = d.getElementsByTagName("action");
+        for (int i = 0; i < actions.getLength(); i++) {
+            Element a = (Element) actions.item(i);
+            String name = a.getAttribute("name");
+            String ext = a.getAttribute("ext").toLowerCase(Locale.ROOT);
+            String src = cleanUrlsrc(a.getAttribute("urlsrc"));
+            if (!Names.EXT.matcher(ext).matches() || src == null) {
+                continue;
+            }
+            if (name.equals("edit")) {
+                edit.putIfAbsent(ext, src);
+            } else if (name.equals("view")) {
+                view.putIfAbsent(ext, src);
+            }
+        }
+        PublicKey key = null, old = null;
+        NodeList pk = d.getElementsByTagName("proof-key");
+        if (pk.getLength() > 0) {
+            Element p = (Element) pk.item(0);
+            key = Proof.key(p.getAttribute("modulus"), p.getAttribute("exponent"));
+            old = Proof.key(p.getAttribute("oldmodulus"), p.getAttribute("oldexponent"));
+        }
+        String error = view.isEmpty() && edit.isEmpty() ? "no_formats" : null;
+        return new Info(view, edit, key, old, "", "", error, now);
+    }
+
+    /**
+     * urlsrc without the optional placeholders ("&lt;ui=UI_LLCC&amp;&gt;"); only http(s) without user info,
+     * otherwise null.
+     */
+    static String cleanUrlsrc(String raw) {
+        if (raw == null || raw.isEmpty() || raw.length() > 2000) {
+            return null;
+        }
+        String s = raw.replaceAll("<[^>]*>", "").trim();
+        try {
+            URI u = URI.create(s);
+            String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+            if (!(scheme.equals("https") || scheme.equals("http")) || u.getHost() == null || u.getRawUserInfo() != null
+                || u.getRawFragment() != null) {
+                return null;
+            }
+        } catch (Exception e) {
+            return null;
+        }
+        return s;
+    }
+
+    /** scheme://host[:port] of a URL; the default port of the scheme (443, 80) is left out. */
+    static String origin(String url) {
+        URI u = URI.create(url);
+        String scheme = u.getScheme().toLowerCase(Locale.ROOT);
+        int port = u.getPort();
+        boolean dflt = port < 0 || (scheme.equals("https") && port == 443) || (scheme.equals("http") && port == 80);
+        return scheme + "://" + u.getHost().toLowerCase(Locale.ROOT) + (dflt ? "" : ":" + port);
+    }
+
+    /**
+     * The first urlsrc (view or edit) whose origin differs from the configured server URL, or null when all match.
+     * The host page posts the access token to urlsrc and allows only its origin in the CSP, so a discovery document
+     * must never be able to send the token anywhere else.
+     */
+    static String foreignOrigin(Info i, String serverUrl) {
+        String want;
+        try {
+            want = origin(serverUrl);
+        } catch (Exception e) {
+            return serverUrl;
+        }
+        for (Map<String, String> m : List.of(i.view, i.edit)) {
+            for (String src : m.values()) {
+                String o;
+                try {
+                    o = origin(src);
+                } catch (Exception e) {
+                    return src;
+                }
+                if (!o.equals(want)) {
+                    return src;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** GET with no redirects, timeouts and a size limit. IOException message = short error code. */
+    static byte[] httpGet(String url, int max) throws IOException {
+        URI u;
+        try {
+            u = URI.create(url);
+        } catch (IllegalArgumentException e) {
+            throw new IOException("url");
+        }
+        String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+        if (!(scheme.equals("http") || scheme.equals("https")) || u.getHost() == null || u.getRawUserInfo() != null) {
+            throw new IOException("url");
+        }
+        InetAddress[] addrs;
+        try {
+            addrs = InetAddress.getAllByName(u.getHost());
+        } catch (Exception e) {
+            throw new IOException("dns");
+        }
+        for (InetAddress a : addrs) {
+            if (a.isLinkLocalAddress() || a.isAnyLocalAddress() || a.isMulticastAddress()) {
+                throw new IOException("address");
+            }
+        }
+        HttpURLConnection c;
+        try {
+            c = (HttpURLConnection) u.toURL().openConnection(java.net.Proxy.NO_PROXY);
+        } catch (Exception e) {
+            throw new IOException("url");
+        }
+        if (c instanceof javax.net.ssl.HttpsURLConnection) {
+            // the JDK checks the certificate's host name first and asks this verifier only on a mismatch; Zimbra's
+            // global verifier accepts mismatches by default (ssl_allow_mismatched_certs), so refuse them here: a
+            // certificate for another name must never be able to serve discovery (proof keys, editor URLs)
+            ((javax.net.ssl.HttpsURLConnection) c).setHostnameVerifier((h, sess) -> false);
+        }
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(TIMEOUT_MS);
+        c.setReadTimeout(TIMEOUT_MS);
+        c.setUseCaches(false);
+        c.setRequestProperty("User-Agent", "jt-zbr-doc");
+        try {
+            int code;
+            try {
+                code = c.getResponseCode();
+            } catch (javax.net.ssl.SSLException e) {
+                throw new IOException("tls");
+            } catch (java.net.SocketTimeoutException e) {
+                throw new IOException("timeout");
+            } catch (IOException e) {
+                throw new IOException("connect");
+            }
+            if (code >= 300 && code < 400) {
+                throw new IOException("redirect");
+            }
+            if (code != 200) {
+                throw new IOException("http_" + code);
+            }
+            long len = c.getContentLengthLong();
+            if (len > max) {
+                throw new IOException("too_large");
+            }
+            try (InputStream in = c.getInputStream()) {
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int n;
+                long deadline = System.currentTimeMillis() + 3L * TIMEOUT_MS;
+                while ((n = in.read(buf)) != -1) {
+                    if (bos.size() + n > max) {
+                        throw new IOException("too_large");
+                    }
+                    if (System.currentTimeMillis() > deadline) {
+                        throw new IOException("timeout");
+                    }
+                    bos.write(buf, 0, n);
+                }
+                return bos.toByteArray();
+            } catch (java.net.SocketTimeoutException e) {
+                throw new IOException("timeout");
+            }
+        } finally {
+            c.disconnect();
+        }
+    }
+}

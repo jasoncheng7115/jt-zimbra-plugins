@@ -331,7 +331,14 @@ JtKb.prototype._openSettings = function() {
 		}
 		return true;
 	};
-	save.focus();
+	// keyboard focus on Save, but the dialog opens at its top (a plain focus() scrolls the dialog to the button)
+	try {
+		save.focus({ preventScroll: true });
+	} catch (e) {
+		save.focus();
+	}
+	dlg.scrollTop = 0;
+	overlay.scrollTop = 0;
 };
 
 JtKb.prototype._closeSettings = function() {

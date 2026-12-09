@@ -2,6 +2,15 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.1
+
+- Modern web client: the AI bar has the same box and button sizes as the jt-zbr-pmg verdict bar (padding, spacing,
+  12 px buttons with the same line height, rounded corners), so the two bars line up with the same height.
+- README and Pages: new section "Users do not see the plugin". An account with its own zimlet list
+  (`zimbraZimletAvailableZimlets` set on the account itself) does not use the COS list; the section shows how to find
+  these accounts and add the zimlets.
+- Zimlet only: no mailboxd restart.
+
 ## 1.0.0
 
 The first 1.0 release. Compatible with 0.8.0: settings and data are kept.

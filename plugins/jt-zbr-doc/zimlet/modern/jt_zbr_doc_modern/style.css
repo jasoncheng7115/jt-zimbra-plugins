@@ -1,0 +1,63 @@
+/* jt-zbr-doc - Modern UI zimlet styles (light; html.jtzbrdoc-dark for the dark mode). Icons are masks in currentColor,
+   so they follow the text colour of the native buttons and menus in both themes. */
+.jtzbrdoc-ico { display: inline-block; flex: none; width: 16px; height: 16px; vertical-align: middle; background-color: currentColor;
+	-webkit-mask: no-repeat center / 16px 16px; mask: no-repeat center / 16px 16px; }
+.jtzbrdoc-ico-view { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 3C4.4 3 1.6 5.3.5 8c1.1 2.7 3.9 5 7.5 5s6.4-2.3 7.5-5C14.4 5.3 11.6 3 8 3zm0 8.4A3.4 3.4 0 1 1 8 4.6a3.4 3.4 0 0 1 0 6.8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z'/%3E%3C/svg%3E");
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 3C4.4 3 1.6 5.3.5 8c1.1 2.7 3.9 5 7.5 5s6.4-2.3 7.5-5C14.4 5.3 11.6 3 8 3zm0 8.4A3.4 3.4 0 1 1 8 4.6a3.4 3.4 0 0 1 0 6.8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z'/%3E%3C/svg%3E"); }
+.jtzbrdoc-ico-edit { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M11.3 1.3a1 1 0 0 1 1.4 0l2 2a1 1 0 0 1 0 1.4l-8.2 8.2-3.6 1.2a.5.5 0 0 1-.6-.6l1.2-3.6zM10.6 3.4 4.3 9.7l-.6 1.9 .7 .7 1.9-.6 6.3-6.3z'/%3E%3C/svg%3E");
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M11.3 1.3a1 1 0 0 1 1.4 0l2 2a1 1 0 0 1 0 1.4l-8.2 8.2-3.6 1.2a.5.5 0 0 1-.6-.6l1.2-3.6zM10.6 3.4 4.3 9.7l-.6 1.9 .7 .7 1.9-.6 6.3-6.3z'/%3E%3C/svg%3E"); }
+.jtzbrdoc-ico-save { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 1.5h4A1.5 1.5 0 0 1 11.5 3v1H14a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2.5V3A1.5 1.5 0 0 1 6 1.5zM6 3v1h4V3zM2.5 5.5v7.5h11V5.5zm4.8 1.5h1.4v2.6h1.8L8 12.2 5.5 9.6h1.8z'/%3E%3C/svg%3E");
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 1.5h4A1.5 1.5 0 0 1 11.5 3v1H14a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2.5V3A1.5 1.5 0 0 1 6 1.5zM6 3v1h4V3zM2.5 5.5v7.5h11V5.5zm4.8 1.5h1.4v2.6h1.8L8 12.2 5.5 9.6h1.8z'/%3E%3C/svg%3E"); }
+.jtzbrdoc-ico-zdocs { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 1h6L13 4.5V14a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1zM4 2.5v11h7.5V5.5H9V2.5zM5.5 7.5h5V9h-5zm0 2.6h5v1.5h-5z'/%3E%3C/svg%3E");
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 1h6L13 4.5V14a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1zM4 2.5v11h7.5V5.5H9V2.5zM5.5 7.5h5V9h-5zm0 2.6h5v1.5h-5z'/%3E%3C/svg%3E"); }
+
+/* (a) icon next to the attachment: same size as the built-in download / Briefcase icons */
+.jtzbrdoc-attIcon { display: inline-flex; align-items: center; justify-content: center; padding: 2px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.jtzbrdoc-attIcon:hover, .jtzbrdoc-attIcon:focus-visible { color: #1f6fd1; }
+
+/* (a) the attachment "Save" dialog: icon in the native button */
+.jtzbrdoc-saveBtn .jtzbrdoc-ico { margin-right: 6px; }
+
+/* (a) panel in the attachment preview */
+.jtzbrdoc-viewer { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 260px; padding: 16px; box-sizing: border-box; }
+.jtzbrdoc-viewerBox { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 460px; padding: 28px 24px; border: 1px solid #d6d9e0;
+	border-radius: 8px; background: #fff; color: #222; text-align: center; font-size: 14px; line-height: 1.5; }
+.jtzbrdoc-docIcon { width: 44px; height: 44px; background-color: #1f6fd1; -webkit-mask: no-repeat center / 44px 44px; mask: no-repeat center / 44px 44px;
+	-webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 1h6L13 4.5V14a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1zM4 2.5v11h7.5V5.5H9V2.5zM5.5 7.5h5V9h-5zm0 2.6h5v1.5h-5z'/%3E%3C/svg%3E");
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 1h6L13 4.5V14a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1zM4 2.5v11h7.5V5.5H9V2.5zM5.5 7.5h5V9h-5zm0 2.6h5v1.5h-5z'/%3E%3C/svg%3E"); }
+.jtzbrdoc-viewerName { max-width: 100%; font-weight: 600; overflow-wrap: anywhere; }
+.jtzbrdoc-muted { color: #666; font-size: 13px; }
+.jtzbrdoc-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+.jtzbrdoc-btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; padding: 5px 14px; border: 1px solid #b8bcc8; border-radius: 4px;
+	background: #fff; color: #222; cursor: pointer; }
+.jtzbrdoc-btn:hover { background: #eef2f8; }
+.jtzbrdoc-btn-main { border-color: #1f6fd1; background: #1f6fd1; color: #fff; font-weight: 600; }
+.jtzbrdoc-btn-main:hover { background: #185bb0; }
+.jtzbrdoc-link { font: inherit; font-size: 13px; padding: 0; border: 0; background: transparent; color: #1f6fd1; cursor: pointer; text-decoration: underline; }
+
+/* (b) Briefcase: fallback menu item (when the client has no ActionMenuItem) and the toolbar buttons */
+.jtzbrdoc-menuItem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.jtzbrdoc-menuItem:hover { background: rgba(127, 127, 127, 0.15); }
+.jtzbrdoc-hdrBtn { display: inline-flex; align-items: center; gap: 4px; }
+
+/* notices */
+.jtzbrdoc-toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 2147483000; display: flex; align-items: center; gap: 10px;
+	max-width: min(640px, 92vw); padding: 10px 12px 10px 16px; border-radius: 6px; background: #2b2f38; color: #fff; font-size: 14px; line-height: 1.4;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); overflow-wrap: anywhere; }
+.jtzbrdoc-toast-bad { background: #a8201a; }
+.jtzbrdoc-toastBtn { flex: none; font: inherit; font-weight: 600; padding: 3px 12px; border: 1px solid rgba(255, 255, 255, 0.8); border-radius: 4px; background: transparent; color: #fff; cursor: pointer; }
+.jtzbrdoc-toastX { flex: none; font-size: 18px; line-height: 1; padding: 0 4px; border: 0; background: transparent; color: #fff; cursor: pointer; opacity: 0.8; }
+.jtzbrdoc-toastX:hover { opacity: 1; }
+
+html.jtzbrdoc-dark .jtzbrdoc-viewerBox { background: #23252e; border-color: #3a3d4a; color: #e4e6ee; }
+html.jtzbrdoc-dark .jtzbrdoc-muted { color: #a4a8b8; }
+html.jtzbrdoc-dark .jtzbrdoc-btn { background: #2d303b; color: #e4e6ee; border-color: #4a4e5e; }
+html.jtzbrdoc-dark .jtzbrdoc-btn:hover { background: #383c4a; }
+html.jtzbrdoc-dark .jtzbrdoc-btn-main { background: #3b82e0; border-color: #3b82e0; color: #fff; }
+html.jtzbrdoc-dark .jtzbrdoc-btn-main:hover { background: #4b90ea; }
+html.jtzbrdoc-dark .jtzbrdoc-link, html.jtzbrdoc-dark .jtzbrdoc-attIcon:hover { color: #8fb8f5; }
+html.jtzbrdoc-dark .jtzbrdoc-docIcon { background-color: #8fb8f5; }
+html.jtzbrdoc-dark .jtzbrdoc-toast { background: #e4e6ee; color: #1e2027; }
+html.jtzbrdoc-dark .jtzbrdoc-toast-bad { background: #ff8a80; color: #2a0c0a; }
+html.jtzbrdoc-dark .jtzbrdoc-toastBtn { border-color: currentColor; color: inherit; }
+html.jtzbrdoc-dark .jtzbrdoc-toastX { color: inherit; }

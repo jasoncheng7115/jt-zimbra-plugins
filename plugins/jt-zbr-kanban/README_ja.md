@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.0.2
+# jt-zbr-kanban v1.0.3
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -161,7 +161,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.0.2/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.0.3/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # まず 1 つのアカウントで試す
 bash jt-zbr-kanban-install.sh --cos default                  # その後 COS に対して有効にする
 ```
@@ -184,6 +184,29 @@ zimlet と、Network Edition では Modern Web クライアント用の zimlet �
 クライアントのみ）。`--help` ですべて
 表示します。その後、ユーザーが **F5 / Ctrl+R / Cmd+R** で Web クライアントを
 再読み込みすると「かんばん」タブが表示されます。
+
+### ユーザーにプラグインが表示されない
+
+アカウントは自身の zimlet リストを持てます（アカウント自体に設定した `zimbraZimletAvailableZimlets`。管理コンソールで設定した場合など）。その場合 Zimbra は COS のリストではなくこのリストを使うため、COS で zimlet を有効にしても（`--cos`、`--all-cos`）このアカウントには反映されません。zimlet 名：`jt_zbr_kanban`（Classic Web クライアント）と `jt_zbr_kanban_modern`（Modern Web クライアント、Network Edition）。
+
+**1. 自身のリストを持つアカウントを探し**、そのうち 1 つのアカウントのリストを確認します：
+
+```
+su - zimbra -c "zmprov sa '(zimbraZimletAvailableZimlets=*)'"                    # 自身のリストを持つアカウント
+su - zimbra -c "zmprov ga user@example.com zimbraZimletAvailableZimlets"         # 1 つのアカウントのリスト
+```
+
+`zmprov ga` は COS から継承した値も表示します。自身のリストを持つアカウントは `zmprov sa` の検索結果で判断してください。アカウントのリストに `-jt_zbr_kanban` がある場合は、そのアカウントでかんばんが意図的に無効にされています。そのまま追加しないでください。インストーラーの `--account` はこの値を `+jt_zbr_kanban` に置き換えるため、このようなアカウントには、かんばんを使えるようにすると決めた場合だけ実行してください。
+
+**2. 1 つのアカウントでかんばんを有効にする**：インストーラーを実行します（`--account` は複数指定可）。アカウント自身のリストにかんばんを追加し、他の zimlet はそのまま残します。自身のリストを持たないアカウントは、現在のリスト（COS の zimlet）にかんばんを加えたものが自身のリストになるため、COS の zimlet はすべて残ります。COS の選択はそのままです。`--account` で有効にしたアカウントのリストには、すでにかんばんが入っています：
+
+```
+bash jt-zbr-kanban-install.sh --account user@example.com
+```
+
+**代わりにアカウントのリストをリセットする場合**（このプラグインには不要）：`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` でアカウント自身のリストが削除され、アカウントは再び COS のリストに従います。このアカウント個別の zimlet 設定は、意図的に無効にした zimlet（`-名前`）も含めて**すべて**消え、アカウントは COS のすべての zimlet を使えるようになります。先に `zmprov ga` でリストを確認し、それが目的の場合だけ使ってください。
+
+ユーザーが Web クライアントを再読み込みすると反映されます。
 
 ## アップグレード
 

@@ -1,0 +1,486 @@
+/*
+ * jt-zbr-doc - Modern UI zimlet (Zimbra Modern web client, NE only; tested on NE 10.1.22): "Online documents".
+ * View and edit Office files through the document server the administrator set up (PLAN.md sections 10b and 11).
+ *
+ *   info (once, cached) -> slots are registered only when the account has the feature:
+ *     email-attachment-action          "View online" icon next to an attachment (read view only, not in compose)
+ *     (attachment-single-action is not used: it turns every attachment Download into a Save dialog)
+ *     attachment-viewer                "Open in online viewer" panel for supported formats; null for everything else
+ *                                      (the built-in preview stays)
+ *     briefcase-document-context-menu  "View online" / "Edit online" (+ "Edit with Zimbra Docs" when the admin chose
+ *     briefcase-document-header-action  zimbraDocs "offer" and the slot passed handleEditZimbraDocument); nothing at all
+ *                                      when zimbraDocs is "yield"
+ *   open: a blank browser tab is opened inside the click (pop-up blockers), then POST {action: open} -> one-time
+ *   ticket -> a form in that tab posts the ticket to /service/extension/jt-zbr-doc/host (never in a URL).
+ *
+ * The server checks everything again (format, size, permissions, view-only); the buttons here are a convenience.
+ * Texts are rendered by preact or set with textContent / input.value: no HTML is built from data anywhere.
+ * Debug: localStorage "jtzbrdoc.debug" = "1" logs the props each slot receives (to confirm field names on NE).
+ * Written by hand against the preact the Modern client hands to every zimlet (no build tool, no npm packages).
+ * build_modern.py fills in the texts, the styles and the version (the placeholders below).
+ * Source: https://github.com/jasoncheng7115/jt-zimbra-plugins (AGPL-3.0).
+ */
+/* global zimlet */
+zimlet(function (context) {
+	'use strict';
+	// Zimlet code runs in a same-origin sandbox frame: work on the real page (the window that holds #zimbra-client).
+	var window = (function () {
+		var g = typeof globalThis !== 'undefined' ? globalThis : self;
+		var cands = [];
+		try { cands.push(g.top); } catch (e) { /* cross-origin */ }
+		try { cands.push(g.parent); } catch (e) { /* cross-origin */ }
+		for (var i = 0; i < cands.length; i++) {
+			try { if (cands[i] && cands[i].document && cands[i].document.getElementById('zimbra-client')) { return cands[i]; } } catch (e) { /* skip */ }
+		}
+		return g;
+	})();
+	var document = window.document;
+	var shims = context.shims || {};
+	var preact = shims['preact'] || {};
+	var h = preact.createElement || preact.h;
+	var zc = shims['@zimbra-client/components'] || {};
+	var zb = shims['@zimbra-client/blocks'] || {};
+
+	var ENDPOINT = '/service/extension/jt-zbr-doc';
+	var HOST_PATH = ENDPOINT + '/host';
+	var VERSION = '__VERSION__';
+	var STRINGS = __STRINGS__;   // {en: {...}, zh_TW: {...}, ja: {...}}
+	var CSS = __CSS__;
+
+	// ids as the Modern client gives them: own item "257", shared item "<owner zimbraId>:257"
+	var ITEM_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:)?[1-9][0-9]{0,9}$/i;
+	var OWNER_FOLDER = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):[0-9]{1,10}$/i;
+	var PART = /^[1-9][0-9]{0,3}(?:\.[1-9][0-9]{0,3}){0,9}$/;
+	var TICKET = /^[A-Za-z0-9_-]{20,128}$/;
+	var EXT = /\.([A-Za-z0-9]{1,10})$/;
+	var has = function (o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); };
+
+	/* ---- language ------------------------------------------------------------------------------------------- */
+	function account() {
+		try { return (context.getAccount && context.getAccount()) || {}; } catch (e) { return {}; }
+	}
+	function lang() {
+		var a = account();
+		var l = String((a.prefs && a.prefs.zimbraPrefLocale) || a.zimbraPrefLocale || document.documentElement.lang || navigator.language || 'en')
+			.replace('-', '_').toLowerCase();
+		if (/^zh/.test(l)) { return 'zh_TW'; }
+		return /^ja/.test(l) ? 'ja' : 'en';
+	}
+	function t(key, args) {
+		var s = (STRINGS[lang()] && STRINGS[lang()][key]) || STRINGS.en[key];
+		if (s === undefined) { return ''; }
+		if (args) {
+			s = s.replace(/\{([A-Za-z0-9_]+)\}/g, function (m, k) { return has(args, k) && args[k] !== null && args[k] !== undefined ? String(args[k]) : m; });
+		}
+		return s;
+	}
+
+	/* ---- light / dark (same detection as jt-zbr-ai and jt-zbr-pmg) ------------------------------------------ */
+	function luminance(css) {
+		var m = String(css || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+		if (!m || (m[4] !== undefined && parseFloat(m[4]) < 0.5)) { return -1; }
+		return (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255;
+	}
+	function isDark() {
+		var v = document.documentElement.getAttribute('data-theme');
+		if (v === 'dark') { return true; }
+		if (v === 'light') { return false; }
+		var l = -1;
+		try {
+			var probe = document.createElement('div');
+			probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden;background:var(--body-bg)';
+			document.body.appendChild(probe);
+			l = luminance(window.getComputedStyle(probe).backgroundColor);
+			document.body.removeChild(probe);
+			var els = [document.getElementById('zimbra-client'), document.body, document.documentElement];
+			for (var i = 0; l < 0 && i < els.length; i++) { if (els[i]) { l = luminance(window.getComputedStyle(els[i]).backgroundColor); } }
+		} catch (e) { l = -1; }
+		return l >= 0 && l < 0.5;
+	}
+	function applyThemeClass() { document.documentElement.classList.toggle('jtzbrdoc-dark', isDark()); }
+
+	/* ---- debug: the real slot props, to confirm the field names on NE (off unless localStorage says so) ------- */
+	function debugOn() {
+		try { return window.localStorage.getItem('jtzbrdoc.debug') === '1'; } catch (e) { return false; }
+	}
+	function dump(v, depth, seen) {
+		if (v === null || v === undefined || typeof v === 'boolean' || typeof v === 'number') { return v; }
+		if (typeof v === 'string') { return v.length > 300 ? v.slice(0, 300) + '...' : v; }
+		if (typeof v === 'function') { return '[function' + (v.name ? ' ' + v.name : '') + ']'; }
+		if (typeof v !== 'object') { return '[' + typeof v + ']'; }
+		if (seen.indexOf(v) >= 0) { return '[cycle]'; }
+		if (depth <= 0) { return Array.isArray(v) ? '[array ' + v.length + ']' : '[object]'; }
+		if (v.nodeType || v.__k !== undefined || v.$$typeof) { return '[node]'; }   // DOM node or vnode
+		seen.push(v);
+		var out;
+		if (Array.isArray(v)) {
+			out = v.slice(0, 5).map(function (x) { return dump(x, depth - 1, seen); });
+			if (v.length > 5) { out.push('... ' + (v.length - 5) + ' more'); }
+		} else {
+			out = {};
+			var keys = Object.keys(v).slice(0, 60);
+			for (var i = 0; i < keys.length; i++) { out[keys[i]] = dump(v[keys[i]], depth - 1, seen); }
+		}
+		seen.pop();
+		return out;
+	}
+	var logged = {}, loggedN = 0;
+	function debug(what, data) {
+		if (!debugOn()) { return; }
+		var s;
+		try { s = JSON.stringify(dump(data, 4, [])); } catch (e) { s = '[unprintable]'; }
+		if (logged[what + s] || loggedN > 300) { return; }   // each distinct prop set once
+		logged[what + s] = true;
+		loggedN++;
+		try { window.console.log('[jt-zbr-doc ' + VERSION + '] ' + what + ': ' + s); } catch (e) { /* no console */ }
+	}
+
+	/* ---- server calls ---------------------------------------------------------------------------------------- */
+	function csrf() {
+		var v = null;
+		try { v = window.localStorage.getItem('csrfToken'); } catch (e) { v = null; }
+		return v || context.csrfToken || '';
+	}
+	function api(body) {
+		return window.fetch(ENDPOINT, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/json', 'X-Zimbra-Csrf-Token': csrf(), 'X-JtZbrDoc': '1' },
+			body: JSON.stringify(body)
+		}).then(function (r) {
+			return r.json().catch(function () { return null; }).then(function (d) { return { status: r.status, data: d }; });
+		}, function () { return { status: 0, data: null }; });
+	}
+	function errorCode(r) {
+		var c = r && r.data && typeof r.data.error === 'string' ? r.data.error : '';
+		if (c) { return c; }
+		if (!r || !r.status) { return 'network'; }
+		return r.status === 401 ? 'auth' : 'internal';
+	}
+	function errorText(code) {
+		var s = t('e_' + code);
+		if (s) { return s; }
+		return t('e_internal') + (/^[a-z_]{1,32}$/.test(code) ? (lang() === 'ja' ? '' : ' ') + t('e_code', { code: code }) : '');
+	}
+
+	/* ---- info (once per page load) ----------------------------------------------------------------------------- */
+	var info = null;
+	function fmtOf(name) {
+		var m = EXT.exec(String(name || ''));
+		var ext = m ? m[1].toLowerCase() : '';
+		var f = ext && info && info.formats && has(info.formats, ext) ? info.formats[ext] : null;
+		return f && f.view === true ? { ext: ext, view: true, edit: f.edit === true && info.viewOnly !== true } : null;
+	}
+	function tooBig(size) {
+		var max = info && typeof info.maxSize === 'number' ? info.maxSize : 0;
+		return max > 0 && typeof size === 'number' && size > max;
+	}
+
+	/* ---- what the slots give us ----------------------------------------------------------------------------------- */
+	// mail attachment -> {msgId, part, name, size}; messageId / part as the Modern client uses them when it forwards
+	// an attachment (existingAttachments: {messageId, part}); the download url (...?id=<msg>&part=<part>) as a fallback
+	function query(url, key) {
+		var m = new RegExp('[?&]' + key + '=([^&#]*)').exec(String(url || ''));
+		if (!m) { return ''; }
+		try { return decodeURIComponent(m[1]); } catch (e) { return ''; }
+	}
+	function attRef(a) {
+		if (!a || typeof a !== 'object') { return null; }
+		var msgId = String(a.messageId || query(a.url, 'id') || '');
+		var part = String(a.part || query(a.url, 'part') || '');
+		var name = String(a.filename || a.name || '');
+		if (!ITEM_ID.test(msgId) || !PART.test(part) || !name) { return null; }
+		return { msgId: msgId, part: part, name: name, size: a.size };
+	}
+	// Briefcase item -> {id, name}; old-version rows ("<id>_<ver>", isLatest false) get nothing (open works on the
+	// current version only); a shared item with a bare id gets the owner from its folderId "<owner>:<folder>"
+	function docRef(d) {
+		if (!d || typeof d !== 'object' || d.isLatest === false) { return null; }
+		var id = String(d.id || ''), name = String(d.name || d.filename || '');
+		if (id.indexOf('_') >= 0) { return null; }
+		var of = OWNER_FOLDER.exec(String(d.folderId || ''));
+		if (of && id.indexOf(':') < 0) { id = of[1] + ':' + id; }
+		if (!ITEM_ID.test(id) || !name) { return null; }
+		return { id: id, name: name, size: d.size };
+	}
+	// write access as far as the client knows it; the server decides in the end (error "perm")
+	function writable(props, d) {
+		if (props.disableRename === true) { return false; }   // context menu: false = the user may change the folder
+		if (typeof d.permissions === 'string' && d.permissions.indexOf('w') < 0) { return false; }
+		return true;
+	}
+
+	/* ---- notices (fixed at the top of the page, like Zimbra's own) ---------------------------------------------- */
+	var toastTimer = null;
+	function toast(text, bad, action) {
+		var old = document.getElementById('jtzbrdoc-toast');
+		if (old && old.parentNode) { old.parentNode.removeChild(old); }
+		if (toastTimer) { window.clearTimeout(toastTimer); }
+		applyThemeClass();
+		var el = document.createElement('div');
+		el.id = 'jtzbrdoc-toast';
+		el.className = 'jtzbrdoc-toast' + (bad ? ' jtzbrdoc-toast-bad' : '');
+		el.setAttribute('role', bad ? 'alert' : 'status');
+		var span = document.createElement('span');
+		span.textContent = text;
+		el.appendChild(span);
+		var close = function () { if (el.parentNode) { el.parentNode.removeChild(el); } };
+		if (action) {
+			var b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'jtzbrdoc-toastBtn';
+			b.textContent = action.label;
+			b.addEventListener('click', function () { close(); action.run(); });
+			el.appendChild(b);
+		}
+		var x = document.createElement('button');
+		x.type = 'button';
+		x.className = 'jtzbrdoc-toastX';
+		x.setAttribute('aria-label', t('btnClose'));
+		x.title = t('btnClose');
+		x.textContent = '\u00d7';
+		x.addEventListener('click', close);
+		el.appendChild(x);
+		document.body.appendChild(el);
+		toastTimer = window.setTimeout(close, action ? 45000 : (bad ? 9000 : 5000));   // the ticket lives 60 s
+	}
+
+	/* ---- opening: blank tab inside the click, ticket from the server, form POST into that tab --------------------- */
+	function origin() {
+		var l = window.location;
+		return l.origin || (l.protocol + '//' + l.host);
+	}
+	function tabDoc(w) {
+		try { return w && !w.closed && w.document && w.document.body ? w.document : null; } catch (e) { return null; }
+	}
+	function tabText(w, text) {
+		var d = tabDoc(w);
+		if (!d) { return; }
+		try {
+			d.title = t('label');
+			var p = d.getElementById('jtzbrdoc-wait');
+			if (!p) {
+				p = d.createElement('p');
+				p.id = 'jtzbrdoc-wait';
+				var dark = isDark();
+				d.body.style.cssText = 'margin:0;background:' + (dark ? '#1e2027' : '#fff');
+				p.style.cssText = 'margin:48px 24px;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:' + (dark ? '#d6d8e0' : '#444');
+				d.body.appendChild(p);
+			}
+			p.textContent = text;
+		} catch (e) { /* the tab went elsewhere */ }
+	}
+	function blankTab(text) {
+		var w = null;
+		try { w = window.open('', '_blank'); } catch (e) { w = null; }
+		if (!w) { return null; }
+		try { w.opener = null; } catch (e) { /* keep going: the host page clears it as well */ }
+		tabText(w, text);
+		return w;
+	}
+	function ticketForm(d, ticket, target) {
+		var form = d.createElement('form');
+		form.method = 'post';
+		form.action = origin() + HOST_PATH;
+		form.target = target;
+		if (target === '_blank') { form.setAttribute('rel', 'noopener'); }
+		form.style.display = 'none';
+		var input = d.createElement('input');
+		input.type = 'hidden';
+		input.name = 'ticket';
+		input.value = ticket;
+		form.appendChild(input);
+		d.body.appendChild(form);
+		form.submit();
+		if (target === '_blank' && form.parentNode) { form.parentNode.removeChild(form); }
+	}
+	// r: the answer to {action: open}
+	function finish(w, r) {
+		var ticket = r && r.status === 200 && r.data && typeof r.data.ticket === 'string' ? r.data.ticket : '';
+		if (!TICKET.test(ticket)) {
+			if (w) { try { w.close(); } catch (e) { /* already closed */ } }
+			toast(errorText(r && r.status === 200 ? 'internal' : errorCode(r)), true);
+			return;
+		}
+		if (w && w.closed) { return; }   // the user closed the tab meanwhile
+		var d = tabDoc(w);
+		if (d) {
+			try { ticketForm(d, ticket, '_self'); return; } catch (e) { /* fall through: from this page */ }
+		}
+		if (w) { try { w.close(); } catch (e) { /* ignore */ } }
+		// no usable tab (pop-ups blocked): one more click by the user opens it
+		toast(t('e_popup'), true, { label: t('btnOpen'), run: function () { ticketForm(document, ticket, '_blank'); } });
+	}
+	function openDoc(ref, mode) {
+		var w = blankTab(t('opening', { name: ref.name }));
+		api({ action: 'open', src: 'doc', id: ref.id, mode: mode === 'edit' ? 'edit' : 'view' }).then(function (r) { finish(w, r); });
+	}
+	function openAtt(ref) {
+		var w = blankTab(t('opening', { name: ref.name }));
+		api({ action: 'open', src: 'att', msgId: ref.msgId, part: ref.part, mode: 'view' }).then(function (r) { finish(w, r); });
+	}
+	function saveAndEdit(ref) {
+		var w = blankTab(t('saving', { name: ref.name }));
+		api({ action: 'saveAttachment', msgId: ref.msgId, part: ref.part }).then(function (r) {
+			var d = r && r.status === 200 ? r.data : null;
+			var id = d && d.id !== undefined && d.id !== null ? String(d.id) : '';
+			if (!ITEM_ID.test(id)) {
+				if (w) { try { w.close(); } catch (e) { /* already closed */ } }
+				toast(errorText(r && r.status === 200 ? 'internal' : errorCode(r)), true);
+				return;
+			}
+			var name = typeof d.name === 'string' && d.name ? d.name : ref.name;
+			toast(t('savedTo', { name: name }), false);
+			tabText(w, t('opening', { name: name }));
+			api({ action: 'open', src: 'doc', id: id, mode: 'edit' }).then(function (r2) { finish(w, r2); });
+		});
+	}
+
+	/* ---- elements ----------------------------------------------------------------------------------------------- */
+	function icon(kind, extra) {
+		return h('span', { class: 'jtzbrdoc-ico jtzbrdoc-ico-' + kind + (extra ? ' ' + extra : ''), 'aria-hidden': 'true' });
+	}
+	function stop(e) {
+		if (e) {
+			if (e.preventDefault) { e.preventDefault(); }
+			if (e.stopPropagation) { e.stopPropagation(); }
+		}
+	}
+
+	// (a) attachment icon (reading view; compose passes removable: true)
+	function AttachmentAction(props) {
+		props = props || {};
+		debug('slot email-attachment-action', props);
+		if (props.removable) { return null; }
+		var ref = attRef(props.attachment), f = ref && fmtOf(ref.name);
+		if (!f || tooBig(ref.size)) { return null; }
+		var label = t('viewOnline');
+		return h('button', { type: 'button', class: 'zimbra-client_action-button_button zimbra-client_action-button_sm zimbra-client_attachment-grid_actionIcon jtzbrdoc-attIcon',
+			title: label, 'aria-label': label, onClick: function (e) { stop(e); openAtt(ref); } }, icon('view'));
+	}
+
+	// (a) attachment preview: only for formats the document server handles; null = the built-in preview stays.
+	// "Show the standard preview" hides the panel for that attachment until the page is reloaded.
+	var builtin = {};
+	function AttachmentViewer(props) {
+		props = props || {};
+		debug('slot attachment-viewer', props);
+		var ref = attRef(props.attachment), f = ref && fmtOf(ref.name);
+		if (!f || tooBig(ref.size) || builtin[ref.msgId + '/' + ref.part]) { return null; }
+		return h('div', { class: 'jtzbrdoc-viewer' },
+			h('div', { class: 'jtzbrdoc-viewerBox' },
+				h('span', { class: 'jtzbrdoc-docIcon', 'aria-hidden': 'true' }),
+				h('div', { class: 'jtzbrdoc-viewerName', title: ref.name }, ref.name),
+				h('div', { class: 'jtzbrdoc-muted' }, t('viewerHint')),
+				h('div', { class: 'jtzbrdoc-row' },
+					h('button', { type: 'button', class: 'jtzbrdoc-btn jtzbrdoc-btn-main', onClick: function (e) { stop(e); openAtt(ref); } },
+						icon('view'), h('span', null, t('viewerOpen'))),
+					f.edit ? h('button', { type: 'button', class: 'jtzbrdoc-btn', onClick: function (e) { stop(e); saveAndEdit(ref); } },
+						icon('save'), h('span', null, t('saveEdit'))) : null),
+				h('button', { type: 'button', class: 'jtzbrdoc-link', onClick: function (e) {
+					stop(e);
+					builtin[ref.msgId + '/' + ref.part] = true;
+					refresh('attachment-viewer');
+				} }, t('viewerBuiltin'))));
+	}
+
+	// (b) Briefcase: context menu and toolbar. Anything returned here replaces the built-in "Edit" (Zimbra Docs),
+	// so with zimbraDocs "offer" the slot's handleEditZimbraDocument gets its own item; "yield" renders nothing.
+	function briefcaseActions(slot, props) {
+		props = props || {};
+		debug('slot ' + slot, props);
+		if (!info || info.zimbraDocs === 'yield') { return null; }
+		var list = props.selectedList;
+		if (!list || list.length !== 1) { return null; }
+		var ref = docRef(list[0]), f = ref && fmtOf(ref.name);
+		if (!f || tooBig(ref.size)) { return null; }
+		var acts = [['view', 'viewOnline', function () { openDoc(ref, 'view'); }]];
+		if (f.edit && writable(props, list[0])) { acts.push(['edit', 'editOnline', function () { openDoc(ref, 'edit'); }]); }
+		if (typeof props.handleEditZimbraDocument === 'function') {   // passed only when Zimbra Docs may edit it
+			var zd = props.handleEditZimbraDocument;
+			acts.push(['zdocs', 'editZimbraDocs', function () { zd(); }]);
+		}
+		if (slot === 'briefcase-document-context-menu') {
+			return acts.map(function (a) {
+				return zc.ActionMenuItem
+					? h(zc.ActionMenuItem, { key: 'jtzbrdoc-' + a[0], icon: icon(a[0]), onClick: a[2] }, t(a[1]))
+					: h('button', { key: 'jtzbrdoc-' + a[0], type: 'button', role: 'menuitem', class: 'zimbra-client_action-menu-item_item jtzbrdoc-menuItem', onClick: a[2] },
+						icon(a[0]), h('span', null, t(a[1])));
+			});
+		}
+		return acts.map(function (a) {
+			return h('button', { key: 'jtzbrdoc-' + a[0], type: 'button', title: t(a[1]),
+				class: 'zimbra-client_action-button_button zimbra-client_action-button_colored zimbra-client_action-button_md jtzbrdoc-hdrBtn',
+				onClick: function (e) { stop(e); a[2](); } },
+				icon(a[0], 'zimbra-client_action-button_icon'), h('span', { class: 'zimbra-client_action-button_text' }, t(a[1])));
+		});
+	}
+	function ContextMenu(props) { return briefcaseActions('briefcase-document-context-menu', props); }
+	function HeaderAction(props) { return briefcaseActions('briefcase-document-header-action', props); }
+
+	/* ---- registration ---------------------------------------------------------------------------------------------- */
+	var SLOTS = {
+		'email-attachment-action': AttachmentAction,
+		'attachment-viewer': AttachmentViewer,
+		'briefcase-document-context-menu': ContextMenu,
+		'briefcase-document-header-action': HeaderAction
+	};
+	// a slot re-renders when its plugins change: unregister + register makes the client draw it again
+	function refresh(slot) {
+		var fn = SLOTS[slot];
+		try {
+			context.plugins.unregister('slot::' + slot, fn);
+			context.plugins.register('slot::' + slot, fn);
+		} catch (e) { /* the next render picks it up */ }
+	}
+	// attachment-single-action is not used (user decision 2026-12-09): while that slot is registered, the client turns
+	// every attachment's "Download" into a "Save" dialog. "Save to Briefcase and edit" stays in the attachment viewer.
+	function register() {
+		for (var s in SLOTS) {
+			if (has(SLOTS, s)) { context.plugins.register('slot::' + s, SLOTS[s]); }
+		}
+	}
+	// formats must be an object of {ext: {view, edit}}: anything else counts as "nothing supported"
+	function cleanInfo(d) {
+		var out = { enabled: false, formats: {} };
+		if (!d || typeof d !== 'object') { return out; }
+		out.enabled = d.enabled === true;
+		out.viewOnly = d.viewOnly === true;
+		out.zimbraDocs = d.zimbraDocs === 'yield' ? 'yield' : 'offer';
+		out.maxSize = typeof d.maxSize === 'number' && d.maxSize > 0 ? d.maxSize : 0;
+		out.version = typeof d.version === 'string' ? d.version : '';
+		if (d.formats && typeof d.formats === 'object') {
+			for (var k in d.formats) {
+				if (has(d.formats, k) && /^[a-z0-9]{1,10}$/.test(k) && d.formats[k] && d.formats[k].view === true) {
+					out.formats[k] = { view: true, edit: d.formats[k].edit === true };
+				}
+			}
+		}
+		return out;
+	}
+
+	var exports = {};
+	exports.init = function () {
+		applyThemeClass();
+		try {
+			var mo = new window.MutationObserver(function () { window.setTimeout(applyThemeClass, 50); });
+			mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+		} catch (e) { /* no theme updates */ }
+		if (context.styles && context.styles.set) { context.styles.set(CSS); }
+		if (!document.getElementById('jtzbrdoc-css')) {
+			var st = document.createElement('style');
+			st.id = 'jtzbrdoc-css';
+			st.textContent = CSS;
+			document.head.appendChild(st);
+		}
+		api({ action: 'info' }).then(function (r) {
+			debug('info', { status: r.status, data: r.data });
+			if (r.status !== 200) { return; }
+			info = cleanInfo(r.data);
+			if (info.enabled) { register(); }
+		});
+	};
+	// for tests/modern_zimlet_test.js (node): the pure helpers
+	exports.__test = { attRef: attRef, docRef: docRef, cleanInfo: cleanInfo, errorText: errorText, t: t, dump: dump };
+	return exports;
+});

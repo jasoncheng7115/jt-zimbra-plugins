@@ -1,0 +1,283 @@
+package io.github.jasoncheng7115.zbrdoc;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.servlet.http.HttpServletRequest;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import com.zimbra.common.util.RemoteIP;
+import com.zimbra.common.util.ZimbraLog;
+
+/**
+ * Unusual use of the plugin: requests the web client or the doc server never send (no CSRF token, bad or foreign
+ * tokens, proof-key failures, requests from addresses not on a doc server's allow list, delegated sessions, reused
+ * open tickets), refused admin actions, and bursts (many documents opened in a short time).
+ *
+ * Each event goes to
+ *   - the system log (facility user, tag jt-zbr-doc, as jt-zbr-ai) for warn and high,
+ *   - Zimbra's security log (audit.log),
+ *   - a list for the Administration Console (kept 30 days in /opt/zimbra/conf/jt-zbr-doc/anomalies.json, 0600).
+ * The same event from the same user / address within 10 minutes is counted on one entry; the system log gets at most
+ * one line per entry (and {@link Syslog} limits lines a minute). Never file content, tokens or URL query strings.
+ * Same scheme as jt-zbr-ai.
+ */
+final class Anomalies {
+
+    static final String HIGH = "high", WARN = "warn", INFO = "info";
+    static final Path FILE = Settings.BACKUP_DIR.resolve("anomalies.json");
+    private static final long WINDOW_MS = 10 * 60_000L;
+    private static final long KEEP_MS = 30L * 24 * 3600_000L;
+    private static final int MAX_ENTRIES = 3000;
+    /** events still counting in their window; bounded so a flood from many addresses cannot fill the heap */
+    static final int MAX_OPEN = 10_000;
+    private static final java.util.regex.Pattern V4 = java.util.regex.Pattern.compile("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.\\d{1,3}$");
+    private static final long WRITE_MS = 30_000;
+
+    private static final ArrayDeque<JSONObject> entries = new ArrayDeque<>();   // oldest first
+    private static final Map<String, JSONObject> open = new LinkedHashMap<>();  // type|user|ip -> entry in its window, oldest first
+    private static boolean loaded, dirty;
+    private static long lastWrite;
+
+    private Anomalies() {
+    }
+
+    /**
+     * Client address. Behind Zimbra's proxy the direct peer is the proxy, so when the peer is one of Zimbra's
+     * trusted IPs (zimbraMailTrustedIP, localhost) the client comes from X-Forwarded-For. That header is read from
+     * the right, skipping trusted proxies: entries further left were written by the client and can be forged.
+     * (RemoteIP.getClientIP() is the direct peer, not the originating client.)
+     */
+    static String ip(HttpServletRequest req) {
+        if (req == null) {
+            return "";
+        }
+        String peer = req.getRemoteAddr();
+        try {
+            RemoteIP.TrustedIPs t = com.zimbra.cs.servlet.ZimbraServlet.getTrustedIPs();
+            if (t == null) {
+                return clean(peer, 64);
+            }
+            return clean(clientIp(peer, req.getHeader(RemoteIP.X_ORIGINATING_IP_HEADER), t::isIpTrusted), 64);
+        } catch (Throwable e) {
+            return clean(peer, 64);
+        }
+    }
+
+    private static final java.util.regex.Pattern IP_LIKE = java.util.regex.Pattern.compile("[0-9A-Fa-f:.]{2,45}");
+
+    static String clientIp(String peer, String xff, java.util.function.Predicate<String> trusted) {
+        String ip = peer == null ? "" : peer;
+        if (xff == null || xff.isEmpty() || !trusted.test(ip)) {
+            return ip;
+        }
+        String[] parts = xff.split(",", 32);
+        for (int i = parts.length - 1; i >= 0; i--) {
+            String p = parts[i].trim();
+            if (!IP_LIKE.matcher(p).matches() || (p.indexOf('.') < 0 && p.indexOf(':') < 0)) {
+                return ip;   // malformed entry: keep the last address a trusted hop vouched for
+            }
+            ip = p;
+            if (!trusted.test(p)) {
+                return p;
+            }
+        }
+        return ip;
+    }
+
+    static void record(String type, String severity, String user, String ip, String detail) {
+        record(type, severity, user, ip, detail, 1);
+    }
+
+    /**
+     * Records an event. threshold: how many in one 10-minute window before it counts as unusual (for things a normal
+     * client also does now and then, such as polling a job that has just expired).
+     */
+    static synchronized void record(String type, String severity, String user, String ip, String detail, int threshold) {
+        try {
+            load();
+            long now = System.currentTimeMillis();
+            String u = clean(user, 254), a = clean(ip, 64), d = clean(detail, 300);
+            if (u.isEmpty()) {
+                a = prefix(a);   // no account: one entry per /24 or /64, so rotating addresses do not make thousands
+            }
+            String key = type + "|" + u + "|" + a;
+            JSONObject e = open.get(key);
+            if (e != null && now - e.getLong("last") > WINDOW_MS) {
+                open.remove(key);
+                e = null;
+            }
+            if (e == null) {
+                if (open.size() >= MAX_OPEN) {
+                    trimOpen(now);
+                }
+                e = new JSONObject().put("type", clean(type, 40)).put("severity", severity).put("user", u).put("ip", a)
+                    .put("detail", d).put("first", now).put("last", now).put("count", 0).put("shown", false);
+                open.put(key, e);
+            }
+            e.put("count", e.getInt("count") + 1).put("last", now);
+            if (!d.isEmpty()) {
+                e.put("detail", d);
+            }
+            if (!e.getBoolean("shown") && e.getInt("count") >= threshold) {
+                e.put("shown", true);
+                entries.addLast(e);
+                while (entries.size() > MAX_ENTRIES) {
+                    entries.removeFirst();
+                }
+                String line = "anomaly type=" + e.getString("type") + " severity=" + severity + " user=" + (u.isEmpty() ? "-" : u)
+                    + " ip=" + (a.isEmpty() ? "-" : a) + (d.isEmpty() ? "" : " detail=" + d)
+                    + (threshold > 1 ? " count=" + e.getInt("count") + "/10min" : "");
+                ZimbraLog.security.warn("%s %s", JtZbrDocExtension.NAME, line);
+                if (!INFO.equals(severity)) {
+                    Syslog.send("warning", line, HIGH.equals(severity));
+                }
+            }
+            dirty = true;
+            if (now - lastWrite > WRITE_MS) {
+                write();
+            }
+        } catch (Exception ex) {
+            ZimbraLog.extensions.warn("%s: anomaly not recorded: %s", JtZbrDocExtension.NAME, ex.getClass().getSimpleName());
+        }
+    }
+
+    /** Drops windows that have ended, then the oldest ones, until there is room for one more. */
+    private static void trimOpen(long now) {
+        open.values().removeIf(e -> now - e.optLong("last") > WINDOW_MS);
+        Iterator<String> it = open.keySet().iterator();
+        while (open.size() >= MAX_OPEN && it.hasNext()) {
+            it.next();
+            it.remove();
+        }
+    }
+
+    static synchronized int openSize() {
+        return open.size();
+    }
+
+    /** a.b.c.0/24 for IPv4, the first four groups + ::/64 for IPv6, anything else unchanged (already cleaned). */
+    static String prefix(String ip) {
+        if (ip == null || ip.isEmpty()) {
+            return "";
+        }
+        java.util.regex.Matcher m = V4.matcher(ip);
+        if (m.matches()) {
+            return m.group(1) + "." + m.group(2) + "." + m.group(3) + ".0/24";
+        }
+        if (ip.indexOf(':') >= 0 && ip.matches("[0-9A-Fa-f:.]{2,45}")) {
+            try {
+                byte[] b = java.net.InetAddress.getByName(ip).getAddress();   // a literal: no name lookup
+                if (b.length == 16) {
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < 8; i += 2) {
+                        sb.append(Integer.toHexString(((b[i] & 0xff) << 8) | (b[i + 1] & 0xff))).append(':');
+                    }
+                    return sb.append(":/64").toString();
+                }
+            } catch (Exception e) {
+                return ip;
+            }
+        }
+        return ip;
+    }
+
+    /** Entries seen in the last days (newest first), for the Administration Console. */
+    static synchronized JSONObject list(int days) throws org.json.JSONException {
+        load();
+        long since = System.currentTimeMillis() - days * 24L * 3600_000L;
+        JSONArray out = new JSONArray();
+        List<JSONObject> rev = new ArrayList<>(entries);
+        for (int i = rev.size() - 1; i >= 0 && out.length() < 1000; i--) {
+            JSONObject e = rev.get(i);
+            if (e.getLong("last") >= since) {
+                JSONObject c = new JSONObject(e.toString());
+                c.remove("shown");
+                out.put(c);
+            }
+        }
+        long day = System.currentTimeMillis() - 24 * 3600_000L;
+        int recent = 0;
+        for (JSONObject e : entries) {
+            if (e.getLong("last") >= day && !INFO.equals(e.optString("severity"))) {
+                recent++;
+            }
+        }
+        return new JSONObject().put("entries", out).put("last24h", recent);
+    }
+
+    static synchronized void flush() {
+        if (dirty) {
+            write();
+        }
+    }
+
+    private static void load() {
+        if (loaded) {
+            return;
+        }
+        loaded = true;
+        try {
+            if (Files.isRegularFile(FILE) && Files.size(FILE) < 10_000_000) {
+                JSONArray a = new JSONObject(new String(Files.readAllBytes(FILE), StandardCharsets.UTF_8)).optJSONArray("entries");
+                long cut = System.currentTimeMillis() - KEEP_MS;
+                for (int i = 0; a != null && i < a.length(); i++) {
+                    JSONObject e = a.optJSONObject(i);
+                    if (e != null && e.optLong("last") >= cut) {
+                        e.put("shown", true);
+                        entries.addLast(e);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            ZimbraLog.extensions.warn("%s: anomaly file unreadable, starting empty: %s", JtZbrDocExtension.NAME, e.toString());
+        }
+    }
+
+    private static void write() {
+        try {
+            long cut = System.currentTimeMillis() - KEEP_MS;
+            for (Iterator<JSONObject> it = entries.iterator(); it.hasNext();) {
+                if (it.next().optLong("last") < cut) {
+                    it.remove();
+                }
+            }
+            open.values().removeIf(e -> System.currentTimeMillis() - e.optLong("last") > WINDOW_MS);
+            if (!Files.isDirectory(Settings.BACKUP_DIR)) {
+                Settings.ensureDir();
+            }
+            Path tmp = Files.createTempFile(Settings.BACKUP_DIR, ".anomalies", ".tmp",
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            JSONArray a = new JSONArray();
+            for (JSONObject e : entries) {
+                a.put(e);
+            }
+            Files.write(tmp, new JSONObject().put("entries", a).toString().getBytes(StandardCharsets.UTF_8));
+            Files.move(tmp, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            dirty = false;
+            lastWrite = System.currentTimeMillis();
+        } catch (Exception e) {
+            ZimbraLog.extensions.warn("%s: anomalies not written: %s", JtZbrDocExtension.NAME, e.toString());
+        }
+    }
+
+    /** Printable text only, length-limited: values come from requests and must not forge log lines. */
+    static String clean(String s, int max) {
+        if (s == null) {
+            return "";
+        }
+        String t = s.replaceAll("[\\p{Cntrl}\\u2028\\u2029\\u0085]", " ").replace('"', '\'').trim();
+        return t.length() > max ? t.substring(0, max) : t;
+    }
+}

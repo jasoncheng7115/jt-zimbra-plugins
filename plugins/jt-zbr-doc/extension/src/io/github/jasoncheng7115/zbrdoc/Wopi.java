@@ -1,0 +1,407 @@
+package io.github.jasoncheng7115.zbrdoc;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+import org.json.JSONObject;
+
+import com.zimbra.common.service.ServiceException;
+import com.zimbra.cs.account.Account;
+import com.zimbra.cs.mailbox.Document;
+
+/**
+ * WOPI host: /service/extension/jt-zbr-doc/wopi/files/&lt;fileId&gt;[/contents].
+ *
+ * Every request, in this order: access token (signature, expiry, generation) → token is for this fileId →
+ * source address on the doc server's allow list → proof key (X-WOPI-Proof / ProofOld against discovery's current and
+ * old key, timestamp within 20 minutes, URL built from the configured public Zimbra URL) → opener still active and
+ * the zimlet still enabled → owner mailbox on this server (otherwise forwarded) → permissions checked again as the
+ * opener on the owner's mailbox. Requests forwarded from another mailbox server ({@link Forward}) skip the address
+ * and proof checks (done there) but not the token and permission checks.
+ *
+ * Never req.getParameter(): on a POST Jetty would parse the file body as a form. Never logs tokens or query strings.
+ */
+final class Wopi {
+
+    private Wopi() {
+    }
+
+    private static final String[] TIMESTAMP_HEADERS = { "X-OXOOL-WOPI-Timestamp", "X-LOOL-WOPI-Timestamp", "X-COOL-WOPI-Timestamp" };
+    private static final String CONFLICT = "{\"OXOOLStatusCode\":1010,\"LOOLStatusCode\":1010,\"COOLStatusCode\":1010}";
+
+    static void handle(HttpServletRequest req, HttpServletResponse resp, String method, String rest, boolean forwarded)
+        throws IOException {
+        long now = System.currentTimeMillis();
+        String ip = forwarded ? Anomalies.clean(req.getHeader(Forward.IP_HEADER), 64) : Anomalies.ip(req);
+        boolean contents = rest.endsWith("/contents");
+        String fileId = contents ? rest.substring(0, rest.length() - "/contents".length()) : rest;
+        Store.Ref ref = Tokens.FILE_ID.matcher(fileId).matches() ? Store.parseFileId(fileId) : null;
+        if (ref == null) {
+            Events.log("token_bad", "reason", "file_id", "ip", ip);
+            Anomalies.record("wopi_bad_request", Anomalies.WARN, "", ip, "file id", 5);
+            Http.sendStatus(resp, 404);
+            return;
+        }
+
+        // ---- token
+        String token = Http.queryParam(req.getQueryString(), "access_token");
+        Settings cfg = Settings.get();
+        Tokens.Claims c;
+        try {
+            c = Tokens.verify(Keys.tokenKey(cfg.generation()), token, now);
+        } catch (Exception e) {
+            c = null;
+        }
+        if (c == null || !c.file.equals(fileId)) {
+            Events.log("token_bad", "reason", c == null ? (token == null ? "missing" : "invalid") : "other_file", "ip", ip);
+            Anomalies.record("token_bad", Anomalies.WARN, "", ip, c == null ? "invalid or expired token" : "token for another file", 10);
+            Http.sendStatus(resp, 401);
+            return;
+        }
+        Settings.Server s = cfg.server(c.server);
+        if (s == null || !"wopi".equals(s.type)) {
+            Events.log("deny", "reason", "server", "ip", ip);
+            Http.sendStatus(resp, 401);
+            return;
+        }
+        Account opener;
+        try {
+            opener = Http.activeAccount(c.user);
+        } catch (Http.Reject r) {
+            Events.log("deny", "reason", "account", "ip", ip);
+            Http.sendStatus(resp, 401);
+            return;
+        }
+        String user = opener.getName();
+
+        // ---- source address and proof key (on the server the doc server called)
+        String base;
+        try {
+            base = Core.publicBase(opener, cfg);
+        } catch (Exception e) {
+            Events.log("deny", "reason", "public_url", "user", user);
+            Http.sendStatus(resp, 500);
+            return;
+        }
+        if (!forwarded) {
+            if (!Cidr.anyMatch(s.allow, ip)) {
+                Events.log("ip_deny", "user", user, "server", s.id, "ip", ip);
+                Anomalies.record("ip_deny", Anomalies.HIGH, user, ip, "doc server " + s.id, 3);
+                Http.sendStatus(resp, 403);
+                return;
+            }
+            String why = proof(req, s, token, base, now);
+            if (why != null) {
+                Events.log("proof_fail", "reason", why, "user", user, "server", s.id, "ip", ip);
+                Anomalies.record("proof_fail", Anomalies.HIGH, user, ip, why, 3);
+                Http.sendStatus(resp, 401);
+                return;
+            }
+        }
+        if (!Http.zimletEnabled(opener)) {
+            Events.log("deny", "reason", "not_enabled", "user", user, "ip", ip);
+            Http.sendStatus(resp, 401);
+            return;
+        }
+        Account owner;
+        boolean local;
+        try {
+            owner = Store.owner(ref);
+            local = Store.local(owner);
+        } catch (Http.Reject r) {
+            Events.log("deny", "reason", "owner", "user", user, "file", fileId);
+            Http.sendStatus(resp, r.status);
+            return;
+        }
+        if (!local) {
+            if (forwarded) {
+                Http.sendStatus(resp, 400);   // never forward twice
+                return;
+            }
+            Forward.wopi(req, resp, method, rest, owner, user, ip, cfg.maxBytes());
+            return;
+        }
+
+        // ---- local: permissions again, as the opener on the owner's mailbox
+        Store.Meta m;
+        try {
+            m = Store.meta(opener, owner, ref, cfg.maxBytes());
+        } catch (Http.Reject r) {
+            Events.log("deny", "reason", "no_access", "user", user, "file", fileId, "ip", ip);
+            Anomalies.record("no_access", Anomalies.WARN, user, ip, "", 3);
+            Http.sendStatus(resp, r.status == 404 ? 404 : r.status);
+            return;
+        }
+        if (!cfg.formatAllowed(m.ext)) {
+            Events.log("deny", "reason", "format", "user", user, "file", m.name);
+            Http.sendStatus(resp, 403);
+            return;
+        }
+        Connector.Formats f = Connectors.get(s.type).formats(s);
+        boolean canWrite = c.edit() && !ref.att && !cfg.viewOnly() && m.canWrite && f.canEdit(m.ext);
+        String override = req.getHeader("X-WOPI-Override");
+        try {
+            if ("GET".equals(method) && !contents) {
+                checkFileInfo(resp, opener, ref, m, canWrite, base);
+            } else if ("GET".equals(method)) {
+                getFile(resp, opener, owner, ref, m, cfg);
+            } else if ("POST".equals(method) && contents) {
+                if (!"PUT".equals(override)) {
+                    Http.sendStatus(resp, 501);
+                    return;
+                }
+                putFile(req, resp, opener, owner, ref, m, canWrite, c, cfg, s, ip, now);
+            } else if ("POST".equals(method)) {
+                lockOp(req, resp, override == null ? "" : override, ref, m, canWrite, user, ip, now);
+            } else {
+                Http.sendStatus(resp, 405);
+            }
+        } catch (Http.Reject r) {
+            Http.sendStatus(resp, r.status);
+        }
+    }
+
+    /** null when the proof is good, otherwise a short reason. */
+    private static String proof(HttpServletRequest req, Settings.Server s, String token, String base, long now) {
+        String proof = req.getHeader("X-WOPI-Proof");
+        String proofOld = req.getHeader("X-WOPI-ProofOld");
+        String tsh = req.getHeader("X-WOPI-TimeStamp");
+        if (proof == null || tsh == null) {
+            return "missing";
+        }
+        long ts;
+        try {
+            ts = Long.parseLong(tsh.trim());
+        } catch (NumberFormatException e) {
+            return "timestamp";
+        }
+        if (!Proof.fresh(ts, now)) {
+            return "timestamp";
+        }
+        String q = req.getQueryString();
+        String url = base + req.getRequestURI() + (q == null ? "" : "?" + q);
+        byte[] in = Proof.input(token, url, ts);
+        Discovery.Info d = Discovery.get(s);
+        if (Proof.check(d.key, d.oldKey, proof, proofOld, in)) {
+            return null;
+        }
+        d = Discovery.refreshForProof(s);   // the server may have rotated its keys
+        if (d.key == null) {
+            return "no_key";
+        }
+        return Proof.check(d.key, d.oldKey, proof, proofOld, in) ? null : "signature";
+    }
+
+    private static void checkFileInfo(HttpServletResponse resp, Account opener, Store.Ref ref, Store.Meta m, boolean canWrite,
+        String base) throws IOException {
+        try {
+            String friendly = opener.getDisplayName();
+            JSONObject o = new JSONObject()
+                .put("BaseFileName", m.name)
+                .put("Size", Math.max(0, m.size))
+                .put("Version", String.valueOf(m.version))
+                .put("OwnerId", ref.ownerId)
+                .put("UserId", opener.getId())
+                .put("UserFriendlyName", friendly == null || friendly.trim().isEmpty() ? opener.getName() : friendly)
+                .put("UserCanWrite", canWrite)
+                .put("ReadOnly", !canWrite)
+                .put("UserCanNotWriteRelative", true)
+                .put("SupportsLocks", !ref.att)
+                .put("SupportsGetLock", !ref.att)
+                .put("SupportsUpdate", !ref.att)
+                .put("SupportsRename", false)
+                .put("SupportsDeleteFile", false)
+                .put("LastModifiedTime", Core.lastModified(m.date, m.version))
+                // OxOOL's watermark module needs this object, or loading the document fails
+                .put("UserExtraInfo", new JSONObject().put("mail", opener.getName()))
+                .put("PostMessageOrigin", base);
+            Http.sendJson(resp, 200, o);
+        } catch (org.json.JSONException e) {
+            Http.sendStatus(resp, 500);
+        }
+    }
+
+    private static void getFile(HttpServletResponse resp, Account opener, Account owner, Store.Ref ref, Store.Meta m, Settings cfg)
+        throws IOException, Http.Reject {
+        if (m.size < 0 || m.size > cfg.maxBytes()) {
+            Http.sendStatus(resp, 413);
+            return;
+        }
+        resp.setStatus(200);
+        resp.setContentType("application/octet-stream");
+        Http.noStore(resp);
+        resp.setHeader("X-WOPI-ItemVersion", String.valueOf(m.version));
+        resp.setContentLengthLong(m.size);
+        try (InputStream in = Store.content(opener, owner, ref)) {
+            OutputStream out = resp.getOutputStream();
+            in.transferTo(out);
+        }
+    }
+
+    private static String clientTimestamp(HttpServletRequest req) {
+        for (String h : TIMESTAMP_HEADERS) {
+            String v = req.getHeader(h);
+            if (v != null && !v.trim().isEmpty()) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+    private static void putFile(HttpServletRequest req, HttpServletResponse resp, Account opener, Account owner, Store.Ref ref,
+        Store.Meta m, boolean canWrite, Tokens.Claims c, Settings cfg, Settings.Server s, String ip, long now)
+        throws IOException, Http.Reject {
+        String user = opener.getName();
+        if (!canWrite) {
+            String reason = ref.att ? "attachment" : !c.edit() ? "view_token" : cfg.viewOnly() ? "view_only" : "perm";
+            Events.log("deny", "reason", reason, "op", "save", "user", user, "file", m.name, "ip", ip);
+            Anomalies.record("save_denied", Anomalies.WARN, user, ip, reason, 3);
+            Http.sendStatus(resp, 401);
+            return;
+        }
+        long len = req.getContentLengthLong();
+        if (len > cfg.maxBytes()) {
+            Events.log("deny", "reason", "size", "op", "save", "user", user, "file", m.name);
+            Http.sendStatus(resp, 413);
+            return;
+        }
+        String lock = req.getHeader("X-WOPI-Lock");
+        synchronized (Store.writeLock(ref)) {
+            String cur = Locks.current(ref.fileId(), now);
+            if (cur != null && !cur.equals(lock)) {
+                Events.log("conflict", "reason", "lock", "user", user, "file", m.name);
+                resp.setHeader("X-WOPI-Lock", cur);
+                resp.setHeader("X-WOPI-LockFailureReason", "locked by another session");
+                Http.sendStatus(resp, 409);
+                return;
+            }
+            String ts0 = clientTimestamp(req);
+            Document d = Store.doc(opener, owner, ref.id);   // read inside the write lock: current size and version
+            if (cur == null && d.getSize() > 0 && ts0 == null) {
+                // a non-empty file that is not locked is written only when the editor says which version it edited
+                // (time stamp compared below); without lock and time stamp a session could overwrite newer saves.
+                // (OxOOL does not lock when the document was first opened read-only, e.g. in the reading pane, and
+                // an editor joins later: that save carries the time stamp and goes through.)
+                Events.log("conflict", "reason", "not_locked", "user", user, "file", m.name);
+                resp.setHeader("X-WOPI-Lock", "");
+                resp.setHeader("X-WOPI-LockFailureReason", "not locked");
+                Http.sendStatus(resp, 409);
+                return;
+            }
+            String current = Core.lastModified(d.getDate(), d.getVersion());
+            String ts = clientTimestamp(req);
+            if (ts == null) {
+                Events.log("save_unchecked", "reason", "no_timestamp", "user", user, "file", d.getName(), "version",
+                    String.valueOf(d.getVersion()));
+            }
+            if (ts != null && !Core.sameTime(ts, current)) {
+                Events.log("conflict", "reason", "newer_version", "user", user, "file", d.getName(), "version",
+                    String.valueOf(d.getVersion()));
+                Http.sendJson(resp, 409, CONFLICT);
+                return;
+            }
+            Document nd;
+            try (InputStream in = new Store.Limited(req.getInputStream(), cfg.maxBytes())) {
+                nd = Store.addRevision(opener, owner, d, in);
+            } catch (ServiceException e) {
+                if (ServiceException.PERM_DENIED.equals(e.getCode())) {
+                    Events.log("deny", "reason", "perm", "op", "save", "user", user, "file", m.name, "ip", ip);
+                    Http.sendStatus(resp, 401);
+                    return;
+                }
+                if (e.getCause() instanceof IOException || String.valueOf(e.getMessage()).contains("too large")) {
+                    Http.sendStatus(resp, 413);
+                    return;
+                }
+                Events.log("deny", "reason", "store_error", "op", "save", "user", user, "file", m.name);
+                Http.sendStatus(resp, 500);
+                return;
+            }
+            int ver = nd.getVersion();
+            String autosave = req.getHeader("X-OXOOL-WOPI-IsAutosave");
+            if (autosave == null) {
+                autosave = req.getHeader("X-LOOL-WOPI-IsAutosave");
+            }
+            Events.log("save", "user", user, "file", nd.getName(), "version", String.valueOf(ver), "server", s.id, "autosave",
+                String.valueOf("true".equals(autosave)));
+            Events.session("save", user, nd.getName(), "edit", s.id);
+            resp.setHeader("X-WOPI-ItemVersion", String.valueOf(ver));
+            try {
+                Http.sendJson(resp, 200, new JSONObject().put("LastModifiedTime", Core.lastModified(nd.getDate(), ver)));
+            } catch (org.json.JSONException e) {
+                Http.sendStatus(resp, 200);
+            }
+        }
+    }
+
+    private static void lockOp(HttpServletRequest req, HttpServletResponse resp, String op, Store.Ref ref, Store.Meta m,
+        boolean canWrite, String user, String ip, long now) throws IOException {
+        if (ref.att) {
+            Http.sendStatus(resp, op.equals("GET_LOCK") || op.equals("LOCK") || op.equals("UNLOCK") || op.equals("REFRESH_LOCK")
+                ? 401 : 501);
+            return;
+        }
+        String fid = ref.fileId();
+        String lock = req.getHeader("X-WOPI-Lock");
+        Locks.Result r;
+        switch (op) {
+            case "GET_LOCK": {
+                String cur = Locks.current(fid, now);
+                resp.setHeader("X-WOPI-Lock", cur == null ? "" : cur);
+                Http.sendStatus(resp, 200);
+                return;
+            }
+            case "LOCK": {
+                if (!canWrite) {
+                    Http.sendStatus(resp, 401);
+                    return;
+                }
+                if (!Locks.validId(lock)) {
+                    Http.sendStatus(resp, 400);
+                    return;
+                }
+                String old = req.getHeader("X-WOPI-OldLock");
+                r = old != null ? Locks.relock(fid, old, lock, now) : Locks.lock(fid, lock, now);
+                break;
+            }
+            case "REFRESH_LOCK":
+                if (!canWrite) {
+                    Http.sendStatus(resp, 401);
+                    return;
+                }
+                if (!Locks.validId(lock)) {
+                    Http.sendStatus(resp, 400);
+                    return;
+                }
+                r = Locks.refresh(fid, lock, now);
+                break;
+            case "UNLOCK":
+                // releasing one's own lock is always allowed (also after the share was revoked)
+                if (!Locks.validId(lock)) {
+                    Http.sendStatus(resp, 400);
+                    return;
+                }
+                r = Locks.unlock(fid, lock, now);
+                break;
+            case "PUT_RELATIVE":
+            case "RENAME_FILE":
+            case "DELETE":
+            case "PUT_USER_INFO":
+            default:
+                Http.sendStatus(resp, 501);
+                return;
+        }
+        if (r.ok) {
+            resp.setHeader("X-WOPI-ItemVersion", String.valueOf(m.version));
+            Http.sendStatus(resp, 200);
+        } else {
+            resp.setHeader("X-WOPI-Lock", r.current);
+            resp.setHeader("X-WOPI-LockFailureReason", r.current.isEmpty() ? "not locked" : "locked by another session");
+            Http.sendStatus(resp, 409);
+        }
+    }
+}

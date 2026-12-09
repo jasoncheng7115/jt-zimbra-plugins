@@ -1,0 +1,48 @@
+.jtdoc-page { padding: 16px 24px 40px; max-width: 960px; font-size: 13px; color: #222; }
+.jtdoc-head h1 { display: inline-block; margin: 0 8px 0 0; font-size: 20px; }
+.jtdoc-ver { color: #777; }
+.jtdoc-intro { margin: 6px 0 12px; color: #444; }
+.jtdoc-section { border-top: 1px solid #ddd; padding: 12px 0; }
+.jtdoc-section h2 { font-size: 15px; margin: 0 0 6px; }
+.jtdoc-server { border: 1px solid #e3e3e3; border-radius: 4px; padding: 8px 12px; margin: 8px 0; background: #fafafa; }
+.jtdoc-field { margin: 6px 0; }
+.jtdoc-field label { display: inline-block; min-width: 190px; vertical-align: top; padding-top: 3px; }
+.jtdoc-field input[type=text], .jtdoc-field select, .jtdoc-field textarea { width: 380px; box-sizing: border-box; }
+.jtdoc-field input[type=number] { width: 100px; }
+.jtdoc-field textarea { font-family: monospace; font-size: 12px; resize: vertical; }
+.jtdoc-field input[readonly] { background: #f0f0f0; color: #555; }
+.jtdoc-hint { color: #777; font-size: 12px; margin: 2px 0 0 194px; max-width: 640px; }
+.jtdoc-section > .jtdoc-hint, .jtdoc-hint0 { margin-left: 0; }
+.jtdoc-check { display: block; margin: 6px 0; cursor: pointer; }
+.jtdoc-check input { margin-right: 6px; }
+.jtdoc-row { margin: 4px 0; }
+.jtdoc-row button, .jtdoc-section > button, .jtdoc-actions button, .jtdoc-map button, .jtdoc-filter button { margin: 4px 8px 4px 0; padding: 3px 12px; }
+.jtdoc-primary { font-weight: bold; }
+.jtdoc-danger { color: #b3261e; border: 1px solid #e0a39f; background: #fff; border-radius: 3px; cursor: pointer; }
+.jtdoc-test { margin-top: 4px; font-size: 12px; }
+.jtdoc-test div { margin: 1px 0; }
+.jtdoc-exts { color: #444; overflow-wrap: anywhere; max-width: 760px; }
+.jtdoc-status { display: inline-block; margin-left: 8px; }
+.jtdoc-ok { color: #1e7b34; }
+.jtdoc-err { color: #b3261e; }
+.jtdoc-muted { color: #777; }
+.jtdoc-mono { font-family: monospace; font-weight: bold; }
+.jtdoc-loading { color: #777; padding: 8px 0; }
+.jtdoc-tabs { display: flex; gap: 2px; border-bottom: 1px solid #ccc; margin: 4px 0 8px; }
+.jtdoc-tab { border: 1px solid transparent; border-bottom: 0; background: none; padding: 6px 14px; cursor: pointer; font-size: 13px; color: #335; border-radius: 4px 4px 0 0; }
+.jtdoc-tab:hover { background: #f0f2f8; }
+.jtdoc-tab-on { border-color: #ccc; background: #fff; font-weight: bold; margin-bottom: -1px; }
+.jtdoc-table { border-collapse: collapse; margin: 6px 0; font-size: 12px; }
+.jtdoc-table th, .jtdoc-table td { border-bottom: 1px solid #e7e7e7; padding: 4px 10px 4px 0; text-align: left; vertical-align: top; }
+.jtdoc-table th { color: #555; font-weight: bold; }
+.jtdoc-map td { vertical-align: middle; }
+.jtdoc-map input.jtdoc-ext { width: 90px; }
+.jtdoc-num { text-align: right !important; font-variant-numeric: tabular-nums; }
+.jtdoc-wrap { white-space: normal; max-width: 420px; overflow-wrap: anywhere; }
+.jtdoc-filter { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; }
+.jtdoc-badge { display: inline-block; min-width: 16px; margin-left: 6px; padding: 0 5px; border-radius: 8px; background: #c62828; color: #fff; font-size: 11px; font-weight: bold; line-height: 16px; text-align: center; }
+.jtdoc-sessions td, .jtdoc-anomalies td { white-space: nowrap; }
+.jtdoc-sessions td.jtdoc-wrap, .jtdoc-anomalies td.jtdoc-wrap { white-space: normal; }
+.jtdoc-sev-high td.jtdoc-sev { color: #b3261e; font-weight: bold; }
+.jtdoc-sev-warn td.jtdoc-sev { color: #8a5a00; font-weight: bold; }
+.jtdoc-sev-info td { color: #666; }

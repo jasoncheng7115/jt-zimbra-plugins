@@ -1,0 +1,4 @@
+Manifest-Version: 1.0
+Zimbra-Extension-Class: io.github.jasoncheng7115.zbrdoc.JtZbrDocExtension
+Implementation-Title: jt-zbr-doc
+Implementation-Version: 0.1.0

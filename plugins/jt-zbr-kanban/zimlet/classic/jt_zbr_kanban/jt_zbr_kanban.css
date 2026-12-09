@@ -734,6 +734,9 @@
 .JtKb-hosted .JtKb-seg { flex: none; }
 .JtKb-compact .JtKb-btnIcon .JtKb-btnText, .JtKb-compact .JtKb-version, .JtKb-compact .JtKb-loadStatus { display: none; }
 .JtKb-dragToggle { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; cursor: pointer; }
+/* the Modern client styles checkboxes on its own (margins, offsets): reset ours so it sits on the text's middle */
+.JtKb-dragToggle .JtKb-dragCb { margin: 0; position: static; top: auto; vertical-align: middle; flex: none; align-self: center; }
+.JtKb-dragToggle span { line-height: 1.2; }
 .JtKb-gNoDrag { cursor: pointer; }
 .JtKb-pBtns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .JtKb-pBtns .JtKb-saveState { margin-left: 4px; }
