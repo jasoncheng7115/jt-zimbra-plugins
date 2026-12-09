@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.1.0
+# jt-zbr-doc v0.1.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -24,7 +24,7 @@ Zimbra の間は WOPI プロトコルでやり取りします。最初のバー�
   - 文書は Web クライアント内の **Zimbra のタブ**、または**新しいブラウザータブ**で開きます。既定の開き方は管理者が決め、
     右クリックメニューからもう一方も選べます。複数の文書を同時に開け、それぞれ自分のタブを持ちます。
   - **ブリーフケースの閲覧ウィンドウ**では、対応するファイルを Zimbra 標準のプレビューの代わりにオンラインビューアー
-    （読み取り専用）で表示します。PDF（古い版も含む）はリンクだけでなく、Zimbra 標準の PDF ビューアーでウィンドウ内に直接表示します。画像は Zimbra のプレビューのままです。そのほかのファイルの古い版（#1、#2…）は、今のところ Zimbra のプレビューです。
+    （読み取り専用）で表示します。PDF（古い版も含む）はリンクだけでなく、Zimbra 標準の PDF ビューアーでウィンドウ内に直接表示します。画像は Zimbra のプレビューのままです。古い版（#1、#2…）もオンラインビューアーで読み取り専用で表示し、「オンラインで表示」では「名前 (#2).docx」のような名前でタブに開きます（古い版の「オンラインで編集」は無効です。編集するには、その版を復元してください）。
   - 保存するたびに「保存しました」を短く表示します。
 - **Modern Web クライアント**（Network Edition）：添付ファイルの横の「オンラインで表示」、添付ファイルビューアーの
   「オンラインビューアーで開く」と「ブリーフケースに保存して編集」、ブリーフケースのメニューとツールバーの「オンラインで表示」
@@ -105,7 +105,7 @@ Modern Web クライアントのスクリーンショットは後日追加しま
 - **Zimbra 10.1**、Open Source Edition または Network Edition。**OSE 10.1.21**（Classic Web クライアントと管理コンソール、
   全テスト）と **NE 10.1.22**（Classic Web クライアントでブリーフケースの文書を開く）で確認済み。Modern Web クライアントの部分は
   Modern Web クライアントがあるサーバー（Network Edition）にだけインストールされます。[制限事項](#制限事項)を参照。
-- **WOPI 文書サーバー**：0.1.0 は **OxOffice Online（OxOOL）** に対応し、OxOffice Online Community 5.0.1 でテストしています。
+- **WOPI 文書サーバー**：0.1.1 は **OxOffice Online（OxOOL）** に対応し、OxOffice Online Community 5.0.1 でテストしています。
   文書サーバーの discovery に proof key が必要です（OxOOL は既定で提供します）。
 - **ネットワーク**：
 
@@ -122,7 +122,7 @@ Modern Web クライアントのスクリーンショットは後日追加しま
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.1.0/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.1.1/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、
@@ -405,7 +405,7 @@ WOPI リクエストは毎回、次の順に確認します：トークンの署
 
 ## 制限事項
 
-- 0.1.0 が対応する文書サーバーは OxOffice Online（OxOOL）だけです。Collabora Online、ONLYOFFICE Docs、Euro-Office は今後の予定です。
+- 0.1.1 が対応する文書サーバーは OxOffice Online（OxOOL）だけです。Collabora Online、ONLYOFFICE Docs、Euro-Office は今後の予定です。
 - 新しい空の文書の作成、エディターからの「名前を付けて保存」や名前の変更はできません。
 - メールの添付ファイルは表示のみです。編集するにはブリーフケースに保存してください。
 - Modern Web クライアントの部分はこのリリースで新しく加わりました。オフラインのテストに合格し、稼働中の

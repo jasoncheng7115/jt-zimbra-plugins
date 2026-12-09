@@ -2,6 +2,24 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.1.1
+
+- **Older versions in the Briefcase**: selecting an older version row (#1, #2 ...) shows that version in the online
+  viewer in the reading pane, and "View online" opens it in a tab, read only (named like "Report (#2).docx"). "Edit
+  online" stays greyed for older versions: restore a version first to edit it. Before, older versions fell back to
+  Zimbra's own preview.
+- **Security hardening** (from the review of 0.1.0, all low): refused requests without an account from many address
+  ranges are merged into one entry and one log line per minute, with their own small syslog budget, so they cannot push
+  real entries out of the console list or the logs; the "suppressed" and "repeated" summaries are written every minute
+  even when nothing follows; IPv6 addresses are grouped by /48. The check that a document server is not on a Zimbra
+  address now also covers the domains' virtual host names and the servers' IP addresses, and the editor page refuses to
+  start when the editor would run on the address the browser used for Zimbra.
+- A document server certificate for another host name is reported as a TLS problem ("tls"), not as "cannot connect".
+- IPv6 addresses written in different forms are compared in one form, and refused requests without an account have
+  their own small log budget, so they cannot crowd out the log lines of signed-in users.
+- The Modern web client is unchanged in this version.
+- Needs a mailboxd restart (the installer handles it).
+
 ## 0.1.0
 
 First release.

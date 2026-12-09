@@ -69,6 +69,12 @@ final class HostPage {
             String token = Tokens.mint(Keys.tokenKey(cfg.generation()), c);
             Connector.Launch l = conn.launch(s, new Connector.LaunchRequest(t.fileId, t.ext, edit, token, c.exp, Core.lang(acct),
                 Core.publicBase(acct, cfg)));
+            if (browserOrigins(req).contains(l.origin)) {
+                // the editor would run on the origin this page (and the Zimbra session) came from: never post the token there
+                Events.log("deny", "reason", "zimbra_origin", "user", user, "server", s.id, "ip", ip);
+                Anomalies.record("doc_server_on_zimbra_origin", Anomalies.HIGH, user, ip, s.id, 1);
+                throw new Http.Reject(503, "no_server");
+            }
             Events.log("open", "user", user, "file", t.name, "mode", edit ? "edit" : "view", "server", s.id, "ip", ip);
             Events.session("open", user, t.name, edit ? "edit" : "view", s.id);
             page(resp, t.name, l, lang);
@@ -81,6 +87,34 @@ final class HostPage {
             ZimbraLog.extensions.warn("%s: host page failed: %s", JtZbrDocExtension.NAME, e.getClass().getSimpleName());
             error(resp, 500, lang);
         }
+    }
+
+    private static final java.util.regex.Pattern HOST_HDR = java.util.regex.Pattern.compile("^[A-Za-z0-9.\\-\\[\\]:]{1,300}$");
+
+    /**
+     * The origins the browser may have used for this request: the Host and X-Forwarded-Host headers (first value),
+     * each with https and http. A header can be forged, but only to add origins, which can only cause a refusal.
+     */
+    static java.util.Set<String> browserOrigins(HttpServletRequest req) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (String hn : new String[] { "Host", "X-Forwarded-Host" }) {
+            String h = req.getHeader(hn);
+            if (h == null) {
+                continue;
+            }
+            h = h.split(",", 2)[0].trim();
+            if (!HOST_HDR.matcher(h).matches()) {
+                continue;
+            }
+            for (String scheme : new String[] { "https", "http" }) {
+                try {
+                    out.add(Discovery.origin(scheme + "://" + h));
+                } catch (Exception e) {
+                    // not a usable host: skip
+                }
+            }
+        }
+        return out;
     }
 
     static String esc(String v) {

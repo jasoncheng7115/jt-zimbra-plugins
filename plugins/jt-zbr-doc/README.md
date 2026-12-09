@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.1.0
+# jt-zbr-doc v0.1.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -27,7 +27,9 @@ connection is a separate layer, so further document servers can be added later w
     tab.
   - The **Briefcase reading pane** shows supported files in the online viewer (read only) instead of Zimbra's own
     preview. PDF files (also older versions) show in Zimbra's built-in PDF viewer right in the pane instead of only
-    a link; images keep Zimbra's preview. Older versions of other files (#1, #2 ...) keep Zimbra's preview for now.
+    a link; images keep Zimbra's preview. Older versions
+    (rows #1, #2 ...) also show in the online viewer, read only; "View online" opens them in a tab as
+    "name (#2).docx" ("Edit online" stays greyed: restore a version to edit it).
   - A short "Saved" notice appears after each save.
 - **Modern web client** (Network Edition): **View online** next to an attachment, an attachment viewer with
   **Open in online viewer** and **Save to Briefcase and edit**, and **View online** / **Edit online** in the Briefcase
@@ -110,7 +112,7 @@ these screenshots runs the Open Source Edition.
 - **Zimbra 10.1**, Open Source or Network Edition. Tested on **OSE 10.1.21** (Classic web client and Administration
   Console, full test run) and **NE 10.1.22** (Classic web client, opening a Briefcase document). The Modern web client
   part is installed only where the Modern web client exists (Network Edition); see [Limitations](#limitations).
-- **A WOPI document server**: version 0.1.0 supports **OxOffice Online (OxOOL)**, tested with OxOffice Online
+- **A WOPI document server**: version 0.1.1 supports **OxOffice Online (OxOOL)**, tested with OxOffice Online
   Community 5.0.1. It must offer proof keys in its discovery (OxOOL does by default).
 - **Network**:
 
@@ -127,7 +129,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.1.0/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.1.1/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -431,7 +433,7 @@ permissions are checked again, as the user, on every call.
 
 ## Limitations
 
-- Version 0.1.0 supports OxOffice Online (OxOOL) only. Collabora Online, ONLYOFFICE Docs and Euro-Office are planned.
+- Version 0.1.1 supports OxOffice Online (OxOOL) only. Collabora Online, ONLYOFFICE Docs and Euro-Office are planned.
 - No new blank documents, no "Save as" and no renaming from the editor.
 - Mail attachments are view only; to edit one, save it to the Briefcase.
 - The Modern web client part is new in this release. It passed its offline tests and a check on a running Network

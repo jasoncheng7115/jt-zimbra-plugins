@@ -41,7 +41,7 @@ final class Wopi {
         String fileId = contents ? rest.substring(0, rest.length() - "/contents".length()) : rest;
         Store.Ref ref = Tokens.FILE_ID.matcher(fileId).matches() ? Store.parseFileId(fileId) : null;
         if (ref == null) {
-            Events.log("token_bad", "reason", "file_id", "ip", ip);
+            Events.logUnauth("token_bad", "file_id", ip);
             Anomalies.record("wopi_bad_request", Anomalies.WARN, "", ip, "file id", 5);
             Http.sendStatus(resp, 404);
             return;
@@ -57,8 +57,14 @@ final class Wopi {
             c = null;
         }
         if (c == null || !c.file.equals(fileId)) {
-            Events.log("token_bad", "reason", c == null ? (token == null ? "missing" : "invalid") : "other_file", "ip", ip);
-            Anomalies.record("token_bad", Anomalies.WARN, "", ip, c == null ? "invalid or expired token" : "token for another file", 10);
+            if (c == null) {
+                Events.logUnauth("token_bad", token == null ? "missing" : "invalid", ip);
+                Anomalies.record("token_bad", Anomalies.WARN, "", ip, "invalid or expired token", 10);
+            } else {   // a valid token of a known user, used for another file: keep the user
+                String who = Anomalies.clean(c.user, 120);
+                Events.log("token_bad", "reason", "other_file", "user", who, "ip", ip);
+                Anomalies.record("token_bad", Anomalies.WARN, who, ip, "token for another file", 10);
+            }
             Http.sendStatus(resp, 401);
             return;
         }
@@ -142,7 +148,7 @@ final class Wopi {
             return;
         }
         Connector.Formats f = Connectors.get(s.type).formats(s);
-        boolean canWrite = c.edit() && !ref.att && !cfg.viewOnly() && m.canWrite && f.canEdit(m.ext);
+        boolean canWrite = c.edit() && !ref.ro() && !cfg.viewOnly() && m.canWrite && f.canEdit(m.ext);
         String override = req.getHeader("X-WOPI-Override");
         try {
             if ("GET".equals(method) && !contents) {
@@ -210,9 +216,9 @@ final class Wopi {
                 .put("UserCanWrite", canWrite)
                 .put("ReadOnly", !canWrite)
                 .put("UserCanNotWriteRelative", true)
-                .put("SupportsLocks", !ref.att)
-                .put("SupportsGetLock", !ref.att)
-                .put("SupportsUpdate", !ref.att)
+                .put("SupportsLocks", !ref.ro())
+                .put("SupportsGetLock", !ref.ro())
+                .put("SupportsUpdate", !ref.ro())
                 .put("SupportsRename", false)
                 .put("SupportsDeleteFile", false)
                 .put("LastModifiedTime", Core.lastModified(m.date, m.version))
@@ -257,7 +263,7 @@ final class Wopi {
         throws IOException, Http.Reject {
         String user = opener.getName();
         if (!canWrite) {
-            String reason = ref.att ? "attachment" : !c.edit() ? "view_token" : cfg.viewOnly() ? "view_only" : "perm";
+            String reason = ref.att ? "attachment" : ref.ver > 0 ? "revision" : !c.edit() ? "view_token" : cfg.viewOnly() ? "view_only" : "perm";
             Events.log("deny", "reason", reason, "op", "save", "user", user, "file", m.name, "ip", ip);
             Anomalies.record("save_denied", Anomalies.WARN, user, ip, reason, 3);
             Http.sendStatus(resp, 401);
@@ -340,7 +346,7 @@ final class Wopi {
 
     private static void lockOp(HttpServletRequest req, HttpServletResponse resp, String op, Store.Ref ref, Store.Meta m,
         boolean canWrite, String user, String ip, long now) throws IOException {
-        if (ref.att) {
+        if (ref.ro()) {   // attachments and older versions: read only, no locks
             Http.sendStatus(resp, op.equals("GET_LOCK") || op.equals("LOCK") || op.equals("UNLOCK") || op.equals("REFRESH_LOCK")
                 ? 401 : 501);
             return;

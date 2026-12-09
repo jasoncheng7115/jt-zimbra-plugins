@@ -338,7 +338,7 @@ final class Forward {
             boolean post = "POST".equals(method);
             if (sig == null || (post ? declared != sig.length : (sig.length != 0 || declared > 0))) {
                 // nothing of the body has been read: no or bad signature, stale time stamp, length not the signed one
-                Events.log("deny", "reason", "fwd_signature", "ip", ip);
+                Events.logUnauth("deny", "fwd_signature", ip);
                 Anomalies.record("fwd_signature", Anomalies.HIGH, "", ip, "", 1);
                 Http.sendStatus(resp, 403);
                 return;

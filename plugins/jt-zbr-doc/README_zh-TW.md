@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.1.0
+# jt-zbr-doc v0.1.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -21,7 +21,7 @@ PowerPoint 與 OpenDocument 檔案，由**你自己架設**的文件伺服器開
 - **Classic 網頁版**：
   - 文件開在網頁版裡的 **Zimbra 分頁**，或開在**新的瀏覽器分頁**；預設位置由管理員設定，右鍵選單可以選另一種。
     可以同時開啟多份文件，每份各有自己的分頁。
-  - **公事包閱讀窗格**以線上檢視器 (唯讀) 顯示支援的檔案，取代 Zimbra 內建的預覽；PDF (包含舊版本) 直接在窗格裡用 Zimbra 內建的 PDF 檢視器顯示，不再只有一個連結；圖片維持 Zimbra 的預覽。其他檔案的舊版本 (#1、#2…) 目前仍是 Zimbra 的預覽。
+  - **公事包閱讀窗格**以線上檢視器 (唯讀) 顯示支援的檔案，取代 Zimbra 內建的預覽；PDF (包含舊版本) 直接在窗格裡用 Zimbra 內建的 PDF 檢視器顯示，不再只有一個連結；圖片維持 Zimbra 的預覽。舊版本 (#1、#2…) 也以線上檢視器唯讀顯示；「線上檢視」會在分頁開啟，名稱像「名稱 (#2).docx」(舊版本的「線上編輯」維持灰色：要編輯請先還原該版本)。
   - 每次存檔後會短暫顯示「已儲存」。
 - **Modern 網頁版** (Network Edition)：附件旁的「線上檢視」、附件檢視器裡的「開啟線上檢視」與「存到公事包並編輯」，
   以及公事包選單與工具列的「線上檢視」、「線上編輯」。文件開在新的瀏覽器分頁。
@@ -95,7 +95,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 - **Zimbra 10.1**，Open Source 或 Network Edition。已測試 **OSE 10.1.21** (Classic 網頁版與管理主控台，完整測試) 與
   **NE 10.1.22** (Classic 網頁版，開啟公事包文件)。Modern 網頁版的部分只裝在有 Modern 網頁版的伺服器上 (Network Edition)；
   見[限制](#限制)。
-- **WOPI 文件伺服器**：0.1.0 版支援 **OxOffice Online (OxOOL)**，已用 OxOffice Online Community 5.0.1 測試。
+- **WOPI 文件伺服器**：0.1.1 版支援 **OxOffice Online (OxOOL)**，已用 OxOffice Online Community 5.0.1 測試。
   文件伺服器的 discovery 必須提供 proof key (OxOOL 預設會提供)。
 - **網路**：
 
@@ -112,7 +112,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.1.0/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.1.1/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁、命令列工具與 zimlet (Modern 只裝在
@@ -368,7 +368,7 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 
 ## 限制
 
-- 0.1.0 版只支援 OxOffice Online (OxOOL)。Collabora Online、ONLYOFFICE Docs 與 Euro-Office 規劃在之後的版本。
+- 0.1.1 版只支援 OxOffice Online (OxOOL)。Collabora Online、ONLYOFFICE Docs 與 Euro-Office 規劃在之後的版本。
 - 不能新增空白文件，編輯器也不能「另存新檔」或重新命名。
 - 郵件附件只能檢視；要編輯請先存到公事包。
 - Modern 網頁版的部分是這一版新加入的：已通過離線測試，也在執行中的 Network Edition 10.1.22 伺服器上檢查過 (公事包的按鈕、

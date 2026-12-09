@@ -143,7 +143,7 @@ public class UserHandler extends ExtensionHttpHandler {
             case "not_enabled":
                 Anomalies.record("not_enabled", Anomalies.WARN, user, ip, "");
                 break;
-            case "body": case "too_large": case "action": case "id": case "mode": case "src":
+            case "body": case "too_large": case "action": case "id": case "mode": case "src": case "revision":
                 Anomalies.record("bad_request", Anomalies.WARN, user, ip, code);
                 break;
             case "not_found":
@@ -180,6 +180,16 @@ public class UserHandler extends ExtensionHttpHandler {
         Store.Ref ref;
         if (src.equals("doc")) {
             ref = Store.fromClient(body.optString("id", null), acct.getId(), false, null);
+            int ver = Store.clientVersion(body.opt("ver"));
+            if (ver < 0) {
+                throw new Http.Reject(400, "id");
+            }
+            if (ref != null && ver > 0) {
+                if (mode.equals("edit")) {
+                    throw new Http.Reject(403, "revision");   // older versions: view only
+                }
+                ref = new Store.Ref(false, ref.ownerId, ref.id, null, ver);
+            }
         } else if (src.equals("att")) {
             ref = Store.fromClient(body.optString("msgId", null), acct.getId(), true, body.optString("part", null));
             if (ref != null && mode.equals("edit")) {

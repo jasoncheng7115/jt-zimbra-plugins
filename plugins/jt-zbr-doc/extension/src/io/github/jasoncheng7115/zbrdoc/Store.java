@@ -39,6 +39,7 @@ import com.zimbra.cs.mime.Mime;
  * File ids (the same for everybody who opens the same document, so they share one editing session):
  *   d.&lt;owner zimbraId&gt;.&lt;item id&gt;            Briefcase document
  *   a.&lt;owner zimbraId&gt;.&lt;message id&gt;.&lt;part&gt;  mail attachment (read only)
+ *   r.&lt;owner zimbraId&gt;.&lt;item id&gt;.&lt;version&gt;  an older version of a Briefcase document (read only)
  */
 final class Store {
 
@@ -47,6 +48,10 @@ final class Store {
     static final Pattern PART = Pattern.compile("^[1-9][0-9]{0,2}(\\.[1-9][0-9]{0,2}){0,9}$");
     private static final Pattern FILE_ID = Pattern.compile(
         "^([da])\\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.([1-9][0-9]{0,9})(?:\\.([1-9][0-9]{0,2}(?:\\.[1-9][0-9]{0,2}){0,9}))?$");
+
+    private static final Pattern REV_ID = Pattern.compile(
+        "^r\\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.([1-9][0-9]{0,9})\\.([1-9][0-9]{0,6})$");
+    static final int MAX_VERSION = 9_999_999;
 
     private Store() {
     }
@@ -57,15 +62,29 @@ final class Store {
         final String ownerId;
         final int id;
         final String part;
+        final int ver;   // > 0: that older version of a document (read only); 0: the current document or an attachment
 
         Ref(boolean att, String ownerId, int id, String part) {
+            this(att, ownerId, id, part, 0);
+        }
+
+        Ref(boolean att, String ownerId, int id, String part, int ver) {
             this.att = att;
             this.ownerId = ownerId.toLowerCase(Locale.ROOT);
             this.id = id;
             this.part = part;
+            this.ver = att ? 0 : Math.max(0, ver);
+        }
+
+        /** read only whatever the permissions: attachments and older versions */
+        boolean ro() {
+            return att || ver > 0;
         }
 
         String fileId() {
+            if (ver > 0) {
+                return "r." + ownerId + "." + id + "." + ver;
+            }
             return (att ? "a." : "d.") + ownerId + "." + id + (att ? "." + part : "");
         }
     }
@@ -74,6 +93,14 @@ final class Store {
     static Ref parseFileId(String fileId) {
         if (fileId == null) {
             return null;
+        }
+        Matcher rv = REV_ID.matcher(fileId);
+        if (rv.matches()) {
+            try {
+                return new Ref(false, rv.group(1), Integer.parseInt(rv.group(2)), null, Integer.parseInt(rv.group(3)));
+            } catch (NumberFormatException e) {
+                return null;
+            }
         }
         Matcher m = FILE_ID.matcher(fileId);
         if (!m.matches()) {
@@ -88,6 +115,22 @@ final class Store {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /** A document version from the client: 1..MAX_VERSION, or 0 for "the current one". -1 when malformed. */
+    static int clientVersion(Object v) {
+        if (v == null || v == org.json.JSONObject.NULL) {
+            return 0;
+        }
+        if (!(v instanceof Integer) && !(v instanceof Long) && !(v instanceof String)) {
+            return -1;
+        }
+        String t = String.valueOf(v).trim();
+        if (!t.matches("[1-9][0-9]{0,6}")) {
+            return -1;
+        }
+        int n = Integer.parseInt(t);
+        return n <= MAX_VERSION ? n : -1;
     }
 
     /** Client id ("123" / "owner:123") → Ref; the owner defaults to the user. null when malformed. */
@@ -166,6 +209,19 @@ final class Store {
         }
     }
 
+    /** One older (or the current) version of a document, as the opener; missing or no access: 404. */
+    static Document revision(Account opener, Account owner, int id, int ver) throws Http.Reject {
+        try {
+            MailItem it = mailbox(owner).getItemRevision(new OperationContext(opener), id, MailItem.Type.DOCUMENT, ver);
+            if (it instanceof Document) {
+                return (Document) it;
+            }
+        } catch (ServiceException e) {
+            // fall through
+        }
+        throw new Http.Reject(404, "not_found");
+    }
+
     static boolean canWrite(Account opener, Account owner, int id) {
         try {
             short p = mailbox(owner).getEffectivePermissions(new OperationContext(opener), id, MailItem.Type.DOCUMENT);
@@ -201,7 +257,17 @@ final class Store {
     /** Meta of a document or an attachment, as the opener. Owner mailbox local. */
     static Meta meta(Account opener, Account owner, Ref r, long maxBytes) throws Http.Reject {
         Meta m = new Meta();
-        if (!r.att) {
+        if (r.ver > 0) {
+            Document cur = doc(opener, owner, r.id);   // the opener must be able to read the document itself
+            Document d = revision(opener, owner, r.id, r.ver);
+            m.name = Names.withVersion(cur.getName(), r.ver);
+            m.ext = Names.ext(cur.getName());
+            m.size = d.getSize();
+            m.version = r.ver;
+            m.date = d.getDate();
+            m.canWrite = false;   // older versions are read only, always
+            return m;
+        } else if (!r.att) {
             Document d = doc(opener, owner, r.id);
             m.name = d.getName();
             m.size = d.getSize();
@@ -242,6 +308,10 @@ final class Store {
 
     static InputStream content(Account opener, Account owner, Ref r) throws Http.Reject {
         try {
+            if (r.ver > 0) {
+                doc(opener, owner, r.id);
+                return revision(opener, owner, r.id, r.ver).getContentStream();
+            }
             if (!r.att) {
                 return doc(opener, owner, r.id).getContentStream();
             }

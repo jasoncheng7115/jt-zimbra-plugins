@@ -253,12 +253,77 @@ final class Discovery {
     }
 
     /** scheme://host[:port] of a URL; the default port of the scheme (443, 80) is left out. */
+    /** The JDK reports a certificate for another host name as a plain IOException ("HTTPS hostname wrong ..."). */
+    static boolean tlsName(IOException e) {
+        String m = String.valueOf(e.getMessage());
+        return m.contains("HTTPS hostname wrong") || m.contains("hostname") && m.contains("certificate");
+    }
+
     static String origin(String url) {
         URI u = URI.create(url);
         String scheme = u.getScheme().toLowerCase(Locale.ROOT);
         int port = u.getPort();
         boolean dflt = port < 0 || (scheme.equals("https") && port == 443) || (scheme.equals("http") && port == 80);
-        return scheme + "://" + u.getHost().toLowerCase(Locale.ROOT) + (dflt ? "" : ":" + port);
+        return scheme + "://" + hostKey(u.getHost()) + (dflt ? "" : ":" + port);
+    }
+
+    /**
+     * Host part in one canonical form for origin comparisons: lower case; an IPv6 literal "[...]" in the short RFC 5952
+     * form (2001:db8::5), whatever way it was written, so "[2001:0db8:0:0:0:0:0:5]" and "[2001:db8::5]" compare equal.
+     */
+    static String hostKey(String host) {
+        if (host == null || host.isEmpty()) {
+            throw new IllegalArgumentException("host");   // never let two host-less URLs compare equal
+        }
+        String h = host.toLowerCase(Locale.ROOT);
+        if (h.startsWith("[") && h.endsWith("]")) {
+            try {
+                java.net.InetAddress a = java.net.InetAddress.getByName(h.substring(1, h.length() - 1));   // a literal: no DNS
+                if (a instanceof java.net.Inet6Address) {
+                    return "[" + ipv6Short(a.getAddress()) + "]";
+                }
+            } catch (Exception e) {
+                return h;
+            }
+        }
+        return h;
+    }
+
+    /** RFC 5952 text of 16 IPv6 address bytes: no leading zeros, the longest run (2+) of zero groups as "::". */
+    static String ipv6Short(byte[] b) {
+        int[] g = new int[8];
+        for (int i = 0; i < 8; i++) {
+            g[i] = ((b[2 * i] & 0xff) << 8) | (b[2 * i + 1] & 0xff);
+        }
+        int bestStart = -1, bestLen = 0;
+        for (int i = 0; i < 8; ) {
+            if (g[i] != 0) {
+                i++;
+                continue;
+            }
+            int j = i;
+            while (j < 8 && g[j] == 0) {
+                j++;
+            }
+            if (j - i > bestLen && j - i >= 2) {
+                bestStart = i;
+                bestLen = j - i;
+            }
+            i = j;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 8; i++) {
+            if (i == bestStart) {
+                sb.append(i == 0 ? "::" : ":");
+                i += bestLen - 1;
+                continue;
+            }
+            sb.append(Integer.toHexString(g[i]));
+            if (i < 7) {
+                sb.append(':');
+            }
+        }
+        return sb.toString();
     }
 
     /**
@@ -338,7 +403,7 @@ final class Discovery {
             } catch (java.net.SocketTimeoutException e) {
                 throw new IOException("timeout");
             } catch (IOException e) {
-                throw new IOException("connect");
+                throw new IOException(tlsName(e) ? "tls" : "connect");
             }
             if (code >= 300 && code < 400) {
                 throw new IOException("redirect");

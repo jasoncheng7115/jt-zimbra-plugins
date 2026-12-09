@@ -30,6 +30,14 @@ final class Names {
         return EXT.matcher(e).matches() ? e : "";
     }
 
+    /** "report.docx", 2 -> "report (#2).docx" (the extension stays last, so the editor still knows the format). */
+    static String withVersion(String name, int ver) {
+        String n = name == null ? "" : name;
+        String e = ext(n);
+        String tag = " (#" + ver + ")";
+        return e.isEmpty() ? n + tag : n.substring(0, n.length() - e.length() - 1) + tag + "." + n.substring(n.length() - e.length());
+    }
+
     /**
      * A safe Briefcase name: no path (only the part after the last / or \), no control or invisible characters,
      * no characters Zimbra refuses, no leading dots or trailing dots/spaces, at most {@link #MAX} characters

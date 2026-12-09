@@ -54,7 +54,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-doc <span class="ver">v0.1.0</span></h1>
+    <h1>jt-zbr-doc <span class="ver">v0.1.1</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -155,7 +155,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v<span class="v-cur">0.1.0</span>/jt-zbr-doc-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v<span class="v-cur">0.1.1</span>/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default</pre></div>
       <ul class="ticks"><li data-t="i1a"></li><li data-th="i1b"></li><li data-t="i1c"></li></ul>
     </div>
@@ -165,7 +165,7 @@ bash jt-zbr-doc-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v<span class="v-cur">0.1.0</span>/jt-zbr-doc-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v<span class="v-cur">0.1.1</span>/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -253,7 +253,7 @@ const T = {
   all_plugins: '← All plugins',
   nav_features: 'Features', nav_screens: 'Screenshots', nav_how: 'How it works', nav_req: 'Requirements', nav_install: 'Install',
   nav_server: 'Document server', nav_security: 'Security',
-  lead: 'View and edit Word, Excel, PowerPoint and OpenDocument files from the Briefcase and from mail attachments, in the Classic and Modern web client, on a document server you run. Version 0.1.0 supports OxOffice Online (OxOOL) through WOPI; every save is a new Briefcase revision.',
+  lead: 'View and edit Word, Excel, PowerPoint and OpenDocument files from the Briefcase and from mail attachments, in the Classic and Modern web client, on a document server you run. Version 0.1.1 supports OxOffice Online (OxOOL) through WOPI; every save is a new Briefcase revision.',
   get_started: 'Install', releases: 'Releases', changelog: 'Changelog',
   chip_zimbra: 'Zimbra 10.1 OSE / NE', chip_server: 'Your own document server (OxOOL, WOPI)', chip_ui: 'Classic and Modern web client',
   chip_rev: 'Every save a new revision',
@@ -261,7 +261,7 @@ const T = {
   f_h: 'Features', f_sub: 'Office files open where they already are: in the Briefcase and in mail.',
   f1_h: 'Briefcase', f1: '"View online" and "Edit online" in the toolbar and the right-click menu. Every save becomes a new Briefcase revision; Zimbra keeps the older ones.',
   f2_h: 'Editing together', f2: 'Everybody who opens the same document, also in a shared folder, joins the same editing session. Zimbra\'s share permissions apply: read-only shares open read-only, a revoked share cannot save.',
-  f3_h: 'Zimbra tab or browser tab', f3: 'Classic web client: documents open in a Zimbra tab inside the web client or in a new browser tab; several at once, each in its own tab. The Briefcase reading pane shows supported files in the online viewer.',
+  f3_h: 'Zimbra tab or browser tab', f3: 'Classic web client: documents open in a Zimbra tab inside the web client or in a new browser tab; several at once, each in its own tab. The Briefcase reading pane shows supported files in the online viewer, older versions (#1, #2 ...) read only, and PDF files in Zimbra\'s built-in PDF viewer.',
   f4_h: 'Mail attachments', f4: '"View online" opens an attachment read-only. "Save to Briefcase and edit" saves a copy to a Briefcase folder you choose and opens it for editing.',
   f5_h: 'Modern web client', f5: 'On Network Edition: "View online" next to attachments, an attachment viewer with "Save to Briefcase and edit", and "View online" / "Edit online" in the Briefcase. Documents open in a new browser tab.',
   f6_h: 'Zimbra Docs stays', f6: 'On Network Edition "Edit with Zimbra Docs" stays available next to the plugin\'s entries; or the administrator leaves the Briefcase to Zimbra Docs (zimbraDocs=yield).',
@@ -368,7 +368,7 @@ const T = {
   ver5: 'The installer checks the package\'s SHA-256, never follows symbolic links and writes in zimbra\'s directories only as zimbra.',
   ver6: 'Installed and verified on a production mail server before it is published.',
   lim_h: 'Limitations',
-  lim1: 'Version 0.1.0 supports OxOffice Online (OxOOL) only; Collabora Online, ONLYOFFICE Docs and Euro-Office are planned.',
+  lim1: 'Version 0.1.1 supports OxOffice Online (OxOOL) only; Collabora Online, ONLYOFFICE Docs and Euro-Office are planned.',
   lim2: 'No new blank documents, no "Save as" and no renaming from the editor. Attachments are view only: save them to the Briefcase to edit.',
   lim3: 'The Modern web client part passed its offline tests and a check on a running Network Edition 10.1.22 server (Briefcase buttons, opening a document); not every Modern screen has been tried yet; <code>--no-modern</code> installs the Classic part only.',
   lim4: 'Several mailbox servers: forwarding is built in and its checks are tested, but not yet on an installation with more than one mailbox server.',
@@ -383,7 +383,7 @@ const T = {
   all_plugins: '← 所有外掛',
   nav_features: '功能', nav_screens: '畫面', nav_how: '運作方式', nav_req: '需求', nav_install: '安裝',
   nav_server: '文件伺服器', nav_security: '資安',
-  lead: '在 Classic 與 Modern 網頁版中，直接檢視、編輯公事包與郵件附件裡的 Word、Excel、PowerPoint 與 OpenDocument 檔案，由你自己架設的文件伺服器開啟。0.1.0 版透過 WOPI 支援 OxOffice Online (OxOOL)；每次存檔都是公事包的新版本。',
+  lead: '在 Classic 與 Modern 網頁版中，直接檢視、編輯公事包與郵件附件裡的 Word、Excel、PowerPoint 與 OpenDocument 檔案，由你自己架設的文件伺服器開啟。0.1.1 版透過 WOPI 支援 OxOffice Online (OxOOL)；每次存檔都是公事包的新版本。',
   get_started: '安裝', releases: '發行版本', changelog: '變更記錄',
   chip_zimbra: 'Zimbra 10.1 OSE / NE', chip_server: '自己的文件伺服器 (OxOOL、WOPI)', chip_ui: 'Classic 與 Modern 網頁版',
   chip_rev: '每次存檔都是新版本',
@@ -391,7 +391,7 @@ const T = {
   f_h: '功能', f_sub: 'Office 檔案在原本的位置就能開啟：公事包與郵件。',
   f1_h: '公事包', f1: '工具列與右鍵選單的「線上檢視」與「線上編輯」。每次存檔都會成為公事包的新版本，Zimbra 保留舊版本。',
   f2_h: '多人同時編輯', f2: '開啟同一份文件的人 (包含分享資料夾裡的文件) 會進入同一個編輯工作階段。依照 Zimbra 的分享權限：唯讀分享以唯讀開啟，分享收回後不能存檔。',
-  f3_h: 'Zimbra 分頁或瀏覽器分頁', f3: 'Classic 網頁版：文件開在網頁版裡的 Zimbra 分頁或新的瀏覽器分頁；可同時開啟多份，每份各有自己的分頁。公事包閱讀窗格以線上檢視器顯示支援的檔案。',
+  f3_h: 'Zimbra 分頁或瀏覽器分頁', f3: 'Classic 網頁版：文件開在網頁版裡的 Zimbra 分頁或新的瀏覽器分頁；可同時開啟多份，每份各有自己的分頁。公事包閱讀窗格以線上檢視器顯示支援的檔案，舊版本 (#1、#2…) 以唯讀方式顯示，PDF 則用 Zimbra 內建的 PDF 檢視器。',
   f4_h: '郵件附件', f4: '「線上檢視」以唯讀開啟附件。「存到公事包並編輯」把複本存到你選的公事包資料夾，並以編輯模式開啟。',
   f5_h: 'Modern 網頁版', f5: 'Network Edition 上：附件旁的「線上檢視」、附件檢視器裡的「存到公事包並編輯」，以及公事包的「線上檢視」、「線上編輯」。文件開在新的瀏覽器分頁。',
   f6_h: '保留 Zimbra Docs', f6: 'Network Edition 上，「用 Zimbra Docs 編輯」與外掛的項目並存；管理員也可以把公事包讓給 Zimbra Docs (zimbraDocs=yield)。',
@@ -498,7 +498,7 @@ const T = {
   ver5: '安裝程式核對安裝包的 SHA-256，不跟隨符號連結，在 zimbra 的目錄中只以 zimbra 身分寫入。',
   ver6: '發佈前先安裝在正式郵件伺服器上驗證。',
   lim_h: '限制',
-  lim1: '0.1.0 版只支援 OxOffice Online (OxOOL)；Collabora Online、ONLYOFFICE Docs 與 Euro-Office 規劃在之後的版本。',
+  lim1: '0.1.1 版只支援 OxOffice Online (OxOOL)；Collabora Online、ONLYOFFICE Docs 與 Euro-Office 規劃在之後的版本。',
   lim2: '不能新增空白文件，編輯器也不能「另存新檔」或重新命名。附件只能檢視：要編輯請先存到公事包。',
   lim3: 'Modern 網頁版的部分已通過離線測試，也在執行中的 Network Edition 10.1.22 伺服器上檢查過 (公事包的按鈕、開啟文件)，但還沒有試過每一個畫面；<code>--no-modern</code> 只裝 Classic 的部分。',
   lim4: '多台信箱伺服器：轉送功能已內建，轉送的檢查也已測試，但還沒有在多台信箱伺服器的環境實際測試。',
@@ -513,7 +513,7 @@ const T = {
   all_plugins: '← すべてのプラグイン',
   nav_features: '機能', nav_screens: 'スクリーンショット', nav_how: '仕組み', nav_req: '必要なもの', nav_install: 'インストール',
   nav_server: '文書サーバー', nav_security: 'セキュリティ',
-  lead: 'Classic と Modern の Web クライアントで、ブリーフケースとメールの添付ファイルの Word、Excel、PowerPoint、OpenDocument を、ご自身で用意した文書サーバーで表示・編集します。0.1.0 は WOPI で OxOffice Online（OxOOL）に対応。保存するたびにブリーフケースの新しいバージョンになります。',
+  lead: 'Classic と Modern の Web クライアントで、ブリーフケースとメールの添付ファイルの Word、Excel、PowerPoint、OpenDocument を、ご自身で用意した文書サーバーで表示・編集します。0.1.1 は WOPI で OxOffice Online（OxOOL）に対応。保存するたびにブリーフケースの新しいバージョンになります。',
   get_started: 'インストール', releases: 'リリース', changelog: '変更履歴',
   chip_zimbra: 'Zimbra 10.1 OSE / NE', chip_server: '自社の文書サーバー（OxOOL、WOPI）', chip_ui: 'Classic と Modern の Web クライアント',
   chip_rev: '保存のたびに新しいバージョン',
@@ -521,7 +521,7 @@ const T = {
   f_h: '機能', f_sub: 'Office ファイルを、今ある場所（ブリーフケースとメール）でそのまま開きます。',
   f1_h: 'ブリーフケース', f1: 'ツールバーと右クリックメニューに「オンラインで表示」と「オンラインで編集」。保存するたびにブリーフケースの新しいバージョンになり、古いバージョンは Zimbra が保持します。',
   f2_h: '共同編集', f2: '同じ文書を開いた人は（共有フォルダー内の文書も含めて）同じ編集セッションに入ります。Zimbra の共有権限に従い、読み取り専用の共有は読み取り専用で開き、取り消した共有では保存できません。',
-  f3_h: 'Zimbra のタブかブラウザータブ', f3: 'Classic Web クライアント：Web クライアント内の Zimbra のタブ、または新しいブラウザータブで開きます。複数の文書を同時に、それぞれのタブで開けます。ブリーフケースの閲覧ウィンドウでは対応ファイルをオンラインビューアーで表示します。',
+  f3_h: 'Zimbra のタブかブラウザータブ', f3: 'Classic Web クライアント：Web クライアント内の Zimbra のタブ、または新しいブラウザータブで開きます。複数の文書を同時に、それぞれのタブで開けます。ブリーフケースの閲覧ウィンドウでは対応ファイルをオンラインビューアーで、古い版（#1、#2…）は読み取り専用で、PDF は Zimbra 標準の PDF ビューアーで表示します。',
   f4_h: 'メールの添付ファイル', f4: '「オンラインで表示」で添付ファイルを読み取り専用で開きます。「ブリーフケースに保存して編集」は、選んだブリーフケースのフォルダーにコピーを保存し、編集モードで開きます。',
   f5_h: 'Modern Web クライアント', f5: 'Network Edition：添付ファイルの横の「オンラインで表示」、添付ファイルビューアーの「ブリーフケースに保存して編集」、ブリーフケースの「オンラインで表示」「オンラインで編集」。文書は新しいブラウザータブで開きます。',
   f6_h: 'Zimbra Docs も使える', f6: 'Network Edition では「Zimbra Docs で編集」もプラグインの項目と並んで使えます。管理者はブリーフケースを Zimbra Docs に任せることもできます（zimbraDocs=yield）。',
@@ -628,7 +628,7 @@ const T = {
   ver5: 'インストーラーはパッケージの SHA-256 を確認し、シンボリックリンクをたどらず、zimbra のディレクトリには zimbra としてだけ書き込みます。',
   ver6: '公開前に本番のメールサーバーにインストールして確認します。',
   lim_h: '制限事項',
-  lim1: '0.1.0 が対応するのは OxOffice Online（OxOOL）だけです。Collabora Online、ONLYOFFICE Docs、Euro-Office は今後の予定です。',
+  lim1: '0.1.1 が対応するのは OxOffice Online（OxOOL）だけです。Collabora Online、ONLYOFFICE Docs、Euro-Office は今後の予定です。',
   lim2: '新しい空の文書の作成、エディターからの「名前を付けて保存」や名前の変更はできません。添付ファイルは表示のみで、編集するにはブリーフケースに保存します。',
   lim3: 'Modern Web クライアントの部分はオフラインのテストに合格し、稼働中の Network Edition 10.1.22 サーバーでも確認しました（ブリーフケースのボタン、文書の表示）。すべての画面はまだ試していません。<code>--no-modern</code> で Classic の部分だけをインストールできます。',
   lim4: '複数のメールボックスサーバー：転送の機能とその確認処理のテストは済んでいますが、複数のメールボックスサーバーがある環境ではまだ試していません。',

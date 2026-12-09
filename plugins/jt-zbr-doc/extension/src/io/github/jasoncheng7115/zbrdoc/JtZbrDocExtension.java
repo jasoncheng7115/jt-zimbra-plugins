@@ -37,6 +37,7 @@ public class JtZbrDocExtension implements ZimbraExtension {
     @Override
     public void destroy() {
         Anomalies.flush();
+        Events.shutdown();
         Syslog.shutdown();
         ExtensionDispatcherServlet.unregister(this);
     }

@@ -5,7 +5,8 @@
  * Mail attachments: "View online" and "Save to Briefcase and edit" next to each attachment whose file type the
  * server offers (ZmMailMsgView attachment link handlers).
  * Where our "View online" is offered, Zimbra's own attachment "Preview" link is left out, and the Briefcase reading
- * pane shows the file in our viewer instead of Zimbra's preview (PDF and other types keep Zimbra's).
+ * pane shows the file in our viewer instead of Zimbra's preview (PDF files in Zimbra's own PDF viewer). Older versions
+ * of a document (rows #1, #2 ...) open read only.
  * Briefcase: "View online" / "Edit online" in the toolbar and the context menu, plus "Open in new browser tab" (or
  * "Open in a Zimbra tab" when the administrator made the browser tab the default).
  *
@@ -93,6 +94,12 @@ JtZbrDoc.extOf = function(name) {
 	return m ? m[1].toLowerCase() : "";
 };
 
+/* "Report.docx", 2 -> "Report (#2).docx" (same as the server's name for an older version) */
+JtZbrDoc.withVersion = function(name, ver) {
+	var n = String(name || ""), e = JtZbrDoc.extOf(n), tag = " (#" + ver + ")";
+	return e ? n.substring(0, n.length - e.length - 1) + tag + n.substring(n.length - e.length - 1) : n + tag;
+};
+
 JtZbrDoc.clip = function(s, n) {
 	s = String(s || "");
 	return s.length > n ? s.substring(0, n - 1) + "\u2026" : s;
@@ -122,7 +129,33 @@ JtZbrDoc.normInfo = function(d) {
 };
 
 JtZbrDoc.tabKey = function(req) {
-	return req.src === "doc" ? "doc:" + req.id + ":" + req.mode : "att:" + req.msgId + "/" + req.part + ":" + req.mode;
+	return req.src === "doc" ? "doc:" + req.id + (req.ver ? "#" + req.ver : "") + ":" + req.mode
+		: "att:" + req.msgId + "/" + req.part + ":" + req.mode;
+};
+
+/*
+ * The document to open for a Briefcase list item: {id, ver}. An older version row (#1, #2 ...: item.isRevision) is
+ * its parent document with that version (ver 0 = the current one, also for the newest row); null when unusable.
+ */
+JtZbrDoc.docOf = function(item) {
+	if (!item) {
+		return null;
+	}
+	var id = item.isRevision ? (item.parent && item.parent.id) : item.id;
+	if (!JtZbrDoc.ID_RE.test(String(id))) {
+		return null;
+	}
+	var ver = 0;
+	if (item.isRevision) {
+		ver = parseInt(item.version, 10);
+		if (!(ver > 0 && ver < 10000000)) {
+			return null;
+		}
+		if (item.parent && parseInt(item.parent.version, 10) === ver) {
+			ver = 0;   // the newest row is the current document
+		}
+	}
+	return { id: String(id), ver: ver };
 };
 
 JtZbrDoc.hostUrl = function() {
@@ -710,10 +743,10 @@ JtZbrDoc.previewKey = function(item) {
 };
 
 JtZbrDoc.prototype._previewable = function(view, item) {
-	if (!item || item.isFolder || item.isRevision || (item.isWebDoc && item.isWebDoc()) || appCtxt.isChildWindow) {
+	if (!item || item.isFolder || (item.isWebDoc && item.isWebDoc()) || appCtxt.isChildWindow) {
 		return false;
 	}
-	if (!JtZbrDoc.ID_RE.test(String(item.id)) || JtZbrDoc.extOf(item.name) === "pdf" || !this.canView(item.name) ||
+	if (!JtZbrDoc.docOf(item) || JtZbrDoc.extOf(item.name) === "pdf" || !this.canView(item.name) ||
 		this._tooBig(item.size) || !view._bodyEl || !view._iframePreview) {
 		return false;
 	}
@@ -769,8 +802,12 @@ JtZbrDoc.prototype._previewOpen = function(view, item, seq) {
 		return;
 	}
 	p.timer = null;
-	this._api({ action: "open", src: "doc", id: String(item.id), mode: "view" },
-		AjxCallback.simpleClosure(this._previewOpened, this, view, item, seq));
+	var d = JtZbrDoc.docOf(item);
+	var body = { action: "open", src: "doc", id: d.id, mode: "view" };
+	if (d.ver) {
+		body.ver = d.ver;
+	}
+	this._api(body, AjxCallback.simpleClosure(this._previewOpened, this, view, item, seq));
 };
 
 JtZbrDoc.prototype._previewOpened = function(view, item, seq, status, data) {
@@ -893,7 +930,8 @@ JtZbrDoc.prototype._resetOps = function(controller, parent) {
 		var item = this._briefcaseItem(controller);
 		var canV = !!(item && this.canView(item.name));
 		var editable = !!(item && this.canEdit(item.name));
-		var canE = editable && !this._readOnly(item);
+		var dv = item && JtZbrDoc.docOf(item);
+		var canE = editable && !this._readOnly(item) && !(dv && dv.ver);   // older versions: view only
 		var showEdit = this._on() && !this._info.viewOnly && (!item || editable || !canV);
 		var v = parent.getOp(JtZbrDoc.OP_VIEW), e = parent.getOp(JtZbrDoc.OP_EDIT), alt = parent.getOp(JtZbrDoc.OP_ALT);
 		if (v) {
@@ -942,7 +980,7 @@ JtZbrDoc.prototype._briefcaseItem = function(controller) {
 		return null;
 	}
 	var it = sel[0];
-	if (!it || it.isFolder || it.isRevision || (it.isWebDoc && it.isWebDoc()) || !JtZbrDoc.ID_RE.test(String(it.id))) {
+	if (!it || it.isFolder || (it.isWebDoc && it.isWebDoc()) || !JtZbrDoc.docOf(it)) {
 		return null;
 	}
 	return it;
@@ -978,7 +1016,18 @@ JtZbrDoc.prototype._briefcaseAction = function(controller, mode, where, ev) {
 		this._showError(this._errorText(413, { error: "size" }));
 		return;
 	}
-	this._open({ src: "doc", id: String(item.id), mode: mode === "edit" ? "edit" : "view" }, item.name, { where: where });
+	var d = JtZbrDoc.docOf(item);
+	if (mode === "edit" && d.ver) {
+		this._showError(this._t("e_revision"));
+		return;
+	}
+	var req = { src: "doc", id: d.id, mode: mode === "edit" ? "edit" : "view" };
+	var name = item.name;
+	if (d.ver) {
+		req.ver = d.ver;
+		name = JtZbrDoc.withVersion(item.name, d.ver);
+	}
+	this._open(req, name, { where: where });
 };
 
 JtZbrDoc.prototype._applyAvailability = function() {
@@ -1029,6 +1078,9 @@ JtZbrDoc.prototype._open = function(req, name, opts) {
 	}
 	var body = req.src === "doc" ? { action: "open", src: "doc", id: req.id, mode: req.mode }
 		: { action: "open", src: "att", msgId: req.msgId, part: req.part, mode: "view" };
+	if (req.src === "doc" && req.ver) {
+		body.ver = req.ver;   // an older version: always view
+	}
 	this._api(body, AjxCallback.simpleClosure(this._opened, this, req, name, where, opts, tab));
 };
 

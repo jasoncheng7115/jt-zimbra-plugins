@@ -42,6 +42,11 @@ final class Anomalies {
     private static final int MAX_ENTRIES = 3000;
     /** events still counting in their window; bounded so a flood from many addresses cannot fill the heap */
     static final int MAX_OPEN = 10_000;
+    /** new address prefixes of one unauthenticated event type per minute before they are merged into one entry */
+    static final int MERGE_AFTER = 20;
+    static final String MERGED = "*";
+    private static final Map<String, int[]> newPrefixes = new java.util.HashMap<>();   // type -> {count} this minute
+    private static long prefixMinute;
     private static final java.util.regex.Pattern V4 = java.util.regex.Pattern.compile("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.\\d{1,3}$");
     private static final long WRITE_MS = 30_000;
 
@@ -113,6 +118,19 @@ final class Anomalies {
                 a = prefix(a);   // no account: one entry per /24 or /64, so rotating addresses do not make thousands
             }
             String key = type + "|" + u + "|" + a;
+            if (u.isEmpty() && !open.containsKey(key)) {
+                // many different prefixes of one type within a minute (a botnet, rotating IPv6): one merged entry
+                // instead of one per prefix, so they can neither fill the lists nor push real entries out
+                if (now - prefixMinute > 60_000 || now < prefixMinute) {
+                    newPrefixes.clear();
+                    prefixMinute = now;
+                }
+                int[] c = newPrefixes.computeIfAbsent(type, k -> new int[1]);
+                if (++c[0] > MERGE_AFTER) {
+                    a = MERGED;
+                    key = type + "||" + MERGED;
+                }
+            }
             JSONObject e = open.get(key);
             if (e != null && now - e.getLong("last") > WINDOW_MS) {
                 open.remove(key);
@@ -134,14 +152,20 @@ final class Anomalies {
                 e.put("shown", true);
                 entries.addLast(e);
                 while (entries.size() > MAX_ENTRIES) {
-                    entries.removeFirst();
+                    dropOldestEntry();
                 }
                 String line = "anomaly type=" + e.getString("type") + " severity=" + severity + " user=" + (u.isEmpty() ? "-" : u)
                     + " ip=" + (a.isEmpty() ? "-" : a) + (d.isEmpty() ? "" : " detail=" + d)
                     + (threshold > 1 ? " count=" + e.getInt("count") + "/10min" : "");
                 ZimbraLog.security.warn("%s %s", JtZbrDocExtension.NAME, line);
                 if (!INFO.equals(severity)) {
-                    Syslog.send("warning", line, HIGH.equals(severity));
+                    if (HIGH.equals(severity) && u.isEmpty()) {
+                        Syslog.sendUnauthHigh("warning", line);   // own small budget: cannot use up the HIGH one
+                    } else if (u.isEmpty()) {
+                        Syslog.sendUnauth("warning", line);       // nor the shared one of signed-in users
+                    } else {
+                        Syslog.send("warning", line, HIGH.equals(severity));
+                    }
                 }
             }
             dirty = true;
@@ -153,9 +177,15 @@ final class Anomalies {
         }
     }
 
-    /** Drops windows that have ended, then the oldest ones, until there is room for one more. */
+    /** Drops windows that have ended, then the oldest without an account, then the oldest, until there is room. */
     private static void trimOpen(long now) {
         open.values().removeIf(e -> now - e.optLong("last") > WINDOW_MS);
+        Iterator<JSONObject> anon = open.values().iterator();
+        while (open.size() >= MAX_OPEN && anon.hasNext()) {
+            if (anon.next().optString("user").isEmpty()) {
+                anon.remove();
+            }
+        }
         Iterator<String> it = open.keySet().iterator();
         while (open.size() >= MAX_OPEN && it.hasNext()) {
             it.next();
@@ -163,11 +193,22 @@ final class Anomalies {
         }
     }
 
+    /** The console list is full: drop the oldest entry without an account, or else the oldest. */
+    private static void dropOldestEntry() {
+        for (Iterator<JSONObject> it = entries.iterator(); it.hasNext();) {
+            if (it.next().optString("user").isEmpty()) {
+                it.remove();
+                return;
+            }
+        }
+        entries.removeFirst();
+    }
+
     static synchronized int openSize() {
         return open.size();
     }
 
-    /** a.b.c.0/24 for IPv4, the first four groups + ::/64 for IPv6, anything else unchanged (already cleaned). */
+    /** a.b.c.0/24 for IPv4, the first three groups + ::/48 for IPv6, anything else unchanged (already cleaned). */
     static String prefix(String ip) {
         if (ip == null || ip.isEmpty()) {
             return "";
@@ -181,10 +222,10 @@ final class Anomalies {
                 byte[] b = java.net.InetAddress.getByName(ip).getAddress();   // a literal: no name lookup
                 if (b.length == 16) {
                     StringBuilder sb = new StringBuilder();
-                    for (int i = 0; i < 8; i += 2) {
+                    for (int i = 0; i < 6; i += 2) {
                         sb.append(Integer.toHexString(((b[i] & 0xff) << 8) | (b[i + 1] & 0xff))).append(':');
                     }
-                    return sb.append(":/64").toString();
+                    return sb.append(":/48").toString();
                 }
             } catch (Exception e) {
                 return ip;

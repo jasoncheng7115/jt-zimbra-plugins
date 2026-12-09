@@ -681,6 +681,27 @@ final class Settings {
         }
     }
 
+    /** IPv4/IPv6 literals of a host name (as a browser would write them in a URL); empty on any failure. */
+    static java.util.List<String> serverAddresses(String host) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (host == null || host.trim().isEmpty()) {
+            return out;
+        }
+        try {
+            for (java.net.InetAddress a : java.net.InetAddress.getAllByName(host.trim())) {
+                String lit = a.getHostAddress();
+                int pct = lit.indexOf('%');
+                if (pct >= 0) {
+                    lit = lit.substring(0, pct);
+                }
+                out.add(a instanceof java.net.Inet6Address ? "[" + Discovery.ipv6Short(a.getAddress()) + "]" : lit);
+            }
+        } catch (Exception e) {
+            // no addresses: nothing to add
+        }
+        return out;
+    }
+
     private static volatile Set<String> zimbraOriginsCache;
     private static volatile long zimbraOriginsAt;
 
@@ -710,8 +731,13 @@ final class Settings {
                 hosts.add(cf.getAttr(Provisioning.A_zimbraPublicServiceHostname, ""));
                 ports.add(cf.getIntAttr(Provisioning.A_zimbraPublicServicePort, 443));
                 for (com.zimbra.cs.account.Server sv : prov.getAllServers()) {
-                    hosts.add(sv.getAttr(Provisioning.A_zimbraServiceHostname, ""));
+                    String svh = sv.getAttr(Provisioning.A_zimbraServiceHostname, "");
+                    hosts.add(svh);
                     hosts.add(sv.getAttr(Provisioning.A_zimbraPublicServiceHostname, ""));
+                    // the server's own addresses as IP literals (a browser can reach the web client by IP as well)
+                    for (String ipa : serverAddresses(svh)) {
+                        hosts.add(ipa);
+                    }
                     for (String a : new String[] { Provisioning.A_zimbraMailSSLPort, Provisioning.A_zimbraMailSSLProxyPort,
                         Provisioning.A_zimbraMailPort, Provisioning.A_zimbraMailProxyPort, Provisioning.A_zimbraAdminPort,
                         Provisioning.A_zimbraAdminProxyPort, Provisioning.A_zimbraPublicServicePort }) {
@@ -723,10 +749,13 @@ final class Settings {
                 }
                 int n = 0;
                 for (com.zimbra.cs.account.Domain d : prov.getAllDomains()) {
-                    if (++n > 5000) {
+                    if (++n > 20000) {
                         break;
                     }
                     hosts.add(d.getAttr(Provisioning.A_zimbraPublicServiceHostname, ""));
+                    for (String vh : d.getMultiAttr(Provisioning.A_zimbraVirtualHostname)) {
+                        hosts.add(vh);   // virtual host names: the web client answers on them too
+                    }
                     int v = d.getIntAttr(Provisioning.A_zimbraPublicServicePort, -1);
                     if (v > 0) {
                         ports.add(v);
