@@ -371,8 +371,8 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 - 0.1.0 版只支援 OxOffice Online (OxOOL)。Collabora Online、ONLYOFFICE Docs 與 Euro-Office 規劃在之後的版本。
 - 不能新增空白文件，編輯器也不能「另存新檔」或重新命名。
 - 郵件附件只能檢視；要編輯請先存到公事包。
-- Modern 網頁版的部分是這一版新加入的：已通過離線測試，但還沒有在執行中的 Network Edition 伺服器上驗證。只要裝 Classic
-  網頁版的部分，請加上 `--no-modern`。Modern 網頁版一律在新的瀏覽器分頁開啟文件。
+- Modern 網頁版的部分是這一版新加入的：已通過離線測試，也在執行中的 Network Edition 10.1.22 伺服器上檢查過 (公事包的按鈕、
+  在新分頁開啟文件)，但還沒有試過 Modern 的每一個畫面。只要裝 Classic 網頁版的部分，請加上 `--no-modern`。Modern 網頁版一律在新的瀏覽器分頁開啟文件。
 - 多台信箱伺服器：轉送功能已內建，轉送的檢查也已測試，但還沒有在多台信箱伺服器的環境實際測試。
 - 預設的文件伺服器連不上時，文件無法開啟；不會自動改用其他伺服器 (避免同一份文件分散在兩台伺服器)。
 - 最近的工作階段與異常使用依信箱伺服器分別顯示 (管理主控台目前連線的那一台)。

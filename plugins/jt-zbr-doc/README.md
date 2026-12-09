@@ -434,9 +434,10 @@ permissions are checked again, as the user, on every call.
 - Version 0.1.0 supports OxOffice Online (OxOOL) only. Collabora Online, ONLYOFFICE Docs and Euro-Office are planned.
 - No new blank documents, no "Save as" and no renaming from the editor.
 - Mail attachments are view only; to edit one, save it to the Briefcase.
-- The Modern web client part is new in this release: it passed its offline tests but has not yet been verified on a
-  running Network Edition server. Use `--no-modern` to install the Classic web client part only. The Modern web client
-  always opens documents in a new browser tab.
+- The Modern web client part is new in this release. It passed its offline tests and a check on a running Network
+  Edition 10.1.22 server (Briefcase buttons, opening a document in a new tab); not every Modern screen has been tried
+  yet. Use `--no-modern` to install the Classic web client part only. The Modern web client always opens documents in a
+  new browser tab.
 - Several mailbox servers: forwarding is built in and tested for its checks, but not yet on an installation with more
   than one mailbox server.
 - When the default document server cannot be reached, documents do not open; there is no automatic switch to another
