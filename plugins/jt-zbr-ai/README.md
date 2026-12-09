@@ -72,9 +72,9 @@ sent or deleted by the AI.
 
 ![AI check of a phishing message: the fixed checks and the AI, shown separately](docs/screenshots/verdict-en.png)
 
-**A fake tax-office notice: PMG scores it 0 (clean); the AI calls it malicious and says why (free mailbox, a link outside the official domain, deadline pressure)**
+**A fake tax-office notice: the AI calls it malicious and says why (free mailbox, a link outside the official domain, deadline pressure)**
 
-![A fake tax-office notice: PMG scores it 0 (clean); the AI calls it malicious and says why (free mailbox, a link outside the official domain, deadline pressure)](docs/screenshots/verdict-tax-en.png)
+![A fake tax-office notice: the AI calls it malicious and says why (free mailbox, a link outside the official domain, deadline pressure)](docs/screenshots/verdict-tax-en.png)
 
 **The whole thread: the message from a lookalike sender is named (#4)**
 
