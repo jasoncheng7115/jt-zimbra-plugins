@@ -97,6 +97,22 @@ AI 不會寄出或刪除郵件。
 
 ![Modern 網頁版：郵件串摘要](docs/screenshots/modern-summary-zh_TW.png)
 
+**Modern 網頁版：郵件選單裡的 AI 項目**
+
+![Modern 網頁版：郵件選單裡的 AI 項目](docs/screenshots/modern-menu-zh_TW.png)
+
+**Modern 網頁版：郵件翻譯**
+
+![Modern 網頁版：郵件翻譯](docs/screenshots/modern-translate-zh_TW.png)
+
+**Modern 網頁版：寄件者與回覆地址的往來記錄**
+
+![Modern 網頁版：寄件者與回覆地址的往來記錄](docs/screenshots/modern-history-zh_TW.png)
+
+**Modern 網頁版：回信草稿，下方是中文參考翻譯；可存成草稿 (回覆寄件者或全部回覆)**
+
+![Modern 網頁版：回信草稿，下方是中文參考翻譯；可存成草稿 (回覆寄件者或全部回覆)](docs/screenshots/modern-reply-zh_TW.png)
+
 ### 管理主控台
 
 **設定：AI 伺服器、從伺服器清單選模型、思考模式**

@@ -114,6 +114,22 @@ sent or deleted by the AI.
 
 ![Modern web client: thread summary](docs/screenshots/modern-summary-en.png)
 
+**Modern web client: AI items in the message menu**
+
+![Modern web client: AI items in the message menu](docs/screenshots/modern-menu-en.png)
+
+**Modern web client: translation**
+
+![Modern web client: translation](docs/screenshots/modern-translate-en.png)
+
+**Modern web client: correspondence history with the sender and the Reply-To address**
+
+![Modern web client: correspondence history with the sender and the Reply-To address](docs/screenshots/modern-history-en.png)
+
+**Modern web client: reply draft with a reference translation; save as a draft (reply to sender or reply all)**
+
+![Modern web client: reply draft with a reference translation; save as a draft (reply to sender or reply all)](docs/screenshots/modern-reply-en.png)
+
 ### Administration Console
 
 **Settings: AI server, model from the server's list, thinking mode**

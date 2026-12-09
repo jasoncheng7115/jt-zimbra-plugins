@@ -107,6 +107,22 @@
 
 ![Modern Web クライアント：スレッドの要約](docs/screenshots/modern-summary-ja.png)
 
+**Modern Web クライアント：メールメニューの AI 項目**
+
+![Modern Web クライアント：メールメニューの AI 項目](docs/screenshots/modern-menu-ja.png)
+
+**Modern Web クライアント：メールの翻訳**
+
+![Modern Web クライアント：メールの翻訳](docs/screenshots/modern-translate-ja.png)
+
+**Modern Web クライアント：送信者と返信先アドレスとのやり取り**
+
+![Modern Web クライアント：送信者と返信先アドレスとのやり取り](docs/screenshots/modern-history-ja.png)
+
+**Modern Web クライアント：返信の下書き、下に日本語の参考訳。下書き保存（差出人または全員に返信）**
+
+![Modern Web クライアント：返信の下書き、下に日本語の参考訳。下書き保存（差出人または全員に返信）](docs/screenshots/modern-reply-ja.png)
+
 ### 管理コンソール
 
 **設定：AI サーバー、サーバーの一覧からモデルを選択、思考モード**
