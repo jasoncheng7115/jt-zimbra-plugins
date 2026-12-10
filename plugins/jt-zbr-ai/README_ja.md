@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.3
+# jt-zbr-ai v1.0.4
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -170,7 +170,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.3/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.4/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、zimlet
@@ -328,6 +328,12 @@ zimlet（すべての COS から）、管理コンソールの設定ページ、
   送れません）が必要です。
 - 設定を変更できるのは管理コンソールの**グローバル管理者**だけで、管理用ポートからのみ使えます。ユーザーが設定を
   受け取ることはありません。
+- **署名付きの設定**（1.0.4 以降）。設定は LDAP に管理 zimlet の設定として保存され、Zimbra の ConfigureZimletRequest は
+  すべての委任管理者に設定ページを通さずにこの設定の置き換えを許します。そのため 1.0.3 までは、委任管理者が設定を変更できました
+  （例：機能を別の AI サーバーに向ける）。アップグレードをおすすめします。拡張機能は保存時に署名し（HMAC-SHA256、鍵は
+  `zimbraAuthTokenKey` から導出。Zimbra は委任管理者にこの値を空で返します）、署名が正しく、使用中のリビジョンより古くない設定だけを
+  使います。それ以外は使いません：最後に正しかった設定を使い続け、異常な利用として記録し（`settings_rejected`、高）、設定ページに
+  警告を表示します。
 - どの COS がどの機能を使えるかは管理者が決めます。既定では社内の AI サーバーだけを使い、外部（クラウド）サーバーは
   明示的な許可と `https` が必要です。外部サーバーに送るときは、リンクのクエリ部分（ログインやパスワード再設定の
   ワンタイムトークンが入る部分）を削除します。

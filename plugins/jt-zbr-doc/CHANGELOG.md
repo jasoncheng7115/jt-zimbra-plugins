@@ -2,6 +2,38 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.2
+
+Security update: upgrading every mailbox server is recommended.
+
+- **Delegated administrators could change the settings** (fixed). The settings are stored in LDAP as the configuration
+  of the admin zimlet jt_zbr_doc_admin. Zimbra's ConfigureZimletRequest writes that configuration for any delegated
+  administrator, even a domain administrator without any granted rights, past the settings page (global administrators
+  only). In 0.9.1 and earlier a delegated administrator could therefore add their own document server or change an
+  existing one and its allowed addresses (WOPI access tokens and the file contents would go to that server), turn off
+  view-only, or change the other settings. Confirmed on a Zimbra 10.1 test server.
+  - The settings are now signed (HMAC-SHA256, key derived from zimbraAuthTokenKey like the access token keys; Zimbra
+    returns that value empty to delegated administrators). A mailbox server uses stored settings only with a valid
+    signature, not an older revision than the one it uses and, at that revision, with the same content; stored settings that cannot be read are treated the same way; otherwise nothing of them is used (not even to turn
+    something off), the last good settings stay in use, a high-severity event is recorded (Unusual use and the system
+    log, settings_rejected), and the settings page shows a warning. Saving the settings page replaces the stored
+    settings with signed ones.
+  - Every mailbox server now keeps a local copy of the last good settings (/opt/zimbra/conf/jt-zbr-doc/settings.json),
+    not only the server where they were saved.
+  - Upgrade: settings saved by 0.9.1 or earlier carry no signature. On the upgrade from 0.9.1 or earlier the installer
+    signs them only when they are the same as the server's local copy (written by the extension itself). Otherwise it
+    does not sign them: it prints them as the extension reads them, with a fingerprint, and the servers keep their last
+    good settings (the defaults on a server without any). Check that every document server (with its allowed addresses) is yours, then sign them with
+    `jt-zbr-doc-config upgrade-signature --accept <fingerprint>`, or save the settings page. Upgrade every mailbox server:
+    settings saved on a server that still runs 0.9.1 are unsigned, and upgraded servers do not use them until the
+    settings page is saved on an upgraded server.
+  - When zimbraAuthTokenKey is replaced, the servers keep their last good settings and report the stored ones as not
+    signed; save the settings page once (access tokens become invalid in that case anyway).
+- `jt-zbr-doc-config upgrade-signature --accept <fingerprint>`: signs the stored settings after a review (the installer prints the
+  fingerprint; it changes when the settings change). The installer runs `upgrade-signature --from <previous version>`;
+  the other commands sign what they save.
+- The server extension changes in this release: mailboxd restarts once.
+
 ## 0.9.1
 
 - **Convert, then edit**: when no document server in the settings can edit a file type (for example .doc, .xls and .ppt

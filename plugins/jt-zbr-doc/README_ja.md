@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.1
+# jt-zbr-doc v0.9.2
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -153,7 +153,7 @@ Modern Web クライアントのスクリーンショットは後日追加しま
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.1/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.2/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、
@@ -509,6 +509,13 @@ WOPI リクエストは毎回、次の順に確認します：トークンの署
 
 - 設定を変更できるのは**グローバル管理者**だけで、管理ポートからのみ、CSRF トークンと専用ヘッダーが必要です。委任管理者は拒否します。
   変更はすべてシステムログ（`event=admin`）に記録します。
+- **署名付きの設定**（0.9.2 以降）。設定は LDAP に管理 zimlet の設定として保存され、Zimbra の ConfigureZimletRequest は
+  すべての委任管理者に設定ページを通さずにこの設定の置き換えを許します。そのため 0.9.1 までは、委任管理者が設定を変更できました
+  （例：自分の文書サーバーを追加する。アクセストークンとファイルの内容がそこに送られます。または許可アドレスを広げる）。
+  アップグレードをおすすめします。拡張機能は保存時に署名し（HMAC-SHA256、鍵はトークンの鍵と同じく `zimbraAuthTokenKey` から導出）、
+  署名が正しく、使用中のリビジョンより古くない設定だけを使います。それ以外は使いません（何かをオフにすることにも使いません）：
+  最後に正しかった設定を使い続け（すべてのメールボックスサーバーがローカルコピーを保持）、異常な利用として記録し
+  （`settings_rejected`、高）、設定ページに警告を表示します。
 - コマンドラインツールは root でのみ実行でき、設定の処理は zimbra ユーザーとして動きます。ユーザーが受け取るのは Web クライアントに
   必要なファイルの種類とオプションだけで、設定そのものは受け取りません。
 

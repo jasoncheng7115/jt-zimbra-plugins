@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.1
+# jt-zbr-doc v0.9.2
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -139,7 +139,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.1/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.2/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁、命令列工具與 zimlet (Modern 只裝在
@@ -455,6 +455,11 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 
 - 只有**全域管理員**能變更設定，而且只能從管理連接埠，並需要 CSRF token 與專用標頭；委派管理員一律拒絕。
   每次變更都寫入系統記錄 (`event=admin`)。
+- **設定加上簽章** (0.9.2 起)。設定存在 LDAP，是管理 zimlet 的設定，而 Zimbra 的 ConfigureZimletRequest 允許任何委派管理員不經過
+  設定頁就取代這份設定。因此到 0.9.1 為止，委派管理員可以變更設定，例如加入自己的文件伺服器 (存取權杖與檔案內容會送到那裡) 或放寬
+  它允許的位址；建議升級。擴充套件現在儲存時加上簽章 (HMAC-SHA256，金鑰和權杖金鑰一樣由 `zimbraAuthTokenKey` 衍生)，只使用簽章
+  正確、而且不比目前版本舊的設定。其他的設定不使用，也不會據此關閉功能：繼續使用上一份正確的設定 (每台信箱伺服器都保留本機副本)，
+  記錄為異常使用 (`settings_rejected`，高)，設定頁也會顯示警告。
 - 命令列工具只能以 root 執行；設定程式以 zimbra 使用者執行。使用者拿不到設定內容，只拿得到網頁版需要的檔案類型與選項。
 
 ### 記錄與異常使用

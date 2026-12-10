@@ -174,6 +174,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             self.version = typeof r.version === "string" ? r.version : "";
             self.disc = r.status || r.discovery || r.servers || null;
             self.unreadable = typeof r.settingsUnreadableSince === "number" ? r.settingsUnreadableSince : 0;
+            self.rejectedRev = typeof r.settingsRejected === "string" ? String(r.settingsRejectedRev) : "";
+            self.rejectedCode = r.settingsRejectedCode === "old" || r.settingsRejectedCode === "malformed" ? r.settingsRejectedCode : "sig";
             self.render();
         });
     };
@@ -193,6 +195,9 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         ]));
         if (this.unreadable > 0) {   // this mailbox server cannot read the stored settings (see docs: ROUTING.md 3)
             this.root.appendChild(el("div", { cls: "jtdoc-status jtdoc-err", text: tf("settings_unreadable", [stamp(this.unreadable)]) }));
+        }
+        if (this.rejectedRev) {   // LDAP holds settings jt-zbr-doc did not sign (ConfigureZimletRequest): not used
+            this.root.appendChild(el("div", { cls: "jtdoc-status jtdoc-err", text: tf("settings_rejected_" + this.rejectedCode, [this.rejectedRev]) }));
         }
 
         // --- tabs: settings / recent sessions / unusual use

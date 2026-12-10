@@ -93,6 +93,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             if (st !== 200) { self.fatal(r.error); return; }
             self.data = r.settings;
             self.version = r.version;
+            self.rejectedRev = r.rejected ? (typeof r.rejectedRev === "number" ? String(r.rejectedRev) : "") : null;
+            self.rejectedCode = r.rejectedCode === "old" || r.rejectedCode === "malformed" ? r.rejectedCode : "sig";
             self.render();
         });
     };
@@ -112,6 +114,9 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             el("p", { cls: "jtai-intro", text: t("intro") })
         ]);
         this.root.appendChild(head);
+        if (this.rejectedRev !== null && this.rejectedRev !== undefined) {   // LDAP holds settings jt-zbr-ai did not sign
+            this.root.appendChild(el("div", { cls: "jtai-warn", text: t("settings_rejected_" + this.rejectedCode).replace("{0}", this.rejectedRev) }));
+        }
 
         // --- tabs: settings / running requests / statistics
         var pane = el("div", { cls: "jtai-pane" });
@@ -844,6 +849,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             if (st === 200) {
                 self.data = r.settings;
                 self.version = r.version;
+                self.rejectedRev = r.rejected ? (typeof r.rejectedRev === "number" ? String(r.rejectedRev) : "") : null;
+                self.rejectedCode = r.rejectedCode === "old" || r.rejectedCode === "malformed" ? r.rejectedCode : "sig";
                 var models = self.models;
                 self.render();
                 self.models = models;

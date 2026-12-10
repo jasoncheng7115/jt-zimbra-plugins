@@ -22,6 +22,9 @@ import org.json.JSONObject;
  *   set KEY=VALUE [KEY=VALUE ...] change values, all at once (nothing is saved if one is invalid)
  *   unset servers.ID              remove an AI server
  *   import FILE                   replace all settings with a JSON file in the form "show" prints
+ *   upgrade-signature --from V     (run by the installer) sign settings stored before 1.0.4, see upgradeSignature;
+ *                                  --from none only shows stored settings that are not signed, for a review
+ *   upgrade-signature --accept FP  sign the settings shown for review (FP: printed with them)
  */
 public final class Cli {
 
@@ -50,7 +53,7 @@ public final class Cli {
             rc = run(args);
         } catch (Usage u) {
             System.err.println("jt-zbr-ai-config: " + u.getMessage());
-            System.err.println("usage: jt-zbr-ai-config show | set KEY=VALUE ... | unset servers.ID | import FILE");
+            System.err.println("usage: jt-zbr-ai-config show | set KEY=VALUE ... | unset servers.ID | import FILE | upgrade-signature --accept FINGERPRINT");
             rc = 2;
         } catch (IllegalArgumentException e) {
             System.err.println("jt-zbr-ai-config: invalid value: " + e.getMessage() + " (nothing was changed)");
@@ -67,7 +70,14 @@ public final class Cli {
             throw new Usage("no command");
         }
         com.zimbra.common.util.CliUtil.toolSetup("WARN");
+        if ("upgrade-signature".equals(args[0])) {
+            return upgradeSignature(args);
+        }
         Settings old = Settings.loadStrict();   // refuses to work on defaults when the stored settings cannot be read
+        if (old.rejected != null) {
+            System.err.println("jt-zbr-ai-config: the settings stored in LDAP (rev " + old.storedRev + ") are not used: " + old.rejected
+                + ". Shown and changed below: the last good settings of this server; a change replaces the stored ones.");
+        }
         JSONObject view = editable(old);
         switch (args[0]) {
             case "show":
@@ -122,7 +132,7 @@ public final class Cli {
         }
         Settings next = Settings.merge(old, view);
         String what = Settings.describe(old, next);
-        if (what.equals("no change")) {
+        if (what.equals("no change") && old.rejected == null) {
             System.out.println("no change");
             return 0;
         }
@@ -261,6 +271,125 @@ public final class Cli {
             }
         }
         return -1;
+    }
+
+    /** the first version that signs its settings */
+    static final int[] FIRST_SIGNING = { 1, 0, 4 };
+
+    /** true when v ("x.y.z" with an optional "-suffix") is a version before 1.0.4; false for anything else ("none") */
+    static boolean beforeSigning(String v) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d{1,4})\\.(\\d{1,4})\\.(\\d{1,4})(-[a-z0-9]{1,20})?$").matcher(v == null ? "" : v);
+        if (!m.matches()) {
+            return false;
+        }
+        for (int i = 0; i < 3; i++) {
+            int x = Integer.parseInt(m.group(i + 1));
+            if (x != FIRST_SIGNING[i]) {
+                return x < FIRST_SIGNING[i];
+            }
+        }
+        return false;
+    }
+
+    /** the line that carries the reviewed settings to the root wrapper, which keeps them root only for --accept */
+    static final String SNAPSHOT = "#SNAPSHOT ";
+
+    /**
+     * Installer upgrade step and its manual form (root, through the jt-zbr-ai-config wrapper):
+     *   upgrade-signature --from VERSION      VERSION: the version installed before this run, or "none" (only show)
+     *   upgrade-signature --accept FP -       the wrapper passes the reviewed settings on standard input
+     * Settings stored before 1.0.4 carry no signature, and since 1.0.4 the extension uses only signed ones (Zimbra lets
+     * any delegated administrator replace them with ConfigureZimletRequest). The installer signs them only when they are
+     * the same as this server's local copy (written by the extension itself) and the version installed before was older
+     * than 1.0.4: once, on the upgrade to the first signing version. Anything else is not signed automatically: the
+     * settings are printed as the extension reads them (normalized: unknown keys dropped) with their full SHA-256
+     * fingerprint, and the wrapper keeps exactly that normalized copy root only. --accept signs that kept copy, and only
+     * when the fingerprint is the one of the copy and LDAP still holds the same settings: what is signed is what was
+     * shown, nothing else.
+     */
+    static int upgradeSignature(String[] args) throws Exception {
+        if (args.length == 4 && "--accept".equals(args[1]) && "-".equals(args[3])) {
+            return acceptReviewed(args[2]);
+        }
+        if (args.length != 3 || !"--from".equals(args[1])) {
+            throw new Usage("upgrade-signature --from VERSION (or --from none to see the stored settings) | --accept FINGERPRINT");
+        }
+        String from = args[2];
+        JSONObject stored = Settings.storedRaw();
+        Settings.Upgrade u = Settings.upgradeDecision(stored, Settings.readBackup());
+        switch (u) {
+            case NONE:
+            case SIGNED:
+                return 0;
+            case INVALID:
+                System.out.println("WARNING: the stored settings are not valid and are not used: open the settings page and save");
+                return 0;
+            case SIGN_MATCHES_LOCAL:
+                if (beforeSigning(from)) {
+                    Settings.signStored(stored);
+                    System.out.println("signed the stored settings (rev " + stored.optInt("rev", 0) + ": the same as this server's local copy, "
+                        + "upgrade from " + from + ")");
+                    syslog("upgrade-signature: stored settings rev " + stored.optInt("rev", 0) + " signed on the upgrade from " + from
+                        + " (same as the local copy)");
+                    return 0;
+                }
+                break;
+            default:
+                break;
+        }
+        JSONObject shown = Settings.normalizedStored(stored);
+        System.out.println("WARNING: the stored settings (rev " + stored.optInt("rev", 0) + ") are " + (u == Settings.Upgrade.BAD_SIGNATURE
+            ? "signed with a signature that does not match" : "not signed") + (u == Settings.Upgrade.SIGN_MATCHES_LOCAL
+            ? "" : " and differ from this server's local copy") + ". They are not used: this server keeps its last good settings "
+            + "(the defaults when it has none). Before 1.0.4 a delegated administrator could change them, so they are not signed "
+            + "automatically. As jt-zbr-ai reads them:\n" + Settings.reviewText(stored)
+            + "\nIf every AI server above is yours: jt-zbr-ai-config upgrade-signature --accept " + SettingsSig.fingerprint(shown)
+            + "\nOtherwise save the settings page (it shows this server's last good settings); that replaces them.");
+        System.out.println(SNAPSHOT + shown.toString());
+        syslog("upgrade-signature: stored settings rev " + stored.optInt("rev", 0) + " not signed (" + u + "); review needed");
+        return 0;
+    }
+
+    /** --accept: sign the reviewed copy (standard input), only for its fingerprint and only while LDAP holds the same. */
+    static int acceptReviewed(String fp) throws Exception {
+        String again = "; run jt-zbr-ai-config upgrade-signature --from none to see the stored settings again";
+        byte[] in = System.in.readNBytes(1_048_577);
+        JSONObject shown;
+        try {
+            shown = Settings.normalizedStored(new JSONObject(new String(in, StandardCharsets.UTF_8).trim()));
+        } catch (Exception e) {
+            System.out.println("not signed: no reviewed settings" + again);
+            return 1;
+        }
+        String want = SettingsSig.fingerprint(shown);
+        if (!want.equals(fp.trim().toLowerCase(Locale.ROOT))) {
+            System.out.println("not signed: that is not the fingerprint of the settings shown last (or it was mistyped)" + again);
+            return 1;
+        }
+        JSONObject stored = Settings.storedRaw();
+        JSONObject now = null;
+        try {
+            now = stored == null ? null : Settings.normalizedStored(stored);
+        } catch (IllegalArgumentException e) {
+            // not valid any more: not the reviewed settings
+        }
+        if (now == null || !SettingsSig.canonical(now).equals(SettingsSig.canonical(shown))) {
+            System.out.println("not signed: the stored settings are no longer the ones shown" + again);
+            return 1;
+        }
+        if (SettingsSig.check(stored) == SettingsSig.State.OK) {
+            System.out.println("nothing to sign: the stored settings are signed already");
+            return 0;
+        }
+        Settings.signStored(shown);
+        System.out.println("signed the stored settings (rev " + shown.optInt("rev", 0) + ") after review");
+        syslog("upgrade-signature: stored settings rev " + shown.optInt("rev", 0) + " signed after review (fingerprint " + want + ") by " + by());
+        return 0;
+    }
+
+    private static String by() {
+        String by = System.getenv("JT_ZBR_AI_BY");
+        return by == null || !by.matches("[A-Za-z0-9._-]{1,32}") ? "root" : by;
     }
 
     private static void syslog(String line) {

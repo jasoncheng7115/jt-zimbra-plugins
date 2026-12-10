@@ -34,6 +34,11 @@ import com.zimbra.cs.account.Zimlet;
  * every mailbox server shares one copy. Users never receive them: the admin zimlet is not in any
  * user COS. API keys are stored encrypted ({@link SecretBox}) and never leave the server.
  *
+ * Signed ({@link SettingsSig}, field "sig"): Zimbra lets any delegated administrator replace the admin zimlet's config
+ * through ConfigureZimletRequest, so stored settings are used only with this extension's signature and never when
+ * they are an older revision than the ones used here; otherwise the last good settings stay in use (in memory, else
+ * the local copy {@link #BACKUP}, which every server now keeps) and a HIGH anomaly is recorded.
+ *
  * <pre>
  * { "servers":  [ {"id","name","type":"openai","url":".../v1","keyEnc"} ],
  *   "allowExternal": false,
@@ -57,6 +62,9 @@ final class Settings {
     private static volatile long cachedAt;
 
     final JSONObject json;
+    /** loadStrict(): why the settings stored in LDAP were not used (null: they were), and their revision */
+    String rejected;
+    int storedRev = -1;
 
     private Settings(JSONObject json) {
         this.json = json;
@@ -161,30 +169,311 @@ final class Settings {
                 return cached;
             }
             JSONObject stored = null;
+            String malformed = null;
+            boolean readOk = false;
             try {
                 Provisioning prov = Provisioning.getInstance();
                 Zimlet z = prov.getZimlet(ADMIN_ZIMLET);
                 if (z != null) {
                     prov.reload(z);   // other mailbox servers may have saved meanwhile
-                    stored = parseConfig(z.getAttr(Provisioning.A_zimbraZimletHandlerConfig, null));
-                    if (stored == null) {
+                    String raw = z.getAttr(Provisioning.A_zimbraZimletHandlerConfig, null);
+                    readOk = true;
+                    try {
+                        stored = parseConfig(raw);
+                    } catch (Exception e) {
+                        malformed = raw;   // not even readable: rejected like unsigned settings
+                    }
+                    if (stored == null && malformed == null) {
                         stored = restoreBackup(prov, z);
                     }
                 }
             } catch (Exception e) {
                 com.zimbra.common.util.ZimbraLog.extensions.warn("%s: cannot read settings: %s", JtZbrAiExtension.NAME, e.getMessage());
             }
-            Settings fresh;
-            try {
-                fresh = new Settings(normalize(stored == null ? new JSONObject() : stored, null, false));
-            } catch (IllegalArgumentException e) {
-                com.zimbra.common.util.ZimbraLog.extensions.warn("%s: stored settings invalid (%s), using defaults", JtZbrAiExtension.NAME, e.getMessage());
+            if (malformed != null) {
+                s = acceptMalformed(malformed);
+            } else if (!readOk) {
+                s = keepLastGood();   // LDAP or the admin zimlet not there (redeploy): the last good settings
+            } else {
+                s = accept(stored);
+            }
+            if (stored != null && s == good && !s.json.toString().equals(lastBackup)) {
+                writeBackup(s.json.toString());   // every server keeps the last good settings read from LDAP
+            }
+        }
+        String[] an = takePendingAnomaly();
+        if (an != null) {
+            Anomalies.record(an[0], Anomalies.HIGH, "", "", an[1], 1);
+        }
+        return s;
+    }
+
+    /** the last settings read from LDAP with a valid signature (or saved here) */
+    private static volatile Settings good;
+    /** what writeBackup wrote last */
+    private static volatile String lastBackup;
+    /** a HIGH anomaly to record outside the Settings lock: {kind, detail} */
+    private static String[] pendingAnomaly;
+    private static String lastRejected = "";
+
+    static final String MALFORMED = "the stored settings cannot be read (malformed)";
+
+    /**
+     * The settings to use for what was read from LDAP. Signed, not older than the last good revision and, at the
+     * same revision, with the same content: used (and they become the last good). Anything else is not used at all:
+     * the last good settings stay (in memory, else the local copy, else the defaults), and a HIGH anomaly is noted once.
+     * Nothing stored (null): the defaults on a new installation; when there are last good settings (an emptied config
+     * that could not be restored from the local copy) those stay.
+     */
+    static synchronized Settings accept(JSONObject stored) {
+        Settings fresh = null;
+        if (stored == null) {
+            Settings g = lastGood();
+            if (g != null) {
+                com.zimbra.common.util.ZimbraLog.extensions.warn("%s: the stored settings are empty and were not restored; the last good "
+                    + "settings stay in use", JtZbrAiExtension.NAME);
+                fresh = g;
+            } else {
                 fresh = new Settings(normalize(new JSONObject(), null, false));
             }
-            cached = fresh;
-            cachedAt = System.currentTimeMillis();
-            return fresh;
+        } else {
+            String why;
+            try {
+                why = rejection(stored);
+            } catch (Exception e) {
+                why = "the signature cannot be checked (" + e.getClass().getSimpleName() + ")";
+            }
+            if (why == null) {
+                try {
+                    fresh = new Settings(normalize(stored, null, false));
+                    good = fresh;
+                } catch (IllegalArgumentException e) {
+                    com.zimbra.common.util.ZimbraLog.extensions.warn("%s: stored settings invalid (%s), using the last good ones",
+                        JtZbrAiExtension.NAME, e.getMessage());
+                }
+            } else {
+                noteRejected(stored.optInt("rev", 0) + "|" + SettingsSig.canonical(stored).hashCode(), "rev " + stored.optInt("rev", 0), why);
+            }
         }
+        if (fresh == null) {
+            fresh = fallback();
+        }
+        cached = fresh;
+        cachedAt = System.currentTimeMillis();
+        return fresh;
+    }
+
+    /** Stored settings that cannot even be parsed: not used, like unsigned ones (the last good settings stay). */
+    static synchronized Settings acceptMalformed(String raw) {
+        noteRejected("malformed|" + String.valueOf(raw).hashCode(), "(unreadable)", MALFORMED);
+        Settings out = fallback();
+        cached = out;
+        cachedAt = System.currentTimeMillis();
+        return out;
+    }
+
+    private static synchronized Settings keepLastGood() {
+        Settings out = fallback();
+        cached = out;
+        cachedAt = System.currentTimeMillis() - CACHE_MS + 10_000;   // try again in 10 seconds
+        return out;
+    }
+
+    /**
+     * Why stored settings must not be used, or null when they may: they need this extension's signature, must not be
+     * older than the last good revision (a signed copy written back later) and, at the same revision, must have the
+     * same content. Throws when the key cannot be read. A server without any last good settings (new, or its local
+     * copy deleted) has nothing to compare with and takes any signed settings.
+     */
+    static String rejection(JSONObject stored) throws Exception {
+        SettingsSig.State st = SettingsSig.check(stored);
+        if (st != SettingsSig.State.OK) {
+            return SettingsSig.reason(st);
+        }
+        Settings g = lastGood();
+        int rev = stored.optInt("rev", 0);
+        if (g != null && g.rev() > 0) {
+            if (rev < g.rev()) {
+                return OLDER + " (" + g.rev() + ")";
+            }
+            if (rev == g.rev()) {
+                try {
+                    if (!SettingsSig.canonical(normalize(stored, null, false)).equals(SettingsSig.canonical(g.json))) {
+                        return SAME_REV + " (" + rev + ")";
+                    }
+                } catch (IllegalArgumentException e) {
+                    // not valid: the caller does not use them either
+                }
+            }
+        }
+        return null;
+    }
+
+    static final String OLDER = "older revision than the one used here";
+    static final String SAME_REV = "same revision as the one used here but other content";
+
+    /** For the settings page: "sig" (not signed, wrong signature), "old" (older or replaced revision), "malformed". */
+    static String rejectedCode(String why) {
+        if (why == null) {
+            return null;
+        }
+        if (why.startsWith(OLDER) || why.startsWith(SAME_REV)) {
+            return "old";
+        }
+        return why.startsWith(MALFORMED) || why.startsWith(INVALID) ? "malformed" : "sig";
+    }
+
+    static final String INVALID = "the stored settings do not validate";
+
+    /** the revision of the last good settings (0: none) */
+    private static int floorRev() {
+        Settings g = lastGood();
+        return g == null ? 0 : Math.max(0, g.rev());
+    }
+
+    /** the last good settings: in memory, else the local copy; null when there are none */
+    private static synchronized Settings lastGood() {
+        Settings g = good;
+        if (g != null) {
+            return g;
+        }
+        JSONObject local = readBackup();
+        if (local != null) {
+            try {
+                local.remove(SettingsSig.FIELD);
+                return good = new Settings(normalize(local, null, false));
+            } catch (IllegalArgumentException e) {
+                // not valid any more
+            }
+        }
+        return null;
+    }
+
+    /** the last good settings, else the defaults (no AI server, every feature off) */
+    private static Settings fallback() {
+        Settings g = lastGood();
+        return g != null ? g : new Settings(normalize(new JSONObject(), null, false));
+    }
+
+    private static void noteRejected(String key, String what, String why) {
+        if (key.equals(lastRejected)) {
+            return;
+        }
+        lastRejected = key;
+        com.zimbra.common.util.ZimbraLog.extensions.warn("%s: stored settings %s not used: %s", JtZbrAiExtension.NAME, what, why);
+        pendingAnomaly = new String[] { "settings_rejected", "stored settings " + what + " not used: " + why
+            + ". They were not saved by jt-zbr-ai (for example written with ConfigureZimletRequest by a delegated administrator); "
+            + "the last good settings stay in use. Check them and save the settings page again." };
+    }
+
+    /** The anomaly accept() noted, once; recorded by the caller outside the Settings lock. */
+    static synchronized String[] takePendingAnomaly() {
+        String[] a = pendingAnomaly;
+        pendingAnomaly = null;
+        return a;
+    }
+
+    /** For tests. */
+    static synchronized void resetForTests() {
+        cached = null;
+        cachedAt = 0;
+        good = null;
+        pendingAnomaly = null;
+        lastRejected = "";
+        lastBackup = null;
+    }
+
+    // ---------------------------------------------------------------- upgrade from unsigned settings (before 1.0.4)
+
+    /** What the installer's upgrade step does with the settings stored in LDAP. */
+    enum Upgrade {
+        /** nothing stored */
+        NONE,
+        /** signed already: nothing to do */
+        SIGNED,
+        /** unsigned, the same as this server's local copy (saved here by the settings page or command line): sign */
+        SIGN_MATCHES_LOCAL,
+        /** unsigned, no local copy or a different one (saved on another server, or written by someone else): sign
+         *  and list the AI server addresses for the administrator to check */
+        SIGN_CHECK,
+        /** a signature that does not match: never signed again automatically (save in the settings page) */
+        BAD_SIGNATURE,
+        /** unsigned and not valid: left alone */
+        INVALID
+    }
+
+    static Upgrade upgradeDecision(JSONObject stored, JSONObject local) throws Exception {
+        if (stored == null) {
+            return Upgrade.NONE;
+        }
+        SettingsSig.State st = SettingsSig.check(stored);
+        if (st == SettingsSig.State.OK) {
+            return Upgrade.SIGNED;
+        }
+        if (st == SettingsSig.State.BAD) {
+            return Upgrade.BAD_SIGNATURE;
+        }
+        JSONObject a;
+        try {
+            a = normalize(stored, null, false);
+        } catch (IllegalArgumentException e) {
+            return Upgrade.INVALID;
+        }
+        if (local != null) {
+            try {
+                JSONObject l = new JSONObject(local.toString());
+                l.remove(SettingsSig.FIELD);
+                if (SettingsSig.canonical(a).equals(SettingsSig.canonical(normalize(l, null, false)))) {
+                    return Upgrade.SIGN_MATCHES_LOCAL;
+                }
+            } catch (IllegalArgumentException e) {
+                // the local copy is not valid: no match
+            }
+        }
+        return Upgrade.SIGN_CHECK;
+    }
+
+    /** The settings stored in LDAP as they are (no signature check), or null. */
+    static JSONObject storedRaw() throws Exception {
+        Provisioning prov = Provisioning.getInstance();
+        Zimlet z = prov.getZimlet(ADMIN_ZIMLET);
+        if (z == null) {
+            return null;
+        }
+        prov.reload(z);
+        return parseConfig(z.getAttr(Provisioning.A_zimbraZimletHandlerConfig, null));
+    }
+
+    /** The stored settings as the extension reads them (normalized, API keys only as "hasKey"), for a review. */
+    static String reviewText(JSONObject stored) throws Exception {
+        return new Settings(normalizedStored(stored)).adminView().toString(2);
+    }
+
+    /**
+     * The settings as the extension reads them: normalized, without the signature. Unknown keys are dropped, so they
+     * can be neither reviewed nor signed. Throws IllegalArgumentException when they are not valid.
+     */
+    static JSONObject normalizedStored(JSONObject stored) {
+        JSONObject j;
+        try {
+            j = new JSONObject(stored.toString());
+        } catch (JSONException e) {
+            throw new IllegalArgumentException("json");
+        }
+        j.remove(SettingsSig.FIELD);
+        return normalize(j, null, false);
+    }
+
+    /** Signs the normalized form of the given stored settings and writes it back (installer upgrade step). */
+    static void signStored(JSONObject stored) throws Exception {
+        Provisioning prov = Provisioning.getInstance();
+        Zimlet z = prov.getZimlet(ADMIN_ZIMLET);
+        if (z == null) {
+            throw new IllegalStateException("admin zimlet not deployed");
+        }
+        Map<String, Object> attrs = new HashMap<>();
+        attrs.put(Provisioning.A_zimbraZimletHandlerConfig, configXml(SettingsSig.sign(normalizedStored(stored))));
+        prov.modifyAttrs(z, attrs);
     }
 
     /** A save based on settings that someone else has changed meanwhile (console page or command line). */
@@ -201,8 +490,10 @@ final class Settings {
     }
 
     /**
-     * Reads the stored settings directly from LDAP, without the cache and without writing anything.
-     * Throws when they cannot be read or are invalid (a caller must not then overwrite them with defaults).
+     * Reads the stored settings directly from LDAP, without the cache and without writing anything. Stored settings
+     * that are not used (not signed, an older or replaced revision, unreadable, not valid) give a copy of the last good
+     * settings with {@link #rejected} set, so the settings page and the command line can save over them. Throws when
+     * LDAP cannot be read.
      */
     static Settings loadStrict() throws Exception {
         Provisioning prov = Provisioning.getInstance();
@@ -211,18 +502,37 @@ final class Settings {
             throw new IllegalStateException("the settings page (zimlet " + ADMIN_ZIMLET + ") is not deployed");
         }
         prov.reload(z);
-        JSONObject stored = parseConfig(z.getAttr(Provisioning.A_zimbraZimletHandlerConfig, null));
+        JSONObject stored;
+        try {
+            stored = parseConfig(z.getAttr(Provisioning.A_zimbraZimletHandlerConfig, null));
+        } catch (Exception e) {
+            return rejectedView(MALFORMED, -1);   // the settings page can save over it
+        }
         if (stored == null && Files.isRegularFile(BACKUP)) {   // not restored into LDAP yet: start from the copy
             if (Files.size(BACKUP) > 1_000_000) {
                 throw new IllegalStateException("settings copy too large: " + BACKUP);
             }
             stored = new JSONObject(new String(Files.readAllBytes(BACKUP), StandardCharsets.UTF_8));
+            stored.remove(SettingsSig.FIELD);
+        } else if (stored != null) {
+            String why = rejection(stored);
+            if (why != null) {   // not signed by jt-zbr-ai: show and change the last good settings instead
+                return rejectedView(why, stored.optInt("rev", 0));
+            }
         }
         try {
             return new Settings(normalize(stored == null ? new JSONObject() : stored, null, false));
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("stored settings are invalid (" + e.getMessage() + "); fix them in the Administration Console");
+            return rejectedView(INVALID + " (" + e.getMessage() + ")", stored == null ? -1 : stored.optInt("rev", 0));
         }
+    }
+
+    /** A copy of the last good settings (or the defaults) marked with why the stored ones are not used. */
+    private static Settings rejectedView(String why, int storedRev) throws JSONException {
+        Settings out = new Settings(new JSONObject(fallback().json.toString()));
+        out.rejected = why;
+        out.storedRev = storedRev;
+        return out;
     }
 
     /**
@@ -234,7 +544,9 @@ final class Settings {
         if (expectedRev >= 0 && current.rev() != expectedRev) {
             throw new Stale();
         }
-        s.json.put("rev", current.rev() + 1);
+        // above the revision used here and above what LDAP holds now (also rejected settings): never "older"
+        int base = Math.max(current.rev(), current.storedRev >= 0 && current.storedRev < 1_000_000_000 ? current.storedRev : 0);
+        s.json.put("rev", Math.max(base, floorRev()) + 1);
         save(s);
     }
 
@@ -244,14 +556,18 @@ final class Settings {
         if (z == null) {
             throw new IllegalStateException("admin zimlet not deployed");
         }
-        String xml = "<zimletConfig name=\"" + ADMIN_ZIMLET + "\" version=\"1\"><global><property name=\"settings\">"
-            + xmlEscape(s.json.toString()) + "</property></global></zimletConfig>";
         Map<String, Object> attrs = new HashMap<>();
-        attrs.put(Provisioning.A_zimbraZimletHandlerConfig, xml);
+        attrs.put(Provisioning.A_zimbraZimletHandlerConfig, configXml(SettingsSig.sign(new JSONObject(s.json.toString()))));
         prov.modifyAttrs(z, attrs);
+        good = s;
         cached = s;
         cachedAt = System.currentTimeMillis();
         writeBackup(s.json.toString());
+    }
+
+    static String configXml(JSONObject signed) {
+        return "<zimletConfig name=\"" + ADMIN_ZIMLET + "\" version=\"1\"><global><property name=\"settings\">"
+            + xmlEscape(signed.toString()) + "</property></global></zimletConfig>";
     }
 
     /** Which parts changed, for the audit log. Key material is reported only as "key changed". */
@@ -302,8 +618,21 @@ final class Settings {
                 PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
             Files.write(tmp, json.getBytes(StandardCharsets.UTF_8));
             Files.move(tmp, BACKUP, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            lastBackup = json;
         } catch (Exception e) {
             com.zimbra.common.util.ZimbraLog.extensions.warn("%s: cannot write settings backup: %s", JtZbrAiExtension.NAME, e.toString());
+        }
+    }
+
+    /** The local copy (written only by this extension as zimbra, mode 0600), or null. */
+    static JSONObject readBackup() {
+        try {
+            if (!Files.isRegularFile(BACKUP) || Files.size(BACKUP) > 1_000_000) {
+                return null;
+            }
+            return new JSONObject(new String(Files.readAllBytes(BACKUP), StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -313,11 +642,11 @@ final class Settings {
                 return null;
             }
             JSONObject j = new JSONObject(new String(Files.readAllBytes(BACKUP), StandardCharsets.UTF_8));
-            normalize(j, null, false);   // must still be valid
-            String xml = "<zimletConfig name=\"" + ADMIN_ZIMLET + "\" version=\"1\"><global><property name=\"settings\">"
-                + xmlEscape(j.toString()) + "</property></global></zimletConfig>";
+            j.remove(SettingsSig.FIELD);
+            j = normalize(j, null, false);   // must still be valid; only what the extension reads is signed
+            SettingsSig.sign(j);             // the local copy is trusted (written by this extension only)
             Map<String, Object> attrs = new HashMap<>();
-            attrs.put(Provisioning.A_zimbraZimletHandlerConfig, xml);
+            attrs.put(Provisioning.A_zimbraZimletHandlerConfig, configXml(j));
             prov.modifyAttrs(z, attrs);
             com.zimbra.common.util.ZimbraLog.extensions.info("%s: settings restored from %s", JtZbrAiExtension.NAME, BACKUP);
             return j;

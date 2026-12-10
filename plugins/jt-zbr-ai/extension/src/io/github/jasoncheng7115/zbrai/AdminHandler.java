@@ -119,7 +119,14 @@ public class AdminHandler extends ExtensionHttpHandler {
     }
 
     private static JSONObject view(Settings s) throws org.json.JSONException {
-        return new JSONObject().put("settings", s.adminView()).put("version", JtZbrAiExtension.version());
+        JSONObject o = new JSONObject().put("settings", s.adminView()).put("version", JtZbrAiExtension.version());
+        if (s.rejected != null) {   // LDAP holds settings jt-zbr-ai did not sign: shown are the last good ones
+            o.put("rejected", s.rejected).put("rejectedCode", Settings.rejectedCode(s.rejected));
+            if (s.storedRev >= 0) {   // unreadable settings have no revision
+                o.put("rejectedRev", s.storedRev);
+            }
+        }
+        return o;
     }
 
     private void save(String admin, JSONObject body, HttpServletResponse resp) throws Exception {

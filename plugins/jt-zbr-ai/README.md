@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.3
+# jt-zbr-ai v1.0.4
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -179,7 +179,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.3/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.4/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration
@@ -356,6 +356,13 @@ later install.
   send it).
 - Settings can be changed only by **global administrators** in the Administration Console, and only on the admin port;
   users never receive the settings.
+- **Signed settings** (since 1.0.4). The settings are stored in LDAP as the configuration of the admin zimlet, and
+  Zimbra's ConfigureZimletRequest lets any delegated administrator replace that configuration past the settings page.
+  Up to 1.0.3 a delegated administrator could therefore change the settings, for example point the features at another
+  AI server; upgrading is recommended. The extension now signs what it saves (HMAC-SHA256, key derived from
+  `zimbraAuthTokenKey`, which Zimbra returns empty to delegated administrators) and uses stored settings only with a
+  valid signature and not older than the revision in use. Anything else is not used: the last good settings stay, the
+  event is recorded as unusual use (`settings_rejected`, high) and the settings page shows a warning.
 - The administrator decides which COS may use which feature. By default only the company's own AI servers are used;
   external (cloud) servers must be allowed explicitly and must use `https`. For external servers the query part of
   links (where one-time login and password-reset tokens live) is removed.

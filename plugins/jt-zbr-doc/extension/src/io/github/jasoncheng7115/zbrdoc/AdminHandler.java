@@ -110,6 +110,9 @@ public class AdminHandler extends ExtensionHttpHandler {
         long failing = Settings.failingSince();
         JSONObject o = new JSONObject().put("settings", s.adminView()).put("version", JtZbrDocExtension.version())
             .put("settingsUnreadableSince", failing > 0 ? (Object) failing : JSONObject.NULL)
+            .put("settingsRejected", s.rejected != null ? (Object) s.rejected : JSONObject.NULL)   // what LDAP holds now
+            .put("settingsRejectedRev", s.storedRev)
+            .put("settingsRejectedCode", s.rejected != null ? (Object) Settings.rejectedCode(s.rejected) : JSONObject.NULL)
             .put("server", Provisioning.getInstance().getLocalServer().getName());
         if (withStatus) {
             JSONObject st = new JSONObject();

@@ -91,6 +91,7 @@ if [ "$UNINSTALL" = 1 ]; then
         say "Extension removed"
         restart_mailboxd "to unload the extension"
     fi
+    rm -rf /var/lib/jt-zbr-ai   # settings kept for a signature review, if any
     if [ "$PURGE" = 1 ]; then zm "rm -rf $CONF"; say "Settings backup deleted"
     elif [ -d "$CONF" ]; then say "Kept $CONF (settings come back on a later install; --purge deletes them)"; fi
     say "Done. Users no longer see the AI bar after reloading the web client."
@@ -148,6 +149,19 @@ for p in "$CONF" "$PENDING"; do [ -L "$p" ] && die "$p is a symbolic link - refu
 zm "mkdir -p $CONF && chmod 0700 $CONF" || die "could not create $CONF"
 if [ -f "$PENDING" ]; then NEED_RESTART=1; WHY="the previous installation was not restarted yet"; fi
 
+# --- the version installed before this run, read before anything is replaced: the settings signature step below
+# signs unsigned settings automatically only on the upgrade from a version that did not sign them
+jarver() {   # jarver <jar>: Implementation-Version of its manifest ("" when there is no jar)
+    [ -f "$1" ] || return 0
+    python3 -c 'import sys, zipfile
+m = zipfile.ZipFile(sys.argv[1]).read("META-INF/MANIFEST.MF").decode("utf-8", "replace")
+print(next((l.split(":", 1)[1].strip() for l in m.splitlines() if l.startswith("Implementation-Version:")), ""))' "$1" 2>/dev/null || true
+}
+PREV_VERSION=""
+[ -f "$CONF/installed-version" ] && PREV_VERSION=$(head -c 40 "$CONF/installed-version" | tr -cd '0-9a-z.-')
+[ -n "$PREV_VERSION" ] || PREV_VERSION=$(jarver "$EXT/jt-zbr-ai.jar" | tr -cd '0-9a-z.-')
+[ -n "$PREV_VERSION" ] || PREV_VERSION=none
+
 # --- extension (replaced only when its classes changed)
 [ -L "$EXT" ] && die "$EXT is a symbolic link - refusing to continue (check the server)"
 install -d -o root -g root -m 0755 "$EXT"   # root's, like Zimbra's own extensions
@@ -174,6 +188,12 @@ set -euo pipefail
 JAR=/opt/zimbra/lib/ext/jt-zbr-ai/jt-zbr-ai.jar
 [ -f "$JAR" ] || { echo "jt-zbr-ai-config: jt-zbr-ai is not installed on this server" >&2; exit 1; }
 IN=""; ARGS=(); NKEY=0
+REVIEW=/var/lib/jt-zbr-ai/upgrade-review.json   # settings shown by "upgrade-signature --from" for a review (root only)
+if [ "${1:-}" = upgrade-signature ] && [ "${2:-}" = --accept ]; then   # signs only those reviewed settings
+    [ $# = 3 ] || { echo "usage: jt-zbr-ai-config upgrade-signature --accept FINGERPRINT" >&2; exit 2; }
+    { [ -f "$REVIEW" ] && [ ! -L "$REVIEW" ]; } || { echo "jt-zbr-ai-config: no settings were shown for a review: run jt-zbr-ai-config upgrade-signature --from none" >&2; exit 2; }
+    IN=$(cat -- "$REVIEW"); set -- upgrade-signature --accept "$3" -
+fi
 if [ "${1:-}" = import ]; then
     [ $# = 2 ] || { echo "usage: jt-zbr-ai-config import FILE" >&2; exit 2; }
     { [ -f "$2" ] && [ ! -L "$2" ]; } || { echo "jt-zbr-ai-config: $2 is not a regular file" >&2; exit 2; }
@@ -201,7 +221,15 @@ rc=0
 printf '%s\n' "$IN" | /usr/bin/setsid -w /usr/sbin/runuser -u zimbra -- /usr/bin/env -i PATH=/usr/bin:/bin HOME=/opt/zimbra \
     LANG=C.UTF-8 EXT_JAR_PATH="$JAR" JT_ZBR_AI_BY="${SUDO_USER:-root}" \
     /opt/zimbra/bin/zmjava io.github.jasoncheng7115.zbrai.Cli "${ARGS[@]}" >"$OUT" 2>"$ERR" || rc=$?
-cat "$OUT"; cat "$ERR" >&2
+if [ "${1:-}" = upgrade-signature ]; then   # keep the reviewed settings for --accept, root only
+    if grep -q '^#SNAPSHOT ' "$OUT"; then
+        install -d -o root -g root -m 0700 "$(dirname "$REVIEW")"
+        (umask 077; grep -m1 '^#SNAPSHOT ' "$OUT" | cut -c11- > "$REVIEW.tmp") && mv -f "$REVIEW.tmp" "$REVIEW"
+    elif [ "${2:-}" = --from ] || [ "$rc" = 0 ]; then
+        rm -f "$REVIEW"
+    fi
+fi
+grep -v '^#SNAPSHOT ' "$OUT" || true; cat "$ERR" >&2
 exit "$rc"
 CLIEOF
 [ -L "$CLI" ] && rm -f "$CLI"
@@ -279,6 +307,21 @@ zm "zmprov fc zimlet" >/dev/null 2>&1 || true
 printf '%s\n' "$VERSION" | zm "umask 022; cat > $CONF/.installed-version.tmp && mv -f $CONF/.installed-version.tmp $CONF/installed-version" \
     || die "could not write $CONF/installed-version"
 say "Installed version $VERSION"
+
+# --- signature of the stored settings (1.0.4): Zimbra lets any delegated administrator replace them through
+# ConfigureZimletRequest, so the extension uses only settings it signed. Settings saved by an older version carry no
+# signature: they are signed here only on the upgrade from such a version, and only when they are the same as this
+# server's local copy (written by the extension). Anything else is printed for a review and stays unsigned (not used);
+# the administrator signs it with upgrade-signature --accept, or saves the settings page.
+if out=$("$CLI" upgrade-signature --from "$PREV_VERSION" 2>&1); then
+    case "$out" in
+        "") ;;
+        WARNING*) warn "settings: ${out#WARNING: }" ;;
+        *) say "Settings: $out" ;;
+    esac
+else
+    warn "could not check the signature of the stored settings: open the settings page and save once ($out)"
+fi
 
 [ "$NEED_RESTART" = 1 ] && restart_mailboxd "$WHY"
 say "Done. Next: Administration Console > Home > Configure > jt-zbr-ai: add the AI server, test it, enable the features."

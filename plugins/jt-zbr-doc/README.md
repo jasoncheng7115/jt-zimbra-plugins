@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.1
+# jt-zbr-doc v0.9.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -163,7 +163,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.1/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.2/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -546,6 +546,14 @@ permissions are checked again, as the user, on every call.
 
 - Only **global administrators** can change the settings, only on the admin port, with the CSRF token and the custom
   header; delegated administrators are refused. Every change is written to the system log (`event=admin`).
+- **Signed settings** (since 0.9.2). The settings are stored in LDAP as the configuration of the admin zimlet, and
+  Zimbra's ConfigureZimletRequest lets any delegated administrator replace that configuration past the settings page.
+  Up to 0.9.1 a delegated administrator could therefore change the settings, for example add a document server of
+  their own (access tokens and file contents would go there) or widen its allowed addresses; upgrading is recommended.
+  The extension now signs what it saves (HMAC-SHA256, key derived from `zimbraAuthTokenKey` like the token keys) and
+  uses stored settings only with a valid signature and not older than the revision in use. Anything else is not used,
+  not even to turn something off: the last good settings stay (every mailbox server keeps a local copy), the event is
+  recorded as unusual use (`settings_rejected`, high) and the settings page shows a warning.
 - The command line tool runs as root only; its settings code runs as zimbra. Users never receive the settings, only
   the file types and options the web client needs.
 

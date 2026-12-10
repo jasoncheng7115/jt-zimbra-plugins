@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.3
+# jt-zbr-ai v1.0.4
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -159,7 +159,7 @@ AI 不會寄出或刪除郵件。
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.3/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.4/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁與 zimlet (Modern 只裝在 Network Edition)，
@@ -301,6 +301,10 @@ bash jt-zbr-ai-install.sh --uninstall           # 加上 --purge 會一併刪除
 
 - 每個請求都要有有效的 Zimbra 工作階段、CSRF token 與專用的請求標頭 (跨站請求無法帶上)。
 - 設定只能在管理主控台由**全域管理員**變更，而且只能從管理連接埠使用；一般使用者拿不到設定內容。
+- **設定加上簽章** (1.0.4 起)。設定存在 LDAP，是管理 zimlet 的設定，而 Zimbra 的 ConfigureZimletRequest 允許任何委派管理員不經過
+  設定頁就取代這份設定。因此到 1.0.3 為止，委派管理員可以變更設定，例如讓功能改用另一台 AI 伺服器；建議升級。擴充套件現在儲存時
+  加上簽章 (HMAC-SHA256，金鑰由 `zimbraAuthTokenKey` 衍生，Zimbra 對委派管理員回傳的這個值是空的)，只使用簽章正確、而且不比目前
+  版本舊的設定。其他的設定不使用：繼續使用上一份正確的設定，記錄為異常使用 (`settings_rejected`，高)，設定頁也會顯示警告。
 - 哪些 COS 可以用哪些功能由管理員決定；預設只用公司自己的 AI 伺服器，外部 (雲端) 伺服器必須明確允許，而且必須使用 `https`。
   送往外部伺服器時，連結的查詢字串 (常含登入或重設密碼的一次性權杖) 會被拿掉。
 

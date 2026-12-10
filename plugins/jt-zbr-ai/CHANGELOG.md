@@ -2,6 +2,37 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.4
+
+Security update: upgrading every mailbox server is recommended.
+
+- **Delegated administrators could change the settings** (fixed). The settings are stored in LDAP as the configuration
+  of the admin zimlet jt_zbr_ai_admin. Zimbra's ConfigureZimletRequest writes that configuration for any delegated
+  administrator, even a domain administrator without any granted rights, past the settings page (global administrators
+  only). In 1.0.3 and earlier a delegated administrator could therefore point the AI features at their own AI server
+  (the mail content sent for summaries, replies, translations and verdicts would go there) or change the other settings.
+  Confirmed on a Zimbra 10.1 test server.
+  - The settings are now signed (HMAC-SHA256, key derived from zimbraAuthTokenKey, which Zimbra returns empty to
+    delegated administrators). A mailbox server uses stored settings only with a valid signature, not an older
+    revision than the one it uses and, at that revision, with the same content (stored settings that cannot be read are treated the same way); otherwise it keeps the last good settings, records a high-severity event (Unusual
+    use and the system log, settings_rejected), and the settings page shows a warning. Saving the settings page
+    replaces the stored settings with signed ones.
+  - Every mailbox server now keeps a local copy of the last good settings (/opt/zimbra/conf/jt-zbr-ai/settings.json),
+    not only the server where they were saved.
+  - Upgrade: settings saved by 1.0.3 or earlier carry no signature. On the upgrade from 1.0.3 or earlier the installer
+    signs them only when they are the same as the server's local copy (written by the extension itself). Otherwise it
+    does not sign them: it prints them as the extension reads them, with a fingerprint, and the servers keep their last
+    good settings (the defaults on a server without any). Check that every AI server is yours, then sign them with
+    `jt-zbr-ai-config upgrade-signature --accept <fingerprint>`, or save the settings page. Upgrade every mailbox server:
+    settings saved on a server that still runs 1.0.3 are unsigned, and upgraded servers do not use them until the
+    settings page is saved on an upgraded server.
+  - When zimbraAuthTokenKey is replaced, the servers keep their last good settings and report the stored ones as not
+    signed; save the settings page once.
+- `jt-zbr-ai-config upgrade-signature --accept <fingerprint>`: signs the stored settings after a review (the installer prints the
+  fingerprint; it changes when the settings change). The installer runs `upgrade-signature --from <previous version>`;
+  the other commands sign what they save.
+- The server extension changes in this release: mailboxd restarts once.
+
 ## 1.0.3
 
 - Version shown everywhere: the Administration Console page (Home > Configure > jt-zbr-ai), the info the web client reads, the system log and the AI server requests show the installed package version. Before, a release that did not change the server extension kept the extension of an earlier release, and these places kept its version (for example v0.8.0 with 1.0.2 installed). The installer now records the version in /opt/zimbra/conf/jt-zbr-ai/installed-version on every install and upgrade; the extension reads it again when it changes, so a later release without extension changes shows its version without a mailboxd restart.
