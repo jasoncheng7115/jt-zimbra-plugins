@@ -211,7 +211,7 @@ final class PmgClient {
         String sso = cfg.ssoBaseUrl;
         String logout = sso.matches("https://[A-Za-z0-9.\\-]+(:\\d+)?/sso") ? sso.substring(0, sso.length() - 4) + "/logout" : "";
         JSONObject out = new JSONObject().put("relays", ips).put("hosts", hostNames).put("zrelays", zr).put("amavisPorts", ports)
-                .put("logout", logout);
+                .put("logout", logout).put("version", JtZbrPmgExtension.version());
         JSONObject levels = spamLevels(cfg);
         if (levels != null && levels.length() > 0) {
             out.put("spam", levels);
@@ -341,8 +341,87 @@ final class PmgClient {
 
     // ------------------------------------------------------------------ HTTP / TLS
 
+    // ------------------------------------------------------------------ Administration Console (read only)
+
+    /** PMG's read-only status for this server (POST /api/v1/status, PMG side 1.1.0 or later). No key rotation here. */
+    static JSONObject status(Config cfg) throws Exception {
+        return apiRaw(cfg, "/status", new JSONObject());
+    }
+
+    /** Old PMG side without /status: is the API reachable with our key at all (read only, rate-limited on PMG). */
+    static JSONObject spamLevelsRaw(Config cfg) throws Exception {
+        return apiRaw(cfg, "/spamlevels", new JSONObject());
+    }
+
+    /** GET url over TLS with the same trust as every other call; returns the HTTP status (no body). */
+    static int probe(Config cfg, String url) throws Exception {
+        return (Integer) http(cfg, url, "GET", null, null, null)[0];
+    }
+
+    /** This server's client certificate (the current key), or an exception when the key store cannot be read. */
+    static X509Certificate clientCert(Config cfg) throws Exception {
+        char[] pw = readPassword(cfg.clientPasswordFile);
+        KeyStore ks = KeyStore.getInstance("PKCS12");
+        try (InputStream in = new FileInputStream(cfg.clientKeystore)) {
+            ks.load(in, pw);
+        }
+        X509Certificate cert = (X509Certificate) ks.getCertificate(ALIAS);
+        if (cert == null) {
+            throw new IOException("no '" + ALIAS + "' entry in " + cfg.clientKeystore);
+        }
+        return cert;
+    }
+
+    /** When the last automatic key rotation was tried (0: not since mailboxd started). */
+    static long lastRotateAttempt() {
+        return lastRotateAttempt;
+    }
+
+    /** A short code for what went wrong when calling PMG, for the console (never the raw message). */
+    static String errorCode(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof javax.net.ssl.SSLHandshakeException || t instanceof CertificateException
+                    || t instanceof javax.net.ssl.SSLPeerUnverifiedException) {
+                return "tls";
+            }
+            if (t instanceof java.net.UnknownHostException) {
+                return "unknown_host";
+            }
+            if (t instanceof java.net.SocketTimeoutException) {
+                return "timeout";
+            }
+            if (t instanceof java.net.ConnectException || t instanceof java.net.NoRouteToHostException) {
+                return "refused";
+            }
+            if (t instanceof java.io.FileNotFoundException || t instanceof java.security.KeyStoreException
+                    || t instanceof java.security.UnrecoverableKeyException) {
+                return "client_key";
+            }
+            if (t instanceof javax.net.ssl.SSLException || t instanceof java.net.SocketException) {
+                return "tls_closed";   // PMG closed the connection: usually this address is not in its allow list
+            }
+        }
+        String m = String.valueOf(e.getMessage());
+        if (m.contains("client not enrolled")) {
+            return "not_enrolled";
+        }
+        java.util.regex.Matcher hm = java.util.regex.Pattern.compile("HTTP (\\d{3})").matcher(m);
+        if (hm.find()) {
+            return "http_" + hm.group(1);
+        }
+        if (m.contains("non-JSON")) {
+            return "not_json";
+        }
+        return "error";
+    }
+
+    /** total time of one request to PMG: the connect timeout plus the timeout, for everything together */
+    static long deadlineMs(Config cfg) {
+        return Math.min(cfg.timeoutMs, 5000) + (long) cfg.timeoutMs;
+    }
+
     /** @return {status, body} */
-    private static Object[] http(Config cfg, String u, String method, String ctype, byte[] body,
+    static Object[] http(Config cfg, String u, String method, String ctype, byte[] body,
             Map<String, String> headers) throws Exception {
         URL url = new URL(u);
         HttpsURLConnection conn = (HttpsURLConnection) url.openConnection();
@@ -358,19 +437,53 @@ final class PmgClient {
                 conn.setRequestProperty(h.getKey(), h.getValue());
             }
         }
-        if (body != null) {
-            conn.setDoOutput(true);
-            conn.setRequestProperty("Content-Type", ctype);
-            conn.setFixedLengthStreamingMode(body.length);
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(body);
+        return bounded(conn, deadlineMs(cfg), () -> {
+            if (body != null) {
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", ctype);
+                conn.setFixedLengthStreamingMode(body.length);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(body);
+                }
             }
+            int status = conn.getResponseCode();
+            InputStream in = status < 400 ? conn.getInputStream() : conn.getErrorStream();
+            String text = in == null ? "" : new String(readLimited(in, 1 << 20, deadlineMs(cfg)), StandardCharsets.UTF_8);
+            return new Object[] { status, text };
+        });
+    }
+
+    private static final java.util.concurrent.ScheduledExecutorService WATCHDOG =
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "jt-zbr-pmg-deadline");
+            t.setDaemon(true);
+            return t;
+        });
+
+    /**
+     * Runs one request on conn within ms milliseconds as a whole (connection, TLS, request, status line, headers and
+     * body): when the time is up the connection is closed, whatever call waits on it fails, and the result is a
+     * timeout. The read timeout alone only limits each single read. The connection is closed afterwards in any case.
+     */
+    static <T> T bounded(java.net.HttpURLConnection conn, long ms, java.util.concurrent.Callable<T> request) throws Exception {
+        java.util.concurrent.atomic.AtomicBoolean fired = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.ScheduledFuture<?> kill = WATCHDOG.schedule(() -> {
+            fired.set(true);
+            conn.disconnect();
+        }, ms, TimeUnit.MILLISECONDS);
+        try {
+            return request.call();
+        } catch (Exception e) {
+            if (fired.get()) {
+                java.net.SocketTimeoutException t = new java.net.SocketTimeoutException("request took longer than " + ms + " ms");
+                t.initCause(e);
+                throw t;
+            }
+            throw e;
+        } finally {
+            kill.cancel(false);
+            conn.disconnect();   // also after a reply that was too large or too slow: the connection is not reused
         }
-        int status = conn.getResponseCode();
-        InputStream in = status < 400 ? conn.getInputStream() : conn.getErrorStream();
-        String text = in == null ? "" : new String(readLimited(in, 1 << 20), StandardCharsets.UTF_8);
-        conn.disconnect();
-        return new Object[] { status, text };
     }
 
     private static JSONObject parse(String text, int status) throws IOException {
@@ -565,7 +678,7 @@ final class PmgClient {
         }
         Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
         p.getOutputStream().close();
-        String out = new String(readLimited(p.getInputStream(), 4096), StandardCharsets.UTF_8);
+        String out = new String(readLimited(p.getInputStream(), 4096, 60_000L), StandardCharsets.UTF_8);
         if (!p.waitFor(60, TimeUnit.SECONDS) || p.exitValue() != 0) {
             p.destroyForcibly();
             throw new IOException("keytool failed: " + out.trim());
@@ -633,13 +746,19 @@ final class PmgClient {
         }
     }
 
-    private static byte[] readLimited(InputStream in, int max) throws IOException {
+    /**
+     * Reads at most max bytes and stops there (the rest is not read), and fails when the whole read takes longer than
+     * deadlineMs (a server that sends a byte now and then would otherwise hold the request for timeoutMs per byte).
+     */
+    static byte[] readLimited(InputStream in, int max, long deadlineMs) throws IOException {
+        long end = System.nanoTime() + deadlineMs * 1_000_000L;
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
         int n;
-        while ((n = in.read(buf)) != -1) {
-            if (bos.size() < max) {
-                bos.write(buf, 0, Math.min(n, max - bos.size()));
+        while (bos.size() < max && (n = in.read(buf, 0, Math.min(buf.length, max - bos.size()))) != -1) {
+            bos.write(buf, 0, n);
+            if (System.nanoTime() - end > 0) {
+                throw new IOException("reply took longer than " + deadlineMs + " ms");
             }
         }
         return bos.toByteArray();

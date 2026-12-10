@@ -16,6 +16,8 @@
 #          POST /api/v1/domains {"domains"?,"token"?} → {"domains","refused"}  read / sync the caller's domain list
 #          POST /api/v1/spamlevels {}              → {"mark","quarantine","block"}  spam score thresholds of PMG's own
 #                                                         active rules for incoming mail (null = no such rule), read only
+#          POST /api/v1/status  {}                 → read only, for the Zimbra Administration Console: the caller's own
+#                                                         keys and domain list, header rule, SPF, TLS, settings (no secrets)
 #          POST /api/v1/enroll  {"token","name","domains"} → {"ok"}  pin the presented (not yet enrolled) client key,
 #                                                         authorised by a one-time token from `jt-zbr-pmg token`
 #
@@ -60,7 +62,7 @@ use Encode qw(encode);
 use Errno qw(ENOENT);
 use Socket qw(getaddrinfo getnameinfo SOCK_STREAM NI_NUMERICHOST);
 
-my $VERSION   = '1.0.3';   # set by release.sh
+my $VERSION   = '1.1.0';   # set by release.sh
 my $CONF_FILE = $ENV{JT_ZBR_PMG_CONF} // '/etc/jt-zbr-pmg/jt-zbr-pmg.conf';
 my $STATE_DIR = '/var/lib/jt-zbr-pmg';
 my $RUN_DIR   = '/run/jt-zbr-pmg';
@@ -309,6 +311,108 @@ sub spam_levels {
 }
 
 sub slurp { my ($f) = @_; open(my $fh, '<', $f) or return ''; local $/; my $t = <$fh>; close($fh); return $t // '' }
+
+# PMG's TLS certificate (tls_pem): {subject, issuer, names (DNS / IPv4 SANs), days left}; dies when unreadable.
+sub tls_info {
+    open(my $fh, '<', $C{tls_pem}) or die "$!\n";
+    my $pem = do { local $/; <$fh> };
+    close($fh);
+    my $bio = Net::SSLeay::BIO_new(Net::SSLeay::BIO_s_mem());
+    Net::SSLeay::BIO_write($bio, $pem);
+    my $x = Net::SSLeay::PEM_read_bio_X509($bio);
+    Net::SSLeay::BIO_free($bio);
+    die "no certificate\n" if !$x;
+    my @san = Net::SSLeay::X509_get_subjectAltNames($x);   # (type, value, ...): 2 = DNS, 7 = IP
+    my @names;
+    while (my ($t, $v) = splice(@san, 0, 2)) {
+        push @names, lc($v) if $t == 2;
+        push @names, join('.', unpack('C4', $v)) if $t == 7 && length($v) == 4;
+    }
+    my $r = { subject => Net::SSLeay::X509_NAME_oneline(Net::SSLeay::X509_get_subject_name($x)),
+              issuer  => Net::SSLeay::X509_NAME_oneline(Net::SSLeay::X509_get_issuer_name($x)),
+              names   => \@names,
+              days    => int((iso2epoch(Net::SSLeay::P_ASN1_TIME_get_isotime(Net::SSLeay::X509_get_notAfter($x))) - time()) / 86400) };
+    Net::SSLeay::X509_free($x);
+    return $r;
+}
+
+# 1 when the TLS certificate names the host browsers use for PMG (redirect_url): DNS / IP SAN, or a one-label wildcard
+sub tls_covers {
+    my ($ci) = @_;
+    my ($bhost) = ($C{redirect_url} // '') =~ m#^https://([^:/]+)#;
+    $bhost = lc($bhost // '');
+    return 0 if $bhost eq '';
+    for my $n (@{ $ci->{names} }) {
+        return 1 if $n eq $bhost;
+        return 1 if $n =~ /^\*\.(.+)\z/ && $bhost =~ /^[^.]+\.\Q$1\E\z/;
+    }
+    return 0;
+}
+
+# Header fields that active rules for incoming mail (direction in or both) set with a "Header Attribute" action
+# (PMG object type 4003, value "<field>:<value>"): {lower-case field => 1}. Read only (SELECT), like spam_levels.
+sub header_fields {
+    require PMG::DBTools;
+    my $dbh = PMG::DBTools::open_ruledb();
+    my %f;
+    eval {
+        my $rows = $dbh->selectall_arrayref(
+            "SELECT o.value FROM Rule r JOIN RuleGroup g ON g.rule_id = r.id AND g.grouptype = 4 "
+            . "JOIN Object o ON o.objectgroup_id = g.objectgroup_id "
+            . "WHERE r.active > 0 AND r.direction IN (0, 2) AND o.objecttype = 4003");
+        for my $row (@$rows) {
+            my ($name) = ($row->[0] // '') =~ /^\s*([A-Za-z0-9\-]{1,64})\s*:/ or next;
+            $f{ lc $name } = 1;
+        }
+    };
+    my $err = $@;
+    $dbh->disconnect();
+    die $err if $err;
+    return \%f;
+}
+
+# Read-only status for the Zimbra Administration Console of ONE enrolled Zimbra server (POST /api/v1/status).
+# Only the caller's own keys and domain list; PMG-wide lists (relay domains, allowed_domains, other servers) only as
+# counts. No secret, no key material, no LDAP server or bind data. Every field is plain data; nothing is changed.
+sub status_for {
+    my ($client, $peer) = @_;
+    my $now = time();
+    my $rows = clients_locked(sub { [ map { {%$_} } grep { $_->{name} eq $client->{name} } @{ $_[0] } ] });
+    my @keys = map { { fp => $_->{fp}, not_after => $_->{not_after} + 0, retire => ($_->{retire} // 0) + 0,
+        current => ($_->{fp} eq $client->{fp} ? JSON::PP::true : JSON::PP::false) } }
+        grep { !$_->{retire} || $_->{retire} > $now } @$rows;
+    my $cur = client_domains($client->{name});
+    my $relay = relay_domains();
+    my @mine = defined($cur) ? sort keys %$cur : ();
+    my $out = { ok => JSON::PP::true, version => $VERSION, name => $client->{name}, keys => \@keys,
+        domains => defined($cur) ? \@mine : undef,
+        not_relay => [ grep { !$relay->{$_} } @mine ],
+        relay_count => scalar(keys %$relay) };
+    my $ci = eval { tls_info() };
+    $out->{tls} = $ci ? { days => $ci->{days}, self_signed => ($ci->{subject} eq $ci->{issuer} ? JSON::PP::true : JSON::PP::false),
+        covers => (tls_covers($ci) ? JSON::PP::true : JSON::PP::false) } : undef;
+    my $hf = eval { header_fields() };
+    $out->{header} = $hf ? { spam_info => ($hf->{'x-pmg-spam-info'} ? JSON::PP::true : JSON::PP::false),
+        spam_level => ($hf->{'x-spam-level'} ? JSON::PP::true : JSON::PP::false) } : undef;
+    my $spf = eval { require PMG::Config; PMG::Config->new()->get('mail', 'spf') };
+    $out->{spf} = defined($spf) ? ($spf ? JSON::PP::true : JSON::PP::false) : undef;
+    my $lv = eval { spam_levels() };
+    $out->{spam} = $lv if $lv;
+    my $ldap = eval { require PMG::LDAPConfig; PMG::LDAPConfig->new() };
+    $out->{ldap_profiles} = [ $ldap ? ldap_profile_ids($ldap) : () ];
+    $out->{lxc} = slurp('/run/systemd/container') =~ /^lxc/ ? JSON::PP::true : JSON::PP::false;
+    my $ad = $C{allowed_domains} // '';
+    # the allow lists only as counts: which addresses may reach PMG is not for every Zimbra server to read
+    my $count = sub { my $v = $C{$_[0]} // ''; my $n = scalar(grep { $_ ne '' } split(/[\s,]+/, $v)); $n ? "$n $_[1]" : '' };
+    $out->{conf} = {
+        (map { ($_ => '' . ($C{$_} // '')) } qw(sso_port api_port redirect_url code_ttl rate_ticket
+            rate_sso rate_rotate rotate_overlap max_cert_days user_lookup ldap_profiles domain_sync legacy_all_domains)),
+        sso_allow => $count->('sso_allow', 'address(es)'),
+        api_allow => $count->('api_allow', 'address(es)'),
+        allowed_domains => $count->('allowed_domains', 'domain(s)'),
+    };
+    return $out;
+}
 
 # ---- per-client domain lists ($DOMAINS_DIR/<name>)
 
@@ -880,38 +984,13 @@ if (@ARGV && $ARGV[0] ne 'serve') {
         }
 
         # 5. PMG's certificate: browsers load the quarantine page and the SSO redirect from PMG
-        my $ci = eval {
-            open(my $fh, '<', $C{tls_pem}) or die "$!\n";
-            my $pem = do { local $/; <$fh> };
-            my $bio = Net::SSLeay::BIO_new(Net::SSLeay::BIO_s_mem());
-            Net::SSLeay::BIO_write($bio, $pem);
-            my $x = Net::SSLeay::PEM_read_bio_X509($bio);
-            Net::SSLeay::BIO_free($bio);
-            die "no certificate\n" if !$x;
-            my @san = Net::SSLeay::X509_get_subjectAltNames($x);   # (type, value, ...): 2 = DNS, 7 = IP
-            my @names;
-            while (my ($t, $v) = splice(@san, 0, 2)) {
-                push @names, lc($v) if $t == 2;
-                push @names, join('.', unpack('C4', $v)) if $t == 7 && length($v) == 4;
-            }
-            my $r = { subject => Net::SSLeay::X509_NAME_oneline(Net::SSLeay::X509_get_subject_name($x)),
-                      issuer  => Net::SSLeay::X509_NAME_oneline(Net::SSLeay::X509_get_issuer_name($x)),
-                      names   => \@names,
-                      days    => int((iso2epoch(Net::SSLeay::P_ASN1_TIME_get_isotime(Net::SSLeay::X509_get_notAfter($x))) - time()) / 86400) };
-            Net::SSLeay::X509_free($x);
-            $r;
-        };
+        my $ci = eval { tls_info() };
         # the name browsers use for PMG (redirect_url) must be in the certificate (DNS / IP SAN, or a wildcard)
         my ($bhost) = ($C{redirect_url} // '') =~ m#^https://([^:/]+)#;
         $bhost = lc($bhost // '');
-        my $covers = sub {
-            my ($n) = @_;
-            return 1 if $n eq $bhost;
-            return $n =~ /^\*\.(.+)\z/ && $bhost =~ /^[^.]+\.\Q$1\E\z/;
-        };
         # (PMG's own self-signed certificate never has it: CN = short node name, no SAN — covered by the note below;
         #  Zimbra still connects, the installer pins that exact certificate)
-        if ($ci && $bhost ne '' && $ci->{subject} ne $ci->{issuer} && !grep { $covers->($_) } @{ $ci->{names} }) {
+        if ($ci && $bhost ne '' && $ci->{subject} ne $ci->{issuer} && !tls_covers($ci)) {
             my $has = @{ $ci->{names} } ? join(', ', @{ $ci->{names} }) : "none, only $ci->{subject}";
             $note->("TLS certificate does not contain $bhost (names: $has) — browsers and the Zimbra server reject it",
                 "get a certificate that names $bhost (PMG GUI → Certificates: ACME or your company CA), or change redirect_url to a name it contains");
@@ -1266,6 +1345,13 @@ my $res = eval {
         syslog('info', 'api spamlevels: %s mark=%s quarantine=%s block=%s', $who,
             map { $lv->{$_} // '-' } qw(mark quarantine block));
         { ok => JSON::PP::true, map { ($_ => $lv->{$_}) } qw(mark quarantine block) };
+    } elsif ($target eq '/api/v1/status') {
+        # read only: this server's own keys and domain list, PMG's header rule, SPF, certificate and settings (no
+        # secrets) for the Zimbra Administration Console. Nothing here can change PMG.
+        die "rate\n" if !rate_ok('status', $client->{name}, 120, 3600);
+        my $st = status_for($client, $peer);
+        syslog('info', 'api status: %s read the status', $who);
+        $st;
     } elsif ($target eq '/api/v1/unenroll') {
         # A Zimbra server removing ITS OWN keys (all keys with its name) when jt-zbr-pmg is uninstalled.
         my $n = clients_locked(sub {

@@ -13,6 +13,12 @@ import java.util.Properties;
 final class Config {
 
     static final String PATH = "/opt/zimbra/conf/jt-zbr-pmg/config.properties";
+    /** The fixed paths of this extension (all in one place). */
+    static final java.nio.file.Path DIR = java.nio.file.Paths.get("/opt/zimbra/conf/jt-zbr-pmg");
+    static final java.nio.file.Path FILE = java.nio.file.Paths.get(PATH);
+    static final java.nio.file.Path INSTALLED_VERSION = java.nio.file.Paths.get("/opt/zimbra/conf/jt-zbr-pmg/installed-version");
+    /** logger(1) for the system log: fixed paths only */
+    static final java.nio.file.Path[] LOGGER = { java.nio.file.Paths.get("/usr/bin/logger"), java.nio.file.Paths.get("/bin/logger") };
 
     /** jt-zbr-pmg API on the PMG host (mutual TLS, pinned client key), e.g. https://pmg.example.com:8008/api/v1 */
     final String apiUrl;

@@ -83,7 +83,9 @@ public class SsoHandler extends ExtensionHttpHandler {
             sendJson(resp, 401, "{\"error\":\"session\"}");
             return;
         }
+        String ip = Anomalies.ip(req);
         if (at.isDelegatedAuth()) {
+            Anomalies.record("delegated_session", Anomalies.HIGH, accountName(at), ip, "");
             sendJson(resp, 403, "{\"error\":\"delegated\"}");
             return;
         }
@@ -91,6 +93,7 @@ public class SsoHandler extends ExtensionHttpHandler {
         // 2. CSRF: custom header (forces CORS preflight cross-site) + Zimbra CSRF token
         String csrf = req.getHeader(CSRF_HEADER);
         if (!"1".equals(req.getHeader(MARKER_HEADER)) || csrf == null || !CsrfUtil.isValidCsrfToken(csrf, at)) {
+            Anomalies.record("csrf", Anomalies.HIGH, accountName(at), ip, csrf == null ? "no token" : "invalid token or header");
             sendJson(resp, 403, "{\"error\":\"csrf\"}");
             return;
         }
@@ -105,15 +108,18 @@ public class SsoHandler extends ExtensionHttpHandler {
             acct = null;
         }
         if (acct == null || !Provisioning.ACCOUNT_STATUS_ACTIVE.equals(acct.getAccountStatus(Provisioning.getInstance()))) {
+            Anomalies.record("account_inactive", Anomalies.WARN, accountName(at), ip, "", 3);
             sendJson(resp, 403, "{\"error\":\"account\"}");
             return;
         }
         if (!zimletEnabled(acct, cfg.zimletName)) {
+            Anomalies.record("not_enabled", Anomalies.WARN, acct.getName(), ip, "", 3);
             sendJson(resp, 403, "{\"error\":\"not_enabled\"}");
             return;
         }
         String email = acct.getName().toLowerCase(Locale.ROOT);
         if (!EMAIL.matcher(email).matches()) {
+            Anomalies.record("bad_address", Anomalies.WARN, email, ip, "");
             sendJson(resp, 400, "{\"error\":\"address\"}");
             return;
         }
@@ -123,22 +129,26 @@ public class SsoHandler extends ExtensionHttpHandler {
         JSONObject body;
         try {
             if (req.getContentLengthLong() > MAX_BODY) {
+                Anomalies.record("bad_request", Anomalies.WARN, email, ip, "body over " + MAX_BODY + " bytes");
                 sendJson(resp, 413, "{\"error\":\"body\"}");
                 return;
             }
             byte[] bytes = readLimited(req.getInputStream(), MAX_BODY);
             if (bytes == null) {
+                Anomalies.record("bad_request", Anomalies.WARN, email, ip, "body over " + MAX_BODY + " bytes");
                 sendJson(resp, 413, "{\"error\":\"body\"}");
                 return;
             }
             String raw = new String(bytes, StandardCharsets.UTF_8).trim();
             body = raw.isEmpty() ? new JSONObject() : new JSONObject(raw);
         } catch (Exception | StackOverflowError e) {
+            Anomalies.record("bad_request", Anomalies.WARN, email, ip, "malformed body");
             sendJson(resp, 400, "{\"error\":\"body\"}");
             return;
         }
         String action = body.optString("action", "sso");
         if (action.length() > 32) {
+            Anomalies.record("bad_request", Anomalies.WARN, email, ip, "unknown action");
             sendJson(resp, 400, "{\"error\":\"action\"}");
             return;
         }
@@ -152,6 +162,8 @@ public class SsoHandler extends ExtensionHttpHandler {
         }
         if (!rateOk("sso".equals(action) ? "sso" : "pmg", email, "sso".equals(action) ? RATE_SSO : RATE_PMG)) {
             ZimbraLog.extensions.warn("%s: %s refused for %s: too many requests (limit per minute)", JtZbrPmgExtension.NAME, action, email);
+            Anomalies.record("rate_limit", Anomalies.WARN, email, ip, ("sso".equals(action) ? "sign-in" : "pmg") + " limit "
+                + ("sso".equals(action) ? RATE_SSO : RATE_PMG) + "/min");
             sendJson(resp, 429, "{\"error\":\"rate\"}");
             return;
         }
@@ -168,12 +180,13 @@ public class SsoHandler extends ExtensionHttpHandler {
                 case "block":
                 case "unwelcome":
                 case "unblock":
-                    doList(cfg, email, action, body.optString("sender", ""), resp);
+                    doList(cfg, email, ip, action, body.optString("sender", ""), resp);
                     return;
                 case "status":
-                    doStatus(cfg, email, body.optString("sender", ""), resp);
+                    doStatus(cfg, email, ip, body.optString("sender", ""), resp);
                     return;
                 default:
+                    Anomalies.record("bad_request", Anomalies.WARN, email, ip, "unknown action");
                     sendJson(resp, 400, "{\"error\":\"action\"}");
             }
         } catch (Exception e) {
@@ -183,8 +196,15 @@ public class SsoHandler extends ExtensionHttpHandler {
                 ZimbraLog.extensions.warn("%s: %s refused for %s: the domain %s is not in this server's domain list on PMG - "
                         + "run on this Zimbra server as root: bash jt-zbr-pmg-install.sh --sync-domains", JtZbrPmgExtension.NAME,
                         action, email, email.substring(email.indexOf('@') + 1));
+                Anomalies.record("pmg_refused", Anomalies.WARN, email, ip, "domain not bound to this server on PMG", 3);
                 sendJson(resp, 403, "{\"error\":\"domain\"}");
                 return;
+            }
+            if (m.contains("HTTP 400") || m.contains("HTTP 403") || m.contains("HTTP 429")) {
+                // PMG refused the ticket or sign-in itself (unknown user, domain not allowed, PMG's own rate limit)
+                Anomalies.record("pmg_refused", Anomalies.WARN, email, ip, m.contains("HTTP 429") ? "PMG rate limit"
+                    : m.contains("unknown user") ? "unknown user" : m.contains("domain not allowed") ? "not a PMG relay domain"
+                    : "refused by PMG", 3);
             }
             ZimbraLog.extensions.warn("%s: %s failed for %s: %s", JtZbrPmgExtension.NAME, action, email, clip(m));
             sendJson(resp, 502, "{\"error\":\"pmg\"}");
@@ -214,6 +234,7 @@ public class SsoHandler extends ExtensionHttpHandler {
         }
         String code = PmgClient.ssoCode(cfg, email, lang);
         ZimbraLog.extensions.info("%s: SSO code issued for %s", JtZbrPmgExtension.NAME, email);
+        Activity.record("open", email, "");
         sendJson(resp, 200, "{\"url\":\"" + jsonEscape(cfg.ssoBaseUrl + "?c=" + code) + "\"}");
     }
 
@@ -237,9 +258,10 @@ public class SsoHandler extends ExtensionHttpHandler {
         sendJson(resp, 200, "{\"count\":" + n + "}");
     }
 
-    private void doList(Config cfg, String email, String verb, String sender, HttpServletResponse resp) throws Exception {
+    private void doList(Config cfg, String email, String ip, String verb, String sender, HttpServletResponse resp) throws Exception {
         sender = sender.trim().toLowerCase(Locale.ROOT);
         if (sender.length() > 255 || !SENDER.matcher(sender).matches()) {
+            Anomalies.record("bad_sender", Anomalies.WARN, email, ip, verb, 3);
             sendJson(resp, 400, "{\"error\":\"sender\"}");
             return;
         }
@@ -249,6 +271,7 @@ public class SsoHandler extends ExtensionHttpHandler {
         }
         // Trusting the whole own domain would let any mail with a forged own-domain sender skip PMG's spam checks
         if ("welcome".equals(verb) && sender.equals("*" + email.substring(email.indexOf('@')))) {
+            Anomalies.record("trust_own_domain", Anomalies.WARN, email, ip, sender);
             sendJson(resp, 400, "{\"error\":\"own_domain\"}");
             return;
         }
@@ -256,21 +279,33 @@ public class SsoHandler extends ExtensionHttpHandler {
         if (verb.startsWith("un")) {
             PmgClient.removeFromList(cfg, email, verb, sender);
             ZimbraLog.extensions.info("%s: %s removed %s from PMG %s", JtZbrPmgExtension.NAME, email, sender, list);
+            Activity.record(verb, email, sender);
         } else {
             PmgClient.addToList(cfg, email, verb, sender);
             ZimbraLog.extensions.info("%s: %s added %s to PMG %s", JtZbrPmgExtension.NAME, email, sender, list);
+            Activity.record(verb, email, sender);
         }
         sendJson(resp, 200, "{\"ok\":true}");
     }
 
     /** {"sender": "welcome|block|none", "domain": "welcome|block|none"} for one sender address. */
-    private void doStatus(Config cfg, String email, String sender, HttpServletResponse resp) throws Exception {
+    private void doStatus(Config cfg, String email, String ip, String sender, HttpServletResponse resp) throws Exception {
         sender = sender.trim().toLowerCase(Locale.ROOT);
         if (sender.length() > 255 || !SENDER.matcher(sender).matches() || sender.startsWith("*@")) {
+            Anomalies.record("bad_sender", Anomalies.WARN, email, ip, "status", 3);
             sendJson(resp, 400, "{\"error\":\"sender\"}");
             return;
         }
         sendJson(resp, 200, PmgClient.listStatus(cfg, email, sender).toString());
+    }
+
+    private static String accountName(AuthToken at) {
+        try {
+            Account a = Provisioning.getInstance().getAccountById(at.getAccountId());
+            return a != null ? a.getName() : String.valueOf(at.getAccountId());
+        } catch (Exception e) {
+            return String.valueOf(at.getAccountId());
+        }
     }
 
     private static boolean zimletEnabled(Account acct, String zimlet) {

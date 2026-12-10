@@ -2,6 +2,54 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.0
+
+Upgrade PMG first, then every Zimbra server. From this version on, every release upgrades PMG as well, so both sides
+have the same version.
+
+- **Administration Console page** (Home > Configure > jt-zbr-pmg, global administrators only, English, 繁體中文, 日本語):
+  - **Status**: a checklist of what this mailbox server sees, with the fix for every problem: PMG integration API and
+    REST API reachable, sign-in port, PMG side version, client certificate (days left, next automatic rotation, and
+    whether PMG accepts its lifetime), the domains PMG signs in for this server (and Zimbra domains missing there),
+    PMG's header rule for the verdict bar, SPF, PMG's certificate, LXC firewall note, classes of service with the
+    zimlet, and whether the settings saved in the console are applied here. PMG's own security settings (allow lists,
+    rate limits, domains, LDAP profiles, keys) are shown read only, with the `jt-zbr-pmg` command that changes them on
+    PMG; they cannot be changed from Zimbra.
+  - **Settings**: the Zimbra-side keys of config.properties (PMG URLs, timeout, client certificate lifetime and
+    rotation, PMG relays, Zimbra host names, upstream Zimbra MTAs, amavis ports). Every value is checked strictly
+    (https only with the exact PMG paths, host names or addresses, ports, ranges), and the connection is tested before
+    saving; a failing test stops the save unless "Save anyway" is confirmed. Shared values are stored in LDAP and
+    every mailbox server writes them into its own config.properties within a minute; upstream MTAs and amavis ports
+    apply to the server the console runs on. The file is written as zimbra, atomically, with its permissions kept.
+    Who changed what is written to the system log (tag jt-zbr-pmg).
+  - **Recent activity**: who signed in to the quarantine and who trusted, blocked, untrusted or unblocked which sender
+    (the last 200 actions on this server, kept in memory; only the actions are recorded, not mail content).
+  - **Unusual use**: refused requests (no CSRF token, delegated sessions, accounts without the zimlet, malformed
+    requests, trusting the own domain), rate-limit hits and sign-ins PMG refused; also in the system log, as in
+    jt-zbr-ai and jt-zbr-doc.
+- **Console settings are signed**: the shared settings are stored in LDAP as the configuration of the admin zimlet
+  jt_zbr_pmg_admin. Zimbra's ConfigureZimletRequest writes that configuration for any delegated administrator, even a
+  domain administrator without any granted rights, past the console page (global administrators only). Unsigned, the
+  settings would have let a delegated administrator point every mailbox server at their own PMG addresses (quarantine
+  sign-in, spoofed verdicts, the enrolment). Found in the security review of 1.1.0 before its release and confirmed on
+  a test server; no released version stores these settings.
+  - The console signs what it stores (HMAC-SHA256, key derived from zimbraAuthTokenKey, which Zimbra returns empty to
+    delegated administrators). A mailbox server applies stored settings only with a valid signature, not a lower
+    revision than the one it applied (whatever its id) and, at that revision, the same settings; stored settings that cannot be read are treated the same way; otherwise it keeps its config.properties as it is, records a high-severity event
+    (Unusual use and the system log, settings_rejected), and the Status and Settings pages show it. Saving the settings
+    page replaces the stored settings with signed ones.
+  - Every connection test (test and save in the console) is written to the system log with the administrator and the
+    PMG hosts it connected to (connection_test).
+  - Each request to PMG is limited as a whole (connection, status line, headers and reply together: the connect
+    timeout plus the timeout), and replies are read up to 1 MB; a larger reply stops there, a slower request fails.
+  - Writing config.properties: a key added after an entry that ends with a backslash (a value continued on the next
+    line) goes on its own line, and a replaced entry loses its continuation lines.
+- PMG: new read-only call `/api/v1/status` for the console (mutual TLS, the calling server's own keys and domain list
+  only, the allow lists api_allow and sso_allow and the list of allowed domains only as counts, no secrets, 120 calls per hour per
+  server). `jt-zbr-pmg check` is unchanged.
+- Version shown everywhere: the Zimbra server extension reports the plugin version (the info the web client reads, the "loaded" line in the system log), not the internal number of the extension (for example 0.6.1 with 1.0.3 installed). The installer records the version in /opt/zimbra/conf/jt-zbr-pmg/installed-version on every install and upgrade; the extension reads it again when it changes, so an upgrade without extension changes shows the new version without a mailboxd restart. The installer no longer prints the internal extension number either.
+- The server extension changes: mailboxd restarts once.
+
 ## 1.0.3
 
 Upgrade the Zimbra servers and PMG (on PMG only the output of `jt-zbr-pmg check` changes).

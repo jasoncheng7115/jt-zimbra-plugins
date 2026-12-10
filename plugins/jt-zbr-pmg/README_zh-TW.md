@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.0.3
+# jt-zbr-pmg v1.1.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -22,6 +22,8 @@
   - 每個動作都會先確認，預設停在「取消」，誤按也不會變更。
   - 判定資訊列會顯示寄件者或其網域是否已信任或已封鎖，按鈕也會變成「**取消信任**」、「**解除封鎖**」。地址要從一份清單移到另一份時，確認視窗會說明。
 - **Classic 與 Modern 網頁版**：同一支安裝程式。在 Modern 網頁版，「Proxmox MG」頁籤在「郵件」旁邊，判定資訊列在信件內文上方，信件「更多」選單裡有 **Proxmox MG**。Modern 的部分只會安裝在有 Modern 網頁版的伺服器 (Network Edition)；Open Source Edition 只裝 Classic 的部分。
+- **管理主控台頁面** (首頁 > 設定 > jt-zbr-pmg，全域管理員)：狀態檢查清單 (每個問題都附修正方式)、Zimbra 端設定 (儲存前測試連線)、
+  最近活動 (誰開啟了隔離區、誰信任或封鎖了哪個寄件者) 與異常使用。PMG 本身的安全設定只以唯讀顯示。
 - **介面支援三種語言**：English、繁體中文、日本語。
 
 ## 畫面截圖
@@ -109,14 +111,14 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.0/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.0/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記 (連同這台伺服器的郵件網域)、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。
@@ -272,6 +274,27 @@ bash jt-zbr-pmg-install.sh --uninstall           # 加上 --purge 會一併刪�
 
 ## 設定
 
+### 管理主控台
+
+首頁 > 設定 > **jt-zbr-pmg** (只限全域管理員；安裝後重新載入主控台)。四個頁籤：
+
+| 頁籤 | 內容 |
+|---|---|
+| 狀態 | 這台信箱伺服器看到的情況，每一行都附修正方式：PMG 整合 API (8008) 與 REST API (8006) 是否連得到、登入連接埠、PMG 端版本、用戶端憑證 (剩幾天、下次自動更換、PMG 是否接受它的有效期)、PMG 為這台伺服器登入的網域與那裡缺少的 Zimbra 網域、判定資訊列需要的 PMG 標頭規則、SPF、PMG 的憑證、啟用 zimlet 的服務類別 (COS)、設定同步。下方：PMG 本身的設定 (唯讀) |
+| 設定 | `config.properties` 中 Zimbra 端的設定 (見下表)，嚴格檢查，儲存前先對 PMG 測試連線 |
+| 最近活動 | 這台伺服器最近 200 筆動作：誰登入隔離區、誰信任、封鎖、取消信任或解除封鎖了哪個寄件者。不記錄郵件內容。保存在記憶體中 |
+| 異常使用 | 被拒絕的請求、達到頻率限制、PMG 拒絕的登入、被拒絕的主控台呼叫 (也寫入系統記錄) |
+
+**設定存放在哪裡。** 每台信箱伺服器的 `config.properties` 仍是擴充套件實際讀取的檔案。主控台把共用的值 (PMG 網址、逾時、
+用戶端憑證有效期與更換時間、`pmg.relays`、`zimbra.hosts`) 存在 LDAP，與 jt-zbr-ai、jt-zbr-doc 相同；每一台裝了 jt-zbr-pmg
+的信箱伺服器會在一分鐘內寫進自己的檔案 (以 zimbra 身分原子性寫入，保留權限)，並寫一行系統記錄。`zimbra.relays` 與
+`zimbra.amavisPorts` 描述郵件如何送到某一台伺服器，只儲存在你使用的主控台所在的伺服器 (其他伺服器請開啟那台伺服器的
+管理主控台)。手動修改檔案的值會保留到下次在主控台儲存。用戶端金鑰、它的密碼檔與 `zimlet.name` 無法在主控台變更。
+
+**PMG 的安全設定留在 PMG。** 允許清單、頻率限制、網域清單、LDAP 設定檔與金鑰只能在 PMG 上以 root 用 `jt-zbr-pmg` 或
+`/etc/jt-zbr-pmg/jt-zbr-pmg.conf` 變更。主控台透過唯讀呼叫 (`/api/v1/status`，雙向 TLS，只有呼叫端伺服器自己的金鑰與網域，
+不含機密) 顯示它們，所以 Zimbra 管理員無法放寬 PMG 的安全設定。
+
 ### PMG：`/etc/jt-zbr-pmg/jt-zbr-pmg.conf`
 
 | 設定 | 預設值 | 說明 |
@@ -363,7 +386,9 @@ systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
 - **內嵌的 PMG 頁面**：框架內可以執行 PMG 自己的程式、表單、彈出視窗與下載，但不能讓 Zimbra 頁面跳轉。
 - **判定資訊列**：只對經過 PMG 的郵件顯示。最新的幾個 `Received` 標頭必須符合 Zimbra 自己寫入的格式：LMTP 投遞，接著是 Zimbra MTA 自己的幾站 (來自 127.0.0.1 的 Postfix、`zimbra.amavisPorts` 中連接埠的 amavis，每個連接埠一次)，在收信用的 amavis 那一站正下方，必須是 PMG 位址送到 Zimbra MTA 的那一站，或是受信任的上游 Zimbra MTA (`zimbra.relays`) 送來的那一站，之後再以同樣規則檢查上游伺服器自己的幾站。`X-PMG-Spam-Info` 必須剛好出現一次 (有這個標頭時不使用 `X-SPAM-LEVEL`)。標頭內容以文字顯示，解析前先截到固定長度。無法從標頭分辨的情況：信箱擁有者，或對擁有者共用資料夾有寫入權限的人，直接放進去的郵件 (IMAP 上傳、匯入) 若複製了這些標頭；以及本機寄出的郵件不經過收信用 amavis 連接埠的伺服器上，在本機送出的那一站下方偽造的收信站。
 - **PMG 上的執行隔離**：每個連線一個短暫的程序，不具任何 Linux capability，除了自己的狀態目錄外檔案系統皆為唯讀，並限制系統呼叫；每個連接埠各有一個 socket 與自己的連線上限，所有連線合計的 CPU、記憶體與程序數也有上限，在 LXC 容器之外還會把允許清單設成 systemd 的位址篩選。
-- **稽核記錄**：PMG 會把每一次請求、拒絕、登記與金鑰輪替記錄到 syslog (tag `jt-zbr-pmg`)；Zimbra 則記錄在 `mailbox.log` (前綴 `jt-zbr-pmg:`)。
+- **稽核記錄**：PMG 會把每一次請求、拒絕、登記與金鑰輪替記錄到 syslog (tag `jt-zbr-pmg`)；Zimbra 則記錄在 `mailbox.log` (前綴 `jt-zbr-pmg:`)，設定變更 (管理員、變更前後的值) 與異常使用也會寫入系統記錄 (tag `jt-zbr-pmg`)。
+- **管理主控台頁面**：只限管理連接埠、只限全域管理員 (拒絕委派管理員與代理登入的工作階段)，需要 CSRF 權杖與標記標頭，伺服器會再檢查每個值；資料一律以文字顯示。它無法變更 PMG 的設定。
+- **主控台設定加上簽章**：共用設定存在 LDAP，是管理 zimlet 的設定，而 Zimbra 的 ConfigureZimletRequest 允許任何委派管理員不經過主控台頁面就取代這份設定。因此主控台儲存時加上簽章 (HMAC-SHA256，金鑰由 `zimbraAuthTokenKey` 衍生，Zimbra 對委派管理員回傳的這個值是空的)；信箱伺服器只套用簽章正確、而且不比已套用版本舊的設定，否則維持自己的 `config.properties`，並記錄為異常使用 (`settings_rejected`，高)。每次連線測試都寫入系統記錄 (`connection_test`)。
 - **安裝程式**：核對安裝包的 SHA-256；在 zimbra 擁有的目錄中只以 zimbra 身分寫入，並拒絕符號連結；擴充程式目錄屬於 root；從 LDAP 取得的 COS 名稱與網域、主機名稱及設定檔中的值先驗證再使用；用伺服器金鑰呼叫 PMG 時，金鑰與密碼以 zimbra 身分讀進只有 root 能存取的暫存目錄 (先檢查密碼格式)，curl 以 root 執行，任何機密都不會交給 zimbra 的程序；伺服器回應印出前會去除控制字元；一次性 token 只從標準輸入讀取。
 - **每一版的驗證與測試**：測試主機 (Zimbra、PMG、Samba AD) 上的認證組合測試 (Zimbra 內建、外部 LDAP、AD 與 PMG LDAP 設定檔的各種組合)；惡意郵件標頭的 XSS 測試；原始碼掃描 (Semgrep、SpotBugs 加 FindSecBugs、ShellCheck、Zimbra 伺服器端編譯所需的 ES3 語法檢查)；正規表示式壓力測試；GitHub 上每次變更由 CodeQL 掃描；每一版都經過獨立的資安審查，並先安裝在正式環境驗證後才發佈。
 

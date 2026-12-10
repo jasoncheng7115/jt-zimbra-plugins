@@ -23,15 +23,19 @@ sed -i "s|^JtZbrPmg.VERSION = .*|$ZLINE|" zimlet-classic/jt_zbr_pmg/jt_zbr_pmg.j
 grep -qF "$ZLINE" zimlet-classic/jt_zbr_pmg/jt_zbr_pmg.js || { echo "could not stamp version into the Classic zimlet" >&2; exit 1; }
 
 extension/build.sh >/dev/null
+if [ -x tests/run_unit.sh ]; then   # the unit tests are not part of the public tree
+    tests/run_unit.sh >/dev/null || { echo "unit tests failed" >&2; exit 1; }
+fi
 zimlet-classic/build.sh >/dev/null
 grep -q "version=\"$V\"" zimlet-modern/jt_zbr_pmg_modern/jt_zbr_pmg_modern.xml || { echo "modern zimlet xml version != $V" >&2; exit 1; }
 python3 zimlet-modern/build.py >/dev/null
+python3 zimlet-admin/build.py >/dev/null   # Administration Console page (version from ./VERSION)
 
 OUT=dist/release; STAGE=$(mktemp -d); P="$STAGE/jt-zbr-pmg-$V"
 rm -rf "$OUT"; mkdir -p "$OUT" "$P/zimbra" "$P/pmg"
 echo "$V" > "$P/VERSION"
 cp ../../LICENSE "$P/" 2>/dev/null || cp LICENSE "$P/" 2>/dev/null || true
-cp dist/jt-zbr-pmg.jar dist/jt_zbr_pmg.zip dist/jt_zbr_pmg_modern.zip extension/config.properties "$P/zimbra/"
+cp dist/jt-zbr-pmg.jar dist/jt_zbr_pmg.zip dist/jt_zbr_pmg_modern.zip dist/jt_zbr_pmg_admin.zip extension/config.properties "$P/zimbra/"
 cp pmg/jt-zbr-pmg pmg/jt-zbr-pmg-sso.socket pmg/jt-zbr-pmg-api.socket pmg/jt-zbr-pmg.slice 'pmg/jt-zbr-pmg@.service' pmg/jt-zbr-pmg.conf "$P/pmg/"
 chmod 755 "$P/pmg/jt-zbr-pmg"
 cat > "$P/README.txt" <<TXT

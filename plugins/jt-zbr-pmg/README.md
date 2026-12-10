@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.0.3
+# jt-zbr-pmg v1.1.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -37,6 +37,9 @@ without logging in to PMG a second time.
 - **Classic and Modern web client** — one installer for both. In the Modern web client the "Proxmox MG" tab sits next to
   "Mail", the verdict bar is above the message body, and **Proxmox MG** is in the message "more" menu. The Modern part
   is installed only where the Modern web client exists (Network Edition); Open Source Edition gets the Classic part.
+- **Administration Console page** (Home > Configure > jt-zbr-pmg, global administrators): a status checklist with the
+  fix for every problem, the Zimbra-side settings with a connection test before saving, recent activity (who opened the
+  quarantine, who trusted or blocked which sender) and unusual use. PMG's own security settings are shown read only.
 - **User interface in three languages**: English, 繁體中文, 日本語.
 
 ## Screenshots
@@ -132,7 +135,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.0/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -140,7 +143,7 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.0/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <fingerprint> --all-cos
 ```
 It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key stays
@@ -368,6 +371,30 @@ configuration is unchanged.
 
 ## Configuration
 
+### Administration Console
+
+Home > Configure > **jt-zbr-pmg** (global administrators only; reload the console after installing). Four tabs:
+
+| Tab | What it shows |
+|---|---|
+| Status | What this mailbox server sees, each line with its fix: PMG integration API (8008) and REST API (8006) reachable, sign-in port, PMG side version, client certificate (days left, next automatic rotation, lifetime accepted by PMG), the domains PMG signs in for this server and Zimbra domains missing there, PMG's header rule for the verdict bar, SPF, PMG's certificate, classes of service with the zimlet, settings sync. Below: PMG's own settings, read only |
+| Settings | The Zimbra-side keys of `config.properties` (table below), checked strictly and tested against PMG before saving |
+| Recent activity | The last 200 actions on this server: who signed in to the quarantine, who trusted, blocked, untrusted or unblocked which sender. Never mail content. Kept in memory |
+| Unusual use | Refused requests, rate-limit hits, sign-ins PMG refused, refused console calls (also in the system log) |
+
+**Where the settings live.** `config.properties` on each mailbox server stays the file the extension runs from. The
+console stores the shared values (PMG URLs, timeout, client certificate lifetime and rotation, `pmg.relays`,
+`zimbra.hosts`) in LDAP, like jt-zbr-ai and jt-zbr-doc; every mailbox server with jt-zbr-pmg writes them into its own
+file within a minute (as zimbra, atomically, permissions kept) and writes a line to the system log. `zimbra.relays` and
+`zimbra.amavisPorts` describe how mail reaches one server and are saved only on the server whose console you use
+(open the Administration Console on that server for another one). A value edited in a file by hand stays until the
+next save in the console. The client key, its password file and `zimlet.name` cannot be changed in the console.
+
+**PMG's security settings stay on PMG.** Allow lists, rate limits, domain lists, LDAP profiles and keys are changed only
+on PMG, as root, with `jt-zbr-pmg` or in `/etc/jt-zbr-pmg/jt-zbr-pmg.conf`. The console shows them through a read-only
+call (`/api/v1/status`, mutual TLS, only the calling server's own keys and domains; no secrets), so a Zimbra
+administrator cannot loosen PMG's security.
+
 ### PMG: `/etc/jt-zbr-pmg/jt-zbr-pmg.conf`
 
 | Key | Default | Meaning |
@@ -491,7 +518,17 @@ and then `sso.baseUrl` and `pmg.api.url` on every Zimbra server.
   its own state directories, system call filter; one socket per port with its own connection limits, CPU, memory and
   task limits for all connections together, and (outside LXC containers) the allow lists as systemd address filters.
 - **Audit log**: PMG logs every request, refusal, enrolment and key rotation to syslog (tag `jt-zbr-pmg`);
-  Zimbra logs to `mailbox.log` (prefix `jt-zbr-pmg:`).
+  Zimbra logs to `mailbox.log` (prefix `jt-zbr-pmg:`), and writes settings changes (administrator, values before and
+  after) and unusual use to the system log as well (tag `jt-zbr-pmg`).
+- **Administration Console page**: admin port only, global administrators only (delegated administrators and
+  delegated sessions are refused), CSRF token and marker header, every value checked again on the server; values are
+  shown as text only. It cannot change PMG's settings.
+- **Signed console settings**: the shared settings are stored in LDAP as the configuration of the admin zimlet, and
+  Zimbra's ConfigureZimletRequest lets any delegated administrator replace that configuration past the console page.
+  The console therefore signs what it stores (HMAC-SHA256, key derived from `zimbraAuthTokenKey`, which Zimbra returns
+  empty to delegated administrators); a mailbox server applies stored settings only with a valid signature and not
+  older than the revision it applied, and otherwise keeps its `config.properties` and records the event as unusual
+  use (`settings_rejected`, high). Every connection test is written to the system log (`connection_test`).
 - **Installer**: checks the package's SHA-256; in zimbra-owned directories it writes only as zimbra and refuses symbolic
   links; the extension directory is owned by root; COS names and domains from LDAP, the host name and the values of
   the settings file are checked before use; for calls to PMG with the server's key, the key and its password are

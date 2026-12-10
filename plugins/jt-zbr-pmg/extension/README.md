@@ -11,10 +11,15 @@ Build: copy the Zimbra jars listed in the plugin README into `lib-compile/`, the
 
 | File | Contents |
 |---|---|
-| `src/.../JtZbrPmgExtension.java` | registers the HTTP handler |
+| `src/.../JtZbrPmgExtension.java` | registers the HTTP handlers |
 | `src/.../SsoHandler.java` | request checks (session, CSRF, account, zimlet enabled) and actions `sso`, `count`, `welcome`, `block`, `unwelcome`, `unblock`, `status`, `info`; per-account limits |
 | `src/.../PmgClient.java` | mutual-TLS client for the PMG component, PMG REST calls with the user's ticket, automatic key rotation |
 | `src/.../Config.java` | `config.properties`, reloaded when changed |
+| `src/.../AdminHandler.java` | `POST /service/extension/jt-zbr-pmg-admin` for the Administration Console page (admin port, global administrators): `get`, `test`, `save`, `status`, `activity`, `anomalies` |
+| `src/.../Console.java` | console settings: strict checks, shared keys in LDAP (admin zimlet config), atomic write of `config.properties`, sync every minute |
+| `src/.../Status.java` | the status checklist and the connection test |
+| `src/.../Activity.java`, `Anomalies.java`, `Syslog.java` | recent actions (memory, 200), unusual use (30 days), system log (tag `jt-zbr-pmg`) |
+| `src/.../InstalledVersion.java` | the installed plugin version (`installed-version`) |
 | `config.properties` | example configuration |
 
 ## 繁體中文
@@ -28,6 +33,11 @@ Zimbra 伺服器 extension `jt-zbr-pmg`（Java 17），端點為 `POST /service/
 | `src/.../SsoHandler.java` | 請求檢查（工作階段、CSRF、帳號、zimlet 是否啟用）與 `sso`、`count`、`welcome`、`block`、`unwelcome`、`unblock`、`status`、`info` 動作；每個帳號的次數上限 |
 | `src/.../PmgClient.java` | 連 PMG 元件的雙向 TLS 用戶端、以使用者 ticket 呼叫 PMG REST、金鑰自動輪替 |
 | `src/.../Config.java` | 讀取 `config.properties`，檔案變更時自動重新載入 |
+| `src/.../AdminHandler.java` | 管理主控台頁面使用的 `POST /service/extension/jt-zbr-pmg-admin` (管理連接埠、全域管理員)：`get`、`test`、`save`、`status`、`activity`、`anomalies` |
+| `src/.../Console.java` | 主控台設定：嚴格檢查、共用的值存在 LDAP (管理 zimlet 的設定)、原子性寫入 `config.properties`、每分鐘同步 |
+| `src/.../Status.java` | 狀態檢查清單與連線測試 |
+| `src/.../Activity.java`、`Anomalies.java`、`Syslog.java` | 最近活動 (記憶體，200 筆)、異常使用 (30 天)、系統記錄 (標記 `jt-zbr-pmg`) |
+| `src/.../InstalledVersion.java` | 已安裝的外掛版本 (`installed-version`) |
 | `config.properties` | 設定範例 |
 
 ## 日本語
@@ -41,4 +51,9 @@ Zimbra サーバー extension `jt-zbr-pmg`（Java 17）。エンドポイント�
 | `src/.../SsoHandler.java` | リクエストの検査（セッション、CSRF、アカウント、zimlet の有効化）と `sso`、`count`、`welcome`、`block`、`unwelcome`、`unblock`、`status`、`info` の各アクション、アカウントごとの回数制限 |
 | `src/.../PmgClient.java` | PMG コンポーネント向けの相互 TLS クライアント、ユーザーのチケットによる PMG REST 呼び出し、鍵の自動ローテーション |
 | `src/.../Config.java` | `config.properties` の読み込み（変更時に自動再読み込み） |
+| `src/.../AdminHandler.java` | 管理コンソールのページ用 `POST /service/extension/jt-zbr-pmg-admin`（管理ポート、グローバル管理者）：`get`、`test`、`save`、`status`、`activity`、`anomalies` |
+| `src/.../Console.java` | コンソールの設定：厳密な確認、共通の値は LDAP（管理 zimlet の設定）、`config.properties` のアトミックな書き込み、毎分の同期 |
+| `src/.../Status.java` | 状態チェックリストと接続テスト |
+| `src/.../Activity.java`、`Anomalies.java`、`Syslog.java` | 最近のアクティビティ（メモリー、200 件）、異常な利用（30 日）、システムログ（タグ `jt-zbr-pmg`） |
+| `src/.../InstalledVersion.java` | インストール済みのプラグインのバージョン（`installed-version`） |
 | `config.properties` | 設定例 |
