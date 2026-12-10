@@ -2,11 +2,6 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
-## Unreleased
-
-- Version shown everywhere: the Zimbra server extension reports the plugin version (the info the web client reads, the "loaded" line in the system log), not the internal number of the extension (for example 0.6.1 with 1.0.3 installed). The installer records the version in /opt/zimbra/conf/jt-zbr-pmg/installed-version on every install and upgrade; the extension reads it again when it changes, so an upgrade without extension changes shows the new version without a mailboxd restart. The installer no longer prints the internal extension number either.
-- The server extension changes: mailboxd restarts once.
-
 ## 1.0.3
 
 Upgrade the Zimbra servers and PMG (on PMG only the output of `jt-zbr-pmg check` changes).

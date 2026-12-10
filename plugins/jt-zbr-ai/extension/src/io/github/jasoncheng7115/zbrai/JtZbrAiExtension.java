@@ -31,17 +31,8 @@ public class JtZbrAiExtension implements ZimbraExtension {
         ZimbraLog.extensions.info("%s %s: loaded", NAME, version());
     }
 
-    /**
-     * The installed package version, shown everywhere (settings page, info action, log, User-Agent): the installer's
-     * {@link InstalledVersion#PATH}, re-read when it changes. A release without Java changes keeps the old jar, so the
-     * jar's manifest version is only the fallback (file missing or unusable).
-     */
+    /** Implementation-Version from the jar manifest (set by the release script). */
     static String version() {
-        return InstalledVersion.get(buildVersion());
-    }
-
-    /** Implementation-Version from the jar manifest (set by the release script): the release that built this jar. */
-    static String buildVersion() {
         String v = JtZbrAiExtension.class.getPackage().getImplementationVersion();
         return v == null ? "dev" : v;
     }

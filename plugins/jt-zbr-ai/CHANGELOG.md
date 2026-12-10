@@ -2,11 +2,6 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
-## 1.0.3
-
-- Version shown everywhere: the Administration Console page (Home > Configure > jt-zbr-ai), the info the web client reads, the system log and the AI server requests show the installed package version. Before, a release that did not change the server extension kept the extension of an earlier release, and these places kept its version (for example v0.8.0 with 1.0.2 installed). The installer now records the version in /opt/zimbra/conf/jt-zbr-ai/installed-version on every install and upgrade; the extension reads it again when it changes, so a later release without extension changes shows its version without a mailboxd restart.
-- The server extension changes in this release: mailboxd restarts once.
-
 ## 1.0.2
 
 - Classic web client: in a message opened in its own window the AI bar has the same background as in the reading pane (a rule of the Zimbra skin made it white).

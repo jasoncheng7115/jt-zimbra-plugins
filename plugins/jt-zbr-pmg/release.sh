@@ -23,9 +23,6 @@ sed -i "s|^JtZbrPmg.VERSION = .*|$ZLINE|" zimlet-classic/jt_zbr_pmg/jt_zbr_pmg.j
 grep -qF "$ZLINE" zimlet-classic/jt_zbr_pmg/jt_zbr_pmg.js || { echo "could not stamp version into the Classic zimlet" >&2; exit 1; }
 
 extension/build.sh >/dev/null
-if [ -x tests/run_unit.sh ]; then   # the unit tests are not part of the public tree
-    tests/run_unit.sh >/dev/null || { echo "unit tests failed" >&2; exit 1; }
-fi
 zimlet-classic/build.sh >/dev/null
 grep -q "version=\"$V\"" zimlet-modern/jt_zbr_pmg_modern/jt_zbr_pmg_modern.xml || { echo "modern zimlet xml version != $V" >&2; exit 1; }
 python3 zimlet-modern/build.py >/dev/null

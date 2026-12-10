@@ -2,11 +2,6 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
-## Unreleased
-
-- 版本號全部一致：Zimbra 伺服器擴充套件回報外掛的版本 (網頁版讀取的資訊、系統記錄中的「loaded」一行)，不再顯示擴充套件的內部編號 (例如安裝 1.0.3 卻顯示 0.6.1)。安裝程式每次安裝與升級都會把版本寫入 /opt/zimbra/conf/jt-zbr-pmg/installed-version，擴充套件在檔案變更時重新讀取，沒有變更擴充套件的升級不必重新啟動 mailboxd 也會顯示新版本號。安裝程式的輸出也不再顯示擴充套件的內部編號。
-- 伺服器擴充套件有變更，mailboxd 會重新啟動一次。
-
 ## 1.0.3
 
 Zimbra 伺服器與 PMG 都要升級 (PMG 端只有 `jt-zbr-pmg check` 的輸出變更)。

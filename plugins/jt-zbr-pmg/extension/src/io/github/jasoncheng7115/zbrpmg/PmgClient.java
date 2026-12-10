@@ -211,7 +211,7 @@ final class PmgClient {
         String sso = cfg.ssoBaseUrl;
         String logout = sso.matches("https://[A-Za-z0-9.\\-]+(:\\d+)?/sso") ? sso.substring(0, sso.length() - 4) + "/logout" : "";
         JSONObject out = new JSONObject().put("relays", ips).put("hosts", hostNames).put("zrelays", zr).put("amavisPorts", ports)
-                .put("logout", logout).put("version", JtZbrPmgExtension.version());
+                .put("logout", logout);
         JSONObject levels = spamLevels(cfg);
         if (levels != null && levels.length() > 0) {
             out.put("spam", levels);
