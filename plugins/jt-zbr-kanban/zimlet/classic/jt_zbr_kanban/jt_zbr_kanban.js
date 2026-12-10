@@ -268,6 +268,9 @@ JtKb.prototype.init = function() {
 	} catch (e) {
 		this._notifyHooked = false;
 	}
+	if (JtKb.isFullUrl(window.location.search) && !JtKb.isFramed()) {
+		this._startFull();
+	}
 };
 
 /* The board needs the full width: hide Zimbra's left column for this tab only (same as jt-zbr-pmg). */
@@ -298,6 +301,7 @@ JtKb.prototype.appLaunch = function(appName) {
 	if (!this._rendered) {
 		this._render();
 	}
+	this._applyFull();
 	this._startNoOp();
 	this.refresh();
 };
@@ -363,6 +367,7 @@ JtKb.prototype.appActive = function(appName, active) {
 		return;
 	}
 	this._active = !!active;
+	this._applyFull();   // full window: Zimbra's header only while another tab is shown
 	if (!active) {
 		window.clearInterval(this._noopTimer);
 	}
@@ -375,6 +380,190 @@ JtKb.prototype.appActive = function(appName, active) {
 		if (this._stale) {
 			this._scheduleRefresh(50);
 		}
+	}
+};
+
+/*
+ * ---------- "Open in new window": the board alone in a window of its own ----------
+ * The toolbar button opens this web client again in a new window, with the marker below in the address (same session
+ * cookie: no new sign-in). There the zimlet switches to the Kanban tab and, while the board is shown, hides Zimbra's
+ * header rows (logo, search, user menu, app tabs) so the board and its own toolbar fill the window; a toolbar button
+ * shows them again. The marker comes from the address bar and is not trusted: only this exact parameter counts, and it
+ * only chooses the tab and hides the header - nothing else is read from the address. Not inside a frame of another
+ * page (the header stays there).
+ */
+JtKb.FULL_PARAM = "jt_zbr_kanban=full";
+JtKb.FULL_WINDOW = "jt_zbr_kanban_full";   // window name: a second click brings the same window to the front
+
+JtKb.isFullUrl = function(search) {
+	var parts = String(search || "").replace(/^\?/, "").split("&");
+	for (var i = 0; i < parts.length; i++) {
+		if (parts[i] === JtKb.FULL_PARAM) {
+			return true;
+		}
+	}
+	return false;
+};
+
+/* size of the new window: the whole screen */
+JtKb.fullFeatures = function() {
+	var s = window.screen || {};
+	return "left=" + (s.availLeft || 0) + ",top=" + (s.availTop || 0) + ",width=" + (s.availWidth || 1280) +
+		",height=" + (s.availHeight || 800) + ",resizable=yes,scrollbars=yes";
+};
+
+/* address of the full window: this web client (Classic) with the marker */
+JtKb.prototype._fullUrl = function() {
+	var l = window.location;
+	return l.protocol + "//" + l.host + l.pathname + "?client=advanced&" + JtKb.FULL_PARAM;
+};
+
+JtKb.prototype._fullWindowClick = function() {
+	if (this._full) {
+		this._fullChrome = !this._fullChrome;
+		this._applyFull();
+	} else {
+		this._openFullWindow();
+	}
+};
+
+/* open the full window, or bring the one already open to the front */
+JtKb.prototype._openFullWindow = function() {
+	var w = this._fullWin, url = this._fullUrl();
+	if (!w || w.closed) {
+		try {
+			w = window.open("", JtKb.FULL_WINDOW, JtKb.fullFeatures());   // finds the window if it is open
+		} catch (e) {
+			w = null;
+		}
+		if (!w) {
+			this._toast(this._m("fullWindowBlocked"), { error: true });
+			return;
+		}
+		this._fullWin = w;
+	}
+	// every time: a window that is no longer the board (navigated elsewhere, another site, a new blank one) loads it again
+	if (!JtKb.isFullWindowAt(w, url)) {
+		w = this._fullWin = JtKb.loadFullWindow(w, url);
+		if (!w) {
+			this._toast(this._m("fullWindowBlocked"), { error: true });
+			return;
+		}
+	}
+	try {
+		w.focus();
+	} catch (e3) {
+		// focus refused by the browser
+	}
+};
+
+/*
+ * load the board in window w; returns the window that shows it. A page of another origin in w (e.g. a blank page
+ * opened from the address bar) may refuse to be navigated from here (Modern client: the zimlet runs in a sandbox
+ * frame): then that window is closed and a new one opened under the same name.
+ */
+JtKb.loadFullWindow = function(w, url) {
+	var n = null;
+	try {
+		w.opener = null;   // the new client does not reach back into this window
+	} catch (e) {
+		// not allowed: no matter
+	}
+	try {
+		w.location.href = url;
+		return w;
+	} catch (e2) {
+		// not allowed to navigate it
+	}
+	try {
+		w.close();
+	} catch (e3) {
+		// not allowed: the name lookup below may find it again
+	}
+	try {
+		n = window.open("", JtKb.FULL_WINDOW, JtKb.fullFeatures());
+		if (n && n !== w) {
+			n.opener = null;
+			n.location.href = url;
+			return n;
+		}
+	} catch (e4) {
+		// still not allowed
+	}
+	return null;
+};
+
+/* does window w show the full board at url (same origin, same page, the marker)? Unreadable (another site): no */
+JtKb.isFullWindowAt = function(w, url) {
+	try {
+		var l = w.location, base = String(url).split("?")[0];
+		return l.protocol + "//" + l.host + l.pathname === base && JtKb.isFullUrl(l.search);
+	} catch (e) {
+		return false;
+	}
+};
+
+/* this page is shown inside a frame of another page: no full window mode there (the header stays) */
+JtKb.isFramed = function() {
+	try {
+		return window.top !== window.self;
+	} catch (e) {
+		return true;
+	}
+};
+
+/* this page is the full window (init: the address carries the marker) */
+JtKb.prototype._startFull = function() {
+	var me = this;
+	this._full = true;
+	this._fullChrome = false;   // Zimbra's header hidden while the board is shown
+	try {
+		window.opener = null;   // a client of its own: Zimbra code here must not use the window that opened it
+	} catch (e) {
+		// read-only in this browser: no matter
+	}
+	window.setTimeout(function() {
+		var c = appCtxt.getAppController();
+		if (c && c.activateApp) {
+			c.activateApp(me._appName);
+		}
+	}, 0);
+};
+
+/* full window: hide Zimbra's header while the board is shown (and not shown on request); Zimbra lays out again */
+JtKb.prototype._applyFull = function() {
+	var html = document.documentElement, hide = !!(this._full && this._active && !this._fullChrome);
+	if (this._full && hide !== JtKb.hasClass(html, "JtKb-fullwin")) {
+		JtKb.toggleClass(html, "JtKb-fullwin", hide);
+		var avm = appCtxt.getAppViewMgr && appCtxt.getAppViewMgr();
+		if (avm && avm.fitAll) {
+			avm.fitAll();
+		}
+		this._fitBar();
+	}
+	this._fillFullBtn();
+};
+
+/* the toolbar button: "Open in new window" (icon); in the full window "Show Zimbra" / "Board only" (icon and text) */
+JtKb.prototype._fillFullBtn = function() {
+	var b = this._fullBtn;
+	if (!b) {
+		return;
+	}
+	var key = !this._full ? "fullWindowOpen" : this._fullChrome ? "fullWindowHide" : "fullWindowShow";
+	var icon = !this._full ? "JtKb-i-newWindow" : this._fullChrome ? "JtKb-i-fullEnter" : "JtKb-i-fullExit";
+	JtKb.clear(b);
+	JtKb.add(b, JtKb.el("span", "JtKb-ico " + icon));
+	if (this._full) {
+		JtKb.add(b, JtKb.el("span", "JtKb-btnText", this._m(key)));
+	}
+	b.className = "JtKb-btn JtKb-fullBtn" + (this._full ? " JtKb-btnIcon" : " JtKb-iconOnly");
+	b.title = this._m(key + "Tip");
+	b.setAttribute("aria-label", this._m(key));
+	b.setAttribute("data-full", !this._full ? "open" : this._fullChrome ? "hide" : "show");
+	// full window: first in the toolbar, so a narrow window (toolbar cut off at the right) still has the way back
+	if (this._full && b.parentNode && b.parentNode.firstChild !== b) {
+		b.parentNode.insertBefore(b, b.parentNode.firstChild);
 	}
 };
 
@@ -832,6 +1021,11 @@ JtKb.prototype._render = function() {
 	this._status = JtKb.add(bar, JtKb.el("span", "JtKb-loadStatus"));
 	this._status.setAttribute("role", "status");
 	JtKb.add(bar, JtKb.el("span", "JtKb-filler"));
+	// "Open in new window"; in that window: show / hide Zimbra's header (logo, search, tabs)
+	this._fullBtn = this._button(bar, null, "JtKb-btn JtKb-fullBtn", null, function() {
+		me._fullWindowClick();
+	});
+	this._fillFullBtn();
 	var ver = JtKb.add(bar, JtKb.el("a", "JtKb-version", "v" + JtKb.VERSION));
 	ver.href = JtKb.SOURCE_URL;
 	ver.target = "_blank";

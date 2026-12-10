@@ -2,6 +2,23 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.0
+
+- **Open the board in a new window**: a new icon button at the right end of the board toolbar ("Open in new window")
+  opens the board in a window of its own, sized to the screen. In that window only the board and its own toolbar are
+  shown: Zimbra's logo, search, user menu and app tabs are hidden (Classic web client); in the Modern web client the
+  header (logo, app navigation, search, account menu) and the Integrations tab row are hidden. The window uses the same
+  sign-in (no second login) and stays like this after a reload.
+- In the new window the button at the start of the toolbar switches between **Show Zimbra** (header and tabs back) and
+  **Board only**. When you switch to another tab there (for example Mail), Zimbra's header comes back by itself; back on
+  the board it is hidden again.
+- Clicking the button again brings the window that is already open to the front (also after the main window was
+  reloaded) instead of opening a second one. If the browser blocks pop-up windows, a message says so: allow pop-ups for
+  the Zimbra site and try again.
+- The main window does not change. The new window is recognized only by the exact parameter `jt_zbr_kanban=full` in its
+  address; other values do nothing.
+- No mailboxd restart needed.
+
 ## 1.1.1
 
 - The 1.1.0 package contained only the Classic web client zimlet: the **Modern web client zimlet** was missing, so on

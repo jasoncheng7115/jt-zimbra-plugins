@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.1.1
+# jt-zbr-kanban v1.2.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -92,6 +92,9 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 - **Stays current**: while the board is open and in use, changes made elsewhere (another window, a phone, a CalDAV
   client) show up within about half a minute (Modern web client: within a minute); **Refresh** in the toolbar or
   Zimbra's own refresh button (top right, Classic web client) reloads at once.
+- **Open in new window** (icon at the right end of the toolbar): the board in a window of its own with only the board
+  and its toolbar (Zimbra's logo, search and tabs hidden); **Show Zimbra** / **Board only** in that window switches the
+  header back and forth, and a second click brings the open window to the front.
 - **Modern web client** (Network Edition): the same board, Gantt chart, Tags view, side panel and settings in a
   **Kanban** tab under **Integrations**. The settings are shared with the Classic web client. On phones one column is
   shown at a time: column tabs or swipe to switch, touch and hold a card to drag it, the side panel full width (swipe
@@ -176,7 +179,7 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.1.1/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.0/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # try it with one account first
 bash jt-zbr-kanban-install.sh --cos default                  # then enable it for a COS
 ```

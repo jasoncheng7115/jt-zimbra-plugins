@@ -148,6 +148,9 @@
 .JtKb-i-down { background-image: url("img/down.svg"); }
 .JtKb-i-trash { background-image: url("img/trash.svg"); }
 .JtKb-i-edit { background-image: url("img/edit.svg"); }
+.JtKb-i-newWindow { background-image: url("img/new-window.svg"); }
+.JtKb-i-fullExit { background-image: url("img/full-exit.svg"); }
+.JtKb-i-fullEnter { background-image: url("img/full-enter.svg"); }
 .JtKb-tags .JtKb-ico { width: 14px; height: 14px; background-size: 14px 14px; }
 
 /* ---------- toolbar ---------- */
@@ -737,6 +740,12 @@
 .JtKb-hosted .JtKb-search { flex: 0 1 220px; min-width: 90px; width: auto; }
 .JtKb-hosted .JtKb-seg { flex: none; }
 .JtKb-compact .JtKb-btnIcon .JtKb-btnText, .JtKb-compact .JtKb-version, .JtKb-compact .JtKb-loadStatus { display: none; }
+.JtKb-fullBtn.JtKb-iconOnly { padding: 0 6px; }
+.JtKb-hosted .JtKb-fullBtn.JtKb-iconOnly { padding: 0 5px; }
+
+/* "Open in new window": in that window Zimbra's header rows (logo, search, user menu, app tabs) are hidden while the
+   board is shown (class on <html>, set by the zimlet); Zimbra then lays out the toolbar row and the board from the top */
+html.JtKb-fullwin #skin_tr_top, html.JtKb-fullwin #skin_tr_top_ad, html.JtKb-fullwin #skin_spacing_top_row { display: none !important; }
 .JtKb-dragToggle { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; cursor: pointer; }
 /* the Modern client styles checkboxes on its own (margins, offsets): reset ours so it sits on the text's middle */
 .JtKb-dragToggle .JtKb-dragCb { margin: 0; position: static; top: auto; vertical-align: middle; flex: none; align-self: center; }

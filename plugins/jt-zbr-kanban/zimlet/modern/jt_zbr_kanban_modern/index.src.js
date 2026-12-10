@@ -337,6 +337,17 @@ __CLASSIC__
 
 	/* ---------- no Classic notifications: poll while the page is shown and the user is around ---------- */
 
+	/*
+	 * "Open in new window": the Kanban page's own address (route) with the marker. In that window the Classic code (init,
+	 * appLaunch / appActive = attach / detach) sets the class that hides the client's header and the Integrations tab row
+	 * while the page is shown (style.css); there is no tab to switch to - the address is the page.
+	 */
+	proto._fullUrl = function () {
+		var l = window.location, p = String(l.pathname), i = p.indexOf('/' + ROUTE);
+		var path = i >= 0 ? p.substring(0, i + ROUTE.length + 1) : '/modern/integrations/' + ROUTE;
+		return l.protocol + '//' + l.host + path + '?' + JtKb.FULL_PARAM;
+	};
+
 	proto._hideLeftNav = function () {};
 	proto._hookNotify = function () {
 		this._notifyHooked = false;

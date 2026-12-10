@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.1.1
+# jt-zbr-kanban v1.2.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -68,6 +68,8 @@ CalDAV 用戶端看到的是同一份資料，修改是雙向同步：在看板�
   日期標題、週末底色、今天整欄淡紅底、彼此分開的彩色長條與樹狀內縮的工作表。文字一律以文字寫入，不會成為公式。
 - **自動更新**：看板開著且正在使用時，在別處做的變更 (另一個視窗、手機或 CalDAV 用戶端) 大約半分鐘內就會出現
   (Modern 網頁版約 1 分鐘內)；按工具列的**重新整理**或 Zimbra 右上角的重新整理按鈕 (Classic 網頁版) 可立即重新讀取。
+- **在新視窗開啟** (工具列右端的圖示)：在獨立的視窗只顯示看板與它的工具列 (隱藏 Zimbra 的標誌、搜尋與分頁)；
+  在該視窗按**顯示 Zimbra** / **只顯示看板**切換頁首，再按一次按鈕會把已開啟的視窗帶到前面。
 - **Modern 網頁版** (Network Edition)：相同的看板、甘特圖、標記檢視、側欄與設定，位於 **Integrations** (整合) 下的
   「看板」分頁，設定與 Classic 網頁版共用。手機上一次顯示一欄：用欄位分頁或左右滑動切換，長按卡片即可拖曳，側欄全寬
   顯示 (向右滑動關閉)。
@@ -148,7 +150,7 @@ CalDAV 用戶端看到的是同一份資料，修改是雙向同步：在看板�
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.1.1/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.0/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # 先用一個帳號試用
 bash jt-zbr-kanban-install.sh --cos default                  # 再對 COS 開放
 ```

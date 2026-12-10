@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.1.1
+# jt-zbr-kanban v1.2.0
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -88,6 +88,9 @@
 - **自動更新**：ボードを開いて使っている間は、別の場所での変更（別のウィンドウ、スマートフォン、CalDAV クライアント）が
   30 秒ほどで反映されます（Modern Web クライアントは 1 分以内）。ツールバーの**更新**、または Zimbra 右上の更新ボタン
   （Classic Web クライアント）ですぐに再読み込みします。
+- **新しいウィンドウで開く**（ツールバー右端のアイコン）：ボードとそのツールバーだけを別ウィンドウに表示します（Zimbra の
+  ロゴ、検索、タブは非表示）。そのウィンドウの **Zimbra を表示** / **かんばんのみ** でヘッダーを切り替え、もう一度押すと
+  開いているウィンドウを前面に表示します。
 - **Modern Web クライアント**（Network Edition）：同じボード、ガントチャート、タグ表示、サイドパネル、設定を、
   **Integrations**（統合）の「かんばん」タブで使えます。設定は Classic Web クライアントと共通です。スマートフォンでは
   1 列ずつ表示し、列のタブまたはスワイプで切り替え、カードを長押しするとドラッグでき、サイドパネルは全幅（右にスワイプで
@@ -170,7 +173,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.1.1/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.0/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # まず 1 つのアカウントで試す
 bash jt-zbr-kanban-install.sh --cos default                  # その後 COS に対して有効にする
 ```

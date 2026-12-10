@@ -7,6 +7,12 @@
 .JtKb-page { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; }
 .JtKb-boot { padding: 24px; color: #6b7480; font-size: 13px; }
 .JtKb-tabLink { display: inline-flex; align-items: center; padding: 0 10px; color: inherit; text-decoration: none; }
+/* "Open in new window" (class on <html> while the Kanban page is shown in that window): the client's header (logo, app
+   navigation, search, account menu) and the Integrations tab row are hidden, the page starts at the top. These are the
+   Modern client's own class names (NE 10.1): if a later client renames them, the header simply stays visible. */
+html.JtKb-fullwin #zimbra-client .zimbra-client_header,
+html.JtKb-fullwin #zimbra-client .zimbra-client_app-navigation_appMenu { display: none !important; }
+html.JtKb-fullwin #zimbra-client .zimbra-client_app_main { top: 0 !important; }
 /* host of a dragged card: outside the client's layout, above everything */
 .JtKb-vars.JtKb-float {
 	position: fixed;
