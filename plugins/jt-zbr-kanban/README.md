@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.0.3
+# jt-zbr-kanban v1.1.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -33,6 +33,11 @@ made in the native Tasks view, on a phone or by other tools show up on the board
     here** (No change, In progress, Waiting on someone, Deferred); when a card leaves, the status is set back to "In
     progress" only if it is still the status that column set. **Allow dragging** in the toolbar turns dragging off on
     the board, in the Tags view and in the Gantt chart, so nothing is moved by accident; a click still opens the task.
+  - **To a list of another owner** (your list and a shared list, or two people's shared lists): the board asks first,
+    because the task then moves into that person's mailbox and belongs to them (and the other way round). It needs the
+    right to delete in the list it comes from and to add and edit in the target list. The task gets a **new ID**;
+    content, attachments, reminder, dates, status and priority move with it, tags do not (see Limitations). While the
+    move runs the card is greyed out; if the board cannot confirm the new place, it says so and reloads.
 - **Done column** (green check mark): a virtual column with the tasks completed in the last 14 days (1 to 365 days in
   Settings). It can be moved among the lists, hidden and set to start collapsed in Settings. Dropping a card there sets
   the task to Completed and 100 %; dragging it back sets "In progress" and 0 %.
@@ -109,6 +114,10 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 ![Shared task lists: editable (dashed border, owner badge) and read-only (lock)](docs/screenshots/shared-en.png)
 
+**Moving a task to another person's list: the board asks first**
+
+![Moving a task to another person's list: the board asks first](docs/screenshots/confirm-move-en.png)
+
 **Gantt chart: week scale with the two-row date header, lists as a tree, today line**
 
 ![Gantt chart: week scale with the two-row date header, lists as a tree, today line](docs/screenshots/gantt-en.png)
@@ -167,7 +176,7 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.0.3/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.1.0/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # try it with one account first
 bash jt-zbr-kanban-install.sh --cos default                  # then enable it for a COS
 ```
@@ -259,10 +268,10 @@ accounts as unused zimlet properties.
 
 ## Limitations
 
-- Cards cannot be dragged between lists of **different owners** (your list and a shared list, or two people's shared
-  lists): Zimbra would copy the task to the other mailbox under a new ID. Move such tasks in the native Tasks view.
-- **Attachments** are shown and can be opened, but cannot be added from the board in this version; use the native
-  Tasks view.
+- A move to a list of **another owner** gives the task a **new ID** in that mailbox (Zimbra copies it there and deletes
+  the old one): links, bookmarks or tools that use the old ID stop working and have to look the task up again. **Tags**
+  stay behind, because each mailbox has its own tags. The side panel's list field only offers lists of the same owner;
+  drag the card on the board to move it to another owner. **Private** or **confidential** tasks are not moved to another owner's list.
 - **Recurring tasks** and tasks assigned by someone else are read-only on the board (lock icon).
 - Cards are sorted automatically; manual order within a column is not available yet.
 - The Classic web client version is for desktop browsers; on phones and tablets use the Modern web client (Network

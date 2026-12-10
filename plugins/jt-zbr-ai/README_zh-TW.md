@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.1
+# jt-zbr-ai v1.0.2
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -58,6 +58,10 @@ AI 不會寄出或刪除郵件。
 **仿冒國稅局的通知：AI 判讀為惡意並說明原因 (免費信箱寄出、連結不是官方網域、以期限施壓)**
 
 ![仿冒國稅局的通知：AI 判讀為惡意並說明原因 (免費信箱寄出、連結不是官方網域、以期限施壓)](docs/screenshots/verdict-tax-zh_TW.png)
+
+**正常的官方系統通知 (驗證通過、連結只指向平台自己的網站)：AI 判讀為看起來安全並說明原因，仍建議自行輸入官方網址登入**
+
+![正常的官方系統通知 (驗證通過、連結只指向平台自己的網站)：AI 判讀為看起來安全並說明原因，仍建議自行輸入官方網址登入](docs/screenshots/verdict-safe-zh_TW.png)
 
 **整串判讀：指出來自相似網域的那一封 (#4)**
 
@@ -155,7 +159,7 @@ AI 不會寄出或刪除郵件。
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.1/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.2/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁與 zimlet (Modern 只裝在 Network Edition)，

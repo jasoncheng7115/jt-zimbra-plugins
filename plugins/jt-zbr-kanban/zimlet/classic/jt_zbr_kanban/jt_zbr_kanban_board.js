@@ -404,9 +404,11 @@ JtKb.prototype._lockReason = function(card, col) {
 JtKb.prototype._renderCard = function(card, col, inDone, inTags) {
 	var ds = JtKanban.dueState(card, this._today) || { state: "none" };
 	var lock = this._lockReason(card, col);
-	var movable = inTags ? this._tagMovable(card) :
-		this._prefs.dragEnabled !== false && !!col && col.id !== JtKb.DONE_ID && this._can(col, card, "move") && !lock;
+	var busy = !!(this._busy && this._busy[String(card.id)]);   // a move to another owner is running
+	var movable = !busy && (inTags ? this._tagMovable(card) :
+		this._prefs.dragEnabled !== false && !!col && col.id !== JtKb.DONE_ID && this._can(col, card, "move") && !lock);
 	var cls = "JtKb-card JtKb-due-" + (card.status === "COMP" ? "none" : ds.state);
+	if (busy) { cls += " JtKb-saving"; }
 	if (card.status === "COMP") { cls += " JtKb-comp"; }
 	if (lock) { cls += " JtKb-locked"; }
 	if (card.readOnly || (col && col.readOnly)) { cls += " JtKb-roCard"; }
@@ -648,7 +650,7 @@ JtKb.prototype._startPress = function(ev, cardEl, root) {
 	var fromCol = tags ? null : fromId === JtKb.DONE_ID ? this._doneColumn() : this._columnById(fromId);
 	var press = this._press = { x: ev.clientX, y: ev.clientY, cardEl: cardEl, card: card, fromCol: fromCol, fromId: fromId,
 		root: root, tags: tags,
-		movable: this._prefs.dragEnabled !== false && (JtKb.hasClass(cardEl, "JtKb-movable") ||
+		movable: this._prefs.dragEnabled !== false && !(this._busy && this._busy[String(card.id)]) && (JtKb.hasClass(cardEl, "JtKb-movable") ||
 			(!tags && fromId === JtKb.DONE_ID && this._doneCardMovable(card))), dragging: false };
 	this._hideHover();
 	var move = function(e) {
@@ -752,7 +754,7 @@ JtKb.prototype._dropCheck = function(press, id) {
 	}
 	var plan;
 	try {
-		plan = JtKanban.planMove(press.card, press.fromCol, toCol, this._prefs);
+		plan = JtKanban.planMove(press.card, press.fromCol, toCol, this._prefs, this._cardColumn(press.card));
 	} catch (e) {
 		plan = { ok: false, reason: "error" };
 	}
@@ -811,12 +813,167 @@ JtKb.prototype._pressUp = function(ev, press) {
 		this._doTagMove(press.card, res, press.cardEl, press.overEl);
 		return;
 	}
+	if (res.plan && res.plan.crossOwner) {
+		// another owner: the task moves into that mailbox (new id, the owner changes) - always ask first
+		var me = this, card = press.card, fromCol = press.fromCol, toCol = res.toCol;
+		if (this._crossBlocked(card)) {
+			return;
+		}
+		this._confirmCrossMove(card, toCol, function() {
+			me._crossConfirmed(card, fromCol, toCol);
+		});
+		return;
+	}
+	if (this._inflight && this._inflight[String(press.card.id)]) {   // its move to another owner is still running
+		this._toast(this._m("crossMoveRunning"), { error: true });
+		this._renderView();
+		return;
+	}
 	this._doMove(press.card, press.fromCol, res.toCol, press.cardEl, press.overEl);
 };
 
-/* move a card (drop): optimistic UI, then the core does the SOAP work; reload afterwards */
-JtKb.prototype._doMove = function(card, fromCol, toCol, cardEl, toEl) {
+/*
+ * Confirmation before a move to a list of another owner (in the page, like the settings dialog; Modern runs the same
+ * code). onYes runs on "Move"; "Cancel", Escape or a click outside the box do nothing. Names only as text.
+ */
+JtKb.prototype._confirmCrossMove = function(card, toCol, onYes) {
 	var me = this;
+	this._closeCrossMove();
+	var who = toCol && toCol.owner && toCol.owner.zid ? this._ownerLabel(toCol.owner) : null;
+	var overlay = this._crossEl = JtKb.add(this._root, JtKb.el("div", "JtKb-overlay JtKb-crossOverlay"));
+	var dlg = JtKb.add(overlay, JtKb.el("div", "JtKb-dialog JtKb-crossDlg"));
+	dlg.setAttribute("role", "alertdialog");
+	dlg.setAttribute("aria-modal", "true");
+	dlg.setAttribute("aria-label", this._m("crossMoveTitle"));
+	JtKb.add(dlg, JtKb.el("h2", null, this._m("crossMoveTitle")));
+	var text = who ? this._f("crossMoveOther", [card.subject || "", who, toCol.name || ""]) :
+		this._f("crossMoveOwn", [card.subject || "", toCol.name || ""]);
+	var p = JtKb.add(dlg, JtKb.el("p", "JtKb-crossText", text));
+	p.id = "JtKb-crossText";
+	dlg.setAttribute("aria-describedby", p.id);
+	JtKb.add(dlg, JtKb.el("p", "JtKb-hint", this._m("crossMoveNote")));
+	var foot = JtKb.add(dlg, JtKb.el("div", "JtKb-dlgFoot"));
+	JtKb.add(foot, JtKb.el("span", "JtKb-filler"));
+	var cancel = this._button(foot, this._m("cancel"), "JtKb-btn JtKb-crossCancel", null, function() {
+		me._closeCrossMove();
+	});
+	this._button(foot, this._m("crossMoveYes"), "JtKb-btn JtKb-primary JtKb-crossYes", null, function() {
+		me._closeCrossMove();
+		onYes();
+	});
+	overlay.onmousedown = function(ev) {
+		var e = ev || window.event;
+		if ((e.target || e.srcElement) === overlay) {
+			me._closeCrossMove();
+		}
+	};
+	overlay.onkeydown = function(ev) {
+		if ((ev || window.event).keyCode === 27) {
+			me._closeCrossMove();
+			return false;
+		}
+		return true;
+	};
+	cancel.focus();   // the safe choice has the focus
+};
+
+/*
+ * A card whose move to another owner is running (_busy: id -> start time): greyed, not draggable, its side panel
+ * read-only. Cleared by the move's callback; a watchdog and refresh() clear it after BUSY_MS even if the callback never
+ * comes (an exception somewhere in between), so a card never stays greyed until a reload. They only un-grey it: a new
+ * move of that task stays blocked (_inflight) until the first move's callback has come.
+ */
+JtKb.BUSY_MS = 180000;
+
+JtKb.prototype._busySet = function(id, on) {
+	var me = this, key = String(id);
+	this._busy = this._busy || {};
+	if (on) {
+		this._busy[key] = new Date().getTime();
+		this._pFreeze(key);
+		window.setTimeout(function() {
+			if (me._busy && me._busy[key] && new Date().getTime() - me._busy[key] >= JtKb.BUSY_MS - 50) {
+				me._busySet(key, false);
+			}
+		}, JtKb.BUSY_MS);
+	} else {
+		delete this._busy[key];
+		this._pThaw(key, this._cardById(key));
+	}
+	this._renderView();
+};
+
+/* refresh(): un-grey cards whose move is not running any more, and any older than BUSY_MS (not the move counter) */
+JtKb.prototype._busyExpire = function() {
+	var now = new Date().getTime(), k;
+	for (k in this._busy || {}) {
+		if (this._busy.hasOwnProperty(k) && (!(this._inflight && this._inflight[k]) || now - this._busy[k] >= JtKb.BUSY_MS)) {
+			delete this._busy[k];
+			this._pThaw(k, this._cardById(k));
+		}
+	}
+};
+
+JtKb.prototype._closeCrossMove = function() {
+	if (this._crossEl && this._crossEl.parentNode) {
+		this._crossEl.parentNode.removeChild(this._crossEl);
+	}
+	this._crossEl = null;
+};
+
+/* move a card (drop): optimistic UI, then the core does the SOAP work; reload afterwards */
+/*
+ * No (second) move to another owner of this task now: its move is still running (_inflight: until that move's own
+ * callback, even after the watchdog un-greyed the card), or its side panel is still writing a change.
+ */
+JtKb.prototype._crossBlocked = function(card) {
+	var key = String(card.id), p = this._panel;
+	if (this._inflight && this._inflight[key]) {
+		this._toast(this._m("crossMoveRunning"), { error: true });
+		return true;
+	}
+	if (p && String(p.card.id) === key && (p.busy || (p.queue && p.queue.length))) {
+		this._toast(this._m("crossMoveSaving"), { error: true });
+		return true;
+	}
+	return false;
+};
+
+/* "Move" in the confirmation */
+JtKb.prototype._crossConfirmed = function(card, fromCol, toCol) {
+	var me = this;
+	if (this._crossBlocked(card)) {
+		return;
+	}
+	// unsaved edits of this task in the side panel: save or discard first, like any other way of leaving it;
+	// "keep editing" cancels the move
+	if (this._panel && String(this._panel.card.id) === String(card.id) && this._pDirty()) {
+		this._pGuard(function() {
+			me._startCrossMove(card, fromCol, toCol);
+		});
+		return;
+	}
+	this._startCrossMove(card, fromCol, toCol);
+};
+
+/* the move itself: the card stays where it is, greyed and not draggable (its side panel read-only), until it is through */
+JtKb.prototype._startCrossMove = function(card, fromCol, toCol) {
+	var key = String(card.id);
+	this._inflight = this._inflight || {};
+	this._inflight[key] = true;
+	this._busySet(key, true);
+	try {
+		this._doMove(card, fromCol, toCol, null, null, { allowCross: true });
+	} catch (e) {   // _doMove has put its own counter back
+		delete this._inflight[key];
+		this._busySet(key, false);
+		this._toast(this._m("errGeneric"), { error: true });
+		this.refresh(true);
+	}
+};
+
+JtKb.prototype._doMove = function(card, fromCol, toCol, cardEl, toEl, opts) {
+	var me = this, counted = true;
 	if (cardEl && toEl) {
 		var body = toEl.querySelector(".JtKb-colBody");
 		if (body) {
@@ -829,19 +986,60 @@ JtKb.prototype._doMove = function(card, fromCol, toCol, cardEl, toEl) {
 		}
 	}
 	this._moving = (this._moving || 0) + 1;
-	this._getApi().move(card, toCol, this._prefs, function(err, newCard) {
-		me._moving--;
+	var done = function() {   // the counter goes back exactly once (callback or exception)
+		if (counted) {
+			counted = false;
+			me._moving--;
+		}
+	};
+	try {
+		this._doMoveApi(card, toCol, opts, done);
+	} catch (e) {
+		done();
+		throw e;
+	}
+};
+
+JtKb.prototype._doMoveApi = function(card, toCol, opts, done) {
+	var me = this;
+	this._getApi().move(card, toCol, this._prefs, function(err, newCard, info) {
+		done();
+		if (me._inflight) {
+			delete me._inflight[String(card.id)];
+		}
+		if (me._busy) {
+			delete me._busy[String(card.id)];
+		}
+		if (info && info.oldId && newCard) {
+			me._pThaw(info.oldId, newCard);   // its side panel: now the moved task
+		} else {
+			me._pThaw(card.id, err ? card : null);
+		}
 		if (err) {
-			me._toast(me._errText(err), { error: true });
+			// a copy may have been left in the target list (e.g. the right to delete was withdrawn meanwhile)
+			me._toast(me._errText(err) + (info && info.copyId ? " " + me._m("crossMoveCopyLeft") : ""), { error: true });
 			me._renderView();   // put the card back at once (the reload below may take a while)
 			me.refresh(true);
 			return;
+		}
+		if (info && info.oldId) {
+			me._removeCard(info.oldId);   // moved to another owner: the task has a new id; the old card is gone
 		}
 		if (newCard) {
 			me._replaceCard(newCard);
 		}
 		me._renderView();
 		me._panelDataChanged(newCard);
+		if (info && info.note) {
+			// never "moved" when the new place is not confirmed
+			me._toast(me._m(info.note === "kanban.MOVED_PARTIAL" ? "crossMovedPartial" : "crossMoveUnconfirmed"), { error: true, ms: 12000 });
+		} else if (info && info.oldId) {
+			me._toast(me._m("crossMoved"));
+		}
+		if (!newCard) {
+			me.refresh(true);
+			return;
+		}
 		me._scheduleRefresh(300);
-	});
+	}, opts);
 };

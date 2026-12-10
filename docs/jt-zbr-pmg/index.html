@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-pmg <span class="ver">v1.0.2</span></h1>
+    <h1>jt-zbr-pmg <span class="ver">v1.0.3</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -366,7 +366,7 @@ const T = {
   a_r5c2: 'The same AD, user has no <code>mail</code> attribute there', a_r5c3: 'Works with <code>user_lookup = auto</code> (own address); refused with <code>ldap</code>',
   a_r6c5: '⚠️ The AD password does <b>not</b> work, but an <b>old local Zimbra password</b> still stored in Zimbra LDAP <b>does</b>',
   a_r7c2: 'Zimbra LDAP <b>and</b> AD with the same addresses', a_r7c3: 'Works (fixed profile order)',
-  a_r7c5: '⚠️ PMG checks the password against a random profile on each login; <code>jt-zbr-pmg check</code> warns',
+  a_r7c5: '⚠️ PMG checks the password against a random profile on each login; <code>jt-zbr-pmg check</code> notes it ([INFO])',
   a_note: 'PMG\'s quarantine authentication mode (<code>ticket</code>, <code>ldap</code>, <code>ldapticket</code>) does not affect the plugin; all three were tested. The PMG LDAP profile is used to merge a user\'s aliases into one quarantine and to check the password when a user opens PMG\'s quarantine directly.',
   r6: 'After changing a profile: Sync in the PMG GUI, then <code>systemctl reload pmg-smtp-filter</code>.',
   a_more: 'Recommended LDAP profile settings for Zimbra LDAP and Active Directory: README →',
@@ -436,7 +436,7 @@ const T = {
   au_terms2: '<b>Open PMG directly</b>: without Zimbra, e.g. from the link in the spam report mail PMG sends every day.',
   av_h: 'Two setups to avoid',
   av1: '<b>Zimbra signs in with AD, but PMG reads Zimbra\'s directory</b>: when users open PMG directly, the AD password does not work, but an old Zimbra password left from before does. If you must use this setup, delete those old passwords: <code>zmprov ma user@example.com userPassword ""</code>.',
-  av2: '<b>The same address in two LDAP profiles</b> (e.g. Zimbra and AD): when users open PMG directly, sometimes one password works, sometimes the other. <code>jt-zbr-pmg check</code> warns about it.',
+  av2: '<b>The same address in two LDAP profiles</b> (e.g. Zimbra and AD): when users open PMG directly, sometimes one password works, sometimes the other. <code>jt-zbr-pmg check</code> notes it ([INFO]; normal when accounts exist on more than one Zimbra server).',
   au_tech: 'Technical details: every tested combination',
   au_tech_sub: 'Tested with Zimbra 10.1.21, PMG 9.1, and Samba as Active Directory and as external LDAP server.',
   d_title: 'How jt-zbr-pmg works',
@@ -533,7 +533,7 @@ const T = {
   a_r5c2: '同一台 AD，但該使用者在 AD 沒有 <code>mail</code> 屬性', a_r5c3: '<code>user_lookup = auto</code> 可用 (自己的地址)；<code>ldap</code> 會拒絕',
   a_r6c5: '⚠️ AD 密碼<b>不行</b>，但仍留在 Zimbra LDAP 的<b>舊本機密碼可以</b>',
   a_r7c2: 'Zimbra LDAP <b>和</b> AD，地址重疊', a_r7c3: '可用 (依固定順序)',
-  a_r7c5: '⚠️ PMG 每次登入隨機挑一個設定檔驗密碼；<code>jt-zbr-pmg check</code> 會警告',
+  a_r7c5: '⚠️ PMG 每次登入隨機挑一個設定檔驗密碼；<code>jt-zbr-pmg check</code> 會以 [INFO] 提示',
   a_note: 'PMG 隔離區的認證模式 (<code>ticket</code>、<code>ldap</code>、<code>ldapticket</code>) 不影響外掛，三種都測試過。PMG 的 LDAP 設定檔用來把使用者的別名合併到同一個隔離區，以及在使用者直接開啟 PMG 隔離區時驗證密碼。',
   r6: '修改設定檔後：在 PMG 管理介面按 Sync，再執行 <code>systemctl reload pmg-smtp-filter</code>。',
   a_more: 'Zimbra LDAP 與 Active Directory 的建議 LDAP 設定檔：README →',
@@ -603,7 +603,7 @@ const T = {
   au_terms2: '<b>直接開啟 PMG</b>：不經過 Zimbra，例如點 PMG 每天寄出的垃圾郵件報告信裡的連結。',
   av_h: '要避免的兩種設定',
   av1: '<b>Zimbra 用 AD 登入，PMG 卻讀 Zimbra 的帳號資料</b>：使用者直接開啟 PMG 時，AD 密碼不能用，反而是 Zimbra 裡殘留的舊密碼可以登入。如果一定要這樣設，請清掉舊密碼：<code>zmprov ma user@example.com userPassword ""</code>。',
-  av2: '<b>同一個地址同時在兩筆 LDAP 設定裡</b> (例如 Zimbra 與 AD)：使用者直接開啟 PMG 時，有時要用這組密碼、有時要用另一組。<code>jt-zbr-pmg check</code> 會提醒。',
+  av2: '<b>同一個地址同時在兩筆 LDAP 設定裡</b> (例如 Zimbra 與 AD)：使用者直接開啟 PMG 時，有時要用這組密碼、有時要用另一組。<code>jt-zbr-pmg check</code> 會以 [INFO] 提示 (帳號同時存在於多台 Zimbra 伺服器時這是正常的)。',
   au_tech: '技術細節：所有實測組合',
   au_tech_sub: '測試環境：Zimbra 10.1.21、PMG 9.1，以及作為 Active Directory 與外部 LDAP 的 Samba。',
   d_title: 'jt-zbr-pmg 運作方式',
@@ -700,7 +700,7 @@ const T = {
   a_r5c2: '同じ AD だがユーザーに <code>mail</code> 属性がない', a_r5c3: '<code>user_lookup = auto</code> で動作（自身のアドレス）、<code>ldap</code> では拒否',
   a_r6c5: '⚠️ AD のパスワードは<b>使えない</b>が、Zimbra LDAP に残っている<b>古いローカルパスワードは使える</b>',
   a_r7c2: 'Zimbra LDAP <b>と</b> AD でアドレスが重複', a_r7c3: '動作（固定の順序）',
-  a_r7c5: '⚠️ PMG はログインのたびにランダムなプロファイルでパスワードを確認。<code>jt-zbr-pmg check</code> が警告',
+  a_r7c5: '⚠️ PMG はログインのたびにランダムなプロファイルでパスワードを確認。<code>jt-zbr-pmg check</code> が [INFO] として表示',
   a_note: 'PMG の隔離エリア認証モード（<code>ticket</code>、<code>ldap</code>、<code>ldapticket</code>）はプラグインに影響しません。3 つとも検証済みです。PMG の LDAP プロファイルは、ユーザーのエイリアスを 1 つの隔離エリアにまとめることと、ユーザーが PMG の隔離エリアを直接開くときのパスワード確認に使われます。',
   r6: 'プロファイル変更後：PMG 管理画面で Sync し、<code>systemctl reload pmg-smtp-filter</code> を実行します。',
   a_more: 'Zimbra LDAP と Active Directory の推奨 LDAP プロファイル設定：README →',
@@ -770,7 +770,7 @@ const T = {
   au_terms2: '<b>PMG を直接開く</b>：Zimbra を通さずに開くこと。例：PMG が毎日送る迷惑メールレポートのリンク。',
   av_h: '避けるべき 2 つの設定',
   av1: '<b>Zimbra は AD でログインするのに、PMG は Zimbra のユーザー情報を読む</b>：PMG を直接開くと AD のパスワードは使えず、Zimbra に残っている古いパスワードが使えてしまいます。どうしてもこの設定にする場合は、古いパスワードを削除してください：<code>zmprov ma user@example.com userPassword ""</code>。',
-  av2: '<b>同じアドレスが 2 つの LDAP プロファイルにある</b>（例：Zimbra と AD）：PMG を直接開くと、あるときは一方、あるときはもう一方のパスワードになります。<code>jt-zbr-pmg check</code> が警告します。',
+  av2: '<b>同じアドレスが 2 つの LDAP プロファイルにある</b>（例：Zimbra と AD）：PMG を直接開くと、あるときは一方、あるときはもう一方のパスワードになります。<code>jt-zbr-pmg check</code> は [INFO] として表示します（アカウントが複数の Zimbra サーバーにある場合は正常な状態です）。',
   au_tech: '技術的な詳細：検証したすべての組み合わせ',
   au_tech_sub: '検証環境：Zimbra 10.1.21、PMG 9.1、Active Directory および外部 LDAP としての Samba。',
   d_title: 'jt-zbr-pmg の仕組み',

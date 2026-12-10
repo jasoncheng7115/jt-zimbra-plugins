@@ -2,6 +2,12 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.2
+
+- Classic web client: in a message opened in its own window the AI bar has the same background as in the reading pane (a rule of the Zimbra skin made it white).
+- README and Pages: a new screenshot of a normal official notice (authentication passes, the only link is the platform's own website) that the AI calls looks safe, with its reasons (fictional data).
+- Only the zimlet changes; no mailboxd restart is needed.
+
 ## 1.0.1
 
 - Modern web client: the AI bar has the same box and button sizes as the jt-zbr-pmg verdict bar (padding, spacing,

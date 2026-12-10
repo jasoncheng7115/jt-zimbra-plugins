@@ -2,6 +2,23 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.0
+
+- **Move a task to a list of another owner** by dragging its card: between your own lists and lists shared with you, or
+  between two people's shared lists. When the card is dropped, the board always asks first ("... will move to the list
+  ... of ... and from then on belong to them"); **Cancel** or Escape leaves everything as it was. It needs the right to
+  delete in the source list and to add and edit in the target list; the server checks the same rights.
+- Zimbra copies the task into the other mailbox and deletes the old one, so the task gets a **new ID** (links or tools
+  that use the old one stop working). Content, attachments, reminder, dates, status, priority, location and extra task
+  properties move with it (checked on Zimbra OSE 10.1); the board writes back its own task data (X-JT-KANBAN-*) if the
+  copy lacks it, and the column's "Status when dropped here". Tags stay behind (each mailbox has its own). **Private** or
+  **confidential** tasks are not moved to another owner's list.
+- Unsaved changes to that task in the side panel are asked about first (save or discard; keeping them cancels the
+  move). While such a move runs, the card is greyed out and cannot be dragged again. If the board cannot find the task in the
+  target list afterwards, it says that the new place is not confirmed (never "moved") and reloads; if the move fails
+  but a copy was left in the target list, the error says so.
+- No mailboxd restart needed.
+
 ## 1.0.3
 
 - **Settings** opens at its top instead of scrolled down to the **Save** button (the keyboard focus is still on Save).

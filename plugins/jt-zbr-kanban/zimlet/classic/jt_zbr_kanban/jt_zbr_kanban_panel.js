@@ -70,7 +70,8 @@ JtKb.prototype._openPanel = function(card) {
 	var me = this;
 	var p = this._panel = {
 		card: card, col: col, pending: {}, queue: [], busy: false, fields: {}, detail: null,
-		readOnly: !!this._lockReason(card, col) || !col || !this._can(col, card, "edit")
+		readOnly: !!this._lockReason(card, col) || !col || !this._can(col, card, "edit") ||
+			!!(this._busy && this._busy[String(card.id)])   // being moved to another owner
 	};
 	var el = this._panelEl;
 	JtKb.clear(el);
@@ -272,7 +273,7 @@ JtKb.prototype._pSelect = function(parent, key, label, values, msgPrefix) {
 	return sel;
 };
 
-/* list = task folder; only lists of the same owner that accept the task (a move between owners is not offered) */
+/* list = task folder; only lists of the same owner that accept the task (a move to another owner: drag on the board) */
 JtKb.prototype._pFolderSelect = function(parent, card) {
 	var me = this, w = this._pField(parent, this._m("list"), "folder");
 	var sel = JtKb.add(w, document.createElement("select"));
@@ -291,7 +292,7 @@ JtKb.prototype._pFolderSelect = function(parent, card) {
 			} catch (e) {
 				plan = null;
 			}
-			if (!plan || !plan.ok) {
+			if (!plan || !plan.ok || plan.crossOwner) {   // another owner: drag on the board (it asks first)
 				continue;
 			}
 		}
@@ -341,6 +342,36 @@ JtKb.prototype._pFill = function(card) {
 		var rel = !!(card.alarm && a && a.relative);
 		p.alarmHint.style.display = rel ? "" : "none";
 		JtKb.setText(p.alarmHint, rel ? this._m("alarmRelative") : "");
+	}
+};
+
+/* the card in the panel is being moved to another owner: everything read-only (Trash too), only Close stays */
+JtKb.prototype._pFreeze = function(id) {
+	var p = this._panel;
+	if (!p || String(p.card.id) !== String(id)) {
+		return;
+	}
+	p.readOnly = true;
+	p.frozen = true;
+	this._pSetEnabled(false);
+	var bs = this._panelEl.querySelectorAll("button");
+	for (var i = 0; i < bs.length; i++) {
+		if (!JtKb.hasClass(bs[i], "JtKb-pClose")) {
+			bs[i].disabled = true;
+		}
+	}
+	JtKb.toggleClass(this._panelEl, "JtKb-panelRo", true);
+};
+
+/* the move is over: the frozen panel of card id opens again on card (the moved task), or closes */
+JtKb.prototype._pThaw = function(id, card) {
+	var p = this._panel;
+	if (!p || !p.frozen || String(p.card.id) !== String(id)) {
+		return;
+	}
+	this._closePanel();
+	if (card) {
+		this._openPanel(card);
 	}
 };
 

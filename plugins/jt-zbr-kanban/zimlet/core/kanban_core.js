@@ -5,14 +5,13 @@
  * no Object.keys, no reserved words as property names (use c["class"]). Zimbra's server-side zimlet compiler parses
  * this file with an old JavaScript parser. No DOM access and no UI text here.
  *
- * Contract: docs/ARCH.md "核心 API". SOAP facts: docs/SPIKE.md.
+ * Contract: docs/ARCH.md (section "core API"). SOAP facts: docs/SPIKE.md.
  *
  * Dates on cards are always all-day "YYYY-MM-DD". "today" arguments are "YYYY-MM-DD" strings computed by the caller
  * in the user's Zimbra timezone.
  */
 var JtKanban = (function () {
     var NS_MAIL = "urn:zimbraMail";
-    var NS_ACCT = "urn:zimbraAccount";
     var NS_ZIMBRA = "urn:zimbra";
     var DAY_MS = 86400000;
     var DONE = "done";
@@ -22,7 +21,6 @@ var JtKanban = (function () {
     var READONLY = ["calItemId", "ciFolder", "compNum", "d", "fr", "isOrg", "noBlob", "x_uid", "rsvp", "method", "url"];
     var STATE_RANK = { overdue: 0, today: 1, tomorrow: 2, week: 3, later: 4, none: 5 };
     var PRIO_RANK = { high: 0, normal: 1, low: 2 };
-    var TRASH_ID = "3";
 
     /* ------------------------------------------------------------------ small helpers */
 
@@ -759,22 +757,23 @@ var JtKanban = (function () {
             return hasPerm(column, "d");
         case "dragTo":
             if (!hasPerm(column, "i") || !hasPerm(column, "w")) { return false; }
-            if (card) {
-                if (cardLocked(card) || card.readOnly) { return false; }
-                if (ownerKey(card.owner) !== ownerKey(column.owner)) { return false; }
-            }
-            return true;
+            if (card && (cardLocked(card) || card.readOnly)) { return false; }
+            return true;   // a list of another owner too: planMove adds the rights that move needs
         }
         return false;
     }
 
     /*
-     * planMove(card, fromCol, toCol, prefs) -> { ok, reason, ops }
-     *   reasons when ok=false: locked (recurring / assigned / read-only card), broken, perm, otherOwner
-     *   ops run in order: [{op:"modify", changes}] then [{op:"move", folderId}]
+     * planMove(card, fromCol, toCol, prefs, srcList) -> { ok, reason, ops, crossOwner }
+     *   reasons when ok=false: locked (recurring / assigned / read-only card), broken, perm
+     *   same owner: ops run in order [{op:"modify", changes}] then [{op:"move", folderId}]
+     *   another owner (crossOwner: true; the UI asks first): Zimbra copies the task into the other mailbox with a new id
+     *   and deletes the old one, so the source list needs "d", the target "i" and "w" (the status of the target column
+     *   and anything the copy lost are written on the new task): ops [{op:"move", folderId, crossOwner}] then modify.
+     *   srcList: the card's own list when fromCol is the virtual done column (its rights decide), else unused.
      */
-    function planMove(card, fromCol, toCol, prefs) {
-        var p = normPrefs(prefs), ops = [], changes = null, st, enter, leave;
+    function planMove(card, fromCol, toCol, prefs, srcList) {
+        var p = normPrefs(prefs), ops = [], changes = null, st, enter, leave, cross, src;
         var fromDone = !!(fromCol && fromCol.id === DONE), toDone = !!(toCol && toCol.id === DONE);
         if (!card || !toCol) { return { ok: false, reason: "invalid", ops: [] }; }
         if (fromCol && fromCol.id === toCol.id) { return { ok: true, reason: "same", ops: [] }; }
@@ -784,7 +783,7 @@ var JtKanban = (function () {
             if (card.status !== "COMP" || card.percent !== 100) { ops.push({ op: "modify", changes: { status: "COMP", percent: 100 } }); }
             return { ok: true, reason: null, ops: ops };
         }
-        if (ownerKey(card.owner) !== ownerKey(toCol.owner)) { return { ok: false, reason: "otherOwner", ops: [] }; }
+        cross = ownerKey(card.owner) !== ownerKey(toCol.owner);
         enter = p.enterStatus[toCol.id] || null;
         if (fromDone) {
             changes = { status: enter || "INPR", percent: 0 };
@@ -793,6 +792,17 @@ var JtKanban = (function () {
             leave = fromCol ? (p.enterStatus[fromCol.id] || null) : null;
             if (enter && st !== enter) { changes = { status: enter }; }
             else if (!enter && leave && st === leave) { changes = { status: "INPR" }; }
+        }
+        if (cross && card.priv) { return { ok: false, reason: "private", ops: [] }; }   // a private or confidential task stays with its owner
+        if (cross) {
+            // source list: the column dragged from, or the card's own list when it comes from the done column; an
+            // unknown list of another owner never passes (own lists always have every right)
+            src = fromDone ? (srcList || null) : fromCol;
+            if (src ? !hasPerm(src, "d") : !!ownerKey(card.owner)) { return { ok: false, reason: "perm", ops: [] }; }
+            if (!hasPerm(toCol, "i") || !hasPerm(toCol, "w")) { return { ok: false, reason: "perm", ops: [] }; }
+            ops.push({ op: "move", folderId: toCol.id, crossOwner: true });
+            if (changes) { ops.push({ op: "modify", changes: changes }); }
+            return { ok: true, reason: null, ops: ops, crossOwner: true };
         }
         if (String(card.folderId) !== String(toCol.id)) {
             if (!hasPerm(toCol, "i") || (!fromDone && fromCol && !hasPerm(fromCol, "d"))) {
@@ -1074,7 +1084,7 @@ var JtKanban = (function () {
         return out;
     }
 
-    function hitDates(hit, tzOff) {
+    Api.hitDates = function (hit, tzOff) {
         var inst = first(hit.inst) || {}, out = { start: null, due: null }, ms;
         if (inst.s != null) {
             ms = +inst.s;
@@ -1085,7 +1095,7 @@ var JtKanban = (function () {
             out.due = ymdFromShiftedMs(ms + (hit.allDay ? (+inst.tzoDue || 0) : offsetMinutes(tzOff, ms) * 60000));
         }
         return out;
-    }
+    };
 
     // last-modified day of a search hit / card in the user's timezone
     function mdDay(hit, tzOff) {
@@ -1099,7 +1109,7 @@ var JtKanban = (function () {
      * tags of a search hit / message: t = tag ids, tn = tag names (comma-separated). Known tags (the user's own, from
      * GetTagRequest) carry their colour; others (e.g. the owner's tags on a shared list) keep the name, no colour.
      */
-    // foreign: the item is in a list shared by someone else — its tag ids belong to the owner's mailbox, so never
+    // foreign: the item is in a list shared by someone else - its tag ids belong to the owner's mailbox, so never
     // match them against the user's own tags (names only, no colour, not filterable)
     function tagsOf(obj, tagMap, foreign) {
         var ids = String((obj && obj.t) || "").split(","), names = String((obj && obj.tn) || "").split(","), out = [], i, id, k;
@@ -1127,7 +1137,7 @@ var JtKanban = (function () {
     }
 
     function cardFromHit(hit, col, tzOff, tagMap) {
-        var dates = hitDates(hit, tzOff), fp = firstProgress(hit.fr || "");
+        var dates = Api.hitDates(hit, tzOff), fp = firstProgress(hit.fr || "");
         var card = {
             id: String(hit.id), invId: String(hit.invId), folderId: col ? col.id : String(hit.l),
             owner: { zid: col ? col.owner.zid : null, name: col ? col.owner.name : null },
@@ -1135,7 +1145,7 @@ var JtKanban = (function () {
             status: inList(STATUSES, hit.status) ? hit.status : "NEED",
             percent: Math.max(0, Math.min(100, parseInt(hit.percentComplete, 10) || 0)),
             start: dates.start, due: dates.due, alarm: !!hit.alarm, hasAttach: String(hit.f || "").indexOf("a") >= 0,
-            fragment: hit.fr || "", firstProgress: fp, recur: !!hit.recur,
+            fragment: hit.fr || "", firstProgress: fp, recur: !!hit.recur, priv: !!hit["class"] && hit["class"] !== "PUB",
             assignedToOther: hit.isOrg === false || hit.isOrg === "0",
             ms: hit.ms, rev: hit.rev, md: hit.md, completed: null, readOnly: false, tags: tagsOf(hit, tagMap, !!(col && col.shared === "sharedIn"))
         };
@@ -1185,7 +1195,7 @@ var JtKanban = (function () {
             alarm: !!(c.alarm && (!isArray(c.alarm) || c.alarm.length)),
             hasAttach: attachParts(msg).length > 0,
             fragment: c.fr || msg.fr || "", firstProgress: firstProgress(plain != null ? plain : (c.fr || "")),
-            recur: !!c.recur, assignedToOther: c.isOrg === false || c.isOrg === "0",
+            recur: !!c.recur, priv: !!c["class"] && c["class"] !== "PUB", assignedToOther: c.isOrg === false || c.isOrg === "0",
             ms: msg.ms, rev: msg.rev, md: msg.md,
             completed: c.completed ? ymdFromIcal(c.completed, tzOff) : null, readOnly: false,
             tags: (msg.t != null || msg.tn != null) ? tagsOf(msg, tagMap, !!(col && col.shared === "sharedIn")) : (base.tags || [])
@@ -1265,6 +1275,7 @@ var JtKanban = (function () {
         if (ch.subject !== undefined) { c.name = String(ch.subject == null ? "" : ch.subject); }
         if (ch.location !== undefined) { c.loc = String(ch.location == null ? "" : ch.location); }
         if (ch.priority !== undefined) { c.priority = prioToZimbra(ch.priority); }
+        if (ch._xprop && ch._xprop.length) { c.xprop = Api.kanbanXprops(c.xprop, ch._xprop, true); }   // internal: after a move
 
         // status <-> percent: COMP and 100 always go together
         status = inList(STATUSES, c.status) ? c.status : "NEED";
@@ -1333,6 +1344,22 @@ var JtKanban = (function () {
         return { comp: c, su: c.name || "", notes: curNotes || { plain: "", html: null } };
     }
 
+    /*
+     * The kanban's own X-properties (X-JT-KANBAN-*) of "want" that "have" lacks, by name. merge: false -> just those
+     * (an array, empty when nothing was lost); true -> a copy of "have" with them added. Other X-properties are never
+     * written by the board (they belong to whoever set them).
+     */
+    Api.kanbanXprops = function (have, want, merge) {
+        var h = have == null ? [] : (isArray(have) ? have : [have]), w = want == null ? [] : (isArray(want) ? want : [want]);
+        var names = {}, out = merge ? h.slice() : [], i, n;
+        for (i = 0; i < h.length; i++) { if (h[i] && h[i].name) { names[String(h[i].name).toUpperCase()] = true; } }
+        for (i = 0; i < w.length; i++) {
+            n = w[i] && w[i].name ? String(w[i].name).toUpperCase() : "";
+            if (/^X-JT-KANBAN-/.test(n) && !names[n]) { out.push(clone(w[i])); names[n] = true; }
+        }
+        return out;
+    };
+
     // att (optional): { aids: [upload ids to add], remove: [part numbers to leave out] }; every other part is kept
     function buildModify(msg, comp, su, ms, rev, notes, att) {
         var parts = attachParts(msg), m = { su: su, inv: { comp: [comp] }, mp: bodyMp(notes) }, i, mp = [];
@@ -1382,7 +1409,7 @@ var JtKanban = (function () {
                 f = kids[i];
                 col = null;
                 isLink = !!f._isLink;
-                if (String(f.id) === TRASH_ID) { continue; }
+                if (String(f.id) === "3") { continue; }   // Trash
                 if (f.view === "task") {
                     col = { id: String(f.id), name: f.name || "", key: String(f.id), color: color(f),
                             owner: { zid: null, name: null, email: null }, perm: null, shared: "own",
@@ -1418,11 +1445,11 @@ var JtKanban = (function () {
         return cols;
     }
 
-    function publicColumn(col) {
+    Api.publicColumn = function (col) {
         return { id: col.id, name: col.name, owner: { zid: col.owner.zid, name: col.owner.name, email: col.owner.email },
                  perm: col.perm, shared: col.shared, broken: col.broken, readOnly: col.readOnly, color: col.color,
                  grants: col.grants, parentId: col.parentId == null ? null : col.parentId, path: col.path || col.name };
-    }
+    };
 
     /* ------------------------------------------------------------------ Api */
 
@@ -1566,7 +1593,7 @@ var JtKanban = (function () {
         var out = { columns: [], cards: [], doneCards: [] }, i;
         if (--st.pending > 0) { return; }
         if (st.failed) { st.cb(st.failed); return; }
-        for (i = 0; i < st.cols.length; i++) { out.columns.push(publicColumn(st.cols[i])); }
+        for (i = 0; i < st.cols.length; i++) { out.columns.push(Api.publicColumn(st.cols[i])); }
         out.cards = st.result.cards || [];
         out.doneCards = st.result.doneCards || [];
         out.tags = st.api._tagList || [];
@@ -1584,15 +1611,15 @@ var JtKanban = (function () {
     Api.prototype._loadOwners = function (st, owners) {
         var batch = { _jsns: NS_ZIMBRA, onerror: "continue", GetShareInfoRequest: [] }, i;
         for (i = 0; i < owners.length; i++) {
-            batch.GetShareInfoRequest.push({ _jsns: NS_ACCT, requestId: String(i), owner: { by: "name", _content: owners[i] } });
+            batch.GetShareInfoRequest.push({ _jsns: "urn:zimbraAccount", requestId: String(i), owner: { by: "name", _content: owners[i] } });
         }
         this._call("BatchRequest", batch, function (e2, br) {
-            ownerNames(st.cols, e2 ? {} : batchItems(br, "GetShareInfoResponse"));
+            Api.ownerNames(st.cols, e2 ? {} : batchItems(br, "GetShareInfoResponse"));
             loadFinish(st);
         });
     };
 
-    function ownerNames(cols, items) {
+    Api.ownerNames = function (cols, items) {
         var names = {}, k, sh, j, c;
         for (k in items) {
             if (Object.prototype.hasOwnProperty.call(items, k) && items[k].resp) {
@@ -1610,7 +1637,7 @@ var JtKanban = (function () {
                 c.owner.name = names[c.owner.zid] || names[String(c.owner.email || "").toLowerCase()] || null;
             }
         }
-    }
+    };
 
     // first pages of open and done tasks and the tags in one batch
     Api.prototype._loadTasks = function (st, query, cutoff) {
@@ -1747,17 +1774,29 @@ var JtKanban = (function () {
     };
 
     /*
-     * move(card, toColumn, prefs, cb) -> cb(err, newCard). Source column: the virtual done column when the card is
-     * COMP, otherwise the card's list (from the last load). Plan errors: { code: "kanban.<reason>" }.
+     * move(card, toColumn, prefs, cb) -> cb(err, newCard, info). Source column: the virtual done column when the card
+     * is COMP, otherwise the card's list (from the last load). Plan errors: { code: "kanban.<reason>" }.
+     * A move to a list of another owner (planMove crossOwner) runs only with opts.allowCross (the user confirmed) and
+     * gives the task a NEW id: info = { oldId, note } - the caller drops the card with oldId; note (optional):
+     *   "kanban.MOVED_PARTIAL"     moved, but the column status or lost kanban X-properties could not be written
+     *   "kanban.MOVED_UNCONFIRMED" the move was sent but the task was not found in the target list: its new place is
+     *                              not confirmed and nothing was written (newCard null; reload)
+     * When the move itself fails, err is set; info.copyId names a copy found in the target list anyway (reload).
      */
-    Api.prototype.move = function (card, toColumn, prefs, cb) {
-        var self = this, fromCol, plan, i = 0, cur = card;
+    Api.prototype.move = function (card, toColumn, prefs, cb, opts) {
+        var self = this, fromCol, plan, i = 0, cur = card, src = this._colOfCard(card);
         fromCol = card.status === "COMP" ? { id: DONE, owner: { zid: null } } :
-            (this._colOfCard(card) || { id: String(card.folderId), owner: card.owner, perm: null, shared: card.owner && card.owner.zid ? "sharedIn" : "own" });
+            (src || { id: String(card.folderId), owner: card.owner, perm: null, shared: card.owner && card.owner.zid ? "sharedIn" : "own" });
         if (toColumn && toColumn.id !== DONE && this._colsById[toColumn.id]) { toColumn = this._colsById[toColumn.id]; }
-        plan = planMove(card, fromCol, toColumn, prefs);
+        plan = planMove(card, fromCol, toColumn, prefs, src);
         if (!plan.ok) { cb(perr("kanban." + plan.reason, plan.reason)); return; }
         if (!plan.ops.length) { cb(null, card); return; }
+        if (plan.crossOwner) {
+            // only after the user confirmed (the UI passes { allowCross: true })
+            if (!(opts && opts.allowCross)) { cb(perr("kanban.crossNotConfirmed", "a move to another owner needs a confirmation")); return; }
+            this._moveCross(card, toColumn, plan, cb);
+            return;
+        }
         function step() {
             var op = plan.ops[i++], target;
             if (!op) {
@@ -1786,6 +1825,93 @@ var JtKanban = (function () {
         }
         step();
     };
+
+    /*
+     * Move to a list of another owner. Zimbra copies the task into the other mailbox (new id; UID, X-properties,
+     * flags, dates, reminder, status, body and attachments verified to survive on OSE 10.1) and deletes the old one;
+     * tags do not move (they belong to a mailbox). The rights are enforced by the server as well: the move needs delete
+     * on the source and insert on the target folder, ModifyTask needs write. Steps (one state object mv, small methods:
+     * Zimbra's zimlet compressor renames locals when a scope chain gets too long, see load):
+     *   _moveCross  GetMsg the task (UID, X-properties; a private or confidential task is refused here as well)
+     *   _mvGot      ItemAction move (target: the folder's "<zid>:<id>"; the response only echoes the OLD id)
+     *   _mvSearch   find the copy in the target list by subject + UID (UIDs are unique in a mailbox; the search
+     *               index may lag: up to 5 searches) - also after a failed move, to report a copy left there
+     *   _mvDone     ModifyTask on the copy: the column status and the kanban X-properties it lacks
+     */
+    Api.prototype._moveCross = function (card, toCol, plan, cb) {
+        var mv = { api: this, card: card, col: toCol, mod: null, cb: cb, oldId: String(card.id), uid: null, name: "",
+                   xprop: null, err: null, tries: 0, cand: [], k: 0, best: null, msg: null }, i;
+        for (i = 0; i < plan.ops.length; i++) { if (plan.ops[i].op === "modify") { mv.mod = plan.ops[i].changes; } }
+        this._getMsg(card.invId, function (err, m) { mv.api._mvGot(mv, err, m); });
+    };
+
+    Api.prototype._mvGot = function (mv, err, m) {
+        var c = (!err && compOf(m)) || {};
+        if (err) { mv.cb(err); return; }
+        if (c["class"] && c["class"] !== "PUB") { mv.cb(perr("kanban.private", "private or confidential task")); return; }
+        mv.uid = c.uid || c.x_uid || null;
+        mv.name = c.name || "";
+        mv.xprop = c.xprop;
+        this._call("ItemActionRequest", { _jsns: NS_MAIL, action: { op: "move", id: mv.oldId, l: mv.col.key || mv.col.id } },
+                   function (e2) { mv.err = e2 || null; mv.api._mvSearch(mv); });
+    };
+
+    Api.prototype._mvSearch = function (mv) {
+        var id = String(mv.col.id);
+        if (!mv.uid) { this._mvDone(mv); return; }
+        this._call("SearchRequest", { _jsns: NS_MAIL, query: "inid:" + (id.indexOf(":") >= 0 ? "\"" + id + "\"" : id), types: "task",
+                                     limit: 100, sortBy: "dateDesc", allowableTaskStatus: OPEN_STATUSES + ",COMP" },
+                   function (err, r) { mv.api._mvHits(mv, err, r); });
+    };
+
+    Api.prototype._mvHits = function (mv, err, r) {
+        var hits = (!err && r && r.task) || [], i;
+        if (!isArray(hits)) { hits = [hits]; }
+        mv.cand = [];
+        mv.k = 0;
+        for (i = 0; i < hits.length && mv.cand.length < 20; i++) {
+            if (String(hits[i].name || "") === mv.name) { mv.cand.push(hits[i]); }
+        }
+        this._mvNext(mv);
+    };
+
+    // check the candidates one by one (GetMsg: their UID); several with this UID cannot happen in one mailbox, the
+    // newest id is still preferred
+    Api.prototype._mvNext = function (mv) {
+        var h = mv.cand[mv.k++];
+        if (h) { this._getMsg(h.invId, function (e, m) { mv.api._mvCheck(mv, h, e, m); }); return; }
+        if (mv.best || mv.tries >= 4) { this._mvDone(mv); return; }
+        mv.tries++;
+        setTimeout(function () { mv.api._mvSearch(mv); }, this._findWaitMs * mv.tries);
+    };
+
+    Api.prototype._mvCheck = function (mv, h, e, m) {
+        var c = (!e && compOf(m)) || {};
+        if ((c.uid || c.x_uid) === mv.uid && (!mv.best || this._idNum(h.id) > this._idNum(mv.best.id))) {
+            mv.best = h;
+            mv.msg = m;
+        }
+        this._mvNext(mv);
+    };
+
+    Api.prototype._idNum = function (id) { return parseInt(String(id).replace(/^.*:/, ""), 10) || 0; };
+
+    Api.prototype._mvDone = function (mv) {
+        var base, lost, changes;
+        if (mv.err) { mv.cb(mv.err, null, mv.best ? { oldId: mv.oldId, copyId: String(mv.best.id) } : undefined); return; }
+        if (!mv.best) { mv.cb(null, null, { oldId: mv.oldId, note: "kanban.MOVED_UNCONFIRMED" }); return; }
+        base = { id: String(mv.best.id), folderId: mv.col.id,
+                 owner: { zid: mv.col.owner ? mv.col.owner.zid : null, name: mv.col.owner ? mv.col.owner.name : null } };
+        mv.copy = this._cardFromMsg(mv.msg, base);
+        lost = Api.kanbanXprops((compOf(mv.msg) || {}).xprop, mv.xprop, false);
+        if (!mv.mod && !lost.length) { mv.cb(null, mv.copy, { oldId: mv.oldId }); return; }
+        changes = mv.mod ? clone(mv.mod) : {};
+        if (lost.length) { changes._xprop = lost; }
+        this._modify(mv.copy, mv.msg, changes, { ms: mv.msg.ms, rev: mv.msg.rev },
+                     function (e4, nc) { mv.cb(null, e4 ? mv.copy : nc, e4 ? { oldId: mv.oldId, note: "kanban.MOVED_PARTIAL" } : { oldId: mv.oldId }); });
+    };
+
+    Api.prototype._findWaitMs = 700;   // tests set it lower
 
     // create(column, subject, cb) -> cb(err, card): priority normal, status NEED, no dates
     Api.prototype.create = function (column, subject, cb) {

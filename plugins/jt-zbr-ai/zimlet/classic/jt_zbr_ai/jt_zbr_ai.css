@@ -14,6 +14,11 @@
 .JtZbrAi-r-safe { border-left-color: #2e9e5b; }
 .JtZbrAi-r-suspicious { border-left-color: #d99a00; background: #fffaf0; }
 .JtZbrAi-r-malicious { border-left-color: #d0393e; background: #fff5f5; }
+/* a message opened in its own window: the bar is a direct child of .ZmMailMsgView, and the skin's
+   ".ZmMailMsgView>DIV { background-color: white }" would win over the single classes above (background only) */
+.ZmMailMsgView > .JtZbrAi { background-color: #f7f8fc; }
+.ZmMailMsgView > .JtZbrAi-r-suspicious { background-color: #fffaf0; }
+.ZmMailMsgView > .JtZbrAi-r-malicious { background-color: #fff5f5; }
 .JtZbrAi-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .JtZbrAi-brand { display: inline-flex; align-items: center; gap: 4px; font-weight: bold; color: #4b4fb8; }
 .JtZbrAi-logo { width: 16px; height: 16px; background: no-repeat center/16px 16px url("img/ai.svg"); }

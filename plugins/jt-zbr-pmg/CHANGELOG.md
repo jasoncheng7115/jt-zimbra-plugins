@@ -2,6 +2,14 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.3
+
+Upgrade the Zimbra servers and PMG (on PMG only the output of `jt-zbr-pmg check` changes).
+
+- Classic web client: in a message opened in its own window the PMG verdict bar has the same background as in the reading pane (a rule of the Zimbra skin made it white).
+- `jt-zbr-pmg check`: an address that is in more than one LDAP profile is now reported as [INFO] instead of a warning. This is normal when an account exists on more than one Zimbra server (for example when mail passes one server on its way to another); jt-zbr-pmg reads the profiles in a fixed order, and only PMG's own quarantine login outside Zimbra checks the password against one of the profiles at random.
+- No mailboxd restart is needed.
+
 ## 1.0.2
 
 Only the Zimbra servers need the upgrade: the extension and the PMG side are unchanged.

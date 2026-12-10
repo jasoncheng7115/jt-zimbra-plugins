@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.0.2
+# jt-zbr-pmg v1.0.3
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -109,14 +109,14 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 **1. PMG ホストで**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.2/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.3/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 PMG 側コンポーネントをインストールし、`jt-zbr-pmg check`（[PMG の前提条件](#pmg-の前提条件)を参照）を実行して、手順 2 で実行するコマンド（1 時間有効なワンタイムトークン付き）を表示します。
 
 **2. Zimbra サーバーで**：手順 1 で表示されたコマンドを貼り付けます。例：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.2/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.3/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <フィンガープリント> --all-cos
 ```
 まずフィンガープリント（`--pmg-fp`）で PMG の証明書を確認し、このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンでこのサーバーのメールドメインとともに PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。
@@ -209,7 +209,7 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 **避けるべき 2 つの設定**
 
 - **Zimbra は AD でログインするのに、PMG は Zimbra のユーザー情報を読む。** PMG を直接開くと AD のパスワードは使えず、Zimbra に残っている古いパスワードが使えてしまいます。どうしてもこの設定にする場合は、古いパスワードを削除してください：`zmprov ma user@example.com userPassword ""`（検証済み：AD でのサインインとプラグインはそのまま動作）。
-- **同じアドレスが 2 つの LDAP プロファイルにある**（例：Zimbra と AD）。PMG を直接開くと、PMG はログインのたびにランダムにプロファイルを選ぶため、あるときは一方、あるときはもう一方のパスワードになります。`jt-zbr-pmg check` が警告します。
+- **同じアドレスが 2 つの LDAP プロファイルにある**（例：Zimbra と AD）。PMG を直接開くと、PMG はログインのたびにランダムにプロファイルを選ぶため、あるときは一方、あるときはもう一方のパスワードになります。`jt-zbr-pmg check` は [INFO] として表示します（アカウントが複数の Zimbra サーバーにある場合は正常な状態です）。
 
 ### 検証済みの組み合わせ
 
@@ -225,7 +225,7 @@ jt-zbr-pmg はサインイン中の Zimbra アカウントを次のように対�
 | 外部 AD/LDAP | 同じ AD/LDAP | 動作 | あり（エイリアスが AD の `proxyAddresses`/`mail` にある場合） | AD のパスワード |
 | 外部 AD/LDAP | 同じ AD だがユーザーに `mail` 属性がない | `user_lookup = auto` で動作（自身のアドレス）、`ldap` では拒否 | なし | 不可 |
 | 外部 AD/LDAP | Zimbra LDAP | 動作 | あり | ⚠️ AD のパスワードは**使えない**が、Zimbra LDAP に残っている**古いローカルパスワードは使える** |
-| すべて | Zimbra LDAP **と** AD でアドレスが重複 | 動作（jt-zbr-pmg は固定の順序） | あり | ⚠️ PMG はログインのたびにランダムなプロファイルでパスワードを確認。`jt-zbr-pmg check` が警告 |
+| すべて | Zimbra LDAP **と** AD でアドレスが重複 | 動作（jt-zbr-pmg は固定の順序） | あり | ⚠️ PMG はログインのたびにランダムなプロファイルでパスワードを確認。`jt-zbr-pmg check` が [INFO] として表示 |
 
 PMG の隔離エリア認証モード（`ticket`、`ldap`、`ldapticket`）はプラグインに影響しません（3 つとも検証済み）。また、PMG の API 経由の LDAP パスワードログインを防ぐものでもありません。
 

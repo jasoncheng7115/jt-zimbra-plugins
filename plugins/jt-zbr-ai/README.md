@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.1
+# jt-zbr-ai v1.0.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -75,6 +75,10 @@ sent or deleted by the AI.
 **A fake tax-office notice: the AI calls it malicious and says why (free mailbox, a link outside the official domain, deadline pressure)**
 
 ![A fake tax-office notice: the AI calls it malicious and says why (free mailbox, a link outside the official domain, deadline pressure)](docs/screenshots/verdict-tax-en.png)
+
+**A normal official notice (authentication passes, the only link is the platform website): the AI rates it “looks safe” and says why, and still suggests logging in through the official website rather than a link in the mail**
+
+![A normal official notice (authentication passes, the only link is the platform website): the AI rates it “looks safe” and says why, and still suggests logging in through the official website rather than a link in the mail](docs/screenshots/verdict-safe-en.png)
 
 **The whole thread: the message from a lookalike sender is named (#4)**
 
@@ -175,7 +179,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.1/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.2/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration

@@ -1022,6 +1022,7 @@ JtKb.prototype.refresh = function(quiet) {
 	}
 	this._stale = false;
 	this._loading = true;
+	this._busyExpire();
 	this._today = JtKb.today();
 	if (!quiet) {
 		this._setLoadStatus(this._m("loading"));
@@ -1288,8 +1289,9 @@ JtKb.prototype._errText = function(err) {
 		"kanban.NOTES_TOO_LARGE": "errNotesTooLarge",
 		"kanban.NOTE_CHANGED": "errNoteChanged",
 		"kanban.NOTE_HTML": "errNoteHtml",
-		"kanban.otherOwner": "errOtherOwner",
 		"kanban.locked": "errLocked",
+		"kanban.private": "errPrivateMove",
+		"kanban.crossNotConfirmed": "errCannotMove",
 		"kanban.broken": "errBroken",
 		"kanban.perm": "errNoAddHere",
 		"service.PROXY_ERROR": "errNetwork",
@@ -1304,7 +1306,7 @@ JtKb.prototype._errText = function(err) {
 /* reason code from planMove / can -> text */
 JtKb.prototype._reasonText = function(reason) {
 	var key = {
-		otherOwner: "errOtherOwner", locked: "errLocked", broken: "errBroken", perm: "errNoAddHere", same: ""
+		locked: "errLocked", "private": "errPrivateMove", broken: "errBroken", perm: "errNoAddHere", same: ""
 	}[reason];
 	if (key === "") {
 		return "";
@@ -1407,8 +1409,14 @@ JtKb.prototype._ownerEmail = function(owner) {
 	return null;
 };
 
-/* display name plus e-mail address (the display name is chosen by the sharer, the address is not) */
+/*
+ * display name plus e-mail address (the display name is chosen by the sharer, the address is not); without a known
+ * address the name is marked as not verified, so a chosen name never stands alone
+ */
 JtKb.prototype._ownerLabel = function(owner) {
 	var name = this._ownerName(owner), mail = this._ownerEmail(owner);
-	return mail && mail !== name ? name + " <" + mail + ">" : name;
+	if (mail) {
+		return mail !== name ? name + " <" + mail + ">" : mail;
+	}
+	return name + " (" + this._m("ownerUnverified") + ")";
 };

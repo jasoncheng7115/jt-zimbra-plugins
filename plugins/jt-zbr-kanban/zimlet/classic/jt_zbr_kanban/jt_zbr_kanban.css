@@ -584,6 +584,10 @@
 .JtKb-setColW .JtKb-hint { flex: 1 1 100%; }
 .JtKb-dlgFoot { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 
+/* ---------- move to a list of another owner: confirmation ---------- */
+.JtKb-crossDlg { width: 460px; }
+.JtKb-crossText { margin: 10px 0 6px; line-height: 1.5; overflow-wrap: anywhere; }
+
 /* ---------- Gantt ---------- */
 .JtKb-gantt { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; }
 .JtKb-gBar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; border-bottom: 1px solid var(--kb-border); background: var(--kb-surface); }

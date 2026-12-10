@@ -60,7 +60,7 @@ use Encode qw(encode);
 use Errno qw(ENOENT);
 use Socket qw(getaddrinfo getnameinfo SOCK_STREAM NI_NUMERICHOST);
 
-my $VERSION   = '1.0.2';   # set by release.sh
+my $VERSION   = '1.0.3';   # set by release.sh
 my $CONF_FILE = $ENV{JT_ZBR_PMG_CONF} // '/etc/jt-zbr-pmg/jt-zbr-pmg.conf';
 my $STATE_DIR = '/var/lib/jt-zbr-pmg';
 my $RUN_DIR   = '/run/jt-zbr-pmg';
@@ -755,6 +755,7 @@ if (@ARGV && $ARGV[0] ne 'serve') {
         my $ok   = sub { print "  [ OK ] $_[0]\n" };
         my $fail = sub { print "  [FAIL] $_[0]\n         → $_[1]\n"; $bad++ };
         my $note = sub { print "  [WARN] $_[0]\n         → $_[1]\n"; $warn++ };
+        my $info = sub { print "  [INFO] $_[0]\n         → $_[1]\n" };   # worth knowing, nothing to fix
         my $pmgsh = sub {
             my $out = `pmgsh get $_[0] 2>/dev/null`;
             return eval { decode_json($out) } // [];
@@ -835,8 +836,11 @@ if (@ARGV && $ARGV[0] ne 'serve') {
                     push @dup, $k if ++$seen{$k} == 2;
                 }
             }
-            @dup ? $note->(scalar(@dup) . " address(es) are in more than one LDAP profile, e.g. " . join(', ', (sort @dup)[0 .. ($#dup < 2 ? $#dup : 2)]),
-                    "PMG's own quarantine login then checks the password against a random profile. Keep each address in one profile (disable or filter the other), or set ldap_profiles for jt-zbr-pmg")
+            # normal when mail passes one Zimbra server on its way to another (the account exists on both): jt-zbr-pmg
+            # walks the profiles in a fixed order, so only PMG's own password login is affected
+            @dup ? $info->(scalar(@dup) . " address(es) are in more than one LDAP profile, e.g. " . join(', ', (sort @dup)[0 .. ($#dup < 2 ? $#dup : 2)]),
+                    "normal when an account exists on more than one server; jt-zbr-pmg reads the profiles in a fixed order. "
+                    . "Only PMG's own quarantine login (outside Zimbra) checks the password against one of the profiles at random")
                 : @prof > 1 && $ok->("no address is in more than one LDAP profile");
         }
         my $quar = $pmgsh->('/config/spamquar');

@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.0.2
+# jt-zbr-pmg v1.0.3
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -109,14 +109,14 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.2/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.3/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.2/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.0.3/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記 (連同這台伺服器的郵件網域)、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。
@@ -209,7 +209,7 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 **要避免的兩種設定**
 
 - **Zimbra 用 AD 登入，PMG 卻讀 Zimbra 的帳號資料。** 使用者直接開啟 PMG 時，AD 密碼不能用，反而是 Zimbra 裡殘留的舊密碼可以登入。如果一定要這樣設，請清掉舊密碼：`zmprov ma user@example.com userPassword ""` (實測：AD 登入與外掛照常運作)。
-- **同一個地址同時在兩筆 LDAP 設定檔裡** (例如 Zimbra 與 AD)。使用者直接開啟 PMG 時，PMG 每次登入隨機挑一筆設定檔驗密碼，所以有時要用這組密碼、有時要用另一組。`jt-zbr-pmg check` 會提醒。
+- **同一個地址同時在兩筆 LDAP 設定檔裡** (例如 Zimbra 與 AD)。使用者直接開啟 PMG 時，PMG 每次登入隨機挑一筆設定檔驗密碼，所以有時要用這組密碼、有時要用另一組。`jt-zbr-pmg check` 會以 [INFO] 提示 (帳號同時存在於多台 Zimbra 伺服器時這是正常的)。
 
 ### 實測組合
 
@@ -225,7 +225,7 @@ jt-zbr-pmg 對應登入中 Zimbra 帳號的方式：PMG 的 LDAP 設定檔有這
 | 外部 AD/LDAP | 同一台 AD/LDAP | 可用 | 是 (別名需在 AD 的 `proxyAddresses`/`mail`) | AD 密碼 |
 | 外部 AD/LDAP | 同一台 AD，但該使用者在 AD 沒有 `mail` 屬性 | `user_lookup = auto` 可用 (自己的地址)；`ldap` 會拒絕 | 否 | 無法登入 |
 | 外部 AD/LDAP | Zimbra LDAP | 可用 | 是 | ⚠️ AD 密碼**不行**，但仍留在 Zimbra LDAP 的**舊本機密碼可以** |
-| 任何 | Zimbra LDAP **和** AD，地址重疊 | 可用 (jt-zbr-pmg 依固定順序) | 是 | ⚠️ PMG 每次登入隨機挑一個設定檔驗密碼；`jt-zbr-pmg check` 會警告 |
+| 任何 | Zimbra LDAP **和** AD，地址重疊 | 可用 (jt-zbr-pmg 依固定順序) | 是 | ⚠️ PMG 每次登入隨機挑一個設定檔驗密碼；`jt-zbr-pmg check` 會以 [INFO] 提示 |
 
 PMG 隔離區的驗證模式 (`ticket`、`ldap`、`ldapticket`) 不影響外掛，三種都測過。另外，它也不影響經由 PMG API 的 LDAP 密碼登入。
 

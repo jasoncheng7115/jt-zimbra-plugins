@@ -52,7 +52,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-kanban <span class="ver">v1.0.3</span></h1>
+    <h1>jt-zbr-kanban <span class="ver">v1.1.0</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -140,7 +140,7 @@
     <div class="card"><h3><span class="ic">✓</span><span data-t="q1_h"></span></h3>
       <ul class="ticks"><li data-t="q1a"></li><li data-t="q1b"></li><li data-t="q1c"></li></ul></div>
     <div class="card"><h3><span class="ic">!</span><span data-t="q2_h"></span></h3>
-      <ul class="ticks"><li data-t="q2a"></li><li data-t="q2b"></li><li data-t="q2c"></li><li data-t="q2d"></li></ul></div>
+      <ul class="ticks"><li data-t="q2a"></li><li data-t="q2c"></li><li data-t="q2d"></li></ul></div>
   </div>
 </div></section>
 <section id="install"><div class="wrap">
@@ -148,7 +148,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.0.3</span>/jt-zbr-kanban-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.1.0</span>/jt-zbr-kanban-install.sh
 <span class="c" data-t="c_account"></span>
 bash jt-zbr-kanban-install.sh --account user@example.com
 <span class="c" data-t="c_cos"></span>
@@ -161,7 +161,7 @@ bash jt-zbr-kanban-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.0.3</span>/jt-zbr-kanban-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v<span class="v-cur">1.1.0</span>/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -309,8 +309,7 @@ const T = {
   q1b: 'Classic web client on both editions; Modern web client on Network Edition (the Open Source Edition has no Modern web client). The Classic version is for desktop browsers; on phones use the Modern web client.',
   q1c: 'No server extension, no database, no outside service.',
   q2_h: 'Limitations',
-  q2a: 'Cards cannot be dragged between lists of different owners (your list and a shared list): Zimbra would copy the task to the other mailbox under a new ID. Move such tasks in the native Tasks view.',
-  q2b: 'Attachments are shown and can be opened, but cannot be added from the board in this version.',
+  q2a: 'Moving a card to a list of another owner (after a confirmation) gives the task a new ID, so links or tools that use the old ID stop working; tags do not move with it, because every mailbox has its own tags.',
   q2c: 'Recurring tasks and tasks assigned by someone else are read-only on the board (lock icon).',
   q2d: 'Cards are sorted automatically; a manual order within a column is not available yet.',
   in_h: 'Install',
@@ -473,8 +472,7 @@ const T = {
   q1b: 'Classic 網頁版兩種版本都可用；Modern 網頁版只有 Network Edition 有 (Open Source Edition 沒有 Modern 網頁版)。Classic 版適用於桌機瀏覽器，手機請使用 Modern 網頁版。',
   q1c: '沒有伺服器擴充程式、沒有資料庫、沒有外部服務。',
   q2_h: '限制',
-  q2a: '不同擁有者的清單之間 (自己的清單與共用清單) 不能拖曳卡片：Zimbra 會把工作以新的 ID 複製到另一個信箱。這類工作請在 Zimbra 原生的工作畫面搬移。',
-  q2b: '附件會顯示也能開啟，但這一版不能從看板新增附件。',
+  q2a: '把卡片搬到其他擁有者的清單 (會先確認) 後，工作會換一個新的 ID，使用舊 ID 的連結或工具會失效；標籤不會跟著搬，因為每個信箱有各自的標籤。',
   q2c: '週期性工作與別人指派的工作在看板上只能檢視 (鎖頭圖示)。',
   q2d: '卡片自動排序；目前還不能在欄內手動調整順序。',
   in_h: '安裝',
@@ -637,8 +635,7 @@ const T = {
   q1b: 'Classic Web クライアントは両方のエディションで、Modern Web クライアントは Network Edition で使えます（Open Source Edition には Modern Web クライアントがありません）。Classic 版はデスクトップのブラウザー向けで、スマートフォンでは Modern Web クライアントを使ってください。',
   q1c: 'サーバー拡張、データベース、外部サービスは不要です。',
   q2_h: '制限事項',
-  q2a: '所有者の異なるリストの間（自分のリストと共有リストなど）ではカードをドラッグできません。Zimbra がタスクを新しい ID で相手のメールボックスにコピーしてしまうためです。こうしたタスクは標準のタスク画面で移動してください。',
-  q2b: '添付ファイルは表示して開けますが、このバージョンではかんばんから追加できません。',
+  q2a: '所有者の異なるリストへカードを移動すると（確認あり）、タスクには新しい ID が付くため、古い ID を使うリンクやツールは使えなくなります。タグはメールボックスごとに異なるため、一緒には移動しません。',
   q2c: '定期タスクと他のユーザーから割り当てられたタスクは、かんばんでは表示のみです（鍵アイコン）。',
   q2d: 'カードは自動で並びます。列内で手動で並べ替える機能はまだありません。',
   in_h: 'インストール',

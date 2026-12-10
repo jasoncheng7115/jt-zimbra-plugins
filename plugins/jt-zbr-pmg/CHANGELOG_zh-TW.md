@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 1.0.3
+
+Zimbra 伺服器與 PMG 都要升級 (PMG 端只有 `jt-zbr-pmg check` 的輸出變更)。
+
+- Classic 網頁版：郵件在新視窗開啟時，PMG 判定資訊列的底色和在閱讀窗格裡相同 (先前 Zimbra 佈景主題的規則讓它變成白色)。
+- `jt-zbr-pmg check`：同一個位址出現在多個 LDAP 設定檔時，改為提示 [INFO]，不再列為警告。帳號同時存在於多台 Zimbra 伺服器 (例如郵件先經過一台再轉到另一台) 時這是正常的；jt-zbr-pmg 依固定順序讀取設定檔，只有在 Zimbra 之外直接登入 PMG 隔離區時，密碼會隨機比對其中一個設定檔。
+- 不需要重新啟動 mailboxd。
+
 ## 1.0.2
 
 只需要升級 Zimbra 伺服器：擴充程式與 PMG 端都沒有變更。

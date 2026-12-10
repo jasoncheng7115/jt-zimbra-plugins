@@ -91,6 +91,11 @@
 }
 .JtZbrPmgV-bar-warn { border-left-color: #e08a00; background: #fffaf2; }
 .JtZbrPmgV-bar-bad  { border-left-color: #c62828; background: #fdf6f6; }
+/* a message opened in its own window: the bar is a direct child of .ZmMailMsgView, and the skin's
+   ".ZmMailMsgView>DIV { background-color: white }" would win over the single classes above (background only) */
+.ZmMailMsgView > .JtZbrPmgV { background-color: #f8fafb; }
+.ZmMailMsgView > .JtZbrPmgV-bar-warn { background-color: #fffaf2; }
+.ZmMailMsgView > .JtZbrPmgV-bar-bad { background-color: #fdf6f6; }
 .JtZbrPmgV-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; }
 .JtZbrPmgV-brand { display: inline-flex; align-items: center; gap: 4px; font-weight: bold; color: #e57000; margin-right: 2px; }
 .JtZbrPmgV-logo {

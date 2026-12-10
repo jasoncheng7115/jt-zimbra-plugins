@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.1
+# jt-zbr-ai v1.0.2
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -68,6 +68,10 @@
 **税務事務所を装った通知：AI は悪意ありと判定して理由を表示（フリーメールからの送信、公式ドメイン以外へのリンク、期限で急がせる手口）**
 
 ![税務事務所を装った通知：AI は悪意ありと判定して理由を表示（フリーメールからの送信、公式ドメイン以外へのリンク、期限で急がせる手口）](docs/screenshots/verdict-tax-ja.png)
+
+**正規の公式通知（認証はすべて合格、リンク先は公式サイトのみ）：AI は安全と思われると判定して理由を表示し、それでもメール内のリンクを使わず公式サイトからログインするよう勧めます**
+
+![正規の公式通知（認証はすべて合格、リンク先は公式サイトのみ）：AI は安全と思われると判定して理由を表示し、それでもメール内のリンクを使わず公式サイトからログインするよう勧めます](docs/screenshots/verdict-safe-ja.png)
 
 **スレッド全体：類似ドメインからのメールを特定（#4）**
 
@@ -166,7 +170,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.1/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.2/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、zimlet
