@@ -47,10 +47,22 @@ final class Discovery {
         final Map<String, String> view, edit;
         final PublicKey key, oldKey;
         final String product, version, error;
+        /**
+         * Code family, from the urlsrc paths only: "eo" (Euro-Office / ONLYOFFICE: /hosting/wopi/), "lool" (LibreOffice
+         * Online: OxOOL, Collabora Online), "" (unknown or mixed). Shown in the console and used for the kind-mismatch
+         * warning only; it never relaxes a check (the editor's behaviour follows the configured kind).
+         */
+        final String family;
         final long fetched;
 
         Info(Map<String, String> view, Map<String, String> edit, PublicKey key, PublicKey oldKey, String product, String version,
             String error, long fetched) {
+            this(view, edit, key, oldKey, product, version, family(view, edit), error, fetched);
+        }
+
+        Info(Map<String, String> view, Map<String, String> edit, PublicKey key, PublicKey oldKey, String product, String version,
+            String family, String error, long fetched) {
+            this.family = family == null ? "" : family;
             this.view = Collections.unmodifiableMap(view);
             this.edit = Collections.unmodifiableMap(edit);
             this.key = key;
@@ -86,7 +98,7 @@ final class Discovery {
             return v != null ? v : edit.get(ext);
         }
 
-        /** Console status: {ok, product, version, view:[ext], edit:[ext], proofKey, proofKeyOld, lastError, checked}. */
+        /** Console status: {ok, product, version, family, view:[ext], edit:[ext], proofKey, proofKeyOld, lastError, checked}. */
         JSONObject status() throws org.json.JSONException {
             JSONArray v = new JSONArray();
             for (String e : union()) {
@@ -96,7 +108,8 @@ final class Discovery {
             for (String e : edit.keySet()) {
                 ed.put(e);
             }
-            return new JSONObject().put("ok", ok()).put("product", product).put("version", version).put("view", v).put("edit", ed)
+            return new JSONObject().put("ok", ok()).put("product", product).put("version", version).put("family", family)
+                .put("view", v).put("edit", ed)
                 .put("proofKey", key != null).put("proofKeyOld", oldKey != null)
                 .put("lastError", error == null ? JSONObject.NULL : error).put("checked", fetched);
         }
@@ -283,7 +296,33 @@ final class Discovery {
         return s;
     }
 
-    /** scheme://host[:port] of a URL; the default port of the scheme (443, 80) is left out. */
+    /**
+     * Code family of a discovery's view and edit urlsrc paths: "eo" when every one is under /hosting/wopi/
+     * (Euro-Office, ONLYOFFICE, Nextcloud Office Document Server), "lool" when every one is under /browser/,
+     * /loleaflet/ or /oxool/ (LibreOffice Online: OxOOL, Collabora Online), otherwise "".
+     */
+    static String family(Map<String, String> view, Map<String, String> edit) {
+        String fam = null;
+        for (Map<String, String> m : List.of(view, edit)) {
+            for (String src : m.values()) {
+                String path;
+                try {
+                    path = URI.create(src).getRawPath();
+                } catch (Exception e) {
+                    return "";
+                }
+                path = path == null ? "" : path.toLowerCase(Locale.ROOT);
+                String f = path.startsWith("/hosting/wopi/") ? "eo"
+                    : path.startsWith("/browser/") || path.startsWith("/loleaflet/") || path.startsWith("/oxool/") ? "lool" : "";
+                if (f.isEmpty() || fam != null && !fam.equals(f)) {
+                    return "";
+                }
+                fam = f;
+            }
+        }
+        return fam == null ? "" : fam;
+    }
+
     /** The JDK reports a certificate for another host name as a plain IOException ("HTTPS hostname wrong ..."). */
     static boolean tlsName(IOException e) {
         String m = String.valueOf(e.getMessage());

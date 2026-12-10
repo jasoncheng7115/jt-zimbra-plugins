@@ -252,6 +252,7 @@ if [ "$UNINSTALL" = 1 ]; then
         zm "zmzimletctl listZimlets" 2>/dev/null | grep -qw jt_zbr_pmg_modern && \
             { zm "zmzimletctl undeploy jt_zbr_pmg_modern" >/dev/null 2>&1 && say "Modern web client zimlet removed" || true; }
         zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+        zm "rm -f $D/installed-version $D/.installed-version.tmp" 2>/dev/null || true
         if [ -d "$EXT" ]; then
             rm -rf "$EXT"
             say "Extension removed"
@@ -451,7 +452,8 @@ case "$R" in
     *) die "unexpected answer from PMG: $(safe "$R")" ;;
 esac
 
-# --- extension (replaced — and mailboxd restarted — only when the extension version changes)
+# --- extension (replaced — and mailboxd restarted — only when its internal build number, extension/VERSION, changes;
+# that number is not the plugin version and is not shown as one: the extension reports $D/installed-version, below)
 jarver() {
     [ -f "$1" ] || return 0
     python3 -c 'import sys, zipfile
@@ -464,9 +466,9 @@ if [ "$NEWV" != "$OLDV" ]; then
     rm -f "$EXT/jt-zbr-pmg.jar"   # never write through a file left there by an older (zimbra-owned) directory
     install -o root -g root -m 0644 "$PKG/zimbra/jt-zbr-pmg.jar" "$EXT/jt-zbr-pmg.jar"
     NEED_RESTART=1
-    say "Installed extension $NEWV${OLDV:+ (was $OLDV)}"
+    if [ -z "$OLDV" ]; then say "Installed the extension"; else say "Installed the new extension"; fi
 else
-    say "Extension $OLDV is current — no mailboxd restart needed"
+    say "Extension unchanged — no mailboxd restart needed"
 fi
 
 # --- zimlet (deploy re-enables it in COS default, so restore/apply the COS selection afterwards)
@@ -514,6 +516,14 @@ else
     say "No Modern web client on this server — Classic web client only"
 fi
 zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+
+# --- installed version: the extension shows this one (info action, log), re-reading the file when it changes, so an
+# upgrade that keeps the extension (no restart) still reports the plugin version. Written as zimbra (its directory),
+# complete or not at all (rename), after everything else is in place.
+[[ "$VERSION" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || die "unexpected package version '$VERSION'"
+printf '%s\n' "$VERSION" | zm "umask 022; cat > $D/.installed-version.tmp && mv -f $D/.installed-version.tmp $D/installed-version" \
+    || die "could not write $D/installed-version"
+say "Installed version $VERSION"
 
 # --- mailboxd restart (only when the extension changed)
 [ "$NEED_RESTART" = 1 ] && restart_mailboxd "to load the new extension"

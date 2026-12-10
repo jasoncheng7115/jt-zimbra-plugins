@@ -11,7 +11,10 @@ import javax.servlet.http.HttpServletResponse;
 
 import org.json.JSONObject;
 
-/** WOPI (OxOOL; later Collabora Online and other LibreOffice Online servers). */
+/**
+ * WOPI: OxOOL, Collabora Online (LibreOffice Online family) and Nextcloud Office Document Server (kind "ncods":
+ * Euro-Office DocumentServer, an ONLYOFFICE fork, with WOPI turned on).
+ */
 final class WopiConnector implements Connector {
 
     static final String CALLBACK = "/wopi/files/";
@@ -61,7 +64,11 @@ final class WopiConnector implements Connector {
         if (!Discovery.origin(urlsrc).equals(Discovery.origin(s.url))) {
             throw new IllegalStateException("origin");   // checked at discovery already; never post a token elsewhere
         }
-        String wopiSrc = r.publicBase + "/service/extension/" + JtZbrDocExtension.NAME + CALLBACK + r.fileId;
+        // NCODS 9.3.8 keys a document by the last WOPISrc segment and its print endpoint accepts any key that STARTS
+        // with the caller's key (d.O.5 would match d.O.50, d.O.512 ...): a fixed terminator makes the keys prefix-free
+        // (".z" never occurs in a file id). Wopi.handle strips it again; tokens and locks keep the plain file id.
+        String wopiSrc = r.publicBase + "/service/extension/" + JtZbrDocExtension.NAME + CALLBACK + r.fileId
+            + ("ncods".equals(s.kind) ? Wopi.TERMINATOR : "");
         String sep = urlsrc.endsWith("?") || urlsrc.endsWith("&") ? "" : (urlsrc.indexOf('?') >= 0 ? "&" : "?");
         String action = urlsrc + sep + "WOPISrc=" + URLEncoder.encode(wopiSrc, StandardCharsets.UTF_8) + "&lang="
             + URLEncoder.encode(r.lang, StandardCharsets.UTF_8);
@@ -69,6 +76,10 @@ final class WopiConnector implements Connector {
             // Collabora Online takes its light or dark look from the browser (prefers-color-scheme) unless the editor
             // URL says otherwise: follow the Zimbra page instead (OxOOL starts light and has no such parameter)
             action += "&darkTheme=" + (r.dark ? "true" : "false");
+        } else if ("ncods".equals(s.kind)) {
+            // Euro-Office's WOPI editor page: thm=1 light, 2 dark (editor-wopi.ejs "uiTheme"); without it the editor
+            // follows its own default, not the Zimbra page
+            action += "&thm=" + (r.dark ? "2" : "1");
         }
         Map<String, String> f = new LinkedHashMap<>();
         f.put("access_token", r.token);
@@ -78,13 +89,24 @@ final class WopiConnector implements Connector {
 
     @Override
     public JSONObject status(Settings.Server s) throws Exception {
-        return Discovery.get(s).status();
+        return label(Discovery.get(s).status(), s.kind);
+    }
+
+    /**
+     * Product name for the console when the server reports none (Euro-Office / Nextcloud Office Document Server has
+     * only productVersion in /hosting/capabilities): taken from the discovery's code family. Display only.
+     */
+    static JSONObject label(JSONObject o, String kind) throws org.json.JSONException {
+        if (o.optString("product", "").isEmpty() && "eo".equals(o.optString("family", ""))) {
+            o.put("product", "ncods".equals(kind) ? "Nextcloud Office Document Server" : "Euro-Office / ONLYOFFICE");
+        }
+        return o;
     }
 
     @Override
     public JSONObject test(Settings.Server s) throws Exception {
         Discovery.Info i = Discovery.fetch(s.url);
-        JSONObject o = i.status();
+        JSONObject o = label(i.status(), s.kind);
         o.put("error", i.error == null ? JSONObject.NULL : i.error);
         return o;
     }

@@ -190,6 +190,38 @@ final class Http {
         return found;
     }
 
+    /**
+     * The raw query of a WOPI request must have exactly the shape document servers send: access_token once, optionally
+     * access_token_ttl once, nothing else; no '/' or '?' anywhere. NCODS 9.3.8 keys its document sessions by the text
+     * after the last '/' of the whole WOPISrc (query included), so a query like "access_token=T&y=/d.OTHER.7" would let
+     * a user with a token for his own file join another user's document session there. Refusing every other shape
+     * closes that for all servers.
+     */
+    static boolean wopiQueryOk(String rawQuery) {
+        if (rawQuery == null || rawQuery.isEmpty() || rawQuery.length() > 4096
+                || rawQuery.indexOf('/') >= 0 || rawQuery.indexOf('?') >= 0 || rawQuery.indexOf('%') >= 0) {
+            return false;
+        }
+        boolean token = false;
+        boolean ttl = false;
+        for (String kv : rawQuery.split("&", -1)) {
+            int eq = kv.indexOf('=');
+            if (eq <= 0) {
+                return false;
+            }
+            String k = kv.substring(0, eq);
+            String v = kv.substring(eq + 1);
+            if (k.equals("access_token") && !token && v.matches("[A-Za-z0-9_.-]{1,2048}")) {
+                token = true;
+            } else if (k.equals("access_token_ttl") && !ttl && v.matches("[0-9]{1,20}")) {
+                ttl = true;
+            } else {
+                return false;
+            }
+        }
+        return token;
+    }
+
     static void sendJson(HttpServletResponse resp, int status, JSONObject body) throws IOException {
         sendJson(resp, status, body.toString());
     }

@@ -69,21 +69,37 @@ final class Settings {
 
     /**
      * Doc server kinds the settings page offers: kind -> {connector type, product name, lower-case product-name
-     * fragments that "test connection" expects}. Nextcloud Office and ONLYOFFICE come later.
+     * fragments that "test connection" expects, code family of its discovery (Discovery.family)}. ncods: Nextcloud
+     * Office Document Server (Euro-Office DocumentServer, an ONLYOFFICE fork) over WOPI; it reports no product name.
      */
     static final Map<String, String[]> KINDS;
 
     static {
         Map<String, String[]> k = new LinkedHashMap<>();
-        k.put("oxool", new String[] { "wopi", "OxOOL", "oxool|oxoffice" });
-        k.put("collabora", new String[] { "wopi", "Collabora Online", "collabora" });
+        k.put("oxool", new String[] { "wopi", "OxOOL", "oxool|oxoffice", "lool" });
+        k.put("collabora", new String[] { "wopi", "Collabora Online", "collabora", "lool" });
+        k.put("ncods", new String[] { "wopi", "Nextcloud Office Document Server", "nextcloud|euro-office|eurooffice|onlyoffice", "eo" });
         KINDS = Collections.unmodifiableMap(k);
     }
 
     /** true when a reported product name does not look like the chosen kind (unknown or empty names: false). */
     static boolean kindMismatch(String kind, String product) {
+        return kindMismatch(kind, product, "");
+    }
+
+    /**
+     * true when the server does not look like the chosen kind: its discovery is of another code family (when the
+     * family is known), or its product name has none of the kind's fragments (when it reports one). Display only.
+     */
+    static boolean kindMismatch(String kind, String product, String family) {
         String[] k = KINDS.get(kind);
-        if (k == null || product == null || product.trim().isEmpty()) {
+        if (k == null) {
+            return false;
+        }
+        if (family != null && !family.isEmpty() && !family.equals(k[3])) {
+            return true;
+        }
+        if (product == null || product.trim().isEmpty()) {
             return false;
         }
         String p = product.toLowerCase(Locale.ROOT);

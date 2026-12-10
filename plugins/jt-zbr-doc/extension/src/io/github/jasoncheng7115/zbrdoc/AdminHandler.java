@@ -119,7 +119,7 @@ public class AdminHandler extends ExtensionHttpHandler {
             for (Settings.Server sv : s.servers()) {
                 Connector c = Connectors.get(sv.type);
                 JSONObject one = c == null ? new JSONObject().put("ok", false).put("lastError", "type") : c.status(sv);
-                one.put("kindMismatch", Settings.kindMismatch(sv.kind, one.optString("product", "")));
+                one.put("kindMismatch", Settings.kindMismatch(sv.kind, one.optString("product", ""), one.optString("family", "")));
                 one.put("open", open.getOrDefault(sv.id, 0));   // counted for busy / balance on this mailbox server
                 one.put("bound", bound.getOrDefault(sv.id, 0));  // documents bound to it here (uncapped)
                 Boolean up = Health.known(sv);
@@ -185,7 +185,7 @@ public class AdminHandler extends ExtensionHttpHandler {
         try {
             Settings.Server s = new Settings.Server(new JSONObject().put("id", "test").put("kind", kind).put("type", type).put("url", url));
             JSONObject r = c.test(s);
-            r.put("kindMismatch", Settings.kindMismatch(kind, r.optString("product", "")));
+            r.put("kindMismatch", Settings.kindMismatch(kind, r.optString("product", ""), r.optString("family", "")));
             Http.sendJson(resp, 200, r);
         } finally {
             TESTING.set(false);

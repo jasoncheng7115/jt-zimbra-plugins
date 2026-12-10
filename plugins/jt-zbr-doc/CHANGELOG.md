@@ -2,6 +2,32 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.0
+
+- **Nextcloud Office Document Server**: documents can now also be opened on Nextcloud Office Document Server (NCODS,
+  built from Euro-Office DocumentServer; tested with v9.3.8 over WOPI, without Nextcloud). It is the third server kind
+  next to OxOOL and Collabora Online, in the settings page and on the command line (`kind=ncods`), and works with
+  every switching strategy; the file types come from its discovery.
+  - **Test connection** recognizes the server from its discovery (it reports no product name) and shows for example
+    "Nextcloud Office Document Server 9.3.8"; a server of another kind than chosen gets the usual warning. When the
+    discovery is missing (404), the message says that WOPI may be turned off.
+  - The editor opens in the user's language (English, 繁體中文, 日本語) and follows the light or dark Zimbra page.
+  - **Saving**: NCODS saves to the Briefcase only after the last editor has closed the document, one new revision per
+    editing session. Instead of the "Saved" notice, users see "Changes are saved to the Briefcase when you close the
+    editor" once when the editor opens.
+  - **Conflicts**: when the Briefcase file got a newer version during the editing session (for example an upload),
+    the edit is saved next to it as "name (conflicting edit).docx" and the newer version stays as it is. Without this,
+    NCODS would keep the edit on the server and give it to the next editor instead of the newer version. When the copy
+    cannot be made (for example the editor may change the file but not add files to the folder), it is listed under
+    Unusual use in the settings page.
+- **Documentation**:
+  - NCODS setup (Docker, WOPI, the WOPI host allow list `ipfilter.rules`, `wopi.host`, an internal CA with
+    `NODE_EXTRA_CA_CERTS`) and the paths to keep internal, among them `convert-to`, which converts without a token.
+  - Every document server must check Zimbra's certificate: `ssl.ssl_verification=true` on Collabora Online (its
+    packages ship `false`) and OxOOL, with `storage.ssl.ca_file_path` or `ssl.ca_file_path` for an internal CA;
+    `NODE_EXTRA_CA_CERTS` with TLS checks left on for NCODS.
+- Needs a mailboxd restart (the installer handles it).
+
 ## 0.8.1
 
 - **Briefcase reading pane**:

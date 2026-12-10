@@ -2,6 +2,31 @@
 
 [English](CHANGELOG.md) | [繁體中文](CHANGELOG_zh-TW.md) | **日本語**
 
+## 0.9.0
+
+- **Nextcloud Office Document Server**：Nextcloud Office Document Server（NCODS。Euro-Office DocumentServer からビルド。
+  v9.3.8 を WOPI 経由でテスト、Nextcloud は不要）でも文書を開けるようになりました。OxOOL、Collabora Online に続く 3 つ目の
+  サーバーの種類として、設定ページとコマンドライン（`kind=ncods`）で選べ、すべての切り替え方式で使えます。ファイルの種類は
+  その discovery から取得します。
+  - **接続テスト**は discovery からこのサーバーを判別し（製品名を返さないため）、例えば「Nextcloud Office Document Server
+    9.3.8」と表示します。選択した種類と異なる場合は通常どおり警告します。discovery が見つからない（404）場合は、WOPI が
+    無効の可能性があることを表示します。
+  - エディターはユーザーの言語（English、繁體中文、日本語）で開き、Zimbra のページのライトとダークに合わせます。
+  - **保存**：NCODS は最後の編集者が文書を閉じた後にブリーフケースへ保存し、編集セッションごとに新しい版が 1 つできます。
+    「保存しました」の代わりに、エディターを開いたときに「変更内容は、エディターを閉じたときにブリーフケースに保存されます。」
+    を 1 回表示します。
+  - **競合**：編集中にブリーフケースのファイルに新しい版ができた場合（アップロードなど）、その編集は隣に
+    `名前 (編集の競合).docx` として保存され、新しい版はそのまま残ります。この処理がないと、NCODS は編集をサーバーに残し、
+    新しい版の代わりに次の編集者に渡してしまいます。コピーを作成できない場合（編集者がファイルを変更できても、フォルダーに
+    ファイルを追加できない場合など）は、設定ページの「異常な利用」に表示されます。
+- **ドキュメント**：
+  - NCODS の設定（Docker、WOPI、WOPI ホストの許可リスト `ipfilter.rules`、`wopi.host`、`NODE_EXTRA_CA_CERTS` による社内 CA）と、
+    社内ネットワークのみにすべきパス（トークンなしで変換できる `convert-to` を含む）。
+  - すべての文書サーバーは Zimbra の証明書を検証する必要があります：Collabora Online（パッケージの既定は `false`）と OxOOL は
+    `ssl.ssl_verification=true`、社内 CA は `storage.ssl.ca_file_path` または `ssl.ca_file_path`。NCODS は TLS の検証を
+    有効のまま `NODE_EXTRA_CA_CERTS`。
+- mailboxd の再起動が必要です（インストーラーが行います）。
+
 ## 0.8.1
 
 - **ブリーフケースの閲覧ウィンドウ**：

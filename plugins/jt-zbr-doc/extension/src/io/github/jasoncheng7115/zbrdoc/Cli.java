@@ -17,7 +17,7 @@ import org.json.JSONObject;
  *   show                              settings as JSON (secrets only as "hasSecret")
  *   set KEY=VALUE [KEY=VALUE ...]     zimbraUrl, viewOnly, maxSizeMB, tokenTtlMin, openIn, zimbraDocs,
  *                                     allowedFormats=a,b  strategy=priority|balance|format|fixed
- *                                     servers.ID.name|kind|url  servers.ID.allowIps=CIDR,CIDR
+ *                                     servers.ID.name|kind|url  (kind: oxool, collabora, ncods)  servers.ID.allowIps=CIDR,CIDR
  *                                     servers.ID.enabled|use=true|false  servers.ID.maxDocs=N (0: no limit)
  *                                     servers.ID.formats=a,b (empty: every format the server offers)
  *                                     servers.ID.default=true (moves the server to the top of the list)

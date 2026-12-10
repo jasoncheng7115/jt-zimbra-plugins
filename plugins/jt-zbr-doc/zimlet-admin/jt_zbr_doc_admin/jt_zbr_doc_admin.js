@@ -19,7 +19,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
     var MAX_SERVERS = 10;
     var MAX_DOCS = 10000;
     var STRATEGIES = ["priority", "balance", "format", "fixed"];
-    var KINDS = ["oxool", "collabora"];
+    var KINDS = ["oxool", "collabora", "ncods"];
     /* the built-in office formats (Settings.DEFAULT_FORMATS): offered when the administrator's list is empty */
     var DEFAULT_FORMATS = ["doc", "docx", "docm", "dot", "dotx", "odt", "ott", "rtf", "xls", "xlsx", "xlsm", "xlt", "xltx", "ods",
         "ots", "csv", "ppt", "pptx", "pptm", "pot", "potx", "odp", "otp", "odg"];
@@ -31,7 +31,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
     }
     /* translated text for a code from the server, else the code itself */
     function tc(prefix, code) {
-        var k = prefix + code;
+        var k = prefix + code, m = /^http_(\d{3})$/.exec(String(code));
+        if (!M.hasOwnProperty(k) && m && M.hasOwnProperty(prefix + "http")) { return M[prefix + "http"] + " (" + m[1] + ")"; }
         return M.hasOwnProperty(k) ? M[k] : String(code);
     }
 
@@ -224,6 +225,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         pane.appendChild(srvBox);
         this.serverRows = [];
         var servers = d.servers instanceof Array ? d.servers : [];
+        this.kindOf = {};   // server id -> kind, for the "server type" column of the recent sessions
+        for (i = 0; i < servers.length; i++) { if (servers[i] && servers[i].id) { this.kindOf[servers[i].id] = servers[i].kind || ""; } }
         for (i = 0; i < servers.length; i++) { this.addServer(servers[i]); }
 
         // --- formats and limits
@@ -491,6 +494,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         var nEdit = lists.edit.length || countOf(r.editCount) || countOf(r.edit) || 0;
         box.appendChild(el("div", { text: (isTest ? t("test_ok") : t("state_ok")) + (prod ? t("colon") + prod : "") }));
         if (/Development Edition/i.test(r.product || "")) { box.appendChild(el("div", { cls: "jtdoc-muted", text: t("code_note") })); }
+        if (r.family === "eo" && !r.kindMismatch) { box.appendChild(el("div", { cls: "jtdoc-muted", text: t("ncods_note") })); }
         if (r.kindMismatch === true) { box.appendChild(el("div", { cls: "jtdoc-err", text: t("kind_mismatch") })); }
         if (!isTest && r.up === false) { box.appendChild(el("div", { cls: "jtdoc-err", text: t("state_down") })); }
         if (!isTest && typeof r.open === "number") {
@@ -638,13 +642,15 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         if (st !== 200) { pane.appendChild(el("div", { cls: "jtdoc-err", text: errText(st, r) })); return; }
         var list = r.sessions || r.entries || r.list || [];
         if (!(list instanceof Array) || !list.length) { pane.appendChild(el("div", { cls: "jtdoc-muted", text: t("sess_none") })); return; }
-        var cols = ["sess_time", "sess_user", "sess_file", "sess_event", "sess_mode", "sess_server"];
+        var cols = ["sess_time", "sess_user", "sess_file", "sess_event", "sess_mode", "sess_server", "sess_kind"];
+        var kinds = this.kindOf || {};
         var tb = el("tbody");
         for (var i = 0; i < list.length; i++) {
             var e = list[i] || {};
             var ev = e.event || e.type || e.action || "";
             var vals = [stamp(e.time || e.ts || e.at), e.user || e.account || "-", e.file || e.name || "-",
-                ev ? tc("ev_", ev) : "-", e.mode ? tc("mode_", e.mode) : "-", e.server || "-"];
+                ev ? tc("ev_", ev) : "-", e.mode ? tc("mode_", e.mode) : "-", e.server || "-",
+                e.server && kinds[e.server] ? tc("kindshort_", kinds[e.server]) : "-"];
             var tr = el("tr");
             for (var k = 0; k < vals.length; k++) { tr.appendChild(el("td", { cls: k === 2 ? "jtdoc-wrap" : "", text: String(vals[k]) })); }
             tb.appendChild(tr);

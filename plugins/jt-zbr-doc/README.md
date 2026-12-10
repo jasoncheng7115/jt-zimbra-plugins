@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.8.1
+# jt-zbr-doc v0.9.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -8,9 +8,10 @@ Part of [jt-zimbra-plugins](../../README.md).
 
 **Online documents for Zimbra**: view and edit Word, Excel, PowerPoint and OpenDocument files from the **Briefcase** and
 from **mail attachments**, in the **Classic and Modern web client**, on a document server **you** run. The document
-server talks to Zimbra through the WOPI protocol. Supported document servers: **OxOffice Online (OxOOL)** and
-**Collabora Online** (including CODE). Several document servers can be set up together, with a switching strategy that
-picks the server for each document.
+server talks to Zimbra through the WOPI protocol. Supported document servers: **OxOffice Online (OxOOL)**,
+**Collabora Online** (including CODE) and **Nextcloud Office Document Server** (NCODS, built from Euro-Office
+DocumentServer; it runs on its own, without Nextcloud). Several document servers can be set up together, with a
+switching strategy that picks the server for each document.
 
 ## Features
 
@@ -31,14 +32,15 @@ picks the server for each document.
     a link; images keep Zimbra's preview. Older versions
     (rows #1, #2 ...) also show in the online viewer, read only; "View online" opens them in a tab as
     "name (#2).docx" ("Edit online" stays greyed: restore a version to edit it).
-  - A short "Saved" notice appears after each save.
+  - A short "Saved" notice appears after each save (OxOOL and Collabora Online). NCODS saves only when the editor is
+    closed, so it shows a note about that instead (see [NCODS](#nextcloud-office-document-server-ncods)).
 - **Modern web client** (Network Edition): **View online** next to an attachment, an attachment viewer with
   **Open in online viewer** and **Save to Briefcase and edit**, and **View online** / **Edit online** in the Briefcase
   menu and toolbar. Documents open in a new browser tab.
 - **Zimbra Docs on Network Edition**: by default both stay available; the Briefcase menu of the Modern web client also
   offers **Edit with Zimbra Docs**. With the setting "Leave the Briefcase to Zimbra Docs" (`zimbraDocs=yield`) the plugin
   adds nothing to the Modern Briefcase.
-- **Several document servers** (up to 10, OxOOL and Collabora Online can be mixed), each enabled or disabled, with a
+- **Several document servers** (up to 10, OxOOL, Collabora Online and NCODS can be mixed), each enabled or disabled, with a
   **switching strategy**: priority order with failover to the next server when one is unreachable or busy (default),
   spreading the load, by file type, or only the ticked servers. A document that is already open always goes back to the
   server it is open on, so people editing together meet on one server. See
@@ -138,7 +140,9 @@ these screenshots runs the Open Source Edition.
 - **A WOPI document server**: **OxOffice Online (OxOOL)**, tested with OxOffice Online Community 5.0.1, or **Collabora
   Online**, tested with Collabora Online Development Edition (CODE) 26.04. It must offer proof keys in its discovery
   (both do by default). CODE is meant for testing and small installations and shows a notice above a number of users;
-  for production use Collabora Online with a subscription, or OxOOL.
+  for production use Collabora Online with a subscription, or OxOOL. Or **Nextcloud Office Document Server (NCODS)**,
+  tested with the Euro-Office DocumentServer Docker image v9.3.8, with WOPI turned on (it is off by default); see
+  [NCODS](#nextcloud-office-document-server-ncods).
 - **Network**:
 
   | From | To | Port | Purpose |
@@ -148,13 +152,14 @@ these screenshots runs the Open Source Edition.
   | Every mailbox server | document server | 443/tcp (HTTPS) | discovery: file types and proof keys; Test connection |
   | Mailbox server | other mailbox servers | Zimbra's mailbox HTTPS port | only with several mailbox servers: forwarded WOPI calls |
 
-- The document server must trust Zimbra's HTTPS certificate (see [Document server settings](#document-server-settings)).
+- The document server must trust Zimbra's HTTPS certificate **and check it** (see
+  [Document server settings](#document-server-settings)).
 
 ## Installation
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.8.1/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.0/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -183,7 +188,7 @@ users cannot change it.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Document servers | — | up to 10, in priority order; per server: enabled, ID (fixed after saving), name, kind (OxOOL or Collabora Online; both WOPI), URL (`https://` only), **allowed source IP addresses** (required: empty refuses every request), open documents limit (0 = no limit), "Use" and file types (for the strategies that need them) |
+| Document servers | — | up to 10, in priority order; per server: enabled, ID (fixed after saving), name, kind (OxOOL, Collabora Online or Nextcloud Office Document Server; all WOPI), URL (`https://` only), **allowed source IP addresses** (required: empty refuses every request), open documents limit (0 = no limit), "Use" and file types (for the strategies that need them) |
 | Switching strategy | priority order | with more than one server: priority order, spread the load, by file type, or only ticked servers (next section); greyed out with a single server |
 | Allowed file types | built-in office formats | the list above; a list entered here replaces it. Only types that the server also supports are offered |
 | View only | off | users can only view; enforced on the server, not only by hiding buttons |
@@ -251,8 +256,11 @@ For OxOOL in `oxoolwsd.xml` (usually `/etc/oxool/oxoolwsd.xml`), for Collabora O
    With the default `mode="first"` the server accepts only the first WOPI host that connects after a restart.
    Also empty `net.lok_allow` and keep `net.post_allow` to the local address: hosts listed there may be fetched by
    documents (linked pictures, `=WEBSERVICE()`).
-2. **TLS to Zimbra**: when Zimbra's certificate is not from a public certificate authority, put the system CAs plus
-   your CA into one PEM file and set `storage.ssl.ca_file_path` to it.
+2. **TLS to Zimbra: keep certificate checks on.** The document server must verify Zimbra's certificate, otherwise
+   anybody who can redirect its connections could pose as Zimbra. Set `ssl.ssl_verification` to `true` (Collabora
+   Online packages ship it as `false`; OxOOL defaults to `true`). When Zimbra's certificate is not from a public
+   certificate authority, put the system CAs plus your CA into one PEM file and set `storage.ssl.ca_file_path` (or
+   `ssl.ca_file_path`) to it. Never turn verification off to make a self-signed certificate work.
 3. **Proof keys**: the server signs its WOPI requests and publishes the keys in its discovery. **Test connection** shows
    "Proof key: present"; without a proof key every request from the server is refused.
 4. **Embedding**: the server allows its own pages and the WOPI host to embed the editor. Do not add other sites
@@ -263,7 +271,49 @@ For OxOOL in `oxoolwsd.xml` (usually `/etc/oxool/oxoolwsd.xml`), for Collabora O
    it unless `home_mode.enable` is on, which limits the server to 20 connections and 10 documents.
 
 OxOOL's watermark module needs `UserExtraInfo` in the file information; the plugin always sends it (Collabora Online
-ignores it).
+and NCODS ignore it).
+
+### Nextcloud Office Document Server (NCODS)
+
+Nextcloud Office Document Server is built from Euro-Office DocumentServer (a fork of ONLYOFFICE Docs). It needs no
+Nextcloud: jt-zbr-doc talks to it through WOPI, like to the other servers. It is a different product from "Nextcloud
+Office" with Collabora Online. Tested with the Docker image `ghcr.io/euro-office/documentserver:v9.3.8` (pin a release
+tag or digest, never `latest`).
+
+1. **Docker environment**: `WOPI_ENABLED=true` (WOPI is off by default), `JWT_ENABLED=true` (leave `JWT_SECRET` unset
+   and the image creates a random one), `ADMINPANEL_ENABLED=false`, `EXAMPLE_ENABLED=false` (the example has no access
+   control), `ALLOW_PRIVATE_IP_ADDRESS=false`, `ALLOW_META_IP_ADDRESS=false`. Keep the data directory
+   (`/var/www/euro-office/Data`: secrets and WOPI proof keys) on a volume. The image writes both proof keys when WOPI
+   is on; discovery publishes them only when both the current and the old key are set.
+2. **Own settings file**: the container rewrites `local.json` on every start. Put your settings in
+   `/etc/euro-office/documentserver/local-production-linux.json` (mounted read only), which is read after it:
+   ```json
+   { "wopi": { "host": "https://office.example.com" },
+     "services": { "CoAuthoring": {
+       "ipfilter": { "rules": [
+           { "address": "mail.example.com", "allowed": true },
+           { "address": "*", "allowed": false } ],
+         "useforrequest": false, "errorcode": 403 } } } }
+   ```
+   - `ipfilter.rules` is the **WOPI host allow list**. The rules are checked in order and the first match wins; a rule
+     matches the host name in the WOPI address or its resolved IP. List every Zimbra external host name (one rule each)
+     and end with `"*": false`. The image's default is `*` allowed, which accepts any WOPI host.
+   - `wopi.host` is the address in the editor URLs of the discovery. Set it to the server's public URL; otherwise the
+     address is guessed from the request (behind a reverse proxy, from `X-Forwarded-Proto` and `X-Forwarded-Host`), and
+     a mismatch makes **Test connection** fail with "different address".
+3. **TLS to Zimbra**: the services are Node.js programs with their own list of certificate authorities, and they check
+   certificates (keep it so). When Zimbra uses its own CA, mount that CA as a PEM file and set the environment variable
+   `NODE_EXTRA_CA_CERTS` to its path.
+4. **Saving**: NCODS writes a document back to the Briefcase only after the **last** editor has closed it (in the test
+   setup between a few seconds and about a minute later), as one new Briefcase revision per editing session. It sends
+   no save notice to the page, so users see "Changes are saved to the Briefcase when you close the editor" once when
+   the editor opens. The editor's own "All changes saved" refers to the document server, not to the Briefcase. When
+   the Briefcase file got a newer version during the editing session, the edit becomes a separate document "name
+   (conflicting edit).docx" in the same folder.
+   Euro-Office has an option for periodic saves while editing (`services.CoAuthoring.autoAssembly`: `enable`,
+   `interval`, default off); it would add more revisions and was not tested with jt-zbr-doc.
+5. **Not used by jt-zbr-doc**: the ONLYOFFICE Docs API (`/coauthoring/CommandService.ashx`, `/converter`, ...) is
+   protected with the JWT secret; keep it internal anyway (next section).
 
 ### Command line
 
@@ -290,7 +340,7 @@ jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
 
 | Key | Values |
 |---|---|
-| `servers.<id>.name` / `.kind` / `.url` / `.allowIps` | name; `oxool` or `collabora`; `https://` URL; CIDR list separated by commas. A new id adds a server |
+| `servers.<id>.name` / `.kind` / `.url` / `.allowIps` | name; `oxool`, `collabora` or `ncods`; `https://` URL; CIDR list separated by commas. A new id adds a server |
 | `servers.<id>.enabled` / `.use` / `.maxDocs` / `.formats` | `true` / `false`; `true` / `false` (only ticked servers); 0 to 10000 (0 = no limit); extensions separated by commas, empty = every type the server offers |
 | `servers.<id>.default` | `true` moves the server to the top of the list |
 | `strategy` | `priority`, `balance`, `format` or `fixed` |
@@ -321,8 +371,17 @@ still read no file without an access token from Zimbra:
      `/cool/getMetrics` (Collabora), `/hosting/discovery` (read by the mailbox servers).
    - Behind a reverse proxy the document server sees the proxy's address for every client, so its own `net.post_allow`
      list no longer protects the conversion service; block it at the reverse proxy.
+   - **NCODS**: from the internet `/hosting/wopi/` (editor pages, POST), `/web-apps/`, `/sdkjs/`, `/sdkjs-plugins/`,
+     `/fonts/`, `/dictionaries/`, `/cache/files/`, the editing connection `/doc/` (WebSocket) and the versioned paths
+     `/<version>/...` (for example `/9.3.8-.../`). LAN only: `/hosting/discovery`, `/hosting/capabilities`,
+     `/cool/convert-to` and `/lool/convert-to` (they convert files **without any token**), `/converter`,
+     `/ConvertService.ashx`, `/coauthoring/CommandService.ashx`, `/command`, `/docbuilder`, `/healthcheck`, `/admin`,
+     `/example`, `/info`, `/internal`. The editor page builds its own address from `X-Forwarded-Proto` and
+     `X-Forwarded-Host`, so the reverse proxy must send both.
 3. **Only Zimbra may embed the editor** (OxOOL default: its own pages and the WOPI host; add nothing else).
-4. **TLS everywhere**: HTTPS with a valid certificate and HSTS on the reverse proxy; the document server's own port
+4. **TLS everywhere**: HTTPS with a valid certificate and HSTS on the reverse proxy; the document server checks
+   Zimbra's certificate (`ssl.ssl_verification=true` on OxOOL and Collabora Online, `NODE_EXTRA_CA_CERTS` with TLS
+   checks left on for NCODS; see above); the document server's own port
    (9980) reachable only from the reverse proxy (`ssl.termination` when TLS ends at the proxy).
 5. **Limits**: connections and requests per source address on the reverse proxy; the document server's maximum file
    size (`storage.wopi.max_file_size`) and document limits.
@@ -487,17 +546,17 @@ permissions are checked again, as the user, on every call.
 
 ### Checked for every release
 
-- **Unit tests** (406): access tokens, proof keys, address lists, file names and ids, settings, discovery, signatures
+- **Unit tests** (429): access tokens, proof keys, address lists, file names and ids, settings, discovery, signatures
   of forwarded calls, limits, and choosing among several document servers.
-- **Tests on a test server, once with OxOOL and once with Collabora Online** (170 each): the user and admin interfaces,
-  the host page headers, WOPI calls with forged, expired or foreign tokens, from addresses not on the allow list,
-  without or with forged or old proof keys, forwarding without a valid signature; editing and saving, conflicts,
-  read-only and revoked shares, attachments, view only, a new key, unreadable settings, and the logs.
-- **Two document servers at once** (OxOOL and Collabora Online, 25 checks): failover and return, spreading the load, by
+- **Tests on a test server, once with each document server** (OxOOL and Collabora Online 170 each, NCODS 183): the user
+  and admin interfaces, the host page headers, WOPI calls with forged, expired or foreign tokens, from addresses not on
+  the allow list, without or with forged or old proof keys, forwarding without a valid signature; editing and saving,
+  conflicts, read-only and revoked shares, attachments, view only, a new key, unreadable settings, and the logs.
+- **Two document servers at once** (OxOOL with Collabora Online or with NCODS, 34 checks): failover and return, spreading the load, by
   file type, only ticked servers, a shared document staying on its server, and a server that can only view a format.
 - **Requests between mailbox servers** (12 checks): signature, length, body hash, replay and size checks before the
   body is read, and the server choice made on the owner's mailbox server.
-- **The Classic web client and the Administration Console** in a real browser (54 checks).
+- **The Classic web client and the Administration Console** in a real browser (62 to 63 checks per document server).
 - **Source code scans**: Semgrep (Java, JavaScript, secrets and security-audit rule sets), SpotBugs with FindSecBugs,
   ShellCheck, every regular expression against long hostile inputs, and the ES3 syntax check that Zimbra's server-side
   zimlet compiler needs; on GitHub, CodeQL scans every change. A new finding fails the release check.
@@ -508,8 +567,13 @@ permissions are checked again, as the user, on every call.
 
 ## Limitations
 
-- Supported document servers: OxOffice Online (OxOOL) and Collabora Online. Nextcloud Office, ONLYOFFICE Docs and
-  Euro-Office are planned.
+- Supported document servers: OxOffice Online (OxOOL), Collabora Online and Nextcloud Office Document Server (NCODS,
+  over WOPI). ONLYOFFICE Docs through its own API is not supported.
+- NCODS saves only when the last editor closes the document (see
+  [NCODS](#nextcloud-office-document-server-ncods)). If the Briefcase file gets a newer version while someone edits
+  it (for example an upload in Zimbra), the edit is saved as a separate document next to it, "name (conflicting
+  edit).docx", and the newer version stays as it is; nobody is told in the editor, so look for such copies. (OxOOL and
+  Collabora Online show the conflict in the editor at the next save.)
 - No new blank documents, no "Save as" and no renaming from the editor.
 - Mail attachments are view only; to edit one, save it to the Briefcase.
 - The Modern web client part is new in this release. It passed its offline tests and a check on a running Network

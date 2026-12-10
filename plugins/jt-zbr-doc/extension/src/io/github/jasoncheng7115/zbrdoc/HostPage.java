@@ -80,7 +80,7 @@ final class HostPage {
             }
             Events.log("open", "user", user, "file", t.name, "mode", edit ? "edit" : "view", "server", s.id, "ip", ip);
             Events.session("open", user, t.name, edit ? "edit" : "view", s.id);
-            page(resp, t.name, l, lang, pane ? s.kind : null, docClass(t.ext));
+            page(resp, t.name, l, lang, pane ? s.kind : null, docClass(t.ext), s.kind, edit);
         } catch (Http.Reject r) {
             if (r.code.equals("session")) {
                 Anomalies.record("no_session", Anomalies.WARN, "", ip, "host page", 20);
@@ -154,7 +154,7 @@ final class HostPage {
     }
 
     static void page(HttpServletResponse resp, String name, Connector.Launch l, String lang) throws IOException {
-        page(resp, name, l, lang, null, "");
+        page(resp, name, l, lang, null, "", "oxool", false);
     }
 
     /** text, drawing, presentation or spreadsheet (by extension; only for the reading-pane fit, never for access). */
@@ -174,10 +174,11 @@ final class HostPage {
 
     /**
      * paneKind: the kind of the doc server when this page is the Briefcase reading-pane preview (read only), else
-     * null. docClass: see {@link #docClass}.
+     * null. docClass: see {@link #docClass}. kind: the server's configured kind (how its editor talks to this page);
+     * edit: opened for editing.
      */
-    static void page(HttpServletResponse resp, String name, Connector.Launch l, String lang, String paneKind, String docClass)
-        throws IOException {
+    static void page(HttpServletResponse resp, String name, Connector.Launch l, String lang, String paneKind, String docClass,
+        String kind, boolean edit) throws IOException {
         String n = nonce();
         String o = l.origin;
         headers(resp, "default-src 'none'; frame-src " + o + "; form-action " + o + "; frame-ancestors 'self'; script-src 'nonce-" + n
@@ -207,7 +208,8 @@ final class HostPage {
             // a browser tab of its own (no Zimbra page around it, no opener, COOP) needs no sandbox, and without one
             // the editor can print; inside a Zimbra tab the sandbox stays (the Zimbra frame is sandboxed anyway)
             + "try{if(window.top===window.self){document.getElementById('jtzbrdoc_editor').removeAttribute('sandbox');}}catch(e){}"
-            + saveNotice(o, savedText(lang), paneKind, docClass, againText(lang))
+            + saveNotice(o, "ncods".equals(kind) ? closeSaveText(lang) : savedText(lang), paneKind, docClass, againText(lang),
+                kind, edit)
             + "var f=document.getElementById('f');f.submit();f.parentNode.removeChild(f);</script></body></html>";
         resp.setStatus(200);
         resp.getOutputStream().write(html.getBytes(StandardCharsets.UTF_8));
@@ -222,6 +224,13 @@ final class HostPage {
         return lang.equals("zh-TW") ? "已儲存" : lang.equals("ja") ? "保存しました" : "Saved";
     }
 
+    /** NCODS writes back only after the last editor closes the document: shown once when it loads for editing. */
+    static String closeSaveText(String lang) {
+        return lang.equals("zh-TW") ? "關閉編輯器後，修改才會存回公事包。"
+            : lang.equals("ja") ? "変更内容は、エディターを閉じたときにブリーフケースに保存されます。"
+            : "Changes are saved to the Briefcase when you close the editor.";
+    }
+
     /**
      * Script part: "Saved" notice. The editor tells its parent (this page, PostMessageOrigin) when the document's
      * modified state changes; modified -> not modified means a save went through. Only messages from the editor frame
@@ -229,7 +238,7 @@ final class HostPage {
      * The page answers Frame_Ready with Host_PostmessageReady, as the WOPI postMessage protocol expects.
      */
     static String saveNotice(String origin, String text) {
-        return saveNotice(origin, text, null, "", "");
+        return saveNotice(origin, text, null, "", "", "oxool", false);
     }
 
     /**
@@ -247,17 +256,26 @@ final class HostPage {
      * Frame_Ready follows that load within 10 seconds (both editors send Frame_Ready after their page's load event;
      * measured with OxOOL 5.0.1 and Collabora 26.04), the page asks the Zimbra page around it ("jtzbrdoc-reopen", same origin)
      * to open the document again with a new ticket; in a browser tab of its own it says to open it again from Zimbra.
+     *
+     * Nextcloud Office Document Server (kind "ncods", Euro-Office): its editor sends no Frame_Ready and no
+     * Doc_ModifiedStatus; it sends App_LoadingStatus "Document_Loaded" once the document is open, which counts as
+     * ready here (within 30 seconds of a frame load, since it comes after the whole document has loaded). It saves to
+     * the Briefcase only after the last editor leaves, so instead of "Saved" the page shows `text` once, when the
+     * document loads for editing. The reading-pane fit and status-bar trimming are not used with it.
      */
-    static String saveNotice(String origin, String text, String paneKind, String docClass, String again) {
+    static String saveNotice(String origin, String text, String paneKind, String docClass, String again, String kind, boolean edit) {
         boolean fit = "collabora".equals(paneKind) && "text".equals(docClass);
         boolean bar = "oxool".equals(paneKind);
+        boolean eo = "ncods".equals(kind);
         return "var jo=" + org.json.JSONObject.quote(origin) + ",jt=" + org.json.JSONObject.quote(text) + ",jm=false,jh=null,jw=false,"
-            + "ja=" + org.json.JSONObject.quote(again) + ",jready=0,jlast=0,jgone=false;"
+            + "ja=" + org.json.JSONObject.quote(again) + ",jready=0,jlast=0,jgone=false,jonce=false;"
             + "(function(){var fr=document.getElementById('jtzbrdoc_editor');fr.addEventListener('load',function(){var prev=jlast,me=Date.now();"
             + "jlast=me;if(!prev){return;}setTimeout(function(){if(jready>=me||jgone){return;}jgone=true;"
             + "if(window.top!==window.self){try{parent.postMessage('jtzbrdoc-reopen',location.protocol+'//'+location.host);}catch(x){}}"
             + "else{var d=document.createElement('p');d.textContent=ja;d.className='jtnote';"
-            + "fr.parentNode.replaceChild(d,fr);}},10000);});})();"
+            + "fr.parentNode.replaceChild(d,fr);}}," + (eo ? "30000" : "10000") + ");});})();"
+            + "function jtoast(ms){var t=document.getElementById('jtzbrdoc_toast');t.textContent=jt;t.className='on';"
+            + "if(jh){clearTimeout(jh);}jh=setTimeout(function(){t.className='';},ms);}"
             + (fit ? "(function(){var fr=document.getElementById('jtzbrdoc_editor'),W=window.innerWidth,H=window.innerHeight;"
                 + "var w=Math.round((H-70)/1.414+40);if(w>=260&&w<W-20){fr.style.width=w+'px';fr.style.margin='0 auto';jw=true;}})();" : "")
             + "function jpost(id,v){var fr=document.getElementById('jtzbrdoc_editor');fr.contentWindow.postMessage(JSON.stringify("
@@ -267,13 +285,13 @@ final class HostPage {
             + "var m;try{m=JSON.parse(e.data);}catch(x){return;}if(!m||typeof m!=='object'){return;}var v=m.Values||{};"
             + "if(m.MessageId==='App_LoadingStatus'&&v.Status==='Frame_Ready'){jready=Date.now();jpost('Host_PostmessageReady',{});return;}"
             + "if(m.MessageId==='App_LoadingStatus'&&v.Status==='Document_Loaded'){"
+            + (eo ? "jready=Date.now();" + (edit ? "if(!jonce){jonce=true;jtoast(8000);}" : "") : "")
             + (fit ? "if(jw){jw=false;setTimeout(function(){fr.style.width='';fr.style.margin='';},2000);}" : "")
             + (bar ? "var ids=['PageStyleName','pagestylebreak','StateWordCount','break2','PermissionMode','break8'];"
                 + "if(window.innerWidth<520){ids=ids.concat(['search','searchprev','searchnext','cancelsearch','break1']);}"
                 + "ids.forEach(function(i){jpost('Remove_Statusbar_Element',{id:i});});" : "")
             + "return;}"
-            + "if(m.MessageId==='Doc_ModifiedStatus'){var now=v.Modified===true;if(jm&&!now){var t=document.getElementById('jtzbrdoc_toast');"
-            + "t.textContent=jt;t.className='on';if(jh){clearTimeout(jh);}jh=setTimeout(function(){t.className='';},2500);}jm=now;}});";
+            + (eo ? "});" : "if(m.MessageId==='Doc_ModifiedStatus'){var now=v.Modified===true;if(jm&&!now){jtoast(2500);}jm=now;}});");
     }
 
     /**

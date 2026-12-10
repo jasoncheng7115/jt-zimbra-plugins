@@ -81,4 +81,25 @@ final class Names {
         }
         return base + suffix + tail;
     }
+
+    /**
+     * Name of the copy that keeps a conflicting NCODS edit: "report.docx", "conflicting edit" → "report (conflicting
+     * edit).docx", n > 1 → "report (conflicting edit 2).docx"; kept within {@link #MAX} characters.
+     */
+    static String conflictCopy(String name, String label, int n) {
+        String ext = ext(name);
+        String tail = ext.isEmpty() ? "" : "." + ext;
+        String base = ext.isEmpty() ? name : name.substring(0, name.length() - tail.length());
+        String suffix = " (" + label + (n > 1 ? " " + n : "") + ")";
+        int keep = MAX - tail.length() - suffix.length();
+        if (base.codePointCount(0, base.length()) > keep) {
+            base = base.substring(0, base.offsetByCodePoints(0, keep)).trim();
+        }
+        return sanitize(base + suffix + tail);
+    }
+
+    /** The label of {@link #conflictCopy} in the user's language (Core.lang). */
+    static String conflictLabel(String lang) {
+        return "zh-TW".equals(lang) ? "編輯衝突" : "ja".equals(lang) ? "編集の競合" : "conflicting edit";
+    }
 }

@@ -28,7 +28,7 @@ JtZbrAi.OP = "JT_ZBR_AI_VERDICT";
 JtZbrAi.OP_COMPOSE = "JT_ZBR_AI_COMPOSE";
 JtZbrAi.SUB = ["t", "h", "s", "x", "r"];   // order of the extra bars below a message (h: correspondence history, x: translation)
 
-/* version a is newer than b ("0.1.3" > "0.1.2"); a release that changes only the web client keeps the server's number */
+/* version a is newer than b ("0.1.3" > "0.1.2"); the server reports the installed package version, so a newer one means this page still runs the zimlet of an earlier release */
 JtZbrAi.newer = function(a, b) {
 	var x = String(a || "").split(/[.-]/), y = String(b || "").split(/[.-]/);
 	for (var i = 0; i < 3; i++) {

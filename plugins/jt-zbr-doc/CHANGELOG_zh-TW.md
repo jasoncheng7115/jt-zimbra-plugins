@@ -2,6 +2,26 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 0.9.0
+
+- **Nextcloud Office Document Server**：文件現在也可以用 Nextcloud Office Document Server (NCODS，由 Euro-Office
+  DocumentServer 建置；已用 v9.3.8 經由 WOPI 測試，不需要 Nextcloud) 開啟。這是 OxOOL 與 Collabora Online 之外的第三種
+  伺服器種類，設定頁與命令列 (`kind=ncods`) 都可以選，所有切換策略都適用；檔案類型來自它的 discovery。
+  - **測試連線**依 discovery 辨識這種伺服器 (它不回報產品名稱)，顯示例如「Nextcloud Office Document Server 9.3.8」；種類與
+    選擇的不同時照樣提醒。找不到 discovery (404) 時，訊息會提醒伺服器可能沒有開啟 WOPI。
+  - 編輯器使用使用者的語言 (English、繁體中文、日本語)，並跟隨 Zimbra 頁面的亮色或暗色。
+  - **存檔**：NCODS 要等最後一位編輯者關閉文件後才存回公事包，每次編輯產生一個新版本。使用者開啟編輯器時會看到一次
+    「關閉編輯器後，修改才會存回公事包。」，取代「已儲存」提示。
+  - **衝突**：編輯期間公事包的檔案有了新版本 (例如上傳) 時，這次的修改會另存成旁邊的 `名稱 (編輯衝突).docx`，新版本維持
+    不變。沒有這項處理時，NCODS 會把修改留在伺服器上，下一位編輯者開到的是這份修改，而不是新版本。無法建立副本時 (例如編輯者
+    可以修改檔案，但不能在資料夾新增檔案)，設定頁的「異常使用」會列出。
+- **說明文件**：
+  - NCODS 的設定 (Docker、WOPI、WOPI 主機允許清單 `ipfilter.rules`、`wopi.host`、用 `NODE_EXTRA_CA_CERTS` 信任內部 CA)，
+    以及要只限內部網路的路徑，包括不需要權杖就能轉檔的 `convert-to`。
+  - 每種文件伺服器都必須驗證 Zimbra 的憑證：Collabora Online (套件預設為 `false`) 與 OxOOL 設 `ssl.ssl_verification=true`，
+    內部 CA 用 `storage.ssl.ca_file_path` 或 `ssl.ca_file_path`；NCODS 用 `NODE_EXTRA_CA_CERTS`，TLS 驗證維持開啟。
+- 需要重啟 mailboxd (安裝程式會處理)。
+
 ## 0.8.1
 
 - **公事包閱讀窗格**：

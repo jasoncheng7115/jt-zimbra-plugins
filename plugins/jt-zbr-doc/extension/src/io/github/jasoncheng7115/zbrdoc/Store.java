@@ -334,6 +334,25 @@ final class Store {
             "jt-zbr-doc", in);
     }
 
+    /**
+     * A new document next to d (same folder, as the opener) that keeps content which could not become a revision of d
+     * because d changed meanwhile: "name (conflicting edit).ext", numbered when taken. Zimbra checks the opener's right
+     * to create items in that folder. Returns the new document; throws ServiceException (no permission, name race).
+     */
+    static Document conflictCopy(Account opener, Account owner, Document d, String label, InputStream in) throws ServiceException {
+        Mailbox mb = mailbox(owner);
+        OperationContext oc = new OperationContext(opener);
+        Set<String> taken = new HashSet<>();
+        for (Document x : mb.getDocumentList(oc, d.getFolderId())) {
+            taken.add(x.getName().toLowerCase(Locale.ROOT));
+        }
+        String name = Names.conflictCopy(d.getName(), label, 1);
+        for (int n = 2; taken.contains(name.toLowerCase(Locale.ROOT)) && n < 200; n++) {
+            name = Names.conflictCopy(d.getName(), label, n);
+        }
+        return mb.createDocument(oc, d.getFolderId(), name, d.getContentType(), opener.getName(), "jt-zbr-doc: conflicting edit", in);
+    }
+
     // ---------------------------------------------------------------- save attachment to Briefcase
 
     static final class Saved {
