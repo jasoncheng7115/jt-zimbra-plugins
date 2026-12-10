@@ -2,12 +2,31 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.1
+
+- **Briefcase reading pane**:
+  - With Collabora Online a text document now shows its whole first page in the pane. OxOOL keeps its own zoom
+    (it cannot be set from outside the editor), but its status bar is trimmed in the pane so that the zoom controls
+    are no longer cut off.
+  - No more "Document Expired" (Firefox) in the pane after a document tab was closed. When the browser reloads the
+    pane, or the document server makes the editor reload and it does not come back, the document opens again by itself
+    (in the pane and in Zimbra tabs).
+- **Light or dark**: Collabora Online follows the Zimbra page (light or dark) instead of the computer's setting, so a
+  light Zimbra no longer shows a black editor on a computer in dark mode.
+- **After a change of the routing settings** (strategy, order, "Enabled", "Use", file types), a document that is only
+  being read goes through the new settings at its next open, instead of staying on its old server for up to 20
+  minutes. A document someone is editing stays where it is until the editing ends.
+- **Collabora Online welcome and tour**: the README now explains that CODE shows them once per browser and that
+  `welcome.enable` only works in licensed Collabora Online.
+- **Modern web client**: the editor follows a dark Modern theme (Collabora Online).
+- Needs a mailboxd restart (the installer handles it).
+
 ## 0.8.0
 
 - **Collabora Online**: besides OxOffice Online (OxOOL), documents can be opened on Collabora Online (tested with
   CODE 26.04). Each document server has a kind (OxOOL or Collabora Online); the settings page warns when the kind does
   not match what the server reports. CODE shows a "what's new" welcome dialog the first time a browser opens a
-  document; set `welcome.enable` to `false` in `coolwsd.xml` if you do not want it.
+  document (and a short tour when editing); both show once per browser, see the README.
 - **Several document servers**: enable as many as needed and choose how new documents are spread over them: **priority
   order** (default; the next server when one is unreachable or busy), **spread the load**, **by file type** (for
   example odt to OxOOL, docx to Collabora Online) or **only ticked servers** (for example during maintenance).

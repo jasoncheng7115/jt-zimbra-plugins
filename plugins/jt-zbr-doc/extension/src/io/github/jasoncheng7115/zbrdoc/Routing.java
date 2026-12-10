@@ -159,7 +159,7 @@ final class Routing {
         for (int attempt = 0;; attempt++) {
             synchronized (Bindings.lockFor(fileId)) {
                 long now = System.currentTimeMillis();
-                String bound = Bindings.bound(fileId, now);
+                String bound = Bindings.bound(fileId, now, cfg.routingKey());
                 boolean locked = Locks.current(fileId, now) != null;
                 if (bound == null && locked) {
                     // locked by a session the file was not bound to (see Bindings.touch): that server is where it is
@@ -181,7 +181,7 @@ final class Routing {
                         "server", bound == null ? "-" : bound);
                     throw reject(p.error);
                 }
-                Bindings.Bound b = Bindings.bind(fileId, p.server.id, accountId, now);
+                Bindings.Bound b = Bindings.bind(fileId, p.server.id, accountId, now, cfg.routingKey());
                 if (b == Bindings.Bound.OK) {
                     return p.server;
                 }

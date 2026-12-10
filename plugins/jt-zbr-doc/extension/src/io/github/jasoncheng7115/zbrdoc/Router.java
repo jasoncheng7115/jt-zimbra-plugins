@@ -193,19 +193,14 @@ final class Router {
     }
 
     /**
-     * May a WOPI request of server s take up the binding of a file that has none: s is one of the servers the
-     * current strategy would use for viewing ext (enabled, strategy filter, discovery) and it is not busy.
+     * May a WOPI request of server s take up the binding of a file that has none: s is the server the current
+     * strategy would choose right now for viewing ext (enabled, strategy filter and order, discovery, not busy). A
+     * session left on a server the strategy no longer picks first (the administrator changed the order, or it is busy)
+     * can go on, but does not pull the next opens of the file there.
      */
     static boolean mayAdopt(Settings cfg, String ext, Settings.Server s, Env env) {
-        boolean found = false;
-        for (Settings.Server c : candidates(cfg, ext, false, env)) {
-            found |= c.id.equals(s.id);
-        }
-        if (!found) {
-            return false;
-        }
-        boolean single = cfg.servers().size() == 1;
-        return single || s.maxDocs <= 0 || !busy(s, env.openCounts(cfg).getOrDefault(s.id, 0), single);
+        Pick p = choose(cfg, ext, false, null, false, env);
+        return p.server != null && p.server.id.equals(s.id);
     }
 
     private static boolean busy(Settings.Server s, int open, boolean single) {

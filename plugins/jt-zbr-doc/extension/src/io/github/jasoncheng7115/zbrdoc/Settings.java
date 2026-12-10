@@ -106,6 +106,8 @@ final class Settings {
     final JSONObject json;
     private final List<Server> servers;
     private final Set<String> allowedFormats;
+    /** what decides where a document goes: strategy, server order, enabled, "Use", formats and URL (not maxDocs) */
+    private final String routingKey;
 
     private Settings(JSONObject json) {
         this.json = json;
@@ -125,6 +127,20 @@ final class Settings {
         }
         this.servers = Collections.unmodifiableList(list);
         this.allowedFormats = Collections.unmodifiableSet(af);
+        StringBuilder k = new StringBuilder(strategy());
+        for (Server s : list) {
+            k.append('\n').append(s.id).append(' ').append(s.url).append(' ').append(s.enabled).append(' ').append(s.use).append(' ')
+                .append(s.formats == null ? "*" : String.join(",", s.formats));
+        }
+        this.routingKey = k.toString();
+    }
+
+    /**
+     * Changes whenever the administrator changes how documents are routed (strategy, order, enabled, "Use", formats,
+     * URL). Bindings remember it: an unlocked binding made under other routing settings is not followed any more.
+     */
+    String routingKey() {
+        return routingKey;
     }
 
     // ---------------------------------------------------------------- typed views

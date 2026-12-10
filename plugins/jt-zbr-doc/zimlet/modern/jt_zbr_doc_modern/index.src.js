@@ -290,6 +290,11 @@ zimlet(function (context) {
 		input.name = 'ticket';
 		input.value = ticket;
 		form.appendChild(input);
+		var theme = d.createElement('input');   // the editor follows a dark Modern theme where it can (Collabora Online)
+		theme.type = 'hidden';
+		theme.name = 'theme';
+		theme.value = isDark() ? 'dark' : 'light';
+		form.appendChild(theme);
 		d.body.appendChild(form);
 		form.submit();
 		if (target === '_blank' && form.parentNode) { form.parentNode.removeChild(form); }

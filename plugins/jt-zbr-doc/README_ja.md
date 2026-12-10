@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.8.0
+# jt-zbr-doc v0.8.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -145,7 +145,7 @@ Modern Web クライアントのスクリーンショットは後日追加しま
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.8.0/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.8.1/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、
@@ -202,6 +202,8 @@ bash jt-zbr-doc-install.sh --cos default
 
 - **すでに開いている文書は、方式や負荷に関係なく同じサーバーに戻ります**。共同編集する人は同じサーバーに集まります。
   そのサーバーに接続できない場合、戻るまで文書は開けません（2 台目のサーバーで同じ文書を編集することはありません）。
+  管理者が切り替え方式、順位、「有効」、「使用」、ファイルの種類を変更した後は、同じサーバーに戻るのは編集中の文書だけです。
+  表示しているだけの文書は、次に開くときに新しい設定で選ばれます。
 - **混雑**：開いている文書数が上限に達したサーバーは混雑とみなします。開いている文書数は jt-zbr-doc が各メールボックスサーバーで
   数えます。編集中（ロックあり）の文書、または文書サーバーが最近 5 分以内に使った文書だけを数えます。1 つのアカウントは
   サーバーの上限の 4 分の 1 までしか数えないため、少数のアカウントでサーバーを全員にとって混雑に見せることはできません。
@@ -240,8 +242,10 @@ OxOOL は `oxoolwsd.xml`（通常は `/etc/oxool/oxoolwsd.xml`）、Collabora On
    「署名キー（proof key）：あり」と表示されます。proof key がない場合、そのサーバーからのリクエストはすべて拒否されます。
 4. **埋め込み**：文書サーバーは自身のページと WOPI ホストにエディターの埋め込みを許可します。ほかのサイトは追加しないでください
    （`net.content_security_policy` の `frame-ancestors`。古いバージョンでは `net.frame_ancestors`）。
-5. **Collabora Online**：CODE はブラウザーで最初に文書を開いたときに「新機能」の歓迎ダイアログを表示します。不要な場合は
-   `welcome.enable` を `false` にします。
+5. **Collabora Online**：CODE はブラウザーで最初に文書を開いたときに「新機能」の歓迎ダイアログを、編集時には短いツアーを
+   表示します（ツアーは文書の種類ごとに 1 回）。どちらもブラウザーごとに 1 回だけで、閉じるかスキップすれば再び表示されません。
+   `welcome.enable` を `false` にして無効にできるのはライセンス版の Collabora Online だけです。CODE では `home_mode.enable` を
+   有効にした場合にのみ反映され、その場合サーバーは 20 接続、10 文書までに制限されます。
 
 OxOOL の透かしモジュールはファイル情報の `UserExtraInfo` を必要とします。プラグインは常にこれを送ります（Collabora Online は無視します）。
 

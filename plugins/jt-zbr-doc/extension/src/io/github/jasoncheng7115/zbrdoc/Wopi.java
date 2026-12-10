@@ -152,8 +152,8 @@ final class Wopi {
         // current strategy would still send this format there and it is not busy (an old token of a server that is
         // filtered out, drained or full must not pin the file to it). Cached discovery only: no fetch of another server
         // inside a WOPI request (unknown means not adoptable, the file stays unbound)
-        boolean mayBind = Bindings.bound(ref.fileId(), now) == null && Router.mayAdopt(cfg, m.ext, s, Routing.LIVE);
-        Bindings.touch(ref.fileId(), s.id, opener.getId(), now, mayBind);
+        boolean mayBind = Bindings.bound(ref.fileId(), now, cfg.routingKey()) == null && Router.mayAdopt(cfg, m.ext, s, Routing.LIVE);
+        Bindings.touch(ref.fileId(), s.id, opener.getId(), now, mayBind, cfg.routingKey());
         Connector.Formats f = Connectors.get(s.type).formats(s);
         boolean canWrite = c.edit() && !ref.ro() && !cfg.viewOnly() && m.canWrite && f.canEdit(m.ext);
         String override = req.getHeader("X-WOPI-Override");

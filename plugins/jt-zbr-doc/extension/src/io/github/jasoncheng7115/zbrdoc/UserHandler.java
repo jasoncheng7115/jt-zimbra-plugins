@@ -18,7 +18,7 @@ import com.zimbra.cs.extension.ExtensionHttpHandler;
  * /service/extension/jt-zbr-doc and everything below it:
  *
  *   POST ""                  user API, JSON {"action": ...}: info, open, saveAttachment (see PLAN 11.2)
- *   POST /host               host page (form field "ticket"), see {@link HostPage}
+ *   POST /host               host page (form field "ticket"), see {@link HostPage}; GET /host: HostPage.reloaded
  *   GET|POST /wopi/files/... doc server callbacks, see {@link Wopi}
  *   GET|POST /fwd/...        requests forwarded from another mailbox server, see {@link Forward}
  *
@@ -75,8 +75,10 @@ public class UserHandler extends ExtensionHttpHandler {
                     api(req, resp);
                 }
             } else if (sub.equals("/host")) {
-                if (!"POST".equals(method)) {
-                    resp.setHeader("Allow", "POST");
+                if ("GET".equals(method)) {
+                    HostPage.reloaded(req, resp);   // a reload or history entry of the host page: never the editor again
+                } else if (!"POST".equals(method)) {
+                    resp.setHeader("Allow", "GET, POST");
                     Http.sendStatus(resp, 405);
                 } else {
                     HostPage.post(req, resp);

@@ -195,7 +195,11 @@ JtZbrDoc.el = function(doc, tag, cls, text) {
 };
 
 /* hidden form that POSTs the ticket; the ticket never goes into a URL */
-JtZbrDoc.submitForm = function(doc, target, ticket) {
+/*
+ * pane: the Briefcase reading-pane preview (the host page fits the page and trims the status bar for it).
+ * Every post says whether the Zimbra page is light or dark, so the editor can follow it (Collabora Online).
+ */
+JtZbrDoc.submitForm = function(doc, target, ticket, pane) {
 	var f = doc.createElement("form");
 	f.method = "post";
 	f.action = JtZbrDoc.hostUrl();
@@ -209,9 +213,26 @@ JtZbrDoc.submitForm = function(doc, target, ticket) {
 	i.name = "ticket";
 	i.value = ticket;
 	f.appendChild(i);
+	JtZbrDoc.hiddenField(doc, f, "theme", JtZbrDoc.theme());
+	if (pane) {
+		JtZbrDoc.hiddenField(doc, f, "pane", "1");
+	}
 	(doc.body || doc.documentElement).appendChild(f);
 	f.submit();
 	return f;
+};
+
+JtZbrDoc.hiddenField = function(doc, form, name, value) {
+	var i = doc.createElement("input");
+	i.type = "hidden";
+	i.name = name;
+	i.value = value;
+	form.appendChild(i);
+};
+
+/* "dark" when the Zimbra page (its main content area) is dark, else "light" */
+JtZbrDoc.theme = function() {
+	return JtZbrDoc.isDark(document.getElementById("skin_container_app_main") || document.body) ? "dark" : "light";
 };
 
 JtZbrDoc.removeLater = function(node) {
@@ -288,6 +309,9 @@ JtZbrDoc.prototype.init = function() {
 	this._hookPreview();
 	if (document.addEventListener) {
 		document.addEventListener("click", AjxCallback.simpleClosure(this._docClick, this), true);
+		if (window.addEventListener) {
+			window.addEventListener("message", AjxCallback.simpleClosure(this._frameMessage, this), false);
+		}
 	}
 	this._api({ action: "info" }, AjxCallback.simpleClosure(this._gotInfo, this));
 };
@@ -657,12 +681,24 @@ JtZbrDoc.prototype._releasePreviews = function(id) {
 			}
 			p.seq++;
 			p.key = null;
+			p.released = v._previewItem;   // shown again when the edit tab closes (_reshowReleased)
 			v._previewItem = null;   // so that selecting the file again loads it again
-			try {
-				p.frame.src = "about:blank";
-			} catch (e) {
-				// ignore
-			}
+			this._freshPreviewFrame(v);
+		}
+	}
+};
+
+/* an edit tab of document id closed: reading panes that let that document go show it again (new ticket) */
+JtZbrDoc.prototype._reshowReleased = function(id) {
+	var prefix = String(id) + "@";
+	for (var i = 0; i < JtZbrDoc._previewViews.length; i++) {
+		var v = JtZbrDoc._previewViews[i], p = v && v._jtzd, item = p && p.released;
+		p = p || {};
+		p.released = null;
+		if (item && p.key === null && !v._previewItem && JtZbrDoc.previewKey(item).indexOf(prefix) === 0 && p.frame &&
+			p.frame.style.display !== "none") {
+			v._previewItem = item;
+			this._previewOn(v, item);
 		}
 	}
 };
@@ -777,18 +813,104 @@ JtZbrDoc.prototype._previewFrame = function(view) {
 	if (view._jtzd) {
 		return view._jtzd;
 	}
+	view._jtzd = { frame: null, key: null, failKey: null, seq: 0, timer: null, released: null, reopenKey: null, reopens: 0 };
+	JtZbrDoc._previewViews.push(view);
+	this._freshPreviewFrame(view);
+	return view._jtzd;
+};
+
+/*
+ * Every document gets a new, never navigated frame (it replaces the previous one, which unloads that document).
+ * Posting into a frame that still shows its initial blank page adds no browser history entry; re-using a frame did,
+ * and going back in the history (Zimbra does when a tab closes) then landed on the old form post: Firefox showed
+ * "Document Expired" in the pane.
+ */
+JtZbrDoc.prototype._freshPreviewFrame = function(view) {
+	var p = view._jtzd;
 	var frame = document.createElement("iframe");
 	frame.name = "jtZbrDocPrev" + (++JtZbrDoc._seq);
 	frame.className = "JtZbrDoc-prevFrame";
 	frame.title = this._t("opView");
-	frame.src = "about:blank";
 	frame.setAttribute("sandbox", JtZbrDoc.FRAME_SANDBOX);
 	frame.setAttribute("allow", JtZbrDoc.FRAME_ALLOW);
 	frame.setAttribute("referrerpolicy", "no-referrer");
+	frame.onload = AjxCallback.simpleClosure(this._previewLoaded, this, view, frame);
+	var old = p.frame;
+	if (old) {
+		frame.style.display = old.style.display;
+		old.onload = null;
+		if (old.parentNode) {
+			old.parentNode.removeChild(old);
+		}
+	}
 	view._bodyEl.appendChild(frame);
-	view._jtzd = { frame: frame, key: null, failKey: null, seq: 0, timer: null };
-	JtZbrDoc._previewViews.push(view);
-	return view._jtzd;
+	p.frame = frame;
+	return frame;
+};
+
+/*
+ * A reading-pane frame finished loading. When it shows the host page's reload note (the browser reloaded it, or went
+ * back to it in its history), open the document again with a new ticket, at most 3 times per document.
+ */
+JtZbrDoc.prototype._previewLoaded = function(view, frame) {
+	var p = view._jtzd;
+	if (!p || p.frame !== frame || JtZbrDoc.marker(frame) !== "reload") {
+		return;
+	}
+	this._previewReopen(view);
+};
+
+JtZbrDoc.prototype._previewReopen = function(view) {
+	var p = view._jtzd, item = view._previewItem || p.released;
+	if (!p || !item || p.timer) {
+		return;
+	}
+	var key = JtZbrDoc.previewKey(item);
+	p.reopens = p.reopenKey === key ? p.reopens + 1 : 1;
+	p.reopenKey = key;
+	if (p.reopens > 3) {
+		return;
+	}
+	p.released = null;
+	p.key = null;
+	view._previewItem = item;
+	this._previewOn(view, item);
+};
+
+/* the host page's data-jtzbrdoc marker in a frame (same origin), or null */
+JtZbrDoc.marker = function(frame) {
+	try {
+		var d = frame.contentDocument;
+		return d && d.documentElement ? d.documentElement.getAttribute("data-jtzbrdoc") : null;
+	} catch (e) {
+		return null;
+	}
+};
+
+/*
+ * "jtzbrdoc-reopen" from a host page of ours (same origin): its editor frame was reloaded by the document server and
+ * did not come back (Firefox does not post the form again: "Document Expired"). Open it again with a new ticket.
+ */
+JtZbrDoc.prototype._frameMessage = function(e) {
+	var own = location.protocol + "//" + location.host;
+	if (!e || e.origin !== own || e.data !== "jtzbrdoc-reopen" || !e.source) {
+		return;
+	}
+	var i, k;
+	for (i = 0; i < JtZbrDoc._previewViews.length; i++) {
+		var v = JtZbrDoc._previewViews[i], p = v && v._jtzd;
+		if (p && p.frame && p.frame.contentWindow === e.source) {
+			this._previewReopen(v);
+			return;
+		}
+	}
+	for (k in this._tabs) {
+		var tab = this._tabs[k];
+		if (tab && tab.frame && tab.frame.contentWindow === e.source) {
+			this._tabReopen(tab);
+			return;
+		}
+	}
 };
 
 JtZbrDoc.prototype._previewOn = function(view, item) {
@@ -804,12 +926,8 @@ JtZbrDoc.prototype._previewOn = function(view, item) {
 	}
 	p.key = key;
 	p.seq++;
+	this._freshPreviewFrame(view);   // unloads the previous document now
 	p.frame.title = item.name;
-	try {
-		p.frame.src = "about:blank";   // unload the previous document now
-	} catch (e) {
-		// ignore
-	}
 	if (p.timer) {
 		clearTimeout(p.timer);
 	}
@@ -818,10 +936,13 @@ JtZbrDoc.prototype._previewOn = function(view, item) {
 
 JtZbrDoc.prototype._previewOpen = function(view, item, seq) {
 	var p = view._jtzd;
-	if (!p || p.seq !== seq || view._previewItem !== item) {
+	if (!p || p.seq !== seq) {
+		return;   // a newer open replaced this one (and its timer)
+	}
+	p.timer = null;   // this timer has run: never leave a stale id behind (it would block _previewReopen)
+	if (view._previewItem !== item) {
 		return;
 	}
-	p.timer = null;
 	var d = JtZbrDoc.docOf(item);
 	var body = { action: "open", src: "doc", id: d.id, mode: "view" };
 	if (d.ver) {
@@ -846,7 +967,7 @@ JtZbrDoc.prototype._previewOpened = function(view, item, seq, status, data) {
 		}
 		return;
 	}
-	JtZbrDoc.removeLater(JtZbrDoc.submitForm(document, p.frame.name, data.ticket));
+	JtZbrDoc.removeLater(JtZbrDoc.submitForm(document, p.frame.name, data.ticket, true));
 };
 
 JtZbrDoc.prototype._previewOff = function(view) {
@@ -859,13 +980,10 @@ JtZbrDoc.prototype._previewOff = function(view) {
 		p.timer = null;
 	}
 	p.seq++;
+	p.released = null;
 	if (p.key !== null) {
 		p.key = null;
-		try {
-			p.frame.src = "about:blank";
-		} catch (e) {
-			// ignore
-		}
+		this._freshPreviewFrame(view);
 	}
 	p.frame.style.display = "none";
 	var zf = view._iframePreview && view._iframePreview.getHtmlElement();
@@ -1304,9 +1422,52 @@ JtZbrDoc.prototype._postToFrame = function(tab, ticket) {
 };
 
 JtZbrDoc.prototype._frameLoaded = function(tab) {
+	if (tab.frame && JtZbrDoc.marker(tab.frame) === "reload") {
+		this._tabReopen(tab);   // the browser reloaded the host page (see _previewLoaded)
+		return;
+	}
 	if (tab.posted && !tab.failed && tab.overlay) {
 		tab.overlay.style.display = "none";
 	}
+};
+
+/* opens the tab's document again with a new ticket, in a new frame (at most 3 times per tab) */
+JtZbrDoc.prototype._tabReopen = function(tab) {
+	if (tab.closed || tab.failed || !tab.frame || (tab.reopens = (tab.reopens || 0) + 1) > 3) {
+		return;
+	}
+	var old = tab.frame, frame = document.createElement("iframe");
+	tab.frameName = "jtZbrDocFrame" + tab.n + "r" + tab.reopens;
+	frame.name = tab.frameName;
+	frame.className = old.className;
+	frame.title = old.title;
+	frame.setAttribute("sandbox", JtZbrDoc.FRAME_SANDBOX);
+	frame.setAttribute("allow", JtZbrDoc.FRAME_ALLOW);
+	frame.setAttribute("allowfullscreen", "true");
+	frame.setAttribute("referrerpolicy", "no-referrer");
+	frame.onload = AjxCallback.simpleClosure(this._frameLoaded, this, tab);
+	old.onload = null;
+	old.parentNode.replaceChild(frame, old);
+	tab.frame = frame;
+	tab.posted = false;
+	var req = tab.req;
+	var body = req.src === "doc" ? { action: "open", src: "doc", id: req.id, mode: tab.mode }
+		: { action: "open", src: "att", msgId: req.msgId, part: req.part, mode: "view" };
+	if (req.src === "doc" && req.ver) {
+		body.ver = req.ver;
+	}
+	this._api(body, AjxCallback.simpleClosure(this._tabReopened, this, tab));
+};
+
+JtZbrDoc.prototype._tabReopened = function(tab, status, data) {
+	if (tab.closed) {
+		return;
+	}
+	if (status !== 200 || !data || !JtZbrDoc.TICKET_RE.test(String(data.ticket || ""))) {
+		this._tabError(tab, this._errorText(status, data));
+		return;
+	}
+	this._postToFrame(tab, data.ticket);
 };
 
 JtZbrDoc.prototype._tabError = function(tab, text) {
@@ -1347,6 +1508,9 @@ JtZbrDoc.prototype._tabRemoved = function(key, n) {
 		tab.frame.onload = null;
 		tab.frame.parentNode.removeChild(tab.frame);
 		tab.frame = null;
+	}
+	if (tab.mode === "edit" && tab.req && tab.req.src === "doc") {
+		this._reshowReleased(tab.req.id);
 	}
 	if (tab.overlay) {
 		tab.overlay.style.display = "";

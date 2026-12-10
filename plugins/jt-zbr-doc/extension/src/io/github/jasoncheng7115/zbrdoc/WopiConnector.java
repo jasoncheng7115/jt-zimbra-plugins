@@ -65,6 +65,11 @@ final class WopiConnector implements Connector {
         String sep = urlsrc.endsWith("?") || urlsrc.endsWith("&") ? "" : (urlsrc.indexOf('?') >= 0 ? "&" : "?");
         String action = urlsrc + sep + "WOPISrc=" + URLEncoder.encode(wopiSrc, StandardCharsets.UTF_8) + "&lang="
             + URLEncoder.encode(r.lang, StandardCharsets.UTF_8);
+        if ("collabora".equals(s.kind)) {
+            // Collabora Online takes its light or dark look from the browser (prefers-color-scheme) unless the editor
+            // URL says otherwise: follow the Zimbra page instead (OxOOL starts light and has no such parameter)
+            action += "&darkTheme=" + (r.dark ? "true" : "false");
+        }
         Map<String, String> f = new LinkedHashMap<>();
         f.put("access_token", r.token);
         f.put("access_token_ttl", String.valueOf(r.tokenExpiry));

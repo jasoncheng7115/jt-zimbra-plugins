@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.8.0
+# jt-zbr-doc v0.8.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -154,7 +154,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.8.0/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.8.1/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -214,7 +214,9 @@ reinstall.
 
 - **A document that is already open goes back to the server it is open on**, whatever the strategy or load, so people
   editing together meet on one server. If that server cannot be reached, the document cannot be opened until it is
-  back (it is never opened for editing on a second server).
+  back (it is never opened for editing on a second server). After the administrator changes the strategy, the order,
+  "Enabled", "Use" or the file types, this holds only for documents someone is editing; a document that is only being
+  read goes through the new settings at its next open.
 - **Busy**: a server counts as busy when it has as many open documents as its limit. jt-zbr-doc counts them itself, on
   each mailbox server: a document counts while someone is editing it (it holds a lock) or for 5 minutes after the
   document server last used it. One account counts for at most a quarter of a server's limit, so a few accounts cannot
@@ -255,8 +257,10 @@ For OxOOL in `oxoolwsd.xml` (usually `/etc/oxool/oxoolwsd.xml`), for Collabora O
    "Proof key: present"; without a proof key every request from the server is refused.
 4. **Embedding**: the server allows its own pages and the WOPI host to embed the editor. Do not add other sites
    (`net.content_security_policy` `frame-ancestors`; `net.frame_ancestors` on older versions).
-5. **Collabora Online**: CODE shows a "what's new" welcome dialog the first time a browser opens a document; set
-   `welcome.enable` to `false` if you do not want it.
+5. **Collabora Online**: CODE shows a "what's new" welcome dialog the first time a browser opens a document, and
+   when editing a short tour (once per document type). Both show once per browser and are gone after closing or
+   skipping them. `welcome.enable` set to `false` turns the welcome off in licensed Collabora Online only; CODE ignores
+   it unless `home_mode.enable` is on, which limits the server to 20 connections and 10 documents.
 
 OxOOL's watermark module needs `UserExtraInfo` in the file information; the plugin always sends it (Collabora Online
 ignores it).

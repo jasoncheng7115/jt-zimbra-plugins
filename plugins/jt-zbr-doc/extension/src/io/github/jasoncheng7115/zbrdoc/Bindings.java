@@ -55,8 +55,8 @@ final class Bindings {
     /** counts not looked at for this long: whether an account dipped below its limit meanwhile is unknown, start over */
     static final long CAP_GAP_MS = 3 * 60_000L;
     private static long lastWatch;
-    /** bindings removed to make room in a full table (for tests) */
-    static long evicted;
+    /** bindings removed to make room in a full table, and unlocked ones made under older routing settings (for tests) */
+    static long evicted, stale;
     private static final int MAX_USERS = 50;
 
     /** Result of {@link #bind}. */
@@ -64,6 +64,8 @@ final class Bindings {
 
     static final class B {
         final String server, creator;
+        /** Settings.routingKey() when the binding was made (null: any) */
+        String key;
         long last;
         boolean confirmed;
         /** accounts that opened it */
@@ -100,12 +102,26 @@ final class Bindings {
 
     /** The server an open file is bound to, or null (inactive bindings are removed). */
     static synchronized String bound(String fileId, long now) {
+        return bound(fileId, now, null);
+    }
+
+    /**
+     * Like {@link #bound(String, long)}, for routing under the settings with this routing key: a binding made under
+     * other routing settings (the administrator changed the strategy, order, enabled, "Use" or formats since) is
+     * removed and not followed, unless the file has a WOPI lock (someone is editing: never a second server).
+     */
+    static synchronized String bound(String fileId, long now, String key) {
         B b = MAP.get(fileId);
         if (b == null) {
             return null;
         }
         if (!active(fileId, b, now)) {
             MAP.remove(fileId);
+            return null;
+        }
+        if (key != null && b.key != null && !key.equals(b.key) && Locks.current(fileId, now) == null) {
+            MAP.remove(fileId);
+            stale++;
             return null;
         }
         return b.server;
@@ -116,7 +132,12 @@ final class Bindings {
      * OTHER_SERVER: the file is bound to another server meanwhile (a doc server's request came in between); LIMIT:
      * the account has too many opens that were never loaded or too many bindings, or the table is full of locked files.
      */
-    static synchronized Bound bind(String fileId, String server, String accountId, long now) {
+    static Bound bind(String fileId, String server, String accountId, long now) {
+        return bind(fileId, server, accountId, now, null);
+    }
+
+    /** key: Settings.routingKey() of the settings the server was chosen with (see {@link #bound(String, long, String)}). */
+    static synchronized Bound bind(String fileId, String server, String accountId, long now, String key) {
         B b = MAP.get(fileId);
         if (b != null && active(fileId, b, now)) {
             if (!b.server.equals(server)) {
@@ -145,22 +166,28 @@ final class Bindings {
         if (!room(now)) {
             return Bound.LIMIT;
         }
-        MAP.put(fileId, new B(server, accountId, now, false));
+        B nb = new B(server, accountId, now, false);
+        nb.key = key;
+        MAP.put(fileId, nb);
         return Bound.OK;
     }
 
     /** {@link #touch(String, String, String, long, boolean)} that may always take up a binding (for tests). */
     static boolean touch(String fileId, String server, String accountId, long now) {
-        return touch(fileId, server, accountId, now, true);
+        return touch(fileId, server, accountId, now, true, null);
+    }
+
+    static boolean touch(String fileId, String server, String accountId, long now, boolean mayBind) {
+        return touch(fileId, server, accountId, now, mayBind, null);
     }
 
     /**
      * A WOPI request of server (named in the token) used the file: refresh its binding to that server. Without an
-     * active binding, bind it to server only when mayBind (the current strategy would send the format there and it is
-     * not busy, see {@link Router#mayAdopt}) or when that server's session holds the file's WOPI lock; otherwise the
-     * request goes on and the file stays unbound. False: the file is bound to another server.
+     * active binding, bind it to server only when mayBind (the current strategy would choose that server for the
+     * format right now, see {@link Router#mayAdopt}) or when that server's session holds the file's WOPI lock;
+     * otherwise the request goes on and the file stays unbound. False: the file is bound to another server.
      */
-    static synchronized boolean touch(String fileId, String server, String accountId, long now, boolean mayBind) {
+    static synchronized boolean touch(String fileId, String server, String accountId, long now, boolean mayBind, String key) {
         B b = MAP.get(fileId);
         if (b != null && active(fileId, b, now)) {
             if (!b.server.equals(server)) {
@@ -192,7 +219,9 @@ final class Bindings {
         if (!room(now)) {
             return true;
         }
-        MAP.put(fileId, new B(server, accountId, now, true));
+        B nb = new B(server, accountId, now, true);
+        nb.key = key;
+        MAP.put(fileId, nb);
         return true;
     }
 
@@ -335,6 +364,7 @@ final class Bindings {
         CAP_EVENTS.clear();
         lastWatch = 0;
         evicted = 0;
+        stale = 0;
     }
 
     private static void purge(long now) {

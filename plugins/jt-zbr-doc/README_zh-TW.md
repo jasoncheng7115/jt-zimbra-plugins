@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.8.0
+# jt-zbr-doc v0.8.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -132,7 +132,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.8.0/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.8.1/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁、命令列工具與 zimlet (Modern 只裝在
@@ -185,7 +185,8 @@ Network Edition)，重啟 mailboxd 前會先詢問 (網頁郵件、IMAP 與 Acti
 | 只用勾選的伺服器 | 只用勾選「使用」的啟用伺服器，依清單排序，連不上或忙碌時改用下一台勾選的；沒有勾選的伺服器一律不用 (例如維護期間) |
 
 - **已經開啟中的文件一律回到原本那台**，不管策略或負載，一起編輯的人才會在同一台。那台連不上時，要等它恢復才能開啟
-  (不會在第二台編輯同一份文件)。
+  (不會在第二台編輯同一份文件)。管理員變更切換策略、排序、「啟用」、「使用」或檔案類型之後，只有正在編輯的文件會回到原本那台；
+  只是閱讀中的文件，下次開啟時依新的設定選擇。
 - **忙碌**：開啟中的文件數達到上限時視為忙碌。開啟中的文件數由 jt-zbr-doc 在每台信箱伺服器上各自計算：有人在編輯 (持有鎖)
   的文件，或文件伺服器最近 5 分鐘內用過的文件才計算。每個帳號最多只算一台伺服器上限的四分之一，少數帳號無法讓伺服器
   對所有人都顯示忙碌；這是估計值，只閱讀的文件載入 5 分鐘後就不再計算。
@@ -219,7 +220,9 @@ OxOOL 的設定在 `oxoolwsd.xml` (通常是 `/etc/oxool/oxoolwsd.xml`)，Collab
    沒有 proof key 時，這台伺服器的所有請求都會被拒絕。
 4. **內嵌**：文件伺服器允許自己的頁面與 WOPI 主機內嵌編輯器。不要加入其他網站 (`net.content_security_policy` 的
    `frame-ancestors`；舊版為 `net.frame_ancestors`)。
-5. **Collabora Online**：CODE 在瀏覽器第一次開啟文件時會顯示「新功能」歡迎視窗；不需要時把 `welcome.enable` 設為 `false`。
+5. **Collabora Online**：CODE 在瀏覽器第一次開啟文件時會顯示「新功能」歡迎視窗，編輯時另有簡短導覽 (每種文件類型一次)。
+   兩者在同一個瀏覽器只會出現一次，關閉或略過後就不會再出現。`welcome.enable` 設為 `false` 只對授權版 Collabora Online
+   有效；CODE 只有在開啟 `home_mode.enable` 時才會採用，而這會把伺服器限制為 20 個連線與 10 份文件。
 
 OxOOL 的浮水印模組需要檔案資訊裡的 `UserExtraInfo`；外掛一律會提供 (Collabora Online 會忽略)。
 

@@ -50,6 +50,8 @@ interface Connector {
         final String fileId, ext, token, lang, publicBase;
         final boolean edit;
         final long tokenExpiry;
+        /** the Zimbra page around the editor is dark (the editor follows it where the product allows) */
+        boolean dark;
 
         LaunchRequest(String fileId, String ext, boolean edit, String token, long tokenExpiry, String lang, String publicBase) {
             this.fileId = fileId;

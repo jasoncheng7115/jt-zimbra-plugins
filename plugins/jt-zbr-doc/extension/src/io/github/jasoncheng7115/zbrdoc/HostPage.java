@@ -67,8 +67,11 @@ final class HostPage {
             boolean edit = "edit".equals(t.mode) && !cfg.viewOnly();   // settings may have changed since "open"
             Tokens.Claims c = new Tokens.Claims(acct.getId(), t.fileId, edit ? "edit" : "view", now + cfg.tokenTtlMs(), Tokens.newId(), s.id);
             String token = Tokens.mint(Keys.tokenKey(cfg.generation()), c);
-            Connector.Launch l = conn.launch(s, new Connector.LaunchRequest(t.fileId, t.ext, edit, token, c.exp, Core.lang(acct),
-                Core.publicBase(acct, cfg)));
+            Connector.LaunchRequest lr = new Connector.LaunchRequest(t.fileId, t.ext, edit, token, c.exp, Core.lang(acct),
+                Core.publicBase(acct, cfg));
+            lr.dark = "dark".equals(req.getParameter("theme"));   // form fields from the zimlet; anything else: light
+            boolean pane = "1".equals(req.getParameter("pane")) && !edit;
+            Connector.Launch l = conn.launch(s, lr);
             if (browserOrigins(req).contains(l.origin)) {
                 // the editor would run on the origin this page (and the Zimbra session) came from: never post the token there
                 Events.log("deny", "reason", "zimbra_origin", "user", user, "server", s.id, "ip", ip);
@@ -77,7 +80,7 @@ final class HostPage {
             }
             Events.log("open", "user", user, "file", t.name, "mode", edit ? "edit" : "view", "server", s.id, "ip", ip);
             Events.session("open", user, t.name, edit ? "edit" : "view", s.id);
-            page(resp, t.name, l, lang);
+            page(resp, t.name, l, lang, pane ? s.kind : null, docClass(t.ext));
         } catch (Http.Reject r) {
             if (r.code.equals("session")) {
                 Anomalies.record("no_session", Anomalies.WARN, "", ip, "host page", 20);
@@ -151,6 +154,30 @@ final class HostPage {
     }
 
     static void page(HttpServletResponse resp, String name, Connector.Launch l, String lang) throws IOException {
+        page(resp, name, l, lang, null, "");
+    }
+
+    /** text, drawing, presentation or spreadsheet (by extension; only for the reading-pane fit, never for access). */
+    static String docClass(String ext) {
+        String e = ext == null ? "" : ext;
+        if (e.matches("^(odt|ott|fodt|doc|docx|docm|dot|dotx|dotm|rtf|wpd)$")) {
+            return "text";
+        }
+        if (e.matches("^(odg|otg|fodg|vsd|vsdx)$")) {
+            return "drawing";
+        }
+        if (e.matches("^(odp|otp|fodp|ppt|pptx|pptm|pot|potx|potm|pps|ppsx)$")) {
+            return "presentation";
+        }
+        return "spreadsheet";
+    }
+
+    /**
+     * paneKind: the kind of the doc server when this page is the Briefcase reading-pane preview (read only), else
+     * null. docClass: see {@link #docClass}.
+     */
+    static void page(HttpServletResponse resp, String name, Connector.Launch l, String lang, String paneKind, String docClass)
+        throws IOException {
         String n = nonce();
         String o = l.origin;
         headers(resp, "default-src 'none'; frame-src " + o + "; form-action " + o + "; frame-ancestors 'self'; script-src 'nonce-" + n
@@ -165,7 +192,7 @@ final class HostPage {
             + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
             + "<title>" + title + "</title>"
             + "<style nonce=\"" + n + "\">html,body{margin:0;padding:0;height:100%;overflow:hidden}"
-            + "iframe{display:block;border:0;width:100%;height:100%}"
+            + "iframe{display:block;border:0;width:100%;height:100%}.jtnote{font:16px/1.4 sans-serif;margin:2em}"
             + "#jtzbrdoc_toast{position:fixed;left:50%;bottom:56px;transform:translateX(-50%);z-index:10;padding:8px 18px;"
             + "border-radius:18px;background:#1f2937;color:#fff;font:14px/1.4 sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3);"
             + "opacity:0;transition:opacity .25s;pointer-events:none}#jtzbrdoc_toast.on{opacity:1}</style></head><body>"
@@ -174,13 +201,21 @@ final class HostPage {
             + " allow=\"clipboard-read " + esc(o) + "; clipboard-write " + esc(o) + "; fullscreen " + esc(o) + "\"></iframe>"
             + "<div id=\"jtzbrdoc_toast\" role=\"status\" aria-live=\"polite\"></div>"
             + "<script nonce=\"" + n + "\">try{window.opener=null;}catch(e){}"
+            // the browser must never post this form again from its history (reload, back, a frame the browser reloads:
+            // Firefox shows "Document Expired"): the entry becomes a plain GET, which answers with reloaded()
+            + "try{history.replaceState(null,'',location.href);}catch(e){}"
             // a browser tab of its own (no Zimbra page around it, no opener, COOP) needs no sandbox, and without one
             // the editor can print; inside a Zimbra tab the sandbox stays (the Zimbra frame is sandboxed anyway)
             + "try{if(window.top===window.self){document.getElementById('jtzbrdoc_editor').removeAttribute('sandbox');}}catch(e){}"
-            + saveNotice(o, savedText(lang))
+            + saveNotice(o, savedText(lang), paneKind, docClass, againText(lang))
             + "var f=document.getElementById('f');f.submit();f.parentNode.removeChild(f);</script></body></html>";
         resp.setStatus(200);
         resp.getOutputStream().write(html.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static String againText(String lang) {
+        return lang.equals("zh-TW") ? "請從 Zimbra 重新開啟文件。" : lang.equals("ja") ? "Zimbra から文書を開き直してください。"
+            : "Open the document again from Zimbra.";
     }
 
     static String savedText(String lang) {
@@ -194,14 +229,75 @@ final class HostPage {
      * The page answers Frame_Ready with Host_PostmessageReady, as the WOPI postMessage protocol expects.
      */
     static String saveNotice(String origin, String text) {
-        return "var jo=" + org.json.JSONObject.quote(origin) + ",jt=" + org.json.JSONObject.quote(text) + ",jm=false,jh=null;"
+        return saveNotice(origin, text, null, "", "");
+    }
+
+    /**
+     * Also, in the reading-pane preview (paneKind != null):
+     *  - Collabora Online, text documents: the editor fits the page width to its frame once, when the document
+     *    loads, and keeps that zoom afterwards. The frame starts as narrow as a whole portrait page needs to fit the
+     *    height (A4, the editor's bars about 70 px) and gets its full width back two seconds after Document_Loaded,
+     *    so the whole first page shows. Nothing is sent to the editor for this.
+     *  - OxOOL: its status bar does not wrap, so in a narrow pane the zoom controls at its right end were cut off; the
+     *    page style, word count and read-only items are removed from it (WOPI postMessage Remove_Statusbar_Element).
+     * Only App_LoadingStatus and Doc_ModifiedStatus from the editor frame and its origin are acted on.
+     *
+     * Editor reloads: a document server can tell its page to reload (Collabora / OxOOL "reload"). The page came from
+     * a form post, which Firefox does not post again ("Document Expired"). When the editor frame loads again and no
+     * Frame_Ready follows that load within 10 seconds (both editors send Frame_Ready after their page's load event;
+     * measured with OxOOL 5.0.1 and Collabora 26.04), the page asks the Zimbra page around it ("jtzbrdoc-reopen", same origin)
+     * to open the document again with a new ticket; in a browser tab of its own it says to open it again from Zimbra.
+     */
+    static String saveNotice(String origin, String text, String paneKind, String docClass, String again) {
+        boolean fit = "collabora".equals(paneKind) && "text".equals(docClass);
+        boolean bar = "oxool".equals(paneKind);
+        return "var jo=" + org.json.JSONObject.quote(origin) + ",jt=" + org.json.JSONObject.quote(text) + ",jm=false,jh=null,jw=false,"
+            + "ja=" + org.json.JSONObject.quote(again) + ",jready=0,jlast=0,jgone=false;"
+            + "(function(){var fr=document.getElementById('jtzbrdoc_editor');fr.addEventListener('load',function(){var prev=jlast,me=Date.now();"
+            + "jlast=me;if(!prev){return;}setTimeout(function(){if(jready>=me||jgone){return;}jgone=true;"
+            + "if(window.top!==window.self){try{parent.postMessage('jtzbrdoc-reopen',location.protocol+'//'+location.host);}catch(x){}}"
+            + "else{var d=document.createElement('p');d.textContent=ja;d.className='jtnote';"
+            + "fr.parentNode.replaceChild(d,fr);}},10000);});})();"
+            + (fit ? "(function(){var fr=document.getElementById('jtzbrdoc_editor'),W=window.innerWidth,H=window.innerHeight;"
+                + "var w=Math.round((H-70)/1.414+40);if(w>=260&&w<W-20){fr.style.width=w+'px';fr.style.margin='0 auto';jw=true;}})();" : "")
+            + "function jpost(id,v){var fr=document.getElementById('jtzbrdoc_editor');fr.contentWindow.postMessage(JSON.stringify("
+            + "{MessageId:id,SendTime:Date.now(),Values:v}),jo);}"
             + "window.addEventListener('message',function(e){var fr=document.getElementById('jtzbrdoc_editor');"
             + "if(e.origin!==jo||!fr||e.source!==fr.contentWindow||typeof e.data!=='string'||e.data.length>65536){return;}"
             + "var m;try{m=JSON.parse(e.data);}catch(x){return;}if(!m||typeof m!=='object'){return;}var v=m.Values||{};"
-            + "if(m.MessageId==='App_LoadingStatus'&&v.Status==='Frame_Ready'){fr.contentWindow.postMessage(JSON.stringify("
-            + "{MessageId:'Host_PostmessageReady',SendTime:Date.now(),Values:{}}),jo);return;}"
+            + "if(m.MessageId==='App_LoadingStatus'&&v.Status==='Frame_Ready'){jready=Date.now();jpost('Host_PostmessageReady',{});return;}"
+            + "if(m.MessageId==='App_LoadingStatus'&&v.Status==='Document_Loaded'){"
+            + (fit ? "if(jw){jw=false;setTimeout(function(){fr.style.width='';fr.style.margin='';},2000);}" : "")
+            + (bar ? "var ids=['PageStyleName','pagestylebreak','StateWordCount','break2','PermissionMode','break8'];"
+                + "if(window.innerWidth<520){ids=ids.concat(['search','searchprev','searchnext','cancelsearch','break1']);}"
+                + "ids.forEach(function(i){jpost('Remove_Statusbar_Element',{id:i});});" : "")
+            + "return;}"
             + "if(m.MessageId==='Doc_ModifiedStatus'){var now=v.Modified===true;if(jm&&!now){var t=document.getElementById('jtzbrdoc_toast');"
             + "t.textContent=jt;t.className='on';if(jh){clearTimeout(jh);}jh=setTimeout(function(){t.className='';},2500);}jm=now;}});";
+    }
+
+    /**
+     * GET of the host page: what a browser loads when it reloads the page or goes back to it in its history (the host
+     * page replaces its POST entry with a GET, see page()). No ticket, no token, no editor: a short note, and the
+     * marker data-jtzbrdoc="reload" that the Classic zimlet looks for to open its reading-pane preview again with a
+     * new ticket.
+     */
+    static void reloaded(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String lang = "en";
+        try {
+            lang = Core.lang(Http.activeAccount(Http.session(req, false).getAccountId()));
+        } catch (Exception e) {
+            // no session: English
+        }
+        String n = nonce();
+        headers(resp, "default-src 'none'; style-src 'nonce-" + n + "'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
+        String msg = lang.equals("zh-TW") ? "請從 Zimbra 重新開啟文件。" : lang.equals("ja") ? "Zimbra から文書を開き直してください。"
+            : "Open the document again from Zimbra.";
+        String html = "<!doctype html><html data-jtzbrdoc=\"reload\"><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" "
+            + "content=\"light dark\"><title>jt-zbr-doc</title><style nonce=\"" + n + "\">body{font-family:sans-serif;margin:2em}</style>"
+            + "</head><body><p>" + esc(msg) + "</p></body></html>";
+        resp.setStatus(200);
+        resp.getOutputStream().write(html.getBytes(StandardCharsets.UTF_8));
     }
 
     static void error(HttpServletResponse resp, int status, String lang) throws IOException {
