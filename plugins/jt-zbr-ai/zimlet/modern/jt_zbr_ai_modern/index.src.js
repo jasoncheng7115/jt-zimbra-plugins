@@ -57,7 +57,7 @@ zimlet(function (context) {
 	var ENDPOINT = '/service/extension/jt-zbr-ai';
 	var SOURCE_URL = 'https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-ai';
 	var VERSION = '__VERSION__';
-	// version a is newer than b; a release that changes only the web client keeps the server's number
+	// version a is newer than b; the server reports the installed package version, so a newer one means this page still runs the zimlet of an earlier release
 	function newer(a, b) {
 		var x = String(a || '').split(/[.-]/), y = String(b || '').split(/[.-]/);
 		for (var i = 0; i < 3; i++) {

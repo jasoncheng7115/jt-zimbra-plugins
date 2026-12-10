@@ -11,7 +11,7 @@
 | プラグイン | 説明 | Web クライアント | バージョン |
 |---|---|---|---|
 | [jt-zbr-pmg](plugins/jt-zbr-pmg/README_ja.md) | Proxmox Mail Gateway 連携：自分の迷惑メール隔離エリアをシングルサインオンで Zimbra 内に表示、閲覧ウィンドウに PMG の判定バーを表示、送信者の信頼/ブロック | Classic・Modern | 1.0.3 |
-| [jt-zbr-ai](plugins/jt-zbr-ai/README_ja.md) | AI アシスタント：フィッシング判定（固定ルールとご自身の AI サーバー）、スレッドの要約、翻訳、返信の下書き。自動では送信しません | Classic、Modern | 1.0.2 |
+| [jt-zbr-ai](plugins/jt-zbr-ai/README_ja.md) | AI アシスタント：フィッシング判定（固定ルールとご自身の AI サーバー）、スレッドの要約、翻訳、返信の下書き。自動では送信しません | Classic、Modern | 1.0.3 |
 | [jt-zbr-kanban](plugins/jt-zbr-kanban/README_ja.md) | Zimbra タスクのかんばん、ガントチャート、タグ表示：タスクリストが列になり、カードのドラッグで移動・完了、共有リスト、進捗記録、エクスポート。zimlet のみでサーバー拡張なし | Classic、Modern | 1.2.0 |
 | [jt-zbr-doc](plugins/jt-zbr-doc/README_ja.md) | オンライン文書：自前の WOPI 文書サーバー（OxOffice Online）で、ブリーフケースとメール添付の Word、Excel、PowerPoint、OpenDocument ファイルを表示・編集。保存のたびにブリーフケースの新しい版になります | Classic、Modern | 0.9.1 |
 
