@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.1.0
+# jt-zbr-kanban v1.1.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -148,7 +148,7 @@ CalDAV 用戶端看到的是同一份資料，修改是雙向同步：在看板�
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.1.0/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.1.1/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # 先用一個帳號試用
 bash jt-zbr-kanban-install.sh --cos default                  # 再對 COS 開放
 ```
@@ -232,7 +232,7 @@ bash jt-zbr-kanban-install.sh --uninstall           # 會先詢問；加上 --ye
 
 只有開發時需要。`release.sh` 用 Python 3 把發行檔 (安裝包、安裝程式、SHA256SUMS) 建在 `dist/release/`；
 `zimlet/build.py` 把 Classic 與 Modern zimlet 打包到 `dist/`
-(`JT_KANBAN_MODERN=1 ./release.sh` 會把 Modern zimlet 放進安裝包)。不需要 Zimbra 的程式庫。
+(安裝包含 Classic 與 Modern zimlet；`JT_KANBAN_MODERN=0 ./release.sh` 只打包 Classic，供測試用)。不需要 Zimbra 的程式庫。
 
 ## 授權
 

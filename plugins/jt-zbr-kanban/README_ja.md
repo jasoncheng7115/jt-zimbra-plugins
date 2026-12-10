@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.1.0
+# jt-zbr-kanban v1.1.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -170,7 +170,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.1.0/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.1.1/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # まず 1 つのアカウントで試す
 bash jt-zbr-kanban-install.sh --cos default                  # その後 COS に対して有効にする
 ```
@@ -265,7 +265,7 @@ COS の zimlet のリストを使う状態に戻ります。**タスク自体に
 
 開発時のみ必要です。`release.sh` が Python 3 でリリースファイル（パッケージ、インストーラー、SHA256SUMS）を
 `dist/release/` に作成し、`zimlet/build.py` が Classic と Modern の zimlet を
-`dist/` にまとめます（`JT_KANBAN_MODERN=1 ./release.sh` で Modern 用の zimlet をパッケージに入れます）。Zimbra のライブラリは不要です。
+`dist/` にまとめます（パッケージには Classic と Modern の zimlet が入ります。`JT_KANBAN_MODERN=0 ./release.sh` はテスト用に Classic だけをパッケージにします）。Zimbra のライブラリは不要です。
 
 ## ライセンス
 

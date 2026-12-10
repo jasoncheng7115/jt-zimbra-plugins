@@ -25,7 +25,7 @@ PY
 }
 [ "$(zipver dist/jt_zbr_kanban.zip jt_zbr_kanban.xml)" = "$NUM" ] || { echo "Classic zimlet xml version != $NUM" >&2; exit 1; }
 ZIPS=(dist/jt_zbr_kanban.zip)
-if [ -d zimlet/modern ] && [ "${JT_KANBAN_MODERN:-0}" = 1 ]; then   # Modern: only on request until it is released
+if [ -d zimlet/modern ] && [ "${JT_KANBAN_MODERN:-1}" != 0 ]; then   # Modern: in every release (JT_KANBAN_MODERN=0: Classic only, local tests)
     [ -f dist/jt_zbr_kanban_modern.zip ] || { echo "zimlet/modern exists but dist/jt_zbr_kanban_modern.zip was not built" >&2; exit 1; }
     [ "$(zipver dist/jt_zbr_kanban_modern.zip jt_zbr_kanban_modern.xml)" = "$NUM" ] || { echo "Modern zimlet xml version != $NUM" >&2; exit 1; }
     ZIPS+=(dist/jt_zbr_kanban_modern.zip)

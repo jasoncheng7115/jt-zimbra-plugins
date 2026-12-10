@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.1.0
+# jt-zbr-kanban v1.1.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -176,7 +176,7 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.1.0/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.1.1/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # try it with one account first
 bash jt-zbr-kanban-install.sh --cos default                  # then enable it for a COS
 ```
@@ -281,7 +281,7 @@ accounts as unused zimlet properties.
 
 Only needed for development. `release.sh` builds the release assets into `dist/release/` (package, installer,
 SHA256SUMS) with Python 3; `zimlet/build.py` packs the Classic and Modern zimlets into `dist/`
-(`JT_KANBAN_MODERN=1 ./release.sh` puts the Modern zimlet into the package). No Zimbra libraries are needed.
+(the package contains the Classic and the Modern zimlet; `JT_KANBAN_MODERN=0 ./release.sh` builds a Classic-only package for tests). No Zimbra libraries are needed.
 
 ## License
 

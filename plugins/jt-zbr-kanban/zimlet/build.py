@@ -9,7 +9,7 @@ build.py - package both zimlets:
     version filled in; jt_zbr_kanban_modern*.properties (label and description for the zimlet list)
 Translations: i18n/{en,zh_TW,ja}.properties (\\uXXXX or UTF-8; written out \\u-escaped, Zimbra reads ISO-8859-1).
 No npm, no bundler: the Modern zimlet uses the preact the Modern client hands to every zimlet.
-The Modern zip is built only with JT_KANBAN_MODERN=1 (not released yet); otherwise a stale one is removed.
+The Modern zip is built as well (released since 0.1.4); JT_KANBAN_MODERN=0 builds the Classic zimlet only and removes a stale Modern zip.
 """
 import json
 import os
@@ -90,13 +90,14 @@ def main():
         # locale, which is not English on every server
         z.writestr(NAME + '_en.properties', escaped(strings['en']))
     print('built', out)
-    # The Modern zimlet is only built on request until it is released: a Classic release must not ship it by accident
+    # The Modern zimlet is part of every release (1.1.0 went out without it while this was opt-in); JT_KANBAN_MODERN=0
+    # builds the Classic zimlet only, for local tests
     modern_zip = os.path.join(DIST, 'jt_zbr_kanban_modern.zip')
-    if os.environ.get('JT_KANBAN_MODERN') == '1':
+    if os.environ.get('JT_KANBAN_MODERN', '1') != '0':
         build_modern(version, num, strings, core)
     elif os.path.exists(modern_zip):
         os.remove(modern_zip)   # no stale Modern build next to the Classic one
-        print('removed', modern_zip, '(Modern zimlet: build with JT_KANBAN_MODERN=1)')
+        print('removed', modern_zip, '(JT_KANBAN_MODERN=0: Classic zimlet only)')
 
 
 MODERN = 'jt_zbr_kanban_modern'

@@ -2,6 +2,14 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.1
+
+- The 1.1.0 package contained only the Classic web client zimlet: the **Modern web client zimlet** was missing, so on
+  an upgrade to 1.1.0 the Modern web client kept the earlier version (without moving tasks to another owner's list).
+  1.1.1 contains both again; the code is the same as 1.1.0. Run the installer of 1.1.1 to bring the Modern web client
+  up to date. The Open Source Edition (no Modern web client) is not affected.
+- No mailboxd restart needed.
+
 ## 1.1.0
 
 - **Move a task to a list of another owner** by dragging its card: between your own lists and lists shared with you, or
