@@ -12,7 +12,7 @@ final class Locks {
     static final long TTL_MS = 30 * 60_000L;
     static final int MAX_LOCK_LEN = 1024;
     private static final int MAX_ENTRIES = 100_000;
-    private static final Map<String, String[]> LOCKS = new HashMap<>();   // fileId → {lock, expiry}
+    private static final Map<String, String[]> LOCKS = new HashMap<>();   // fileId → {lock, expiry, doc server id}
 
     private Locks() {
     }
@@ -42,8 +42,12 @@ final class Locks {
         return l == null ? null : l[0];
     }
 
-    /** LOCK: free → lock; same lock → refresh; other → conflict. */
-    static synchronized Result lock(String fileId, String lock, long now) {
+    static Result lock(String fileId, String lock, long now) {
+        return lock(fileId, lock, now, "");
+    }
+
+    /** LOCK: free → lock; same lock → refresh; other → conflict. server: the doc server whose session holds it. */
+    static synchronized Result lock(String fileId, String lock, long now, String server) {
         String cur = current(fileId, now);
         if (cur == null || cur.equals(lock)) {
             if (cur == null && LOCKS.size() >= MAX_ENTRIES) {
@@ -52,17 +56,21 @@ final class Locks {
                     return new Result(false, "");
                 }
             }
-            LOCKS.put(fileId, new String[] { lock, String.valueOf(now + TTL_MS) });
+            LOCKS.put(fileId, new String[] { lock, String.valueOf(now + TTL_MS), server });
             return new Result(true, lock);
         }
         return new Result(false, cur);
     }
 
+    static Result relock(String fileId, String oldLock, String lock, long now) {
+        return relock(fileId, oldLock, lock, now, "");
+    }
+
     /** LOCK with X-WOPI-OldLock (UnlockAndRelock). */
-    static synchronized Result relock(String fileId, String oldLock, String lock, long now) {
+    static synchronized Result relock(String fileId, String oldLock, String lock, long now, String server) {
         String cur = current(fileId, now);
         if (cur != null && cur.equals(oldLock)) {
-            LOCKS.put(fileId, new String[] { lock, String.valueOf(now + TTL_MS) });
+            LOCKS.put(fileId, new String[] { lock, String.valueOf(now + TTL_MS), server });
             return new Result(true, lock);
         }
         return new Result(false, cur);
@@ -71,7 +79,8 @@ final class Locks {
     static synchronized Result refresh(String fileId, String lock, long now) {
         String cur = current(fileId, now);
         if (cur != null && cur.equals(lock)) {
-            LOCKS.put(fileId, new String[] { lock, String.valueOf(now + TTL_MS) });
+            String[] l = LOCKS.get(fileId);
+            LOCKS.put(fileId, new String[] { lock, String.valueOf(now + TTL_MS), l.length > 2 ? l[2] : "" });
             return new Result(true, lock);
         }
         return new Result(false, cur);
@@ -84,6 +93,28 @@ final class Locks {
             return new Result(true, "");
         }
         return new Result(false, cur);
+    }
+
+    /** The doc server whose session holds the file's lock ("" unknown), or null when not locked. */
+    static synchronized String holder(String fileId, long now) {
+        if (current(fileId, now) == null) {
+            return null;
+        }
+        String[] l = LOCKS.get(fileId);
+        return l.length > 2 ? l[2] : "";
+    }
+
+    /**
+     * Drops a file's lock only when a session of that doc server holds it (the server was disabled: its sessions are
+     * refused anyway, so the lock is void). true when one was dropped.
+     */
+    static synchronized boolean clearIfHeldBy(String fileId, String server, long now) {
+        String h = holder(fileId, now);
+        if (h != null && !server.isEmpty() && h.equals(server)) {
+            LOCKS.remove(fileId);
+            return true;
+        }
+        return false;
     }
 
     static synchronized int size() {

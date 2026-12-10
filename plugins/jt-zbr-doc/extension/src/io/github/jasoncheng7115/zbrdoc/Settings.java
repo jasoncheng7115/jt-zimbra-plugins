@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -42,12 +43,16 @@ import com.zimbra.cs.account.Zimlet;
  * server shares one copy (same scheme as jt-zbr-ai). Users never receive them: the admin zimlet is in no user COS.
  *
  * <pre>
- * { "rev": 1, "zimbraUrl": "https://mail.example.com",
- *   "servers": [ {"id","name","type":"wopi","url","allowIps":["192.0.2.10/32"],"default":true[,"secretEnc"]} ],
- *   "formatMap": {"odt": "oxool1"}, "allowedFormats": [],          (empty: DEFAULT_FORMATS)
+ * { "rev": 1, "zimbraUrl": "https://mail.example.com", "strategy": "priority",   (priority | balance | format | fixed)
+ *   "servers": [ {"id","name","kind":"oxool","type":"wopi","url","allowIps":["192.0.2.10/32"],"enabled":true,
+ *                 "maxDocs":0,"use":true[,"formats":["docx"]],"default":true[,"secretEnc"]} ],   (list order = priority)
+ *   "formatMap": {}, "allowedFormats": [],          (empty: DEFAULT_FORMATS)
  *   "viewOnly": false, "maxSizeMB": 100, "tokenTtlMin": 600, "openIn": "tab", "zimbraDocs": "offer",
  *   "generation": 1 }
  * </pre>
+ * "formats" absent = every format the server's discovery offers. "default" is written for older builds only (true on
+ * the first server). Settings without "strategy" come from 0.1 (a default server and a format table "formatMap") and
+ * are migrated on reading: see {@link #migrate}. Routing itself: {@link Router}; docs/ROUTING.md.
  *
  * Cached 60 seconds; on expiry the zimlet entry is reloaded from LDAP, so a save on another mailbox server takes
  * effect here within a minute. Every save is also written to /opt/zimbra/conf/jt-zbr-doc/settings.json (0600),
@@ -59,6 +64,36 @@ final class Settings {
     static final String USER_ZIMLET = "jt_zbr_doc";
 
     static final int MAX_SERVERS = 10;
+    static final int MAX_DOCS_LIMIT = 10_000;
+    static final java.util.List<String> STRATEGIES = java.util.List.of("priority", "balance", "format", "fixed");
+
+    /**
+     * Doc server kinds the settings page offers: kind -> {connector type, product name, lower-case product-name
+     * fragments that "test connection" expects}. Nextcloud Office and ONLYOFFICE come later.
+     */
+    static final Map<String, String[]> KINDS;
+
+    static {
+        Map<String, String[]> k = new LinkedHashMap<>();
+        k.put("oxool", new String[] { "wopi", "OxOOL", "oxool|oxoffice" });
+        k.put("collabora", new String[] { "wopi", "Collabora Online", "collabora" });
+        KINDS = Collections.unmodifiableMap(k);
+    }
+
+    /** true when a reported product name does not look like the chosen kind (unknown or empty names: false). */
+    static boolean kindMismatch(String kind, String product) {
+        String[] k = KINDS.get(kind);
+        if (k == null || product == null || product.trim().isEmpty()) {
+            return false;
+        }
+        String p = product.toLowerCase(Locale.ROOT);
+        for (String frag : k[2].split("\\|")) {
+            if (p.contains(frag)) {
+                return false;
+            }
+        }
+        return true;
+    }
     static final int MAX_IPS = 50;
     static final int MAX_FORMATS = 300;
     private static final long CACHE_MS = 60_000;
@@ -70,23 +105,16 @@ final class Settings {
 
     final JSONObject json;
     private final List<Server> servers;
-    private final Map<String, String> formatMap;
     private final Set<String> allowedFormats;
 
     private Settings(JSONObject json) {
         this.json = json;
         List<Server> list = new ArrayList<>();
-        Map<String, String> fm = new LinkedHashMap<>();
         Set<String> af = new LinkedHashSet<>();
         try {
             JSONArray a = json.getJSONArray("servers");
             for (int i = 0; i < a.length(); i++) {
                 list.add(new Server(a.getJSONObject(i)));
-            }
-            JSONObject m = json.getJSONObject("formatMap");
-            for (Iterator<?> it = m.keys(); it.hasNext();) {
-                String k = (String) it.next();
-                fm.put(k, m.getString(k));
             }
             JSONArray f = json.getJSONArray("allowedFormats");
             for (int i = 0; i < f.length(); i++) {
@@ -96,24 +124,39 @@ final class Settings {
             throw new IllegalArgumentException("json");
         }
         this.servers = Collections.unmodifiableList(list);
-        this.formatMap = Collections.unmodifiableMap(fm);
         this.allowedFormats = Collections.unmodifiableSet(af);
     }
 
     // ---------------------------------------------------------------- typed views
 
     static final class Server {
-        final String id, name, type, url, secretEnc;
-        final boolean isDefault;
+        final String id, name, kind, type, url, secretEnc;
+        final boolean enabled, use;
+        final int maxDocs;
+        /** formats the "format" strategy may send here; null = every format the server offers */
+        final Set<String> formats;
         final List<Cidr> allow;
         final List<String> allowIps;
 
         Server(JSONObject s) throws JSONException {
             this.id = s.getString("id");
             this.name = s.optString("name", id);
+            this.kind = s.optString("kind", "oxool");
             this.type = s.optString("type", "wopi");
             this.url = s.getString("url");
-            this.isDefault = s.optBoolean("default", false);
+            this.enabled = s.optBoolean("enabled", true);
+            this.use = s.optBoolean("use", true);
+            this.maxDocs = Math.max(0, s.optInt("maxDocs", 0));
+            JSONArray fa = s.optJSONArray("formats");
+            if (fa == null) {
+                this.formats = null;
+            } else {
+                Set<String> fs = new TreeSet<>();
+                for (int i = 0; i < fa.length(); i++) {
+                    fs.add(fa.getString(i));
+                }
+                this.formats = Collections.unmodifiableSet(fs);
+            }
             this.secretEnc = s.optString("secretEnc", "");
             List<Cidr> c = new ArrayList<>();
             List<String> raw = new ArrayList<>();
@@ -145,23 +188,24 @@ final class Settings {
         return null;
     }
 
+    /** The first server in the list (highest priority), or null. */
     Server defaultServer() {
+        return servers.isEmpty() ? null : servers.get(0);
+    }
+
+    /** Is any doc server enabled? (Otherwise the user zimlet offers nothing.) */
+    boolean anyEnabled() {
         for (Server s : servers) {
-            if (s.isDefault) {
-                return s;
+            if (s.enabled) {
+                return true;
             }
         }
-        return null;
+        return false;
     }
 
-    /** The server a format goes to: the format table, otherwise the default server. Never a fallback to another one. */
-    Server serverFor(String ext) {
-        String id = formatMap.get(ext);
-        return id != null ? server(id) : defaultServer();
-    }
-
-    Map<String, String> formatMap() {
-        return formatMap;
+    /** priority | balance | format | fixed */
+    String strategy() {
+        return json.optString("strategy", "priority");
     }
 
     /**
@@ -222,6 +266,8 @@ final class Settings {
                 return cached;
             }
             JSONObject stored = null;
+            boolean readOk = false;
+            READS.incrementAndGet();
             try {
                 Provisioning prov = Provisioning.getInstance();
                 Zimlet z = prov.getZimlet(ADMIN_ZIMLET);
@@ -231,22 +277,229 @@ final class Settings {
                     if (stored == null) {
                         stored = restoreBackup(prov, z);
                     }
+                    readOk = true;
+                } else {
+                    ZimbraLog.extensions.warn("%s: settings page zimlet %s not found (being redeployed?)", JtZbrDocExtension.NAME,
+                        ADMIN_ZIMLET);
                 }
-            } catch (Exception e) {
+            } catch (Exception | LinkageError e) {
                 ZimbraLog.extensions.warn("%s: cannot read settings: %s", JtZbrDocExtension.NAME, e.getMessage());
             }
-            Settings fresh;
+            s = accept(stored, readOk, System.currentTimeMillis());
+        }
+        String[] an = takePendingAnomaly();
+        if (an != null) {
+            Anomalies.record(an[0], Anomalies.HIGH, "", "", an[1], 1);
+        }
+        return s;
+    }
+
+    static final long RETRY_MS = 10_000L;
+    /** settings reads done (for tests) */
+    static final java.util.concurrent.atomic.AtomicInteger READS = new java.util.concurrent.atomic.AtomicInteger();
+    /** how long the last good copy is used while the settings cannot be read; then no doc server at all */
+    static final long MAX_STALE_MS = 10 * 60_000L;
+
+    /** the last settings that were read and validated (cached may be a fallback derived from them) */
+    private static volatile Settings good;
+    /** since when reads fail (0: they work) */
+    private static volatile long failingSince;
+    /** a HIGH anomaly to record outside the Settings lock: {kind, detail} */
+    private static String[] pendingAnomaly;
+
+    /**
+     * The result of reading the settings. A good read is cached for CACHE_MS. A failed read (LDAP error, the admin
+     * zimlet missing during a redeploy, stored settings that do not validate) is not retried for RETRY_MS, and gives:
+     *  - within MAX_STALE_MS of the first failure: the last good copy, minus every server that the unreadable data
+     *    (when it is JSON with a server list) marks disabled or no longer lists - a short failure must never look like
+     *    "every doc server was removed", but a server an administrator turned off stays off;
+     *  - after that, or without a good copy: no doc server at all (fail closed).
+     * Entering the failure state and failing closed are recorded as HIGH anomalies; the console shows since when.
+     */
+    static synchronized Settings accept(JSONObject stored, boolean readOk, long now) {
+        Settings fresh = null;
+        if (readOk) {
             try {
                 fresh = new Settings(normalize(stored == null ? new JSONObject() : stored, null, false));
             } catch (IllegalArgumentException e) {
-                ZimbraLog.extensions.warn("%s: stored settings invalid (%s), using defaults (no doc server)", JtZbrDocExtension.NAME,
-                    e.getMessage());
-                fresh = new Settings(normalize(new JSONObject(), null, false));
+                ZimbraLog.extensions.warn("%s: stored settings invalid (%s)", JtZbrDocExtension.NAME, e.getMessage());
             }
+        }
+        if (fresh != null) {
+            good = fresh;
             cached = fresh;
-            cachedAt = System.currentTimeMillis();
+            cachedAt = now;
+            failingSince = 0;
             return fresh;
         }
+        boolean first = failingSince == 0;
+        if (first) {
+            failingSince = now;
+        }
+        Settings out;
+        Settings last = good;
+        if (last != null && now - failingSince < MAX_STALE_MS) {
+            out = restrict(last, readOk ? stored : null);
+            if (first) {
+                pendingAnomaly = new String[] { "settings_unreadable", "using the last good settings for up to 10 minutes" };
+            }
+        } else {
+            out = new Settings(normalize(new JSONObject(), null, false));
+            if (last != null && (cached == null || !cached.servers().isEmpty())) {
+                pendingAnomaly = new String[] { "settings_unreadable", "no document server until the settings can be read again" };
+            } else if (first) {
+                pendingAnomaly = new String[] { "settings_unreadable", "no settings could be read" };
+            }
+        }
+        cached = out;   // no new read before RETRY_MS (also when there is nothing good: requests must not hammer LDAP)
+        cachedAt = now - CACHE_MS + RETRY_MS;
+        return out;
+    }
+
+    /**
+     * last, narrowed by raw (the unvalidated JSON that could not be used, or null), never widened by it:
+     *  - generation: the higher one (a regenerate revokes the tokens at once), tokenTtlMin: the shorter one;
+     *  - viewOnly: on when either is on;
+     *  - allowedFormats: only formats in both (none left: every server off);
+     *  - servers: off when raw marks them disabled or does not list them (when raw has a readable server list);
+     *    allowIps: only the addresses in both lists (none left: the server is off).
+     * A value of raw that is missing or malformed is ignored (the value of last stays).
+     */
+    static Settings restrict(Settings last, JSONObject raw) {
+        if (raw == null) {
+            return last;
+        }
+        try {
+            JSONObject j = new JSONObject(last.json.toString());
+            boolean changed = false;
+            Object g = raw.opt("generation");
+            if (g instanceof Number && ((Number) g).longValue() > last.generation()
+                && ((Number) g).longValue() <= Integer.MAX_VALUE) {
+                j.put("generation", (int) ((Number) g).longValue());
+                changed = true;
+            }
+            Object ttl = raw.opt("tokenTtlMin");
+            if (ttl instanceof Number && ((Number) ttl).intValue() >= 5 && ((Number) ttl).intValue() < j.optInt("tokenTtlMin", 600)) {
+                j.put("tokenTtlMin", ((Number) ttl).intValue());
+                changed = true;
+            }
+            if (Boolean.TRUE.equals(raw.opt("viewOnly")) && !last.viewOnly()) {
+                j.put("viewOnly", true);
+                changed = true;
+            }
+            JSONArray servers = j.getJSONArray("servers");
+            boolean allOff = false;
+            JSONArray rf = raw.optJSONArray("allowedFormats");
+            if (rf != null) {
+                Set<String> theirs = new TreeSet<>();
+                for (int i = 0; i < rf.length() && i < MAX_FORMATS; i++) {
+                    Object e = rf.opt(i);
+                    String x = e instanceof String ? ((String) e).trim().toLowerCase(Locale.ROOT) : "";
+                    if (Names.EXT.matcher(x).matches()) {
+                        theirs.add(x);
+                    }
+                }
+                if (rf.length() == 0) {
+                    theirs.addAll(DEFAULT_FORMATS);
+                }
+                Set<String> both = new TreeSet<>(last.allowedFormats.isEmpty() ? DEFAULT_FORMATS : last.allowedFormats);
+                both.retainAll(theirs);
+                if (both.isEmpty()) {
+                    allOff = true;
+                } else if (!both.equals(last.allowedFormats.isEmpty() ? DEFAULT_FORMATS : last.allowedFormats)) {
+                    j.put("allowedFormats", new JSONArray(both));
+                    changed = true;
+                }
+            }
+            JSONArray rs = raw.optJSONArray("servers");
+            Set<String> listed = null, off = new HashSet<>();
+            Map<String, List<Cidr>> ips = new HashMap<>();
+            for (int i = 0; rs != null && i < rs.length(); i++) {
+                JSONObject o = rs.optJSONObject(i);
+                if (o == null || !(o.opt("id") instanceof String)) {
+                    listed = null;   // not even a readable list: nothing to go by for the servers
+                    off.clear();
+                    ips.clear();
+                    break;
+                }
+                if (listed == null) {
+                    listed = new HashSet<>();
+                }
+                String id = o.getString("id");
+                listed.add(id);
+                if (Boolean.FALSE.equals(o.opt("enabled"))) {
+                    off.add(id);
+                }
+                JSONArray ra = o.optJSONArray("allowIps");
+                if (ra != null) {
+                    List<Cidr> c = new ArrayList<>();
+                    for (int k = 0; k < ra.length() && k < MAX_IPS; k++) {
+                        try {
+                            c.add(Cidr.parse(ra.optString(k, "")));
+                        } catch (IllegalArgumentException e) {
+                            // malformed: left out (the list only gets narrower)
+                        }
+                    }
+                    List<Cidr> before = ips.get(id);
+                    if (before != null) {   // listed twice: both apply
+                        List<Cidr> n = new ArrayList<>();
+                        for (String x : Cidr.intersect(before, c)) {
+                            n.add(Cidr.parse(x));
+                        }
+                        c = n;
+                    }
+                    ips.put(id, c);
+                }
+            }
+            for (int i = 0; i < servers.length(); i++) {
+                JSONObject o = servers.getJSONObject(i);
+                String id = o.getString("id");
+                boolean disable = allOff || (listed != null && (!listed.contains(id) || off.contains(id)));
+                List<Cidr> theirs = ips.get(id);
+                Server mine = last.server(id);
+                if (theirs != null && mine != null) {
+                    List<String> both = Cidr.intersect(mine.allow, theirs);
+                    if (!both.equals(mine.allowIps)) {
+                        o.put("allowIps", new JSONArray(both));
+                        changed = true;
+                    }
+                    disable |= both.isEmpty();
+                }
+                if (disable && o.optBoolean("enabled", true)) {
+                    o.put("enabled", false);
+                    changed = true;
+                }
+            }
+            return changed ? new Settings(j) : last;
+        } catch (JSONException | IllegalArgumentException e) {
+            return new Settings(normalize(new JSONObject(), null, false));
+        }
+    }
+
+    /** Since when the settings cannot be read (0: they can). */
+    static long failingSince() {
+        return failingSince;
+    }
+
+    /** The anomaly accept() noted, once; recorded by the caller outside the Settings lock. */
+    static synchronized String[] takePendingAnomaly() {
+        String[] a = pendingAnomaly;
+        pendingAnomaly = null;
+        return a;
+    }
+
+    /** For tests: the last good copy (null when none). */
+    static synchronized Settings cachedCopy() {
+        return good;
+    }
+
+    /** For tests. */
+    static synchronized void resetCache() {
+        cached = null;
+        good = null;
+        cachedAt = 0;
+        failingSince = 0;
+        pendingAnomaly = null;
     }
 
     /** A save based on settings that someone else has changed meanwhile. */
@@ -295,8 +548,10 @@ final class Settings {
         Map<String, Object> attrs = new HashMap<>();
         attrs.put(Provisioning.A_zimbraZimletHandlerConfig, configXml(s.json.toString()));
         prov.modifyAttrs(z, attrs);
+        good = s;
         cached = s;
         cachedAt = System.currentTimeMillis();
+        failingSince = 0;
         writeBackup(s.json.toString());
     }
 
@@ -312,7 +567,7 @@ final class Settings {
         StringBuilder sb = new StringBuilder();
         JSONObject o = old.adminView();
         JSONObject n = next.adminView();
-        for (String k : new String[] { "zimbraUrl", "servers", "formatMap", "allowedFormats", "viewOnly", "maxSizeMB",
+        for (String k : new String[] { "zimbraUrl", "strategy", "servers", "allowedFormats", "viewOnly", "maxSizeMB",
             "tokenTtlMin", "openIn", "zimbraDocs", "generation" }) {
             if (!String.valueOf(o.opt(k)).equals(String.valueOf(n.opt(k)))) {
                 sb.append(k).append(' ');
@@ -474,6 +729,37 @@ final class Settings {
             if (!Connectors.known(type)) {
                 throw new IllegalArgumentException("servers.type");
             }
+            Object rawKind = s.opt("kind");
+            if (rawKind != null && rawKind != JSONObject.NULL && !(rawKind instanceof String)) {
+                throw new IllegalArgumentException("servers.kind");
+            }
+            String kind = rawKind instanceof String ? (String) rawKind : "oxool";   // 0.1 settings: OxOOL only
+            if (!KINDS.containsKey(kind) || !KINDS.get(kind)[0].equals(type)) {
+                throw new IllegalArgumentException("servers.kind");
+            }
+            boolean enabled = bool(s, "enabled", true, "servers.enabled");
+            boolean use = bool(s, "use", true, "servers.use");
+            int maxDocs = intIn(s, "maxDocs", 0, 0, MAX_DOCS_LIMIT, "servers.maxDocs");
+            JSONArray formats = null;
+            Object rawF = s.opt("formats");
+            if (rawF != null && rawF != JSONObject.NULL) {
+                if (!(rawF instanceof JSONArray)) {
+                    throw new IllegalArgumentException("servers.formats");
+                }
+                JSONArray inF = (JSONArray) rawF;
+                if (inF.length() > MAX_FORMATS) {
+                    throw new IllegalArgumentException("servers.formats");
+                }
+                Set<String> fs = new TreeSet<>();
+                for (int k = 0; k < inF.length(); k++) {
+                    String e = inF.optString(k, "").trim().toLowerCase(Locale.ROOT);
+                    if (!Names.EXT.matcher(e).matches()) {
+                        throw new IllegalArgumentException("servers.formats");
+                    }
+                    fs.add(e);
+                }
+                formats = new JSONArray(fs);
+            }
             String url = serverUrl(s.optString("url", ""));
             JSONArray ips = new JSONArray();
             Set<String> seen = new LinkedHashSet<>();
@@ -500,8 +786,12 @@ final class Settings {
             if (def) {
                 defaults++;
             }
-            JSONObject o = new JSONObject().put("id", id).put("name", name).put("type", type).put("url", url)
-                .put("allowIps", ips).put("default", def && defaults == 1);
+            JSONObject o = new JSONObject().put("id", id).put("name", name).put("kind", kind).put("type", type).put("url", url)
+                .put("allowIps", ips).put("enabled", enabled).put("maxDocs", maxDocs).put("use", use)
+                .put("default", def && defaults == 1);
+            if (formats != null) {
+                o.put("formats", formats);
+            }
             Server prev = old == null ? null : old.server(id);
             if (fromAdmin) {
                 Object k = s.opt("secret");
@@ -529,23 +819,13 @@ final class Settings {
                 checkNotZimbra(servers.getJSONObject(i).getString("url"), zo);
             }
         }
-        if (servers.length() > 0 && defaults != 1) {
-            if (fromAdmin) {
-                throw new IllegalArgumentException("servers.default");
-            }
-            if (defaults == 0) {
-                servers.getJSONObject(0).put("default", true);
-            }
-        }
-        out.put("servers", servers);
-
-        // ---- format table: extension → existing server id
-        JSONObject fm = new JSONObject();
+        // ---- format table of 0.1 ("formatMap": extension -> server id): still checked, used only for the migration
+        Map<String, String> legacyMap = new LinkedHashMap<>();
         Object rawFm = in.opt("formatMap");
-        if (rawFm != null && !(rawFm instanceof JSONObject)) {
+        if (rawFm != null && rawFm != JSONObject.NULL && !(rawFm instanceof JSONObject)) {
             throw new IllegalArgumentException("formatMap");
         }
-        JSONObject inFm = (JSONObject) rawFm;
+        JSONObject inFm = rawFm instanceof JSONObject ? (JSONObject) rawFm : null;
         if (inFm != null) {
             if (inFm.length() > MAX_FORMATS) {
                 throw new IllegalArgumentException("formatMap.count");
@@ -562,10 +842,47 @@ final class Settings {
                     }
                     continue;   // stored table pointing to a removed server: drop the entry
                 }
-                fm.put(ext, sid);
+                legacyMap.put(ext, sid);
             }
         }
-        out.put("formatMap", fm);
+
+        // ---- switching strategy; settings without one are 0.1 settings (default server + format table)
+        Object rawSt = in.opt("strategy");
+        String strategy;
+        if (rawSt == null || rawSt == JSONObject.NULL) {
+            if (servers.length() > 0 && defaults > 1 && fromAdmin) {
+                throw new IllegalArgumentException("servers.default");
+            }
+            strategy = migrate(servers, legacyMap);
+        } else {
+            if (!(rawSt instanceof String) || !STRATEGIES.contains(rawSt)) {
+                throw new IllegalArgumentException("strategy");
+            }
+            strategy = (String) rawSt;
+        }
+        if (fromAdmin && strategy.equals("fixed") && servers.length() > 1) {
+            boolean any = false;
+            for (int i = 0; i < servers.length(); i++) {
+                JSONObject o = servers.getJSONObject(i);
+                any |= o.getBoolean("enabled") && o.getBoolean("use");
+            }
+            if (!any) {
+                throw new IllegalArgumentException("strategy.fixed");   // "fixed" with nothing to use
+            }
+        }
+        int first = 0;   // for older builds (0.1 uses only the default server): the first enabled server
+        for (int i = 0; i < servers.length(); i++) {
+            if (servers.getJSONObject(i).getBoolean("enabled")) {
+                first = i;
+                break;
+            }
+        }
+        for (int i = 0; i < servers.length(); i++) {
+            servers.getJSONObject(i).put("default", i == first);
+        }
+        out.put("strategy", strategy);
+        out.put("servers", servers);
+        out.put("formatMap", new JSONObject());   // kept (empty) so that an older build can still read the settings
 
         // ---- allowed formats
         JSONArray af = new JSONArray();
@@ -597,6 +914,89 @@ final class Settings {
         out.put("zimbraDocs", choice(in.optString("zimbraDocs", "offer"), "zimbraDocs", "offer", "yield"));
         out.put("generation", fromAdmin ? (old == null ? 1 : old.generation()) : Math.max(1, in.optInt("generation", 1)));
         return out;
+    }
+
+    /**
+     * 0.1 settings -> strategy and server order (keeps what 0.1 did, plus failover):
+     *  - no format table: "priority", the default server first; the other servers were never used, so they are
+     *    stored disabled (an administrator enables them on purpose);
+     *  - a format table: "format", servers named in the table first (each with its formats from the table), the
+     *    default server after them with every format; servers neither default nor in the table disabled.
+     * The array is reordered in place.
+     */
+    static String migrate(JSONArray servers, Map<String, String> formatMap) throws JSONException {
+        if (servers.length() == 0) {
+            return "priority";
+        }
+        int def = 0;
+        for (int i = 0; i < servers.length(); i++) {
+            if (servers.getJSONObject(i).optBoolean("default", false)) {
+                def = i;
+                break;
+            }
+        }
+        List<JSONObject> mapped = new ArrayList<>(), rest = new ArrayList<>();
+        JSONObject defObj = servers.getJSONObject(def);
+        for (int i = 0; i < servers.length(); i++) {
+            JSONObject o = servers.getJSONObject(i);
+            if (i == def) {
+                continue;
+            }
+            String id = o.getString("id");
+            Set<String> mine = new TreeSet<>();
+            for (Map.Entry<String, String> e : formatMap.entrySet()) {
+                if (e.getValue().equals(id)) {
+                    mine.add(e.getKey());
+                }
+            }
+            if (mine.isEmpty()) {
+                o.put("enabled", false);
+                rest.add(o);
+            } else {
+                o.put("formats", new JSONArray(mine));
+                mapped.add(o);
+            }
+        }
+        defObj.remove("formats");
+        List<JSONObject> order = new ArrayList<>();
+        boolean table = !mapped.isEmpty();
+        if (table) {
+            order.addAll(mapped);
+            order.add(defObj);
+        } else {
+            order.add(defObj);
+        }
+        order.addAll(rest);
+        for (int i = 0; i < order.size(); i++) {
+            servers.put(i, order.get(i));
+        }
+        return table ? "format" : "priority";
+    }
+
+    private static int intIn(JSONObject in, String k, int def, int min, int max, String field) {
+        Object v = in.opt(k);
+        if (v == null || v == JSONObject.NULL) {
+            return def;
+        }
+        if (!(v instanceof Integer) && !(v instanceof Long)) {
+            throw new IllegalArgumentException(field);
+        }
+        long n = ((Number) v).longValue();
+        if (n < min || n > max) {
+            throw new IllegalArgumentException(field);
+        }
+        return (int) n;
+    }
+
+    private static boolean bool(JSONObject in, String k, boolean def, String field) {
+        Object v = in.opt(k);
+        if (v == null || v == JSONObject.NULL) {
+            return def;
+        }
+        if (v instanceof Boolean) {
+            return (Boolean) v;
+        }
+        throw new IllegalArgumentException(field);
     }
 
     private static List<String> keys(JSONObject o) {

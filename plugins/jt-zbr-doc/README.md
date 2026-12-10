@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.1.1
+# jt-zbr-doc v0.8.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -8,8 +8,9 @@ Part of [jt-zimbra-plugins](../../README.md).
 
 **Online documents for Zimbra**: view and edit Word, Excel, PowerPoint and OpenDocument files from the **Briefcase** and
 from **mail attachments**, in the **Classic and Modern web client**, on a document server **you** run. The document
-server talks to Zimbra through the WOPI protocol. This first version supports **OxOffice Online (OxOOL)**; the server
-connection is a separate layer, so further document servers can be added later without changing the rest.
+server talks to Zimbra through the WOPI protocol. Supported document servers: **OxOffice Online (OxOOL)** and
+**Collabora Online** (including CODE). Several document servers can be set up together, with a switching strategy that
+picks the server for each document.
 
 ## Features
 
@@ -37,13 +38,19 @@ connection is a separate layer, so further document servers can be added later w
 - **Zimbra Docs on Network Edition**: by default both stay available; the Briefcase menu of the Modern web client also
   offers **Edit with Zimbra Docs**. With the setting "Leave the Briefcase to Zimbra Docs" (`zimbraDocs=yield`) the plugin
   adds nothing to the Modern Briefcase.
+- **Several document servers** (up to 10, OxOOL and Collabora Online can be mixed), each enabled or disabled, with a
+  **switching strategy**: priority order with failover to the next server when one is unreachable or busy (default),
+  spreading the load, by file type, or only the ticked servers. A document that is already open always goes back to the
+  server it is open on, so people editing together meet on one server. See
+  [Several document servers](#several-document-servers).
 - **Several mailbox servers**: a request from the document server may reach any mailbox server; it is forwarded,
   signed, to the server that holds the mailbox (see [Limitations](#limitations)).
 - **File types come from the document server** (WOPI discovery), limited to the office formats the administrator
   allows: by default doc, docx, docm, dot, dotx, odt, ott, rtf, xls, xlsx, xlsm, xlt, xltx, ods, ots, csv, ppt, pptx,
   pptm, pot, potx, odp, otp, odg.
-- **Administration Console page** (Home > Configure > jt-zbr-doc, global administrators only): document servers with
-  **Test connection** (product, version, file types, proof key), file type to server table, allowed file types, view
+- **Administration Console page** (Home > Configure > jt-zbr-doc, global administrators only): document servers (kind,
+  order, enabled, open documents limit, file types) with **Test connection** (product, version, file types, proof key;
+  a warning when the server reports another product than the chosen kind), switching strategy, allowed file types, view
   only, size limit, access token lifetime, default opening place, Zimbra Docs, a new access token key; **Recent
   sessions** and **Unusual use**. The same settings are available on the command line (`jt-zbr-doc-config`).
 - **Three languages**: English, 繁體中文, 日本語. The editor opens in the language set in the user's Zimbra preferences
@@ -51,7 +58,7 @@ connection is a separate layer, so further document servers can be added later w
 
 ## Screenshots
 
-Synthetic test environment (Zimbra Open Source Edition with OxOOL), fictional documents and names only.
+Synthetic test environment (Zimbra Open Source Edition with OxOOL and Collabora Online), fictional documents and names only.
 
 ### Classic web client
 
@@ -79,11 +86,27 @@ Synthetic test environment (Zimbra Open Source Edition with OxOOL), fictional do
 
 ![A document open for editing in a Zimbra tab; every save is a new Briefcase revision](docs/screenshots/edit-tab-en.png)
 
+### With Collabora Online
+
+Tested with Collabora Online Development Edition (CODE) 26.04.
+
+**A Briefcase document open for editing in Collabora Online, in a Zimbra tab**
+
+![A Briefcase document open for editing in Collabora Online, in a Zimbra tab](docs/screenshots/cool-edit-en.png)
+
+**The Briefcase reading pane showing the document in Collabora Online (read only)**
+
+![The Briefcase reading pane showing the document in Collabora Online](docs/screenshots/cool-preview-en.png)
+
+**A mail attachment open in Collabora Online**
+
+![A mail attachment open in Collabora Online](docs/screenshots/cool-attachment-en.png)
+
 ### Administration Console
 
-**Settings: document server with its status, file types and limits**
+**Settings: two document servers (Collabora Online and OxOOL) in priority order, the switching strategy, each server's kind, limit and status**
 
-![Settings: document server with its status, file types and limits](docs/screenshots/admin-settings-en.png)
+![Settings: two document servers in priority order, the switching strategy, each server's kind, limit and status](docs/screenshots/admin-settings-en.png)
 
 Screenshots of the Modern web client will follow; it is part of Zimbra Network Edition, and the test environment of
 these screenshots runs the Open Source Edition.
@@ -91,7 +114,7 @@ these screenshots runs the Open Source Edition.
 ## How it works
 
 ```
- browser (Classic / Modern)          Zimbra mailbox server                         document server (OxOOL)
+ browser (Classic / Modern)          Zimbra mailbox server                 document server (OxOOL / Collabora)
  "Edit online" ── session + CSRF ──► extension: format, size, permission
  one-time ticket ◄──────────────────  → ticket (60 s, single use)
  host page   ── ticket (form POST) ─► access token (signed, 10 h)
@@ -112,8 +135,10 @@ these screenshots runs the Open Source Edition.
 - **Zimbra 10.1**, Open Source or Network Edition. Tested on **OSE 10.1.21** (Classic web client and Administration
   Console, full test run) and **NE 10.1.22** (Classic web client, opening a Briefcase document). The Modern web client
   part is installed only where the Modern web client exists (Network Edition); see [Limitations](#limitations).
-- **A WOPI document server**: version 0.1.1 supports **OxOffice Online (OxOOL)**, tested with OxOffice Online
-  Community 5.0.1. It must offer proof keys in its discovery (OxOOL does by default).
+- **A WOPI document server**: **OxOffice Online (OxOOL)**, tested with OxOffice Online Community 5.0.1, or **Collabora
+  Online**, tested with Collabora Online Development Edition (CODE) 26.04. It must offer proof keys in its discovery
+  (both do by default). CODE is meant for testing and small installations and shows a notice above a number of users;
+  for production use Collabora Online with a subscription, or OxOOL.
 - **Network**:
 
   | From | To | Port | Purpose |
@@ -129,7 +154,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.1.1/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.8.0/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -143,9 +168,10 @@ for no COS, so you can set up the document server first. Other options: `--yes` 
 
 Then:
 1. Set up the document server for Zimbra (next section).
-2. **Administration Console → Home → Configure → jt-zbr-doc**: add the document server (ID, name, URL such as
-   `https://office.example.com`, the allowed source IP address of the document server such as `192.0.2.10/32`), mark it
-   as the default server, click **Test connection**, then **Save**.
+2. **Administration Console → Home → Configure → jt-zbr-doc**: add the document server (ID, name, kind OxOOL or
+   Collabora Online, URL such as `https://office.example.com`, the allowed source IP address of the document server such
+   as `192.0.2.10/32`), click **Test connection**, then **Save**. With several servers, put them in the order you want
+   and choose the switching strategy.
 3. Check **Zimbra external URL**: it must be exactly the address the document server uses to reach Zimbra, for example
    `https://mail.example.com` (empty: worked out from the Zimbra server settings).
 4. Users reload the web client with **F5 / Ctrl+R / Cmd+R**.
@@ -157,8 +183,8 @@ users cannot change it.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Document servers | — | up to 10; ID (fixed after saving), name, type (WOPI, OxOOL), URL (`https://` only), **allowed source IP addresses** (required: empty refuses every request), default server |
-| File type to server | empty | a file type listed here opens on the chosen server, all others on the default server; each file always goes to one server, so people editing together meet there |
+| Document servers | — | up to 10, in priority order; per server: enabled, ID (fixed after saving), name, kind (OxOOL or Collabora Online; both WOPI), URL (`https://` only), **allowed source IP addresses** (required: empty refuses every request), open documents limit (0 = no limit), "Use" and file types (for the strategies that need them) |
+| Switching strategy | priority order | with more than one server: priority order, spread the load, by file type, or only ticked servers (next section); greyed out with a single server |
 | Allowed file types | built-in office formats | the list above; a list entered here replaces it. Only types that the server also supports are offered |
 | View only | off | users can only view; enforced on the server, not only by hiding buttons |
 | Maximum file size | 100 MB | 1 to 1024 MB |
@@ -177,9 +203,38 @@ Settings are cached for up to one minute, so a change reaches every mailbox serv
 A copy is kept in `/opt/zimbra/conf/jt-zbr-doc/settings.json` (zimbra only) and restored automatically after a
 reinstall.
 
+### Several document servers
+
+| Strategy | Which server opens a new document |
+|---|---|
+| Priority order (default) | the first enabled server in the list; when it is unreachable or busy, the next one |
+| Spread the load | the enabled server with the lowest load (open documents divided by its limit; ties go to the server higher in the list) |
+| By file type | only servers whose ticked file types include the document's type, in list order with failover (for example odt to OxOOL, docx to Collabora Online) |
+| Only ticked servers | only enabled servers with "Use" ticked, in list order with failover; unticked servers are never used (for example during maintenance) |
+
+- **A document that is already open goes back to the server it is open on**, whatever the strategy or load, so people
+  editing together meet on one server. If that server cannot be reached, the document cannot be opened until it is
+  back (it is never opened for editing on a second server).
+- **Busy**: a server counts as busy when it has as many open documents as its limit. jt-zbr-doc counts them itself, on
+  each mailbox server: a document counts while someone is editing it (it holds a lock) or for 5 minutes after the
+  document server last used it. One account counts for at most a quarter of a server's limit, so a few accounts cannot
+  make a server look busy for everybody; this is an estimate, and documents that are only read stop counting after 5
+  minutes.
+- **Unreachable**: checked with the server's discovery (3-second timeout, checked again every 45 seconds, also for a
+  server that was down). When no server can take a document, users see "busy or cannot be reached, try again later".
+- **Disabling a server** stops the editing sessions open on it at once (unsaved changes are lost); to move new
+  documents away first, use "Only ticked servers".
+- With **a single server**, the strategy, the order, "Use", the file types and the limit do not apply.
+- Every mailbox server must run the same jt-zbr-doc version. A mailbox server that cannot read the settings (for
+  example written by a newer version) keeps the last good settings for up to 10 minutes, then opens no documents until
+  it can read them again; the settings page shows a warning. Meanwhile, whatever it can still read of the new settings
+  only narrows the old ones at once: servers turned off or removed, **Generate new key**, view only, fewer file types or
+  source addresses.
+
 ### Document server settings
 
-For OxOOL, in `oxoolwsd.xml` (usually `/etc/oxool/oxoolwsd.xml`; restart OxOOL afterwards):
+For OxOOL in `oxoolwsd.xml` (usually `/etc/oxool/oxoolwsd.xml`), for Collabora Online in `coolwsd.xml` (usually
+`/etc/coolwsd/coolwsd.xml`); the keys are the same. Restart the server afterwards.
 
 1. **WOPI host allow list: only Zimbra.** Set `storage.wopi.alias_groups` to `mode="groups"` with one group per Zimbra
    external URL (scheme, host and port exactly as in the "Zimbra external URL" setting), and remove the default
@@ -191,15 +246,20 @@ For OxOOL, in `oxoolwsd.xml` (usually `/etc/oxool/oxoolwsd.xml`; restart OxOOL a
      </group>
    </alias_groups>
    ```
-   With the default `mode="first"` OxOOL accepts only the first WOPI host that connects after a restart.
+   With the default `mode="first"` the server accepts only the first WOPI host that connects after a restart.
+   Also empty `net.lok_allow` and keep `net.post_allow` to the local address: hosts listed there may be fetched by
+   documents (linked pictures, `=WEBSERVICE()`).
 2. **TLS to Zimbra**: when Zimbra's certificate is not from a public certificate authority, put the system CAs plus
    your CA into one PEM file and set `storage.ssl.ca_file_path` to it.
-3. **Proof keys**: OxOOL signs its WOPI requests and publishes the keys in its discovery. **Test connection** shows
+3. **Proof keys**: the server signs its WOPI requests and publishes the keys in its discovery. **Test connection** shows
    "Proof key: present"; without a proof key every request from the server is refused.
-4. **Embedding**: OxOOL allows its own pages and the WOPI host to embed the editor. Do not add other sites
+4. **Embedding**: the server allows its own pages and the WOPI host to embed the editor. Do not add other sites
    (`net.content_security_policy` `frame-ancestors`; `net.frame_ancestors` on older versions).
+5. **Collabora Online**: CODE shows a "what's new" welcome dialog the first time a browser opens a document; set
+   `welcome.enable` to `false` if you do not want it.
 
-OxOOL's watermark module needs `UserExtraInfo` in the file information; the plugin always sends it.
+OxOOL's watermark module needs `UserExtraInfo` in the file information; the plugin always sends it (Collabora Online
+ignores it).
 
 ### Command line
 
@@ -210,20 +270,26 @@ by all mailbox servers.
 ```
 jt-zbr-doc-config show                                             # all settings as JSON
 jt-zbr-doc-config set servers.office.url=https://office.example.com servers.office.name=OxOOL \
-    servers.office.allowIps=192.0.2.10/32 servers.office.default=true
+    servers.office.kind=oxool servers.office.allowIps=192.0.2.10/32
+jt-zbr-doc-config set servers.cool.url=https://cool.example.com servers.cool.name="Collabora Online" \
+    servers.cool.kind=collabora servers.cool.allowIps=192.0.2.11/32 servers.cool.maxDocs=40
+jt-zbr-doc-config set servers.cool.default=true                    # move a server to the top of the list
+jt-zbr-doc-config set strategy=format servers.office.formats=odt,ods,odp servers.cool.formats=docx,xlsx,pptx
+jt-zbr-doc-config set servers.office.enabled=false                 # disable a server
 jt-zbr-doc-config set zimbraUrl=https://mail.example.com
-jt-zbr-doc-config set formatMap.odt=office                         # empty value removes the row
 jt-zbr-doc-config set allowedFormats=docx,xlsx,pptx,odt,ods,odp     # empty value: built-in office formats
 jt-zbr-doc-config set viewOnly=true maxSizeMB=50 tokenTtlMin=480 openIn=window zimbraDocs=yield
-jt-zbr-doc-config unset servers.office                             # remove a server and its table rows
+jt-zbr-doc-config unset servers.office                             # remove a server
 jt-zbr-doc-config regenerate                                       # new access token key
 jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
 ```
 
 | Key | Values |
 |---|---|
-| `servers.<id>.name` / `.type` / `.url` / `.default` / `.allowIps` | name; `wopi`; `https://` URL; `true` / `false`; CIDR list separated by commas. A new id adds a server |
-| `formatMap.<ext>` | server id, empty = remove |
+| `servers.<id>.name` / `.kind` / `.url` / `.allowIps` | name; `oxool` or `collabora`; `https://` URL; CIDR list separated by commas. A new id adds a server |
+| `servers.<id>.enabled` / `.use` / `.maxDocs` / `.formats` | `true` / `false`; `true` / `false` (only ticked servers); 0 to 10000 (0 = no limit); extensions separated by commas, empty = every type the server offers |
+| `servers.<id>.default` | `true` moves the server to the top of the list |
+| `strategy` | `priority`, `balance`, `format` or `fixed` |
 | `allowedFormats` | extensions separated by commas, empty = built-in list |
 | `viewOnly` | `true` / `false` |
 | `maxSizeMB` / `tokenTtlMin` | 1 to 1024 / 5 to 1440 |
@@ -244,21 +310,22 @@ still read no file without an access token from Zimbra:
    default private-network entries, anybody could make the document server fetch documents from any host in your
    internal network.
 2. **Publish only what browsers need**, through a reverse proxy:
-   - from the internet: `/browser/` (editor pages; the first request is a POST) and `/oxool/` (the editing connection
-     over **WebSocket**, plus downloads and inserted pictures);
-   - LAN only (blocked at the reverse proxy): `/oxool/convert-to` (conversion service), `/oxool/adminws` and
-     `/browser/dist/admin/` (admin console), `/hosting/discovery` (read by the mailbox servers).
-   - Behind a reverse proxy OxOOL sees the proxy's address for every client, so its own `net.post_allow` list no longer
-     protects the conversion service; block it at the reverse proxy.
+   - from the internet: `/browser/` (editor pages; the first request is a POST) and the editing connection over
+     **WebSocket**, plus downloads and inserted pictures: `/oxool/` (OxOOL) or `/cool/` (Collabora Online);
+   - LAN only (blocked at the reverse proxy): the conversion service (`/oxool/convert-to`, `/cool/convert-to`), the
+     admin console (`/oxool/adminws`, `/browser/dist/admin/`; Collabora: `/cool/adminws`, `/browser/*/admin/`),
+     `/cool/getMetrics` (Collabora), `/hosting/discovery` (read by the mailbox servers).
+   - Behind a reverse proxy the document server sees the proxy's address for every client, so its own `net.post_allow`
+     list no longer protects the conversion service; block it at the reverse proxy.
 3. **Only Zimbra may embed the editor** (OxOOL default: its own pages and the WOPI host; add nothing else).
-4. **TLS everywhere**: HTTPS with a valid certificate and HSTS on the reverse proxy; OxOOL's own port (9980) reachable
-   only from the reverse proxy (`ssl.termination` when TLS ends at the proxy).
-5. **Limits**: connections and requests per source address on the reverse proxy; OxOOL's maximum file size and
-   document limits.
+4. **TLS everywhere**: HTTPS with a valid certificate and HSTS on the reverse proxy; the document server's own port
+   (9980) reachable only from the reverse proxy (`ssl.termination` when TLS ends at the proxy).
+5. **Limits**: connections and requests per source address on the reverse proxy; the document server's maximum file
+   size (`storage.wopi.max_file_size`) and document limits.
 6. **Web application firewall**: the WebSocket path must pass (connection upgrade, long-lived connections, no request
    body rules on it); keep the rules on everything else. If Zimbra itself is behind a WAF, the document server's WOPI
    requests must pass too: POST bodies up to the maximum file size and the `X-WOPI-*` headers.
-7. **Admin console**: strong password, LAN only; keep OxOOL up to date.
+7. **Admin console**: strong password, LAN only; keep the document server up to date.
 
 On the Zimbra side, the allowed source IP addresses of the document server stay the only addresses whose WOPI calls are
 accepted, and each call is checked with the proof key.
@@ -328,7 +395,7 @@ download the document as PDF from the editor and print that.
 ### Known issue: file name hard to read in edit mode
 
 In edit mode OxOOL shows the file name in dark text on its blue header bar. This is OxOOL's styling; the plugin cannot
-change it.
+change it (an OxOOL administrator can, with a rule in its `branding.css`). Collabora Online is not affected.
 
 ## Security and privacy
 
@@ -416,13 +483,17 @@ permissions are checked again, as the user, on every call.
 
 ### Checked for every release
 
-- **Unit tests**: access tokens, proof keys, address lists, file names and ids, settings, discovery, signatures of
-  forwarded calls and limits.
-- **Tests on a test server with OxOOL** (113): the user and admin interfaces, the host page headers, WOPI calls with
-  forged, expired or foreign tokens, from addresses not on the allow list, without or with forged or old proof keys,
-  forwarding without a valid signature; editing and saving, conflicts, read-only and revoked shares, attachments, view
-  only, a new key, and the logs.
-- **The Classic web client and the Administration Console** in a real browser (42 checks).
+- **Unit tests** (406): access tokens, proof keys, address lists, file names and ids, settings, discovery, signatures
+  of forwarded calls, limits, and choosing among several document servers.
+- **Tests on a test server, once with OxOOL and once with Collabora Online** (170 each): the user and admin interfaces,
+  the host page headers, WOPI calls with forged, expired or foreign tokens, from addresses not on the allow list,
+  without or with forged or old proof keys, forwarding without a valid signature; editing and saving, conflicts,
+  read-only and revoked shares, attachments, view only, a new key, unreadable settings, and the logs.
+- **Two document servers at once** (OxOOL and Collabora Online, 25 checks): failover and return, spreading the load, by
+  file type, only ticked servers, a shared document staying on its server, and a server that can only view a format.
+- **Requests between mailbox servers** (12 checks): signature, length, body hash, replay and size checks before the
+  body is read, and the server choice made on the owner's mailbox server.
+- **The Classic web client and the Administration Console** in a real browser (54 checks).
 - **Source code scans**: Semgrep (Java, JavaScript, secrets and security-audit rule sets), SpotBugs with FindSecBugs,
   ShellCheck, every regular expression against long hostile inputs, and the ES3 syntax check that Zimbra's server-side
   zimlet compiler needs; on GitHub, CodeQL scans every change. A new finding fails the release check.
@@ -433,7 +504,8 @@ permissions are checked again, as the user, on every call.
 
 ## Limitations
 
-- Version 0.1.1 supports OxOffice Online (OxOOL) only. Collabora Online, ONLYOFFICE Docs and Euro-Office are planned.
+- Supported document servers: OxOffice Online (OxOOL) and Collabora Online. Nextcloud Office, ONLYOFFICE Docs and
+  Euro-Office are planned.
 - No new blank documents, no "Save as" and no renaming from the editor.
 - Mail attachments are view only; to edit one, save it to the Briefcase.
 - The Modern web client part is new in this release. It passed its offline tests and a check on a running Network
@@ -442,8 +514,9 @@ permissions are checked again, as the user, on every call.
   new browser tab.
 - Several mailbox servers: forwarding is built in and tested for its checks, but not yet on an installation with more
   than one mailbox server.
-- When the default document server cannot be reached, documents do not open; there is no automatic switch to another
-  server (that could split one document across two servers).
+- With several document servers, open documents are counted on each mailbox server separately (set the limits with some
+  room when there are several mailbox servers), and documents that are only read stop counting 5 minutes after they
+  were loaded. A document that is open on a server that went down cannot be opened until the server is back.
 - Recent sessions and unusual use are shown per mailbox server (the server the Administration Console is connected to).
 
 ## Building from source

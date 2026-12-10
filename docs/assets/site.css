@@ -280,6 +280,8 @@ svg.arch .al-l { text-anchor: start; }
 .card, .grid > *, .inst > *, .req-stack > * { min-width: 0; }
 .card p, .card li, ul.ticks li, .card h3 { overflow-wrap: anywhere; }
 table.tbl code, p code, li code, .card code { overflow-wrap: anywhere; word-break: break-word; }
+/* lists: a path or key moves to the next line as a whole instead of breaking after '-' or '/'; one longer than the line still wraps inside */
+ul.ticks li code { display: inline-block; max-width: 100%; vertical-align: baseline; }
 
 /* data-flow diagram (How it works) */
 .dflow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, .85fr) minmax(0, 1.4fr) minmax(130px, .85fr) minmax(0, 1fr); align-items: center; gap: 10px; margin: 6px 0 16px; }

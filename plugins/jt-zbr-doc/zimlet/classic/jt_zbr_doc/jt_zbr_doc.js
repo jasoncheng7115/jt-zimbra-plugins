@@ -685,6 +685,7 @@ JtZbrDoc.prototype._hookPreview = function() {
 			if (JtZbrDoc.pdfInPane(this, item)) {
 				return undefined;
 			}
+			JtZbrDoc.restorePreviewOnload(this);
 			return orig.apply(this, arguments);
 		}
 		try {
@@ -729,12 +730,31 @@ JtZbrDoc.pdfInPane = function(view, item) {
 		view.enablePreview(true);
 		view._previewContent = false;
 		view._setHeader(item);
-		var iframe = view._iframePreview.getIframe();
-		iframe.onload = null;
+		JtZbrDoc.restorePreviewOnload(view);
 		view._iframePreview.setSrc(url);
 		return true;
 	} catch (e) {
 		return false;
+	}
+};
+
+/*
+ * The preview frame's onload belongs to Zimbra: ZmPreviewView._initialize sets it to _updatePreview (writes folder
+ * previews, fixes image sources). Zimbra's own PDF preview (_handleIframeContent) replaces it with a handler that
+ * writes its "open it in a new window" text and never puts it back, so every file previewed after a PDF that Zimbra
+ * handled itself (e.g. one in "Shared with me") shows that PDF text. Put Zimbra's handler back before anything else
+ * is previewed; for a PDF Zimbra replaces it again itself.
+ */
+JtZbrDoc.restorePreviewOnload = function(view) {
+	try {
+		if (view && view._iframePreview && view._iframePreview.getIframe && view._updatePreview) {
+			var f = view._iframePreview.getIframe();
+			if (f) {
+				f.onload = AjxCallback.simpleClosure(view._updatePreview, view);
+			}
+		}
+	} catch (e) {
+		// nothing to restore
 	}
 };
 

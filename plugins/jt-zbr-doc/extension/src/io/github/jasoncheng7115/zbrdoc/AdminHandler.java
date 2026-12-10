@@ -107,13 +107,26 @@ public class AdminHandler extends ExtensionHttpHandler {
     }
 
     private static JSONObject view(Settings s, boolean withStatus) throws Exception {
+        long failing = Settings.failingSince();
         JSONObject o = new JSONObject().put("settings", s.adminView()).put("version", JtZbrDocExtension.version())
+            .put("settingsUnreadableSince", failing > 0 ? (Object) failing : JSONObject.NULL)
             .put("server", Provisioning.getInstance().getLocalServer().getName());
         if (withStatus) {
             JSONObject st = new JSONObject();
+            long now = System.currentTimeMillis();
+            java.util.Map<String, Integer> open = Bindings.openCounts(now, Routing.maxDocs(s));
+            java.util.Map<String, Integer> bound = Bindings.boundCounts(now);
             for (Settings.Server sv : s.servers()) {
                 Connector c = Connectors.get(sv.type);
-                st.put(sv.id, c == null ? new JSONObject().put("ok", false).put("lastError", "type") : c.status(sv));
+                JSONObject one = c == null ? new JSONObject().put("ok", false).put("lastError", "type") : c.status(sv);
+                one.put("kindMismatch", Settings.kindMismatch(sv.kind, one.optString("product", "")));
+                one.put("open", open.getOrDefault(sv.id, 0));   // counted for busy / balance on this mailbox server
+                one.put("bound", bound.getOrDefault(sv.id, 0));  // documents bound to it here (uncapped)
+                Boolean up = Health.known(sv);
+                if (up != null) {
+                    one.put("up", up.booleanValue());
+                }
+                st.put(sv.id, one);
             }
             o.put("status", st);
         }
@@ -144,7 +157,13 @@ public class AdminHandler extends ExtensionHttpHandler {
         if (in == null) {
             throw new Http.Reject(400, "server");
         }
-        String type = in.optString("type", "wopi");
+        String kind = in.optString("kind", "oxool");
+        String[] k = Settings.KINDS.get(kind);
+        if (k == null) {
+            Http.sendJson(resp, 200, new JSONObject().put("ok", false).put("error", "kind"));
+            return;
+        }
+        String type = k[0];
         Connector c = Connectors.get(type);
         if (c == null) {
             Http.sendJson(resp, 200, new JSONObject().put("ok", false).put("error", "type"));
@@ -164,8 +183,10 @@ public class AdminHandler extends ExtensionHttpHandler {
             throw new Http.Reject(409, "test_running");
         }
         try {
-            Settings.Server s = new Settings.Server(new JSONObject().put("id", "test").put("type", type).put("url", url));
-            Http.sendJson(resp, 200, c.test(s));
+            Settings.Server s = new Settings.Server(new JSONObject().put("id", "test").put("kind", kind).put("type", type).put("url", url));
+            JSONObject r = c.test(s);
+            r.put("kindMismatch", Settings.kindMismatch(kind, r.optString("product", "")));
+            Http.sendJson(resp, 200, r);
         } finally {
             TESTING.set(false);
         }

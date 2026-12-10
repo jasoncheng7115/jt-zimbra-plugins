@@ -289,13 +289,52 @@ final class Forward {
         }
     }
 
-    /** Meta of a file whose owner mailbox is on another server (user API "open"). */
-    static Store.Meta meta(Account owner, String openerId, String fileId, long maxBytes) throws Http.Reject {
+    /** Answer of the owner's mailbox server to an open: the file's meta, and the doc server it chose (or why not). */
+    static final class Routed {
+        final Store.Meta meta;
+        /** the doc server id chosen there, or null */
+        final String server;
+        /** the routing error answered there (an unknown or malformed answer becomes "busy"), or null */
+        final String error;
+        /** false: the answer has neither: an older home server that does not route, or a check failed there */
+        final boolean routed;
+
+        Routed(Store.Meta meta, String server, String error, boolean routed) {
+            this.meta = meta;
+            this.server = server;
+            this.error = error;
+            this.routed = routed;
+        }
+    }
+
+    /** routing error codes the owner's server may answer */
+    private static final java.util.Set<String> ROUTE_ERRORS = java.util.Set.of("busy", "format", "no_server", "rate", "size",
+        "view_only", "perm");
+
+    /** The routing part of a /fwd/meta answer (package-private for the unit tests). */
+    static Routed parseRouted(Store.Meta m, JSONObject j) {
+        boolean hasServer = j.has("server"), hasError = j.has("routeError");
+        if (!hasServer && !hasError) {
+            return new Routed(m, null, null, false);
+        }
+        String srv = j.optString("server", "");
+        String err = j.optString("routeError", "");
+        if (hasError) {
+            return new Routed(m, null, ROUTE_ERRORS.contains(err) ? err : "busy", true);
+        }
+        return Settings.ID.matcher(srv).matches() ? new Routed(m, srv, null, true) : new Routed(m, null, "busy", true);
+    }
+
+    /**
+     * Meta of a file whose owner mailbox is on another server (user API "open"); that server also chooses the doc
+     * server and binds the file ({@link Routing}), because it keeps the bindings and receives the WOPI requests.
+     */
+    static Routed meta(Account owner, String openerId, String fileId, long maxBytes, boolean edit) throws Http.Reject {
         try {
             Server target = homeServer(owner);
             String path = "/service/extension/" + JtZbrDocExtension.NAME + "/fwd/meta";
-            byte[] body = new JSONObject().put("opener", openerId).put("fileId", fileId).put("max", maxBytes).toString()
-                .getBytes(StandardCharsets.UTF_8);
+            byte[] body = new JSONObject().put("opener", openerId).put("fileId", fileId).put("max", maxBytes)
+                .put("route", new JSONObject().put("edit", edit)).toString().getBytes(StandardCharsets.UTF_8);
             long ts = System.currentTimeMillis();
             HttpURLConnection c = open(URLUtil.getServiceURL(target, path, true), "POST");
             c.setRequestProperty(HEADER, sign(Keys.forwardKey(), "POST", path, null, ts, body.length,
@@ -314,7 +353,8 @@ final class Forward {
                 throw new Http.Reject(502, "server");
             }
             try (InputStream in = c.getInputStream()) {
-                return Store.Meta.fromJson(new JSONObject(new String(Http.readLimited(in, 65536), StandardCharsets.UTF_8)));
+                JSONObject j = new JSONObject(new String(Http.readLimited(in, 65536), StandardCharsets.UTF_8));
+                return parseRouted(Store.Meta.fromJson(j), j);
             }
         } catch (Http.Reject r) {
             throw r;
@@ -440,8 +480,30 @@ final class Forward {
                 Http.sendStatus(resp, 400);
                 return;
             }
-            long max = Math.min(Settings.get().maxBytes(), Math.max(0, in.optLong("max", 0)));
-            Http.sendJson(resp, 200, Store.meta(opener, owner, ref, max).toJson());
+            Settings cfg = Settings.get();
+            long max = Math.min(cfg.maxBytes(), Math.max(0, in.optLong("max", 0)));
+            Store.Meta m = Store.meta(opener, owner, ref, max);
+            JSONObject out = m.toJson();
+            JSONObject route = in.optJSONObject("route");
+            if (route != null) {
+                boolean edit = route.optBoolean("edit", false);
+                boolean checked;
+                try {
+                    UserHandler.checkOpen(cfg, opener, m, edit);
+                    checked = true;
+                } catch (Http.Reject r) {
+                    checked = false;   // refused here: say so (the asking server must not choose on its own); nothing bound
+                    out.put("routeError", r.code);
+                }
+                if (checked) {
+                    try {
+                        out.put("server", Routing.route(cfg, ref.fileId(), m.ext, edit, opener.getId(), opener.getName(), m.name).id);
+                    } catch (Http.Reject r) {
+                        out.put("routeError", r.code);
+                    }
+                }
+            }
+            Http.sendJson(resp, 200, out);
         } catch (Http.Reject r) {
             Http.sendStatus(resp, 404);
         }

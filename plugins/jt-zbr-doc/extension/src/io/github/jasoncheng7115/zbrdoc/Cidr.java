@@ -103,6 +103,39 @@ final class Cidr {
         return true;
     }
 
+    /** Does this network contain all of o (same family, o's prefix at least as long and inside this one)? */
+    boolean contains(Cidr o) {
+        if (o == null || o.net.length != net.length || o.bits < bits) {
+            return false;
+        }
+        for (int i = 0; i < net.length; i++) {
+            int keep = Math.max(0, Math.min(8, bits - i * 8));
+            int mask = (0xff << (8 - keep)) & 0xff;
+            if ((o.net[i] & mask) != (net[i] & 0xff)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The addresses in both lists, as networks: two networks overlap only when one contains the other, and then the
+     * smaller one is the overlap.
+     */
+    static List<String> intersect(List<Cidr> a, List<Cidr> b) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (Cidr x : a) {
+            for (Cidr y : b) {
+                if (x.contains(y)) {
+                    out.add(y.toString());
+                } else if (y.contains(x)) {
+                    out.add(x.toString());
+                }
+            }
+        }
+        return new java.util.ArrayList<>(out);
+    }
+
     /** Does any network in the list contain this address? An empty list matches nothing. */
     static boolean anyMatch(List<Cidr> list, String ip) {
         if (list == null || list.isEmpty() || ip == null) {

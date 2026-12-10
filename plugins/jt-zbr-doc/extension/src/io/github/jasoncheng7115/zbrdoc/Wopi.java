@@ -69,8 +69,9 @@ final class Wopi {
             return;
         }
         Settings.Server s = cfg.server(c.server);
-        if (s == null || !"wopi".equals(s.type)) {
-            Events.log("deny", "reason", "server", "ip", ip);
+        if (!usable(s)) {
+            // removed or disabled: its sessions stop (a disabled server takes no part in anything)
+            Events.log("deny", "reason", s == null ? "server" : "server_disabled", "ip", ip);
             Http.sendStatus(resp, 401);
             return;
         }
@@ -147,6 +148,12 @@ final class Wopi {
             Http.sendStatus(resp, 403);
             return;
         }
+        // the doc server named in the token is using this file: keep the file's binding to it, or take one up when the
+        // current strategy would still send this format there and it is not busy (an old token of a server that is
+        // filtered out, drained or full must not pin the file to it). Cached discovery only: no fetch of another server
+        // inside a WOPI request (unknown means not adoptable, the file stays unbound)
+        boolean mayBind = Bindings.bound(ref.fileId(), now) == null && Router.mayAdopt(cfg, m.ext, s, Routing.LIVE);
+        Bindings.touch(ref.fileId(), s.id, opener.getId(), now, mayBind);
         Connector.Formats f = Connectors.get(s.type).formats(s);
         boolean canWrite = c.edit() && !ref.ro() && !cfg.viewOnly() && m.canWrite && f.canEdit(m.ext);
         String override = req.getHeader("X-WOPI-Override");
@@ -162,13 +169,18 @@ final class Wopi {
                 }
                 putFile(req, resp, opener, owner, ref, m, canWrite, c, cfg, s, ip, now);
             } else if ("POST".equals(method)) {
-                lockOp(req, resp, override == null ? "" : override, ref, m, canWrite, user, ip, now);
+                lockOp(req, resp, override == null ? "" : override, ref, m, canWrite, user, ip, now, s.id);
             } else {
                 Http.sendStatus(resp, 405);
             }
         } catch (Http.Reject r) {
             Http.sendStatus(resp, r.status);
         }
+    }
+
+    /** A server whose tokens are honoured: configured, WOPI, enabled (a disabled server takes no part in anything). */
+    static boolean usable(Settings.Server s) {
+        return s != null && "wopi".equals(s.type) && s.enabled;
     }
 
     /** null when the proof is good, otherwise a short reason. */
@@ -328,9 +340,11 @@ final class Wopi {
                 return;
             }
             int ver = nd.getVersion();
-            String autosave = req.getHeader("X-OXOOL-WOPI-IsAutosave");
-            if (autosave == null) {
-                autosave = req.getHeader("X-LOOL-WOPI-IsAutosave");
+            String autosave = null;
+            for (String h : new String[] { "X-OXOOL-WOPI-IsAutosave", "X-COOL-WOPI-IsAutosave", "X-LOOL-WOPI-IsAutosave" }) {
+                if (autosave == null) {
+                    autosave = req.getHeader(h);   // OxOOL, Collabora Online, older LibreOffice Online
+                }
             }
             Events.log("save", "user", user, "file", nd.getName(), "version", String.valueOf(ver), "server", s.id, "autosave",
                 String.valueOf("true".equals(autosave)));
@@ -345,7 +359,7 @@ final class Wopi {
     }
 
     private static void lockOp(HttpServletRequest req, HttpServletResponse resp, String op, Store.Ref ref, Store.Meta m,
-        boolean canWrite, String user, String ip, long now) throws IOException {
+        boolean canWrite, String user, String ip, long now, String serverId) throws IOException {
         if (ref.ro()) {   // attachments and older versions: read only, no locks
             Http.sendStatus(resp, op.equals("GET_LOCK") || op.equals("LOCK") || op.equals("UNLOCK") || op.equals("REFRESH_LOCK")
                 ? 401 : 501);
@@ -371,7 +385,7 @@ final class Wopi {
                     return;
                 }
                 String old = req.getHeader("X-WOPI-OldLock");
-                r = old != null ? Locks.relock(fid, old, lock, now) : Locks.lock(fid, lock, now);
+                r = old != null ? Locks.relock(fid, old, lock, now, serverId) : Locks.lock(fid, lock, now, serverId);
                 break;
             }
             case "REFRESH_LOCK":

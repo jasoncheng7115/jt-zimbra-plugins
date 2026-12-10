@@ -2,6 +2,43 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.0
+
+- **Collabora Online**: besides OxOffice Online (OxOOL), documents can be opened on Collabora Online (tested with
+  CODE 26.04). Each document server has a kind (OxOOL or Collabora Online); the settings page warns when the kind does
+  not match what the server reports. CODE shows a "what's new" welcome dialog the first time a browser opens a
+  document; set `welcome.enable` to `false` in `coolwsd.xml` if you do not want it.
+- **Several document servers**: enable as many as needed and choose how new documents are spread over them: **priority
+  order** (default; the next server when one is unreachable or busy), **spread the load**, **by file type** (for
+  example odt to OxOOL, docx to Collabora Online) or **only ticked servers** (for example during maintenance).
+  - **Busy limit** per server (open documents at the same time). jt-zbr-doc counts open documents itself; one account
+    counts for at most a quarter of a server's limit, so a few accounts cannot make a server look busy for everybody.
+  - **A document that is already open goes back to the server it is open on**, whatever the strategy or load, so
+    people editing together meet on one server; it is never edited on two servers at once.
+  - **Unreachable servers** are found with their discovery (checked again every 45 seconds) and skipped; a server that
+    comes back is used again by itself. When no server can take a document, users see "busy or cannot be reached, try
+    again later" (Classic and Modern, three languages).
+  - With **a single server**, the strategy, the order, "Use", the file types and the limit are greyed out.
+- **Settings page**: strategy, order (up and down), and per server the kind, enabled, limit, "Use" and file types;
+  each server shows its open documents, the documents bound to it and whether it could be reached. The file type
+  list shows only the types allowed under "Allowed file types". `jt-zbr-doc-config` sets the same items (`strategy`,
+  `kind`, `enabled`, `use`, `maxDocs`, `formats`).
+- **Settings that cannot be read** (for example written by a newer version on another mailbox server): the last good
+  settings are kept for up to 10 minutes, then no document is opened until they can be read again; the settings page
+  shows a warning with the time. Meanwhile, whatever can still be read of the new settings only narrows the old ones
+  at once (servers turned off or removed, **Generate new key**, view only, fewer file types or source addresses).
+- **Briefcase reading pane**: after a document had been shown online, or after Zimbra showed a PDF itself, files that
+  Zimbra previews itself (for example PDF or PNG) could show the wrong content. Zimbra's own preview now works again
+  after either.
+- **Security hardening** (from the review of the routing, all low): a document server's request can no longer tie a
+  document to a server that the current strategy does not use or that is busy; one account can create only a limited
+  number of server assignments, and a full table makes room instead of refusing new documents; the assignment check
+  uses cached server information only, so a request never waits for another server.
+- **Upgrading from 0.1**: the existing settings carry over. A single server keeps working as before; a 0.1 format
+  table becomes the "by file type" strategy.
+- **Modern web client**: only the new "busy or cannot be reached" message (three languages); otherwise unchanged.
+- Needs a mailboxd restart (the installer handles it).
+
 ## 0.1.1
 
 - **Older versions in the Briefcase**: selecting an older version row (#1, #2 ...) shows that version in the online

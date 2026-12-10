@@ -17,6 +17,12 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
     var ID_RE = /^[a-z0-9][a-z0-9-]{0,19}$/;
     var EXT_RE = /^[a-z0-9]{1,10}$/;
     var MAX_SERVERS = 10;
+    var MAX_DOCS = 10000;
+    var STRATEGIES = ["priority", "balance", "format", "fixed"];
+    var KINDS = ["oxool", "collabora"];
+    /* the built-in office formats (Settings.DEFAULT_FORMATS): offered when the administrator's list is empty */
+    var DEFAULT_FORMATS = ["doc", "docx", "docm", "dot", "dotx", "odt", "ott", "rtf", "xls", "xlsx", "xlsm", "xlt", "xltx", "ods",
+        "ots", "csv", "ppt", "pptx", "pptm", "pot", "potx", "odp", "otp", "odg"];
     var LIMITS = { maxSizeMB: [1, 1024], tokenTtlMin: [5, 1440] };
 
     function t(key) { return M.hasOwnProperty(key) ? M[key] : key; }
@@ -166,6 +172,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             self.data = r.settings;
             self.version = typeof r.version === "string" ? r.version : "";
             self.disc = r.status || r.discovery || r.servers || null;
+            self.unreadable = typeof r.settingsUnreadableSince === "number" ? r.settingsUnreadableSince : 0;
             self.render();
         });
     };
@@ -183,6 +190,9 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             el("span", { cls: "jtdoc-ver", text: "jt-zbr-doc v" + (this.version || VERSION) }),
             el("p", { cls: "jtdoc-intro", text: t("intro") })
         ]));
+        if (this.unreadable > 0) {   // this mailbox server cannot read the stored settings (see docs: ROUTING.md 3)
+            this.root.appendChild(el("div", { cls: "jtdoc-status jtdoc-err", text: tf("settings_unreadable", [stamp(this.unreadable)]) }));
+        }
 
         // --- tabs: settings / recent sessions / unusual use
         this.panes = { settings: el("div", { cls: "jtdoc-pane" }), sessions: el("div", { cls: "jtdoc-pane" }), anomalies: el("div", { cls: "jtdoc-pane" }) };
@@ -200,6 +210,13 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
 
         // --- document servers
         var srvBox = el("div", { cls: "jtdoc-section" }, [el("h2", { text: t("servers") }), el("p", { cls: "jtdoc-hint", text: t("servers_hint") })]);
+        var stOpts = [];
+        for (i = 0; i < STRATEGIES.length; i++) { stOpts.push([STRATEGIES[i], t("st_" + STRATEGIES[i])]); }
+        this.strategySel = select(stOpts, STRATEGIES.indexOf(d.strategy) >= 0 ? d.strategy : "priority");
+        this.strategySel.addEventListener("change", function () { self.refreshRouting(); });
+        this.strategyHint = el("div", { cls: "jtdoc-hint" });
+        srvBox.appendChild(field(t("strategy"), this.strategySel));
+        srvBox.appendChild(this.strategyHint);
         this.srvList = el("div");
         srvBox.appendChild(this.srvList);
         this.addBtn = el("button", { type: "button", text: t("add_server"), on: { click: function () { self.addServer(null); } } });
@@ -208,19 +225,6 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         this.serverRows = [];
         var servers = d.servers instanceof Array ? d.servers : [];
         for (i = 0; i < servers.length; i++) { this.addServer(servers[i]); }
-
-        // --- format -> server
-        var mapBox = el("div", { cls: "jtdoc-section" }, [el("h2", { text: t("formatmap") }), el("p", { cls: "jtdoc-hint", text: t("formatmap_hint") })]);
-        this.mapBody = el("tbody");
-        mapBox.appendChild(el("table", { cls: "jtdoc-table jtdoc-map" }, [
-            el("thead", {}, [el("tr", {}, [el("th", { text: t("map_ext") }), el("th", { text: t("map_server") }), el("th")])]),
-            this.mapBody
-        ]));
-        mapBox.appendChild(el("button", { type: "button", text: t("map_add"), on: { click: function () { self.addMapRow("", ""); } } }));
-        pane.appendChild(mapBox);
-        this.mapRows = [];
-        var fm = d.formatMap && typeof d.formatMap === "object" ? d.formatMap : {};
-        for (var ext in fm) { if (fm.hasOwnProperty(ext)) { this.addMapRow(ext, String(fm[ext])); } }
 
         // --- formats and limits
         this.f = {
@@ -266,7 +270,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             el("button", { type: "button", cls: "jtdoc-primary", text: t("save"), on: { click: function () { self.save(); } } }),
             this.statusEl
         ]));
-        this.refreshServerChoices();
+        this.refreshRouting();
         this.showTab(this.tab || "settings");
     };
 
@@ -305,30 +309,45 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         var self = this;
         if (this.serverRows.length >= MAX_SERVERS) { return; }
         var isNew = !s;
-        s = s || { id: "", name: "", type: "wopi", url: "https://", allowIps: [], "default": this.serverRows.length === 0 };
-        var row = { saved: !isNew, origId: s.id || "" };
+        s = s || { id: "", name: "", kind: "oxool", type: "wopi", url: "https://", allowIps: [], enabled: true, maxDocs: 0, use: true };
+        var row = { saved: !isNew, origId: s.id || "", fmtChecks: {} };
         row.id = input("text", s.id || "", { maxlength: 20, cls: "jtdoc-id", placeholder: "oxool1", pattern: "[a-z0-9][a-z0-9-]{0,19}" });
-        if (!isNew) { row.id.readOnly = true; }   // the format table and open documents refer to the id
+        if (!isNew) { row.id.readOnly = true; }   // open documents and the session list refer to the id
         row.name = input("text", s.name || "", { maxlength: 60, placeholder: "OxOOL" });
-        row.type = select([["wopi", t("type_wopi")]], "wopi");
+        var kopts = [];
+        for (var k = 0; k < KINDS.length; k++) { kopts.push([KINDS[k], t("kind_" + KINDS[k])]); }
+        row.kind = select(kopts, KINDS.indexOf(s.kind) >= 0 ? s.kind : "oxool");
         row.url = input("text", s.url || "", { maxlength: 300, cls: "jtdoc-url", placeholder: "https://office.example.com" });
         row.ips = el("textarea", { rows: "2", cls: "jtdoc-ips", placeholder: "192.0.2.10/32" });
         row.ips.value = (s.allowIps instanceof Array ? s.allowIps : []).join("\n");
-        row.def = input("radio", s["default"] === true, { name: "jtdoc-default" });
+        row.enabled = input("checkbox", s.enabled !== false);
+        row.maxDocs = input("number", typeof s.maxDocs === "number" ? s.maxDocs : 0, { min: 0, max: MAX_DOCS });
+        row.use = input("checkbox", s.use !== false);
+        row.formatsStored = s.formats instanceof Array ? s.formats.filter(function (x) { return typeof x === "string" && EXT_RE.test(x); }) : null;
+        row.fmtBox = el("div", { cls: "jtdoc-fmts" });
         row.result = el("div", { cls: "jtdoc-test" });
         row.stateEl = el("div", { cls: "jtdoc-test" });
-        this.showDisc(row.stateEl, this.discFor(s.id), false);
-        row.id.addEventListener("input", function () { self.refreshServerChoices(); });
-        row.name.addEventListener("input", function () { self.refreshServerChoices(); });
+        var disc = this.discFor(s.id);
+        this.showDisc(row.stateEl, disc, false);
+        this.fillFormats(row, formatLists(disc).view);
+        row.upBtn = el("button", { type: "button", text: t("up"), title: t("up"), on: { click: function () { self.moveServer(row, -1); } } });
+        row.downBtn = el("button", { type: "button", text: t("down"), title: t("down"), on: { click: function () { self.moveServer(row, 1); } } });
         var testBtn = el("button", { type: "button", text: t("test"), on: { click: function () { self.test(row); } } });
         var delBtn = el("button", { type: "button", text: t("remove"), on: { click: function () { self.removeServer(row); } } });
+        row.posEl = el("span", { cls: "jtdoc-pos" });
         row.box = el("div", { cls: "jtdoc-server" }, [
+            el("div", { cls: "jtdoc-row" }, [row.posEl, " ", row.upBtn, row.downBtn]),
+            el("label", { cls: "jtdoc-check" }, [row.enabled, t("srv_enabled")]),
+            el("div", { cls: "jtdoc-hint jtdoc-hint0", text: t("srv_enabled_hint") }),
             field(t("srv_id"), row.id, isNew ? t("srv_id_hint") : t("srv_id_fixed")),
             field(t("srv_name"), row.name),
-            field(t("srv_type"), row.type, t("srv_type_hint")),
+            field(t("srv_kind"), row.kind, t("srv_kind_hint")),
+            field(t("srv_type"), el("span", { text: t("type_wopi") })),
             field(t("srv_url"), row.url, t("srv_url_hint")),
             field(t("srv_ips"), row.ips, t("srv_ips_hint")),
-            el("label", { cls: "jtdoc-check" }, [row.def, t("srv_default")]),
+            field(t("srv_maxdocs"), row.maxDocs, t("srv_maxdocs_hint")),
+            el("label", { cls: "jtdoc-check" }, [row.use, t("srv_use")]),
+            field(t("srv_formats"), row.fmtBox, t("srv_formats_hint")),
             row.stateEl,
             el("div", { cls: "jtdoc-row" }, [testBtn, delBtn]),
             row.result
@@ -336,54 +355,88 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         this.serverRows.push(row);
         this.srvList.appendChild(row.box);
         this.addBtn.disabled = this.serverRows.length >= MAX_SERVERS;
-        this.refreshServerChoices();
+        this.refreshRouting();
+    };
+
+    /* format checkboxes of a server: the types its discovery offers plus any stored ones; unchanged when none known */
+    Page.prototype.fillFormats = function (row, offered) {
+        var cur = {}, had = false, e, i;
+        for (e in row.fmtChecks) {
+            if (row.fmtChecks.hasOwnProperty(e)) { cur[e] = row.fmtChecks[e].checked; had = true; }
+        }
+        var exts = [];
+        // only the types users may open at all (the allowed list, else the built-in office formats); a server's
+        // discovery also lists images and many old formats
+        var allowed = this.data && this.data.allowedFormats instanceof Array && this.data.allowedFormats.length ?
+            this.data.allowedFormats : DEFAULT_FORMATS;
+        for (i = 0; i < offered.length; i++) {
+            if (exts.indexOf(offered[i]) < 0 && allowed.indexOf(offered[i]) >= 0) { exts.push(offered[i]); }
+        }
+        var stored = row.formatsStored;
+        for (i = 0; stored && i < stored.length; i++) { if (exts.indexOf(stored[i]) < 0) { exts.push(stored[i]); } }
+        for (e in cur) { if (cur.hasOwnProperty(e) && exts.indexOf(e) < 0) { exts.push(e); } }
+        exts.sort();
+        row.fmtBox.textContent = "";
+        row.fmtChecks = {};
+        if (!exts.length) {
+            row.fmtBox.appendChild(el("div", { cls: "jtdoc-muted", text: stored ? stored.join(" ") || t("srv_formats_empty") : t("srv_formats_none") }));
+            return;
+        }
+        for (i = 0; i < exts.length; i++) {
+            e = exts[i];
+            var on = had && cur.hasOwnProperty(e) ? cur[e] : (stored === null || stored.indexOf(e) >= 0);
+            var cb = input("checkbox", on);
+            row.fmtChecks[e] = cb;
+            row.fmtBox.appendChild(el("label", { cls: "jtdoc-fmt" }, [cb, e]));
+        }
+        this.refreshRouting();
+    };
+
+    /* formats to save: null = every type the server offers (all boxes ticked); unchanged when no boxes are shown */
+    Page.prototype.formatsOf = function (row) {
+        var all = true, list = [], any = false;
+        for (var e in row.fmtChecks) {
+            if (!row.fmtChecks.hasOwnProperty(e)) { continue; }
+            any = true;
+            if (row.fmtChecks[e].checked) { list.push(e); } else { all = false; }
+        }
+        if (!any) { return row.formatsStored; }
+        return all ? null : list.sort();
+    };
+
+    Page.prototype.moveServer = function (row, dir) {
+        var i = this.serverRows.indexOf(row), j = i + dir;
+        if (i < 0 || j < 0 || j >= this.serverRows.length) { return; }
+        this.serverRows[i] = this.serverRows[j];
+        this.serverRows[j] = row;
+        for (var n = 0; n < this.serverRows.length; n++) { this.srvList.appendChild(this.serverRows[n].box); }
+        this.refreshRouting();
     };
 
     Page.prototype.removeServer = function (row) {
-        var id = row.id.value.trim(), used = [];
-        for (var i = 0; i < this.mapRows.length; i++) {
-            if (this.mapRows[i].server.value === id && id) { used.push(this.mapRows[i].ext.value.trim()); }
-        }
-        if (used.length && !window.confirm(tf("remove_used", [id, used.join(", ")]))) { return; }
         this.serverRows.splice(this.serverRows.indexOf(row), 1);
         this.srvList.removeChild(row.box);
-        if (row.def.checked && this.serverRows.length) { this.serverRows[0].def.checked = true; }
         this.addBtn.disabled = this.serverRows.length >= MAX_SERVERS;
-        this.refreshServerChoices();
+        this.refreshRouting();
     };
 
-    /* the server drop-downs of the format table follow the server list */
-    Page.prototype.refreshServerChoices = function () {
-        if (!this.mapRows) { return; }
-        for (var i = 0; i < this.mapRows.length; i++) { this.fillServerSelect(this.mapRows[i]); }
-    };
-
-    Page.prototype.fillServerSelect = function (mr) {
-        var cur = mr.server.value || mr.want || "", found = false;
-        mr.server.textContent = "";
+    /* with one server the strategy and the routing fields do not apply: greyed out (still saved) */
+    Page.prototype.refreshRouting = function () {
+        if (!this.strategySel || !this.serverRows) { return; }
+        var multi = this.serverRows.length > 1, st = this.strategySel.value;
+        this.strategySel.disabled = !multi;
+        this.strategyHint.textContent = multi ? t("st_hint_" + st) : t("st_single");
         for (var i = 0; i < this.serverRows.length; i++) {
-            var id = this.serverRows[i].id.value.trim(), nm = this.serverRows[i].name.value.trim();
-            if (!id) { continue; }
-            mr.server.appendChild(el("option", { value: id, text: nm ? nm + " (" + id + ")" : id }));
-            if (id === cur) { found = true; }
+            var r = this.serverRows[i];
+            r.posEl.textContent = tf("srv_pos", [i + 1]);
+            r.upBtn.disabled = !multi || i === 0;
+            r.downBtn.disabled = !multi || i === this.serverRows.length - 1;
+            r.maxDocs.disabled = !multi;
+            r.use.disabled = !multi || st !== "fixed";
+            for (var e in r.fmtChecks) {
+                if (r.fmtChecks.hasOwnProperty(e)) { r.fmtChecks[e].disabled = !multi || st !== "format"; }
+            }
         }
-        if (cur && !found) {   // a server that is gone: kept visible so the save reports it
-            mr.server.appendChild(el("option", { value: cur, text: tf("map_missing", [cur]) }));
-        }
-        mr.server.value = cur;
-    };
-
-    Page.prototype.addMapRow = function (ext, server) {
-        var self = this;
-        var mr = { ext: input("text", ext, { maxlength: 10, cls: "jtdoc-ext", placeholder: "docx" }), server: el("select"), want: server };
-        var del = el("button", { type: "button", text: t("remove"), on: { click: function () {
-            self.mapRows.splice(self.mapRows.indexOf(mr), 1);
-            self.mapBody.removeChild(mr.tr);
-        } } });
-        mr.tr = el("tr", {}, [el("td", {}, [mr.ext]), el("td", {}, [mr.server]), el("td", {}, [del])]);
-        this.mapRows.push(mr);
-        this.mapBody.appendChild(mr.tr);
-        this.fillServerSelect(mr);
     };
 
     /* {view: [ext], edit: [ext]} from a test / status answer: formats {ext: {view, edit}} or lists view / edit */
@@ -437,6 +490,12 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         var nView = lists.view.length || countOf(r.viewCount) || countOf(r.view) || 0;
         var nEdit = lists.edit.length || countOf(r.editCount) || countOf(r.edit) || 0;
         box.appendChild(el("div", { text: (isTest ? t("test_ok") : t("state_ok")) + (prod ? t("colon") + prod : "") }));
+        if (/Development Edition/i.test(r.product || "")) { box.appendChild(el("div", { cls: "jtdoc-muted", text: t("code_note") })); }
+        if (r.kindMismatch === true) { box.appendChild(el("div", { cls: "jtdoc-err", text: t("kind_mismatch") })); }
+        if (!isTest && r.up === false) { box.appendChild(el("div", { cls: "jtdoc-err", text: t("state_down") })); }
+        if (!isTest && typeof r.open === "number") {
+            box.appendChild(el("div", { text: tf("state_open", [r.open, typeof r.bound === "number" ? r.bound : r.open]) }));
+        }
         box.appendChild(el("div", { text: tf("formats_count", [nView, nEdit]) }));
         if (lists.view.length) { box.appendChild(el("div", { cls: "jtdoc-exts", text: t("can_view") + t("colon") + lists.view.join(" ") })); }
         if (lists.edit.length) { box.appendChild(el("div", { cls: "jtdoc-exts", text: t("can_edit") + t("colon") + lists.edit.join(" ") })); }
@@ -449,9 +508,11 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
     };
 
     Page.prototype.serverPayload = function (row) {
-        var o = { id: row.id.value.trim(), name: row.name.value.trim(), type: row.type.value, url: row.url.value.trim(),
-            allowIps: splitList(row.ips.value) };
-        o["default"] = row.def.checked;
+        var o = { id: row.id.value.trim(), name: row.name.value.trim(), kind: row.kind.value, type: "wopi", url: row.url.value.trim(),
+            allowIps: splitList(row.ips.value), enabled: row.enabled.checked, use: row.use.checked };
+        var md = String(row.maxDocs.value).trim();
+        o.maxDocs = /^\d{1,5}$/.test(md) ? parseInt(md, 10) : md === "" ? 0 : -1;
+        o.formats = this.formatsOf(row);
         return o;
     };
 
@@ -464,6 +525,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         call({ action: "test", server: s }, function (st, r) {
             if (st !== 200) { row.result.className = "jtdoc-test jtdoc-err"; row.result.textContent = errText(st, r); return; }
             self.showDisc(row.result, r, true);
+            if (r.ok !== false) { self.fillFormats(row, formatLists(r).view); }
         });
     };
 
@@ -471,7 +533,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
 
     /* settings from the form, or {error: text, el: field} for the first problem found */
     Page.prototype.collect = function () {
-        var out = { servers: [], formatMap: {}, allowedFormats: [] }, ids = {}, defs = 0, i, s, n;
+        var out = { strategy: this.strategySel.value, servers: [], allowedFormats: [] }, ids = {}, i, s, n, usable = false;
         for (i = 0; i < this.serverRows.length; i++) {
             var row = this.serverRows[i];
             s = this.serverPayload(row);
@@ -484,18 +546,13 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             for (n = 0; n < s.allowIps.length; n++) {
                 if (!cidrOk(s.allowIps[n])) { return { error: tf("v_ip", [s.allowIps[n]]), el: row.ips }; }
             }
-            if (s["default"]) { defs++; }
+            if (s.maxDocs < 0 || s.maxDocs > MAX_DOCS) { return { error: tf("v_maxdocs", [0, MAX_DOCS]), el: row.maxDocs }; }
+            if (KINDS.indexOf(s.kind) < 0) { return { error: t("v_kind"), el: row.kind }; }
+            if (s.enabled && s.use) { usable = true; }
             out.servers.push(s);
         }
-        if (out.servers.length && defs !== 1) { return { error: t("v_default"), el: this.addBtn }; }
-        for (i = 0; i < this.mapRows.length; i++) {
-            var mr = this.mapRows[i], ext = mr.ext.value.trim().toLowerCase().replace(/^\./, "");
-            if (!ext && !mr.server.value) { continue; }
-            if (!EXT_RE.test(ext)) { return { error: tf("v_ext", [ext]), el: mr.ext }; }
-            if (out.formatMap.hasOwnProperty(ext)) { return { error: tf("v_ext_dup", [ext]), el: mr.ext }; }
-            if (!ids[mr.server.value]) { return { error: tf("v_map_server", [ext]), el: mr.server }; }
-            out.formatMap[ext] = mr.server.value;
-        }
+        if (STRATEGIES.indexOf(out.strategy) < 0) { out.strategy = "priority"; }
+        if (out.strategy === "fixed" && out.servers.length > 1 && !usable) { return { error: t("v_fixed_none"), el: this.strategySel }; }
         var allowed = splitList(this.f.allowed.value.toLowerCase());
         for (i = 0; i < allowed.length; i++) {
             var a = allowed[i].replace(/^\./, "");
@@ -735,7 +792,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
 
     // offline tests (tests/admin_*.js) set this flag before loading the script to reach the page and the checks
     if (window.__jtZbrDocAdminTest) {
-        window.__jtZbrDocAdminTest = { Page: Page, urlOk: urlOk, cidrOk: cidrOk, formatLists: formatLists };
+        window.__jtZbrDocAdminTest = { Page: Page, urlOk: urlOk, cidrOk: cidrOk, formatLists: formatLists, STRATEGIES: STRATEGIES };
     }
 })();
 }

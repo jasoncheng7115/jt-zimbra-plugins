@@ -164,7 +164,7 @@ public class UserHandler extends ExtensionHttpHandler {
             formats.put(e.getKey(), new JSONObject().put("view", e.getValue()[0]).put("edit", e.getValue()[1]));
         }
         Http.sendJson(resp, 200, new JSONObject().put("version", JtZbrDocExtension.version())
-            .put("enabled", cfg.defaultServer() != null).put("viewOnly", cfg.viewOnly()).put("openIn", cfg.openIn())
+            .put("enabled", cfg.anyEnabled()).put("viewOnly", cfg.viewOnly()).put("openIn", cfg.openIn())
             .put("zimbraDocs", cfg.zimbraDocs()).put("maxSize", cfg.maxBytes()).put("formats", formats));
     }
 
@@ -203,46 +203,71 @@ public class UserHandler extends ExtensionHttpHandler {
         }
         Settings cfg = Settings.get();
         long now = System.currentTimeMillis();
+        boolean edit = mode.equals("edit");
         Account owner = Store.owner(ref);
-        Store.Meta m = Store.local(owner) ? Store.meta(acct, owner, ref, cfg.maxBytes())
-            : Forward.meta(owner, acct.getId(), ref.fileId(), cfg.maxBytes());
+        Store.Meta m;
+        Settings.Server s;
+        if (Store.local(owner)) {
+            m = Store.meta(acct, owner, ref, cfg.maxBytes());
+            checkOpen(cfg, acct, m, edit);
+            s = Routing.route(cfg, ref.fileId(), m.ext, edit, acct.getId(), acct.getName(), m.name);
+        } else {
+            // the owner's mailbox server routes (it keeps the file's binding and sees the doc server's requests)
+            Forward.Routed r = Forward.meta(owner, acct.getId(), ref.fileId(), cfg.maxBytes(), edit);
+            m = r.meta;
+            checkOpen(cfg, acct, m, edit);
+            if (r.error != null) {
+                throw Routing.reject(r.error);
+            }
+            if (r.routed) {
+                s = cfg.server(r.server);
+                if (s == null || !s.enabled) {
+                    // chosen with settings this server has not loaded yet (cached up to a minute): try again shortly
+                    Events.log("deny", "reason", "settings_differ", "user", acct.getName(), "file", m.name);
+                    throw new Http.Reject(503, "busy");
+                }
+            } else {   // an older home server that does not route: choose here, without a binding
+                Routing.warm(cfg);
+                Router.Pick p = Router.choose(cfg, m.ext, edit, null, Routing.LIVE);
+                if (p.server == null) {
+                    Events.log("deny", "reason", p.error, "op", edit ? "open_edit" : "open_view", "user", acct.getName(),
+                        "file", m.name);
+                    throw Routing.reject(p.error);
+                }
+                s = p.server;
+            }
+        }
+        Connector conn = Connectors.get(s.type);
+        Connector.Formats f = conn == null ? null : Routing.formats(s);
+        if (!Router.supports(f, m.ext, edit)) {
+            throw new Http.Reject(503, "busy");   // changed since the routing decision
+        }
         String ext = m.ext;
-        if (!cfg.formatAllowed(ext)) {
-            throw new Http.Reject(415, "format");
-        }
-        Settings.Server s = cfg.serverFor(ext);
-        Connector conn = s == null ? null : Connectors.get(s.type);
-        if (conn == null) {
-            throw new Http.Reject(503, "no_server");
-        }
-        Connector.Formats f = conn.formats(s);
-        if (!f.ok()) {
-            throw new Http.Reject(503, "no_server");
-        }
-        if (!f.canView(ext)) {
-            throw new Http.Reject(415, "format");
-        }
-        if (m.size < 0 || m.size > cfg.maxBytes()) {
-            throw new Http.Reject(413, "size");
-        }
-        if (mode.equals("edit")) {
-            if (cfg.viewOnly()) {
-                throw new Http.Reject(403, "view_only");
-            }
-            if (!f.canEdit(ext)) {
-                throw new Http.Reject(415, "format");
-            }
-            if (!m.canWrite) {
-                Events.log("deny", "reason", "perm", "op", "open_edit", "user", acct.getName(), "file", m.name);
-                throw new Http.Reject(403, "perm");
-            }
-        }
         Anomalies.record("open_burst", Anomalies.WARN, acct.getName(), Anomalies.ip(req), "many documents opened", 100);
         String ticket = Tickets.create(acct.getId(), ref.fileId(), mode, s.id, m.name, ext, now);
         if (ticket == null) {
             throw new Http.Reject(429, "rate");
         }
         Http.sendJson(resp, 200, new JSONObject().put("ticket", ticket).put("name", m.name).put("mode", mode));
+    }
+
+    /** Checks of an open that do not depend on the doc server (the same on the owner's mailbox server). */
+    static void checkOpen(Settings cfg, Account acct, Store.Meta m, boolean edit) throws Http.Reject {
+        if (!cfg.formatAllowed(m.ext)) {
+            throw new Http.Reject(415, "format");
+        }
+        if (m.size < 0 || m.size > cfg.maxBytes()) {
+            throw new Http.Reject(413, "size");
+        }
+        if (edit) {
+            if (cfg.viewOnly()) {
+                throw new Http.Reject(403, "view_only");
+            }
+            if (!m.canWrite) {
+                Events.log("deny", "reason", "perm", "op", "open_edit", "user", acct.getName(), "file", m.name);
+                throw new Http.Reject(403, "perm");
+            }
+        }
     }
 
     private void saveAttachment(Account acct, JSONObject body, HttpServletRequest req, HttpServletResponse resp) throws Exception {

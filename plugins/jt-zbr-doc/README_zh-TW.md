@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.1.1
+# jt-zbr-doc v0.8.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -8,7 +8,7 @@
 
 **Zimbra 的線上文件**：在 **Classic 與 Modern 網頁版**中，直接檢視、編輯**公事包**與**郵件附件**裡的 Word、Excel、
 PowerPoint 與 OpenDocument 檔案，由**你自己架設**的文件伺服器開啟。文件伺服器與 Zimbra 之間使用 WOPI 協定。
-第一版支援 **OxOffice Online (OxOOL)**；連接文件伺服器的部分是獨立的一層，之後要加入其他文件伺服器時不必改動其他部分。
+支援的文件伺服器：**OxOffice Online (OxOOL)** 與 **Collabora Online** (包含 CODE)。可以同時設定多台文件伺服器，由切換策略決定每份文件開在哪一台。
 
 ## 功能
 
@@ -27,17 +27,20 @@ PowerPoint 與 OpenDocument 檔案，由**你自己架設**的文件伺服器開
   以及公事包選單與工具列的「線上檢視」、「線上編輯」。文件開在新的瀏覽器分頁。
 - **在 Network Edition 上與 Zimbra Docs 並存**：預設兩者都能用，Modern 網頁版的公事包選單另外提供「用 Zimbra Docs 編輯」。
   設定「公事包讓給 Zimbra Docs」 (`zimbraDocs=yield`) 時，外掛不在 Modern 公事包加任何項目。
+- **多台文件伺服器** (最多 10 台，OxOOL 與 Collabora Online 可以混用)，每台可以啟用或停用，並提供**切換策略**：依排序優先，
+  連不上或忙碌時改用下一台 (預設)；依負載平均分配；依檔案類型；只用勾選的伺服器。已經開啟中的文件一律回到原本那台，
+  一起編輯的人才會在同一台。見[多台文件伺服器](#多台文件伺服器)。
 - **多台信箱伺服器**：文件伺服器的請求可能送到任何一台信箱伺服器，會加上簽章後轉送到信箱所在的那一台 (見[限制](#限制))。
 - **可用的檔案類型由文件伺服器回報** (WOPI discovery)，再限制在管理員允許的文書格式：預設為 doc、docx、docm、dot、dotx、
   odt、ott、rtf、xls、xlsx、xlsm、xlt、xltx、ods、ots、csv、ppt、pptx、pptm、pot、potx、odp、otp、odg。
-- **管理主控台設定頁** (首頁 > 設定 > jt-zbr-doc，只有全域管理員能用)：文件伺服器與「測試連線」 (產品名稱、版本、
-  檔案類型、proof key)、檔案類型對應伺服器、允許的檔案類型、只允許檢視、大小上限、存取權杖時效、預設開啟位置、
-  Zimbra Docs、產生新金鑰；「最近的工作階段」與「異常使用」。命令列工具 `jt-zbr-doc-config` 也能設定相同的項目。
+- **管理主控台設定頁** (首頁 > 設定 > jt-zbr-doc，只有全域管理員能用)：文件伺服器 (種類、排序、啟用、同時開啟文件上限、
+  檔案類型) 與「測試連線」 (產品名稱、版本、檔案類型、proof key；伺服器回報的產品與選擇的種類不同時會提醒)、切換策略、
+  允許的檔案類型、只允許檢視、大小上限、存取權杖時效、預設開啟位置、Zimbra Docs、產生新金鑰；「最近的工作階段」與「異常使用」。命令列工具 `jt-zbr-doc-config` 也能設定相同的項目。
 - **介面三種語言**：English、繁體中文、日本語。編輯器使用使用者在 Zimbra 偏好設定裡設定的語言 (沒有設定時為英文)。
 
 ## 畫面
 
-測試環境 (Zimbra Open Source Edition 加上 OxOOL)，只用虛構的文件與人名。
+測試環境 (Zimbra Open Source Edition 加上 OxOOL 與 Collabora Online)，只用虛構的文件與人名。
 
 ### Classic 網頁版
 
@@ -65,18 +68,34 @@ PowerPoint 與 OpenDocument 檔案，由**你自己架設**的文件伺服器開
 
 ![在 Zimbra 分頁編輯文件；每次存檔都是公事包的新版本](docs/screenshots/edit-tab-zh_TW.png)
 
+### 搭配 Collabora Online
+
+已用 Collabora Online Development Edition (CODE) 26.04 測試。
+
+**在 Zimbra 分頁以 Collabora Online 編輯公事包文件**
+
+![在 Zimbra 分頁以 Collabora Online 編輯公事包文件](docs/screenshots/cool-edit-zh_TW.png)
+
+**公事包閱讀窗格以 Collabora Online 顯示文件 (唯讀)**
+
+![公事包閱讀窗格以 Collabora Online 顯示文件](docs/screenshots/cool-preview-zh_TW.png)
+
+**以 Collabora Online 開啟郵件附件**
+
+![以 Collabora Online 開啟郵件附件](docs/screenshots/cool-attachment-zh_TW.png)
+
 ### 管理主控台
 
-**設定：文件伺服器與狀態、檔案類型與限制**
+**設定：依優先順序排列的兩台文件伺服器 (Collabora Online 與 OxOOL)、切換策略、每台的種類、上限與狀態**
 
-![設定：文件伺服器與狀態、檔案類型與限制](docs/screenshots/admin-settings-zh_TW.png)
+![設定：兩台文件伺服器、切換策略、每台的種類、上限與狀態](docs/screenshots/admin-settings-zh_TW.png)
 
 Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Edition，而這些畫面的測試環境是 Open Source Edition。
 
 ## 運作方式
 
 ```
- 瀏覽器 (Classic / Modern)          Zimbra 信箱伺服器                          文件伺服器 (OxOOL)
+ 瀏覽器 (Classic / Modern)          Zimbra 信箱伺服器                  文件伺服器 (OxOOL / Collabora)
  「線上編輯」 ── session + CSRF ──► 擴充程式：檢查格式、大小、權限
  一次性票證   ◄──────────────────   → 票證 (60 秒，只能用一次)
  主機頁       ── 票證 (表單 POST) ─► 存取權杖 (簽章，10 小時)
@@ -95,8 +114,9 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 - **Zimbra 10.1**，Open Source 或 Network Edition。已測試 **OSE 10.1.21** (Classic 網頁版與管理主控台，完整測試) 與
   **NE 10.1.22** (Classic 網頁版，開啟公事包文件)。Modern 網頁版的部分只裝在有 Modern 網頁版的伺服器上 (Network Edition)；
   見[限制](#限制)。
-- **WOPI 文件伺服器**：0.1.1 版支援 **OxOffice Online (OxOOL)**，已用 OxOffice Online Community 5.0.1 測試。
-  文件伺服器的 discovery 必須提供 proof key (OxOOL 預設會提供)。
+- **WOPI 文件伺服器**：**OxOffice Online (OxOOL)**，已用 OxOffice Online Community 5.0.1 測試；或 **Collabora Online**，
+  已用 Collabora Online Development Edition (CODE) 26.04 測試。文件伺服器的 discovery 必須提供 proof key (兩者預設都會提供)。
+  CODE 適合測試與小型環境，使用人數較多時會出現提示；正式環境建議用 Collabora Online 訂閱版或 OxOOL。
 - **網路**：
 
   | 來源 | 目的 | 連接埠 | 用途 |
@@ -112,7 +132,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.1.1/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.8.0/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁、命令列工具與 zimlet (Modern 只裝在
@@ -124,8 +144,9 @@ Network Edition)，重啟 mailboxd 前會先詢問 (網頁郵件、IMAP 與 Acti
 
 接著：
 1. 在文件伺服器端完成 Zimbra 需要的設定 (下一節)。
-2. **管理主控台 → 首頁 → 設定 → jt-zbr-doc**：新增文件伺服器 (ID、名稱、網址例如 `https://office.example.com`、
-   文件伺服器的允許來源 IP 例如 `192.0.2.10/32`)，設為預設伺服器，按「測試連線」，再按「儲存」。
+2. **管理主控台 → 首頁 → 設定 → jt-zbr-doc**：新增文件伺服器 (ID、名稱、種類 OxOOL 或 Collabora Online、網址例如
+   `https://office.example.com`、文件伺服器的允許來源 IP 例如 `192.0.2.10/32`)，按「測試連線」，再按「儲存」。
+   有多台時，依想要的順序排列，並選擇切換策略。
 3. 確認「Zimbra 對外網址」：必須完全等於文件伺服器連到 Zimbra 時用的網址，例如 `https://mail.example.com`
    (空白表示由 Zimbra 伺服器設定推算)。
 4. 使用者按 **F5 / Ctrl+R / Cmd+R** 重新整理網頁版。
@@ -136,8 +157,8 @@ Network Edition)，重啟 mailboxd 前會先詢問 (網頁郵件、IMAP 與 Acti
 
 | 設定 | 預設 | 說明 |
 |---|---|---|
-| 文件伺服器 | — | 最多 10 台；ID (儲存後不能修改)、名稱、類型 (WOPI，OxOOL)、網址 (只接受 `https://`)、**允許的來源 IP 位址** (必填：空白會拒絕所有請求)、預設伺服器 |
-| 檔案類型對應伺服器 | 空白 | 列在表上的檔案類型開在指定的伺服器，其他類型開在預設伺服器；同一個檔案固定交給同一台，一起編輯的人才會在同一台 |
+| 文件伺服器 | — | 最多 10 台，依優先順序排列；每台：啟用、ID (儲存後不能修改)、名稱、種類 (OxOOL 或 Collabora Online，都是 WOPI)、網址 (只接受 `https://`)、**允許的來源 IP 位址** (必填：空白會拒絕所有請求)、同時開啟文件上限 (0 表示不限制)、「使用」與檔案類型 (給需要它們的策略) |
+| 切換策略 | 依排序優先 | 有兩台以上時：依排序優先、依負載平均分配、依檔案類型、只用勾選的伺服器 (下一節)；只有一台時反灰 |
 | 允許的檔案類型 | 內建的文書格式 | 見上方清單；在這裡填寫的清單會取代內建清單。只提供文件伺服器也支援的類型 |
 | 只允許檢視 | 關閉 | 使用者只能檢視；在伺服器端強制，不只是隱藏按鈕 |
 | 檔案大小上限 | 100 MB | 1 到 1024 MB |
@@ -154,9 +175,32 @@ Network Edition)，重啟 mailboxd 前會先詢問 (網頁郵件、IMAP 與 Acti
 設定最多快取一分鐘，所以變更會在一分鐘內套用到每一台信箱伺服器，不需要重新啟動。設定另有一份副本存在
 `/opt/zimbra/conf/jt-zbr-doc/settings.json` (只有 zimbra 能讀)，重新安裝後會自動還原。
 
+### 多台文件伺服器
+
+| 策略 | 新文件開在哪一台 |
+|---|---|
+| 依排序優先 (預設) | 清單中第一台啟用的伺服器；連不上或忙碌時改用下一台 |
+| 依負載平均分配 | 負載最低的啟用伺服器 (開啟中的文件數除以上限；相同時用清單中較前面的那台) |
+| 依檔案類型 | 只用勾選的檔案類型包含這份文件類型的伺服器，依清單排序，連不上或忙碌時改用下一台 (例如 odt 給 OxOOL、docx 給 Collabora Online) |
+| 只用勾選的伺服器 | 只用勾選「使用」的啟用伺服器，依清單排序，連不上或忙碌時改用下一台勾選的；沒有勾選的伺服器一律不用 (例如維護期間) |
+
+- **已經開啟中的文件一律回到原本那台**，不管策略或負載，一起編輯的人才會在同一台。那台連不上時，要等它恢復才能開啟
+  (不會在第二台編輯同一份文件)。
+- **忙碌**：開啟中的文件數達到上限時視為忙碌。開啟中的文件數由 jt-zbr-doc 在每台信箱伺服器上各自計算：有人在編輯 (持有鎖)
+  的文件，或文件伺服器最近 5 分鐘內用過的文件才計算。每個帳號最多只算一台伺服器上限的四分之一，少數帳號無法讓伺服器
+  對所有人都顯示忙碌；這是估計值，只閱讀的文件載入 5 分鐘後就不再計算。
+- **連不上**：用伺服器的 discovery 檢查 (逾時 3 秒，每 45 秒重新檢查，連不上的伺服器也一樣)。沒有任何伺服器能開啟文件時，
+  使用者會看到「文件伺服器目前忙碌或無法連線，請過幾分鐘再試」。
+- **停用伺服器**會讓開在那台的編輯階段立刻停止 (還沒存的內容會遺失)；要先把新文件導到別台，請用「只用勾選的伺服器」。
+- **只有一台**時，切換策略、排序、「使用」、檔案類型與上限都不適用。
+- 每台信箱伺服器必須執行相同版本的 jt-zbr-doc。讀不到設定的信箱伺服器 (例如由較新的版本寫入)，最多 10 分鐘內沿用上一份
+  正確的設定，之後在能重新讀取前不開任何文件；設定頁會顯示警告。這段期間，新設定中還讀得出來的部分只會立刻縮小舊設定的範圍：
+  停用或移除的伺服器、「產生新金鑰」、只允許檢視、減少的檔案類型或來源 IP。
+
 ### 文件伺服器端的設定
 
-OxOOL 的設定在 `oxoolwsd.xml` (通常是 `/etc/oxool/oxoolwsd.xml`；修改後重新啟動 OxOOL)：
+OxOOL 的設定在 `oxoolwsd.xml` (通常是 `/etc/oxool/oxoolwsd.xml`)，Collabora Online 的設定在 `coolwsd.xml`
+(通常是 `/etc/coolwsd/coolwsd.xml`)；設定的鍵相同。修改後重新啟動文件伺服器。
 
 1. **WOPI 主機允許清單只留 Zimbra。** 把 `storage.wopi.alias_groups` 設成 `mode="groups"`，每個 Zimbra 對外網址一個
    group (scheme、主機與連接埠要與「Zimbra 對外網址」設定完全相同)，並刪除下方預設的私有網段 `host` 項目：
@@ -167,15 +211,17 @@ OxOOL 的設定在 `oxoolwsd.xml` (通常是 `/etc/oxool/oxoolwsd.xml`；修改�
      </group>
    </alias_groups>
    ```
-   預設的 `mode="first"` 只接受 OxOOL 重新啟動後第一台連上的 WOPI 主機。
+   預設的 `mode="first"` 只接受文件伺服器重新啟動後第一台連上的 WOPI 主機。另外清空 `net.lok_allow`，並讓
+   `net.post_allow` 只留本機位址：列在這些清單的主機，文件內容 (連結的圖片、`=WEBSERVICE()`) 都可以去讀取。
 2. **連到 Zimbra 的 TLS**：Zimbra 的憑證不是公開憑證機構簽發時，把系統的 CA 加上你的 CA 放進同一個 PEM 檔，並把
    `storage.ssl.ca_file_path` 指向它。
-3. **Proof key**：OxOOL 會對 WOPI 請求簽章，並在 discovery 公布金鑰。「測試連線」會顯示「簽章金鑰 (proof key)：已取得」；沒有 proof key
-   時，這台伺服器的所有請求都會被拒絕。
-4. **內嵌**：OxOOL 允許自己的頁面與 WOPI 主機內嵌編輯器。不要加入其他網站 (`net.content_security_policy` 的
+3. **Proof key**：文件伺服器會對 WOPI 請求簽章，並在 discovery 公布金鑰。「測試連線」會顯示「簽章金鑰 (proof key)：已取得」；
+   沒有 proof key 時，這台伺服器的所有請求都會被拒絕。
+4. **內嵌**：文件伺服器允許自己的頁面與 WOPI 主機內嵌編輯器。不要加入其他網站 (`net.content_security_policy` 的
    `frame-ancestors`；舊版為 `net.frame_ancestors`)。
+5. **Collabora Online**：CODE 在瀏覽器第一次開啟文件時會顯示「新功能」歡迎視窗；不需要時把 `welcome.enable` 設為 `false`。
 
-OxOOL 的浮水印模組需要檔案資訊裡的 `UserExtraInfo`；外掛一律會提供。
+OxOOL 的浮水印模組需要檔案資訊裡的 `UserExtraInfo`；外掛一律會提供 (Collabora Online 會忽略)。
 
 ### 命令列設定
 
@@ -185,20 +231,26 @@ OxOOL 的浮水印模組需要檔案資訊裡的 `UserExtraInfo`；外掛一律�
 ```
 jt-zbr-doc-config show                                             # 以 JSON 顯示全部設定
 jt-zbr-doc-config set servers.office.url=https://office.example.com servers.office.name=OxOOL \
-    servers.office.allowIps=192.0.2.10/32 servers.office.default=true
+    servers.office.kind=oxool servers.office.allowIps=192.0.2.10/32
+jt-zbr-doc-config set servers.cool.url=https://cool.example.com servers.cool.name="Collabora Online" \
+    servers.cool.kind=collabora servers.cool.allowIps=192.0.2.11/32 servers.cool.maxDocs=40
+jt-zbr-doc-config set servers.cool.default=true                    # 把一台伺服器移到清單第一位
+jt-zbr-doc-config set strategy=format servers.office.formats=odt,ods,odp servers.cool.formats=docx,xlsx,pptx
+jt-zbr-doc-config set servers.office.enabled=false                 # 停用一台伺服器
 jt-zbr-doc-config set zimbraUrl=https://mail.example.com
-jt-zbr-doc-config set formatMap.odt=office                         # 值空白表示刪除這一列
 jt-zbr-doc-config set allowedFormats=docx,xlsx,pptx,odt,ods,odp     # 值空白表示使用內建的文書格式
 jt-zbr-doc-config set viewOnly=true maxSizeMB=50 tokenTtlMin=480 openIn=window zimbraDocs=yield
-jt-zbr-doc-config unset servers.office                             # 刪除一台伺服器與它在對照表的列
+jt-zbr-doc-config unset servers.office                             # 刪除一台伺服器
 jt-zbr-doc-config regenerate                                       # 新的存取權杖金鑰
 jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
 ```
 
 | 鍵 | 值 |
 |---|---|
-| `servers.<id>.name` / `.type` / `.url` / `.default` / `.allowIps` | 名稱；`wopi`；`https://` 網址；`true` / `false`；以逗號分隔的 CIDR。新的 id 會新增一台伺服器 |
-| `formatMap.<副檔名>` | 伺服器 id，空白表示刪除 |
+| `servers.<id>.name` / `.kind` / `.url` / `.allowIps` | 名稱；`oxool` 或 `collabora`；`https://` 網址；以逗號分隔的 CIDR。新的 id 會新增一台伺服器 |
+| `servers.<id>.enabled` / `.use` / `.maxDocs` / `.formats` | `true` / `false`；`true` / `false` (只用勾選的伺服器)；0 到 10000 (0 表示不限制)；以逗號分隔的副檔名，空白表示伺服器提供的所有類型 |
+| `servers.<id>.default` | `true` 會把這台移到清單第一位 |
+| `strategy` | `priority`、`balance`、`format` 或 `fixed` |
 | `allowedFormats` | 以逗號分隔的副檔名，空白表示內建清單 |
 | `viewOnly` | `true` / `false` |
 | `maxSizeMB` / `tokenTtlMin` | 1 到 1024 / 5 到 1440 |
@@ -216,19 +268,21 @@ jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
 1. **WOPI 主機允許清單只留 Zimbra 對外網址** (見上方)。這是最重要的一步：留著預設的私有網段項目時，任何人都可以讓
    文件伺服器去讀內部網路任何主機上的文件。
 2. **只透過反向代理開放瀏覽器需要的路徑**：
-   - 對外開放：`/browser/` (編輯器畫面；第一個請求是 POST) 與 `/oxool/` (以 **WebSocket** 進行的編輯連線，以及下載、
-     插入圖片)。
-   - 只限內部網路 (在反向代理封鎖)：`/oxool/convert-to` (轉檔服務)、`/oxool/adminws` 與 `/browser/dist/admin/`
-     (管理介面)、`/hosting/discovery` (由信箱伺服器讀取)。
-   - 在反向代理後面，OxOOL 看到的所有來源都是反向代理的位址，它自己的 `net.post_allow` 清單就保護不了轉檔服務；
+   - 對外開放：`/browser/` (編輯器畫面；第一個請求是 POST)，以及以 **WebSocket** 進行的編輯連線、下載與插入圖片：
+     `/oxool/` (OxOOL) 或 `/cool/` (Collabora Online)。
+   - 只限內部網路 (在反向代理封鎖)：轉檔服務 (`/oxool/convert-to`、`/cool/convert-to`)、管理介面 (`/oxool/adminws`、
+     `/browser/dist/admin/`；Collabora 為 `/cool/adminws`、`/browser/*/admin/`)、`/cool/getMetrics` (Collabora)、
+     `/hosting/discovery` (由信箱伺服器讀取)。
+   - 在反向代理後面，文件伺服器看到的所有來源都是反向代理的位址，它自己的 `net.post_allow` 清單就保護不了轉檔服務；
      請在反向代理封鎖。
-3. **只允許 Zimbra 內嵌編輯器** (OxOOL 預設允許自己的頁面與 WOPI 主機；不要再加其他網站)。
-4. **全程 TLS**：反向代理使用有效憑證的 HTTPS 並開啟 HSTS；OxOOL 自己的連接埠 (9980) 只讓反向代理連線
+3. **只允許 Zimbra 內嵌編輯器** (文件伺服器預設允許自己的頁面與 WOPI 主機；不要再加其他網站)。
+4. **全程 TLS**：反向代理使用有效憑證的 HTTPS 並開啟 HSTS；文件伺服器自己的連接埠 (9980) 只讓反向代理連線
    (TLS 在反向代理結束時設定 `ssl.termination`)。
-5. **限制**：反向代理對每個來源位址限制連線數與請求頻率；設定 OxOOL 的檔案大小上限與文件數上限。
+5. **限制**：反向代理對每個來源位址限制連線數與請求頻率；設定文件伺服器的檔案大小上限 (`storage.wopi.max_file_size`)
+   與文件數上限。
 6. **網站應用程式防火牆 (WAF)**：WebSocket 路徑必須能通過 (連線升級、長時間連線、不套用請求內容規則)；其他路徑維持原本的規則。
    Zimbra 本身也在 WAF 後面時，文件伺服器的 WOPI 請求也必須能通過：POST 內容最大到檔案大小上限，以及 `X-WOPI-*` 標頭。
-7. **管理介面**：使用強密碼、只限內部網路；持續更新 OxOOL。
+7. **管理介面**：使用強密碼、只限內部網路；持續更新文件伺服器。
 
 在 Zimbra 端，只接受文件伺服器允許來源 IP 送來的 WOPI 請求，而且每個請求都以 proof key 驗證。
 
@@ -282,7 +336,8 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 
 ### 已知問題：編輯模式的檔名不易閱讀
 
-編輯模式下，OxOOL 在藍色標題列上以深色文字顯示檔名。這是 OxOOL 的樣式，外掛無法修改。
+編輯模式下，OxOOL 在藍色標題列上以深色文字顯示檔名。這是 OxOOL 的樣式，外掛無法修改 (OxOOL 的管理員可以在它的
+`branding.css` 加一條規則修正)。Collabora Online 沒有這個問題。
 
 ## 資安與隱私
 
@@ -354,11 +409,15 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 
 ### 每一版的驗證與測試
 
-- **單元測試**：存取權杖、proof key、位址清單、檔名與檔案編號、設定、discovery、轉送請求的簽章與各項上限。
-- **在測試主機搭配 OxOOL 的整合測試** (113 項)：使用者與管理介面、主機頁的回應標頭、帶著偽造、過期或屬於其他檔案的權杖、
-  來自允許清單以外位址、沒有 proof key 或 proof key 偽造、過期的 WOPI 請求、沒有有效簽章的轉送；編輯與存檔、衝突、
-  唯讀分享與收回分享、附件、只允許檢視、產生新金鑰，以及各項記錄。
-- **Classic 網頁版與管理主控台**在實際瀏覽器中的畫面測試 (42 項)。
+- **單元測試** (406 項)：存取權杖、proof key、位址清單、檔名與檔案編號、設定、discovery、轉送請求的簽章、各項上限，以及
+  多台文件伺服器的選擇。
+- **在測試主機分別搭配 OxOOL 與 Collabora Online 的整合測試** (各 170 項)：使用者與管理介面、主機頁的回應標頭、帶著偽造、
+  過期或屬於其他檔案的權杖、來自允許清單以外位址、沒有 proof key 或 proof key 偽造、過期的 WOPI 請求、沒有有效簽章的轉送；
+  編輯與存檔、衝突、唯讀分享與收回分享、附件、只允許檢視、產生新金鑰、讀不到設定，以及各項記錄。
+- **同時使用兩台文件伺服器** (OxOOL 與 Collabora Online，25 項)：連不上時改用下一台與恢復、依負載平均分配、依檔案類型、
+  只用勾選的伺服器、共用文件留在原本那台，以及只能檢視某種格式的伺服器。
+- **信箱伺服器之間的請求** (12 項)：讀取內容之前的簽章、長度、內容雜湊、重送與大小檢查，以及在擁有者信箱伺服器上選擇文件伺服器。
+- **Classic 網頁版與管理主控台**在實際瀏覽器中的畫面測試 (54 項)。
 - **原始碼掃描**：Semgrep (Java、JavaScript、機密資訊、資安稽核規則集)、SpotBugs 加 FindSecBugs、ShellCheck、所有正規表示式
   的特製長字串測試，以及 Zimbra 伺服器端編譯 zimlet 所需的 ES3 語法檢查；GitHub 上每次變更由 CodeQL 掃描。新發現的問題會讓
   發版檢查失敗。
@@ -368,13 +427,15 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 
 ## 限制
 
-- 0.1.1 版只支援 OxOffice Online (OxOOL)。Collabora Online、ONLYOFFICE Docs 與 Euro-Office 規劃在之後的版本。
+- 支援的文件伺服器：OxOffice Online (OxOOL) 與 Collabora Online。Nextcloud Office、ONLYOFFICE Docs 與 Euro-Office
+  規劃在之後的版本。
 - 不能新增空白文件，編輯器也不能「另存新檔」或重新命名。
 - 郵件附件只能檢視；要編輯請先存到公事包。
 - Modern 網頁版的部分是這一版新加入的：已通過離線測試，也在執行中的 Network Edition 10.1.22 伺服器上檢查過 (公事包的按鈕、
   在新分頁開啟文件)，但還沒有試過 Modern 的每一個畫面。只要裝 Classic 網頁版的部分，請加上 `--no-modern`。Modern 網頁版一律在新的瀏覽器分頁開啟文件。
 - 多台信箱伺服器：轉送功能已內建，轉送的檢查也已測試，但還沒有在多台信箱伺服器的環境實際測試。
-- 預設的文件伺服器連不上時，文件無法開啟；不會自動改用其他伺服器 (避免同一份文件分散在兩台伺服器)。
+- 有多台文件伺服器時，開啟中的文件數由每台信箱伺服器各自計算 (有多台信箱伺服器時，上限請保留餘裕)，只閱讀的文件
+  載入 5 分鐘後就不再計算。已經開在某台的文件，那台停機時要等它恢復才能開啟。
 - 最近的工作階段與異常使用依信箱伺服器分別顯示 (管理主控台目前連線的那一台)。
 
 ## 從原始碼建置

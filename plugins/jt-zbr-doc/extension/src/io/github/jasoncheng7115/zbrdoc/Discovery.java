@@ -130,6 +130,37 @@ final class Discovery {
         }
     }
 
+    static final long REFRESH_SKIP_MS = 5_000L;
+
+    /**
+     * Fetch again now (a health probe found the server reachable again); stored when it worked. Under the same
+     * per-server lock as {@link #get}, and skipped when a good copy was fetched in the last few seconds: an open that is
+     * fetching the same discovery at this moment is not duplicated.
+     */
+    static void refresh(Settings.Server s) {
+        String k = s.id + "|" + s.url;
+        synchronized (k.intern()) {
+            Info i = CACHE.get(k);
+            if (i != null && i.ok() && System.currentTimeMillis() - i.fetched < REFRESH_SKIP_MS) {
+                return;
+            }
+            Info f = fetch(s.url);
+            if (f.ok()) {
+                CACHE.put(k, f);
+            }
+        }
+    }
+
+    /** For tests: put a discovery result into the cache. */
+    static void put(Settings.Server s, Info i) {
+        CACHE.put(s.id + "|" + s.url, i);
+    }
+
+    /** The cached discovery of a server, whatever its age, without fetching; null when there is none. */
+    static Info peek(Settings.Server s) {
+        return CACHE.get(s.id + "|" + s.url);
+    }
+
     /** After a proof failure: fetch again (keys may have been rotated), at most once a minute. */
     static Info refreshForProof(Settings.Server s) {
         String k = s.id + "|" + s.url;
@@ -356,6 +387,11 @@ final class Discovery {
 
     /** GET with no redirects, timeouts and a size limit. IOException message = short error code. */
     static byte[] httpGet(String url, int max) throws IOException {
+        return httpGet(url, max, TIMEOUT_MS);
+    }
+
+    /** GET with the given connect and read timeout (the health probe uses a short one). */
+    static byte[] httpGet(String url, int max, int timeoutMs) throws IOException {
         URI u;
         try {
             u = URI.create(url);
@@ -390,8 +426,8 @@ final class Discovery {
             ((javax.net.ssl.HttpsURLConnection) c).setHostnameVerifier((h, sess) -> false);
         }
         c.setInstanceFollowRedirects(false);
-        c.setConnectTimeout(TIMEOUT_MS);
-        c.setReadTimeout(TIMEOUT_MS);
+        c.setConnectTimeout(timeoutMs);
+        c.setReadTimeout(timeoutMs);
         c.setUseCaches(false);
         c.setRequestProperty("User-Agent", "jt-zbr-doc");
         try {
@@ -419,7 +455,7 @@ final class Discovery {
                 java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
                 byte[] buf = new byte[16384];
                 int n;
-                long deadline = System.currentTimeMillis() + 3L * TIMEOUT_MS;
+                long deadline = System.currentTimeMillis() + 3L * timeoutMs;
                 while ((n = in.read(buf)) != -1) {
                     if (bos.size() + n > max) {
                         throw new IOException("too_large");

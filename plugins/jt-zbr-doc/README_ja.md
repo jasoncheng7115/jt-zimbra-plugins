@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.1.1
+# jt-zbr-doc v0.8.0
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -8,8 +8,8 @@
 
 **Zimbra のオンライン文書**。**Classic と Modern の Web クライアント**で、**ブリーフケース**と**メールの添付ファイル**の
 Word、Excel、PowerPoint、OpenDocument ファイルを、**ご自身で用意した**文書サーバーで表示・編集します。文書サーバーと
-Zimbra の間は WOPI プロトコルでやり取りします。最初のバージョンは **OxOffice Online（OxOOL）** に対応しています。
-文書サーバーとの接続部分は独立した層になっているため、ほかの文書サーバーを後から追加しても残りの部分は変わりません。
+Zimbra の間は WOPI プロトコルでやり取りします。対応する文書サーバー：**OxOffice Online（OxOOL）** と
+**Collabora Online**（CODE を含む）。複数の文書サーバーを設定でき、切り替え方式で文書ごとに開くサーバーを決めます。
 
 ## 機能
 
@@ -32,19 +32,24 @@ Zimbra の間は WOPI プロトコルでやり取りします。最初のバー�
 - **Network Edition での Zimbra Docs との共存**：既定では両方を使えます。Modern Web クライアントのブリーフケースのメニューには
   「Zimbra Docs で編集」も表示されます。「ブリーフケースは Zimbra Docs に任せる」（`zimbraDocs=yield`）を選ぶと、
   プラグインは Modern のブリーフケースに何も追加しません。
+- **複数の文書サーバー**（最大 10 台。OxOOL と Collabora Online を混在可）。サーバーごとに有効・無効を設定でき、
+  **切り替え方式**を選べます：優先順位（接続できないか混雑している場合は次のサーバー。既定）、負荷を分散、ファイルの種類ごと、
+  チェックしたサーバーのみ。すでに開いている文書は必ず同じサーバーに戻るため、共同編集する人は同じサーバーに集まります。
+  [複数の文書サーバー](#複数の文書サーバー)を参照。
 - **複数のメールボックスサーバー**：文書サーバーからのリクエストはどのメールボックスサーバーに届いても、署名を付けて
   メールボックスのあるサーバーへ転送されます（[制限事項](#制限事項)を参照）。
 - **ファイルの種類は文書サーバーが報告**（WOPI discovery）し、管理者が許可したオフィス形式に絞り込みます。既定では doc、docx、
   docm、dot、dotx、odt、ott、rtf、xls、xlsx、xlsm、xlt、xltx、ods、ots、csv、ppt、pptx、pptm、pot、potx、odp、otp、odg。
-- **管理コンソールの設定ページ**（ホーム > 設定 > jt-zbr-doc、グローバル管理者のみ）：文書サーバーと「接続テスト」
-  （製品名、バージョン、ファイルの種類、proof key）、ファイルの種類とサーバーの対応、許可するファイルの種類、表示のみ、
+- **管理コンソールの設定ページ**（ホーム > 設定 > jt-zbr-doc、グローバル管理者のみ）：文書サーバー（種類、順位、有効、
+  同時に開く文書の上限、ファイルの種類）と「接続テスト」（製品名、バージョン、ファイルの種類、proof key。サーバーが報告する
+  製品が選択した種類と異なる場合は警告）、切り替え方式、許可するファイルの種類、表示のみ、
   サイズの上限、アクセストークンの有効期間、既定の開き方、Zimbra Docs、新しいキーの生成。「最近のセッション」と
   「異常な利用」。同じ設定はコマンドライン（`jt-zbr-doc-config`）でも変更できます。
 - **3 つの言語**：English、繁體中文、日本語。エディターはユーザーが Zimbra の設定で選んだ言語で開きます（設定がない場合は英語）。
 
 ## スクリーンショット
 
-テスト環境（Zimbra Open Source Edition と OxOOL）。架空の文書と名前のみを使っています。
+テスト環境（Zimbra Open Source Edition と OxOOL、Collabora Online）。架空の文書と名前のみを使っています。
 
 ### Classic Web クライアント
 
@@ -72,11 +77,27 @@ Zimbra の間は WOPI プロトコルでやり取りします。最初のバー�
 
 ![Zimbra のタブで文書を編集。保存するたびにブリーフケースの新しいバージョンになります](docs/screenshots/edit-tab-ja.png)
 
+### Collabora Online との組み合わせ
+
+Collabora Online Development Edition（CODE）26.04 でテストしています。
+
+**Zimbra のタブで、ブリーフケースの文書を Collabora Online で編集**
+
+![Zimbra のタブで、ブリーフケースの文書を Collabora Online で編集](docs/screenshots/cool-edit-ja.png)
+
+**ブリーフケースの閲覧ウィンドウで、文書を Collabora Online で表示（読み取り専用）**
+
+![ブリーフケースの閲覧ウィンドウで、文書を Collabora Online で表示](docs/screenshots/cool-preview-ja.png)
+
+**メールの添付ファイルを Collabora Online で表示**
+
+![メールの添付ファイルを Collabora Online で表示](docs/screenshots/cool-attachment-ja.png)
+
 ### 管理コンソール
 
-**設定：文書サーバーと状態、ファイルの種類と制限**
+**設定：優先順に並べた 2 台の文書サーバー（Collabora Online と OxOOL）、切り替え方式、サーバーごとの種類、上限、状態**
 
-![設定：文書サーバーと状態、ファイルの種類と制限](docs/screenshots/admin-settings-ja.png)
+![設定：2 台の文書サーバー、切り替え方式、サーバーごとの種類、上限、状態](docs/screenshots/admin-settings-ja.png)
 
 Modern Web クライアントのスクリーンショットは後日追加します。Modern Web クライアントは Zimbra Network Edition の機能で、
 これらのスクリーンショットのテスト環境は Open Source Edition です。
@@ -84,7 +105,7 @@ Modern Web クライアントのスクリーンショットは後日追加しま
 ## 仕組み
 
 ```
- ブラウザー（Classic / Modern）      Zimbra メールボックスサーバー                文書サーバー（OxOOL）
+ ブラウザー（Classic / Modern）      Zimbra メールボックスサーバー        文書サーバー（OxOOL / Collabora）
  「オンラインで編集」 ─ session + CSRF ─► 拡張機能：形式、サイズ、権限を確認
  ワンタイムチケット ◄──────────────────   → チケット（60 秒、1 回のみ）
  ホストページ ── チケット（フォーム POST）─► アクセストークン（署名付き、10 時間）
@@ -105,8 +126,10 @@ Modern Web クライアントのスクリーンショットは後日追加しま
 - **Zimbra 10.1**、Open Source Edition または Network Edition。**OSE 10.1.21**（Classic Web クライアントと管理コンソール、
   全テスト）と **NE 10.1.22**（Classic Web クライアントでブリーフケースの文書を開く）で確認済み。Modern Web クライアントの部分は
   Modern Web クライアントがあるサーバー（Network Edition）にだけインストールされます。[制限事項](#制限事項)を参照。
-- **WOPI 文書サーバー**：0.1.1 は **OxOffice Online（OxOOL）** に対応し、OxOffice Online Community 5.0.1 でテストしています。
-  文書サーバーの discovery に proof key が必要です（OxOOL は既定で提供します）。
+- **WOPI 文書サーバー**：**OxOffice Online（OxOOL）**（OxOffice Online Community 5.0.1 でテスト）または **Collabora Online**
+  （Collabora Online Development Edition（CODE）26.04 でテスト）。文書サーバーの discovery に proof key が必要です（どちらも
+  既定で提供します）。CODE はテストや小規模環境向けで、利用者が多いと通知が表示されます。本番環境では Collabora Online
+  （サブスクリプション）または OxOOL をお使いください。
 - **ネットワーク**：
 
   | 送信元 | 宛先 | ポート | 用途 |
@@ -122,7 +145,7 @@ Modern Web クライアントのスクリーンショットは後日追加しま
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.1.1/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.8.0/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、
@@ -136,8 +159,9 @@ bash jt-zbr-doc-install.sh --cos default
 
 続いて：
 1. 文書サーバー側で Zimbra 用の設定をします（次の節）。
-2. **管理コンソール → ホーム → 設定 → jt-zbr-doc**：文書サーバーを追加し（ID、名前、`https://office.example.com` などの URL、
-   `192.0.2.10/32` などの文書サーバーの送信元 IP アドレス）、既定のサーバーにして「接続テスト」を押し、「保存」します。
+2. **管理コンソール → ホーム → 設定 → jt-zbr-doc**：文書サーバーを追加し（ID、名前、種類 OxOOL または Collabora Online、
+   `https://office.example.com` などの URL、`192.0.2.10/32` などの文書サーバーの送信元 IP アドレス）、「接続テスト」を押し、
+   「保存」します。複数のサーバーがある場合は、希望の順に並べ、切り替え方式を選びます。
 3. 「Zimbra の外部 URL」を確認します。文書サーバーが Zimbra に接続するときのアドレスと完全に同じでなければなりません
    （例：`https://mail.example.com`。空欄の場合は Zimbra のサーバー設定から求めます）。
 4. ユーザーは **F5 / Ctrl+R / Cmd+R** で Web クライアントを再読み込みします。
@@ -148,8 +172,8 @@ bash jt-zbr-doc-install.sh --cos default
 
 | 設定 | 既定値 | 説明 |
 |---|---|---|
-| 文書サーバー | — | 最大 10 台。ID（保存後は変更不可）、名前、種類（WOPI、OxOOL）、URL（`https://` のみ）、**許可する送信元 IP アドレス**（必須：空欄ではすべてのリクエストを拒否）、既定のサーバー |
-| ファイルの種類とサーバーの対応 | 空欄 | ここに書いた種類は指定したサーバーで、それ以外は既定のサーバーで開きます。1 つのファイルは常に同じサーバーへ行くため、共同編集の相手と同じサーバーになります |
+| 文書サーバー | — | 最大 10 台、優先順。サーバーごとに：有効、ID（保存後は変更不可）、名前、種類（OxOOL または Collabora Online。どちらも WOPI）、URL（`https://` のみ）、**許可する送信元 IP アドレス**（必須：空欄ではすべてのリクエストを拒否）、同時に開く文書の上限（0 は上限なし）、「使用」とファイルの種類（必要な切り替え方式用） |
+| 切り替え方式 | 優先順位 | 2 台以上のとき：優先順位、負荷を分散、ファイルの種類ごと、チェックしたサーバーのみ（次の節）。1 台だけのときはグレー表示 |
 | 許可するファイルの種類 | 組み込みのオフィス形式 | 上記の一覧。ここに書いた一覧は組み込みの一覧を置き換えます。文書サーバーも対応している種類だけを提供します |
 | 表示のみ | オフ | ユーザーは表示のみ。ボタンを隠すだけでなくサーバー側で強制します |
 | ファイルサイズの上限 | 100 MB | 1〜1024 MB |
@@ -167,9 +191,35 @@ bash jt-zbr-doc-install.sh --cos default
 設定のキャッシュは最大 1 分なので、変更は 1 分以内にすべてのメールボックスサーバーに反映され、再起動は不要です。設定のコピーは
 `/opt/zimbra/conf/jt-zbr-doc/settings.json`（zimbra のみ読み取り可）にも保存され、再インストール後に自動で復元されます。
 
+### 複数の文書サーバー
+
+| 方式 | 新しい文書を開くサーバー |
+|---|---|
+| 優先順位（既定） | 一覧の最初の有効なサーバー。接続できないか混雑している場合は次のサーバー |
+| 負荷を分散 | 負荷が最も低い有効なサーバー（開いている文書数を上限で割った値。同じ場合は一覧で上のサーバー） |
+| ファイルの種類ごと | チェックしたファイルの種類に文書の種類が含まれるサーバーだけを一覧の順に使い、使えない場合は次へ（例：odt は OxOOL、docx は Collabora Online） |
+| チェックしたサーバーのみ | 「使用」をチェックした有効なサーバーだけを一覧の順に使い、使えない場合は次のチェック済みサーバーへ。チェックしていないサーバーは使いません（保守中など） |
+
+- **すでに開いている文書は、方式や負荷に関係なく同じサーバーに戻ります**。共同編集する人は同じサーバーに集まります。
+  そのサーバーに接続できない場合、戻るまで文書は開けません（2 台目のサーバーで同じ文書を編集することはありません）。
+- **混雑**：開いている文書数が上限に達したサーバーは混雑とみなします。開いている文書数は jt-zbr-doc が各メールボックスサーバーで
+  数えます。編集中（ロックあり）の文書、または文書サーバーが最近 5 分以内に使った文書だけを数えます。1 つのアカウントは
+  サーバーの上限の 4 分の 1 までしか数えないため、少数のアカウントでサーバーを全員にとって混雑に見せることはできません。
+  これは推定値で、表示だけの文書は読み込みから 5 分後に数えなくなります。
+- **接続できない**：サーバーの discovery で確認します（タイムアウト 3 秒、45 秒ごとに再確認。停止していたサーバーも同様）。
+  文書を開けるサーバーがない場合、ユーザーには「混雑しているか接続できません。しばらくしてからお試しください」と表示されます。
+- **サーバーを無効にする**と、そのサーバーで開いている編集セッションもすぐに終了します（保存していない変更は失われます）。
+  先に新しい文書をほかのサーバーへ回すには「チェックしたサーバーのみ」を使います。
+- **1 台だけ**のときは、切り替え方式、順位、「使用」、ファイルの種類、上限は適用されません。
+- すべてのメールボックスサーバーで同じバージョンの jt-zbr-doc を実行してください。設定を読み込めないメールボックスサーバー
+  （新しいバージョンが書いた設定など）は、最大 10 分間は最後に正しかった設定を使い、その後は再び読み込めるまで文書を開きません。
+  設定ページに警告が表示されます。その間も、新しい設定から読み取れる部分は古い設定を狭める方向にだけ直ちに反映されます：
+  無効化または削除されたサーバー、「新しいキーを生成」、表示のみ、減らしたファイルの種類や接続元 IP。
+
 ### 文書サーバー側の設定
 
-OxOOL の場合は `oxoolwsd.xml`（通常は `/etc/oxool/oxoolwsd.xml`。変更後は OxOOL を再起動）で設定します：
+OxOOL は `oxoolwsd.xml`（通常は `/etc/oxool/oxoolwsd.xml`）、Collabora Online は `coolwsd.xml`（通常は
+`/etc/coolwsd/coolwsd.xml`）で設定します。キーは同じです。変更後は文書サーバーを再起動します：
 
 1. **WOPI ホストの許可リストは Zimbra のみ。** `storage.wopi.alias_groups` を `mode="groups"` にし、Zimbra の外部 URL ごとに
    group を 1 つ作ります（スキーム、ホスト、ポートは「Zimbra の外部 URL」の設定と完全に同じ）。その下にある既定の
@@ -181,15 +231,19 @@ OxOOL の場合は `oxoolwsd.xml`（通常は `/etc/oxool/oxoolwsd.xml`。変更
      </group>
    </alias_groups>
    ```
-   既定の `mode="first"` では、OxOOL は再起動後に最初に接続してきた WOPI ホストだけを受け付けます。
+   既定の `mode="first"` では、文書サーバーは再起動後に最初に接続してきた WOPI ホストだけを受け付けます。
+   また `net.lok_allow` を空にし、`net.post_allow` はローカルアドレスだけにします。ここに書いたホストは、文書の内容
+   （リンクした画像、`=WEBSERVICE()`）から読み込めるためです。
 2. **Zimbra への TLS**：Zimbra の証明書が公的な認証局のものでない場合は、システムの CA と自社の CA を 1 つの PEM ファイルに
    まとめ、`storage.ssl.ca_file_path` に指定します。
-3. **Proof key**：OxOOL は WOPI リクエストに署名し、そのキーを discovery で公開します。「接続テスト」には
+3. **Proof key**：文書サーバーは WOPI リクエストに署名し、そのキーを discovery で公開します。「接続テスト」には
    「署名キー（proof key）：あり」と表示されます。proof key がない場合、そのサーバーからのリクエストはすべて拒否されます。
-4. **埋め込み**：OxOOL は自身のページと WOPI ホストにエディターの埋め込みを許可します。ほかのサイトは追加しないでください
+4. **埋め込み**：文書サーバーは自身のページと WOPI ホストにエディターの埋め込みを許可します。ほかのサイトは追加しないでください
    （`net.content_security_policy` の `frame-ancestors`。古いバージョンでは `net.frame_ancestors`）。
+5. **Collabora Online**：CODE はブラウザーで最初に文書を開いたときに「新機能」の歓迎ダイアログを表示します。不要な場合は
+   `welcome.enable` を `false` にします。
 
-OxOOL の透かしモジュールはファイル情報の `UserExtraInfo` を必要とします。プラグインは常にこれを送ります。
+OxOOL の透かしモジュールはファイル情報の `UserExtraInfo` を必要とします。プラグインは常にこれを送ります（Collabora Online は無視します）。
 
 ### コマンドライン
 
@@ -200,20 +254,26 @@ OxOOL の透かしモジュールはファイル情報の `UserExtraInfo` を必
 ```
 jt-zbr-doc-config show                                             # すべての設定を JSON で表示
 jt-zbr-doc-config set servers.office.url=https://office.example.com servers.office.name=OxOOL \
-    servers.office.allowIps=192.0.2.10/32 servers.office.default=true
+    servers.office.kind=oxool servers.office.allowIps=192.0.2.10/32
+jt-zbr-doc-config set servers.cool.url=https://cool.example.com servers.cool.name="Collabora Online" \
+    servers.cool.kind=collabora servers.cool.allowIps=192.0.2.11/32 servers.cool.maxDocs=40
+jt-zbr-doc-config set servers.cool.default=true                    # サーバーを一覧の先頭へ移動
+jt-zbr-doc-config set strategy=format servers.office.formats=odt,ods,odp servers.cool.formats=docx,xlsx,pptx
+jt-zbr-doc-config set servers.office.enabled=false                 # サーバーを無効にする
 jt-zbr-doc-config set zimbraUrl=https://mail.example.com
-jt-zbr-doc-config set formatMap.odt=office                         # 値が空なら行を削除
 jt-zbr-doc-config set allowedFormats=docx,xlsx,pptx,odt,ods,odp     # 値が空なら組み込みのオフィス形式
 jt-zbr-doc-config set viewOnly=true maxSizeMB=50 tokenTtlMin=480 openIn=window zimbraDocs=yield
-jt-zbr-doc-config unset servers.office                             # サーバーとその対応表の行を削除
+jt-zbr-doc-config unset servers.office                             # サーバーを削除
 jt-zbr-doc-config regenerate                                       # 新しいアクセストークンのキー
 jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
 ```
 
 | キー | 値 |
 |---|---|
-| `servers.<id>.name` / `.type` / `.url` / `.default` / `.allowIps` | 名前、`wopi`、`https://` の URL、`true` / `false`、カンマ区切りの CIDR。新しい id でサーバーを追加 |
-| `formatMap.<拡張子>` | サーバーの id、空なら削除 |
+| `servers.<id>.name` / `.kind` / `.url` / `.allowIps` | 名前、`oxool` または `collabora`、`https://` の URL、カンマ区切りの CIDR。新しい id でサーバーを追加 |
+| `servers.<id>.enabled` / `.use` / `.maxDocs` / `.formats` | `true` / `false`、`true` / `false`（チェックしたサーバーのみ）、0〜10000（0 は上限なし）、カンマ区切りの拡張子（空ならサーバーが提供するすべての種類） |
+| `servers.<id>.default` | `true` でサーバーを一覧の先頭へ移動 |
+| `strategy` | `priority`、`balance`、`format`、`fixed` |
 | `allowedFormats` | カンマ区切りの拡張子、空なら組み込みの一覧 |
 | `viewOnly` | `true` / `false` |
 | `maxSizeMB` / `tokenTtlMin` | 1〜1024 / 5〜1440 |
@@ -233,20 +293,22 @@ jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
 1. **WOPI ホストの許可リストは Zimbra の外部 URL のみ**（上記）。最も重要な手順です。既定のプライベートネットワークの項目が
    残っていると、誰でも文書サーバーに社内ネットワークの任意のホストから文書を取得させることができます。
 2. **ブラウザーに必要なパスだけをリバースプロキシで公開**：
-   - インターネットから：`/browser/`（エディター画面。最初のリクエストは POST）と `/oxool/`（**WebSocket** による編集の接続、
-     ダウンロード、画像の挿入）。
-   - 社内ネットワークのみ（リバースプロキシで遮断）：`/oxool/convert-to`（変換サービス）、`/oxool/adminws` と
-     `/browser/dist/admin/`（管理画面）、`/hosting/discovery`（メールボックスサーバーが読み込む）。
-   - リバースプロキシの背後では、OxOOL にはすべてのクライアントがプロキシのアドレスに見えるため、OxOOL 自身の
+   - インターネットから：`/browser/`（エディター画面。最初のリクエストは POST）と、**WebSocket** による編集の接続、
+     ダウンロード、画像の挿入：`/oxool/`（OxOOL）または `/cool/`（Collabora Online）。
+   - 社内ネットワークのみ（リバースプロキシで遮断）：変換サービス（`/oxool/convert-to`、`/cool/convert-to`）、管理画面
+     （`/oxool/adminws`、`/browser/dist/admin/`。Collabora は `/cool/adminws`、`/browser/*/admin/`）、`/cool/getMetrics`
+     （Collabora）、`/hosting/discovery`（メールボックスサーバーが読み込む）。
+   - リバースプロキシの背後では、文書サーバーにはすべてのクライアントがプロキシのアドレスに見えるため、文書サーバー自身の
      `net.post_allow` では変換サービスを守れません。リバースプロキシで遮断してください。
-3. **エディターを埋め込めるのは Zimbra のみ**（OxOOL の既定は自身のページと WOPI ホスト。ほかは追加しない）。
-4. **すべて TLS**：リバースプロキシで有効な証明書の HTTPS と HSTS。OxOOL 自身のポート（9980）にはリバースプロキシだけが接続
+3. **エディターを埋め込めるのは Zimbra のみ**（文書サーバーの既定は自身のページと WOPI ホスト。ほかは追加しない）。
+4. **すべて TLS**：リバースプロキシで有効な証明書の HTTPS と HSTS。文書サーバー自身のポート（9980）にはリバースプロキシだけが接続
    （TLS をプロキシで終端する場合は `ssl.termination`）。
-5. **制限**：リバースプロキシで送信元アドレスごとの接続数とリクエスト頻度を制限し、OxOOL のファイルサイズと文書数の上限を設定。
+5. **制限**：リバースプロキシで送信元アドレスごとの接続数とリクエスト頻度を制限し、文書サーバーのファイルサイズ
+   （`storage.wopi.max_file_size`）と文書数の上限を設定。
 6. **Web アプリケーションファイアウォール（WAF）**：WebSocket のパスは通す必要があります（接続のアップグレード、長時間の接続、
    リクエスト本文のルールを適用しない）。それ以外のパスのルールはそのままにします。Zimbra 自体も WAF の背後にある場合は、
    文書サーバーからの WOPI リクエストも通す必要があります（ファイルサイズの上限までの POST 本文と `X-WOPI-*` ヘッダー）。
-7. **管理画面**：強いパスワード、社内ネットワークのみ。OxOOL は最新に保ちます。
+7. **管理画面**：強いパスワード、社内ネットワークのみ。文書サーバーは最新に保ちます。
 
 Zimbra 側では、文書サーバーの許可された送信元 IP アドレスからの WOPI リクエストだけを受け付け、すべて proof key で検証します。
 
@@ -304,7 +366,7 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 ### 既知の問題：編集モードでファイル名が読みにくい
 
 編集モードでは、OxOOL は青いヘッダーバーにファイル名を暗い色の文字で表示します。これは OxOOL のスタイルで、プラグインからは
-変更できません。
+変更できません（OxOOL の管理者は `branding.css` にルールを追加して直せます）。Collabora Online にはこの問題はありません。
 
 ## セキュリティとプライバシー
 
@@ -390,11 +452,17 @@ WOPI リクエストは毎回、次の順に確認します：トークンの署
 
 ### リリースごとの確認
 
-- **単体テスト**：アクセストークン、proof key、アドレスの一覧、ファイル名とファイル ID、設定、discovery、転送リクエストの署名、各種の上限。
-- **テストサーバーと OxOOL での結合テスト**（113 項目）：ユーザーと管理のインターフェース、ホストページの応答ヘッダー、
-  偽造・期限切れ・別ファイルのトークン、許可リストにないアドレスから、proof key なし・偽造・古いタイムスタンプの WOPI リクエスト、
-  有効な署名のない転送。編集と保存、競合、読み取り専用の共有と取り消した共有、添付ファイル、表示のみ、新しいキー、各ログ。
-- **Classic Web クライアントと管理コンソール**を実際のブラウザーで確認（42 項目）。
+- **単体テスト**（406 項目）：アクセストークン、proof key、アドレスの一覧、ファイル名とファイル ID、設定、discovery、
+  転送リクエストの署名、各種の上限、複数の文書サーバーからの選択。
+- **テストサーバーで OxOOL と Collabora Online それぞれの結合テスト**（各 170 項目）：ユーザーと管理のインターフェース、
+  ホストページの応答ヘッダー、偽造・期限切れ・別ファイルのトークン、許可リストにないアドレスから、proof key なし・偽造・
+  古いタイムスタンプの WOPI リクエスト、有効な署名のない転送。編集と保存、競合、読み取り専用の共有と取り消した共有、
+  添付ファイル、表示のみ、新しいキー、読み込めない設定、各ログ。
+- **2 台の文書サーバーを同時に使用**（OxOOL と Collabora Online、25 項目）：接続できないときの切り替えと復帰、負荷の分散、
+  ファイルの種類ごと、チェックしたサーバーのみ、共有文書が同じサーバーに残ること、ある形式を表示しかできないサーバー。
+- **メールボックスサーバー間のリクエスト**（12 項目）：本文を読む前の署名、長さ、本文のハッシュ、再送、サイズの確認と、
+  所有者のメールボックスサーバーでの文書サーバーの選択。
+- **Classic Web クライアントと管理コンソール**を実際のブラウザーで確認（54 項目）。
 - **ソースコードのスキャン**：Semgrep（Java、JavaScript、秘密情報、セキュリティ監査のルールセット）、SpotBugs と FindSecBugs、
   ShellCheck、すべての正規表現に対する長い悪意ある入力のテスト、Zimbra のサーバー側 zimlet コンパイラーが必要とする ES3 構文の
   確認。GitHub ではすべての変更を CodeQL でスキャンします。新しい指摘があるとリリースチェックは失敗します。
@@ -405,7 +473,8 @@ WOPI リクエストは毎回、次の順に確認します：トークンの署
 
 ## 制限事項
 
-- 0.1.1 が対応する文書サーバーは OxOffice Online（OxOOL）だけです。Collabora Online、ONLYOFFICE Docs、Euro-Office は今後の予定です。
+- 対応する文書サーバーは OxOffice Online（OxOOL）と Collabora Online です。Nextcloud Office、ONLYOFFICE Docs、Euro-Office は
+  今後の予定です。
 - 新しい空の文書の作成、エディターからの「名前を付けて保存」や名前の変更はできません。
 - メールの添付ファイルは表示のみです。編集するにはブリーフケースに保存してください。
 - Modern Web クライアントの部分はこのリリースで新しく加わりました。オフラインのテストに合格し、稼働中の
@@ -413,8 +482,9 @@ WOPI リクエストは毎回、次の順に確認します：トークンの署
   使います。Modern Web クライアントは常に新しいブラウザータブで文書を開きます。
 - 複数のメールボックスサーバー：転送の機能と、その確認処理のテストは済んでいますが、複数のメールボックスサーバーがある環境では
   まだ実際に試していません。
-- 既定の文書サーバーに接続できない場合、文書は開けません。ほかのサーバーに自動で切り替えることはしません（1 つの文書が 2 台の
-  サーバーに分かれるのを防ぐため）。
+- 複数の文書サーバーがある場合、開いている文書数はメールボックスサーバーごとに数えます（メールボックスサーバーが複数あるときは
+  上限に余裕を持たせてください）。表示だけの文書は読み込みから 5 分後に数えなくなります。すでにあるサーバーで開いている文書は、
+  そのサーバーが停止すると戻るまで開けません。
 - 最近のセッションと異常な利用は、メールボックスサーバーごとに表示されます（管理コンソールが接続しているサーバー）。
 
 ## ソースからのビルド

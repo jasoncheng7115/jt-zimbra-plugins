@@ -23,7 +23,11 @@ final class WopiConnector implements Connector {
 
     @Override
     public Formats formats(Settings.Server s) {
-        final Discovery.Info i = Discovery.get(s);
+        return of(Discovery.get(s));
+    }
+
+    /** Formats of a discovery result (a failed one: ok() false, nothing supported). */
+    static Formats of(final Discovery.Info i) {
         return new Formats() {
             @Override
             public boolean ok() {

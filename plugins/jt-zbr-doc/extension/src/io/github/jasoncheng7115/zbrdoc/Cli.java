@@ -16,17 +16,21 @@ import org.json.JSONObject;
  *
  *   show                              settings as JSON (secrets only as "hasSecret")
  *   set KEY=VALUE [KEY=VALUE ...]     zimbraUrl, viewOnly, maxSizeMB, tokenTtlMin, openIn, zimbraDocs,
- *                                     allowedFormats=a,b  formatMap.EXT=SERVER (empty: remove)
- *                                     servers.ID.name|type|url|default  servers.ID.allowIps=CIDR,CIDR
- *   unset servers.ID                  remove a doc server (and its format-table entries)
+ *                                     allowedFormats=a,b  strategy=priority|balance|format|fixed
+ *                                     servers.ID.name|kind|url  servers.ID.allowIps=CIDR,CIDR
+ *                                     servers.ID.enabled|use=true|false  servers.ID.maxDocs=N (0: no limit)
+ *                                     servers.ID.formats=a,b (empty: every format the server offers)
+ *                                     servers.ID.default=true (moves the server to the top of the list)
+ *   unset servers.ID                  remove a doc server
  *   import FILE|-                     replace all settings with JSON in the form "show" prints
  *   regenerate                        new token key generation: every access token becomes invalid
  */
 public final class Cli {
 
     private static final Set<String> TOP = Set.of("zimbraUrl", "viewOnly", "maxSizeMB", "tokenTtlMin", "openIn", "zimbraDocs",
-        "allowedFormats");
-    private static final Set<String> SERVER_KEYS = Set.of("name", "type", "url", "default", "allowIps");
+        "allowedFormats", "strategy");
+    private static final Set<String> SERVER_KEYS = Set.of("name", "kind", "type", "url", "default", "allowIps", "enabled", "use",
+        "maxDocs", "formats");
 
     private Cli() {
     }
@@ -107,12 +111,6 @@ public final class Cli {
                     throw new Usage("no server " + id);
                 }
                 view.put("servers", rest);
-                JSONObject fm = view.getJSONObject("formatMap");
-                for (String k : JSONObject.getNames(fm) == null ? new String[0] : JSONObject.getNames(fm)) {
-                    if (fm.getString(k).equals(id)) {
-                        fm.remove(k);
-                    }
-                }
                 next = Settings.merge(old, view);
                 break;
             }
@@ -174,12 +172,7 @@ public final class Cli {
                     v.put(p[0], value.trim());
             }
         } else if (p.length == 2 && p[0].equals("formatMap")) {
-            JSONObject fm = v.getJSONObject("formatMap");
-            if (value.trim().isEmpty()) {
-                fm.remove(p[1].toLowerCase(Locale.ROOT));
-            } else {
-                fm.put(p[1].toLowerCase(Locale.ROOT), value.trim());
-            }
+            throw new Usage("formatMap was replaced in 0.2: use strategy=format and servers.ID.formats=" + p[1]);
         } else if (p.length == 3 && p[0].equals("servers") && SERVER_KEYS.contains(p[2])) {
             JSONArray s = v.getJSONArray("servers");
             JSONObject srv = null;
@@ -189,22 +182,38 @@ public final class Cli {
                 }
             }
             if (srv == null) {
-                srv = new JSONObject().put("id", p[1]).put("name", p[1]).put("type", "wopi").put("url", "")
-                    .put("allowIps", new JSONArray()).put("default", s.length() == 0);
+                srv = new JSONObject().put("id", p[1]).put("name", p[1]).put("kind", "oxool").put("type", "wopi").put("url", "")
+                    .put("allowIps", new JSONArray());
                 s.put(srv);
             }
             switch (p[2]) {
                 case "default":
-                    boolean d = bool(value);
-                    if (d) {
+                    if (bool(value)) {   // the list order is the priority: put it first
+                        JSONArray re = new JSONArray().put(srv);
                         for (int i = 0; i < s.length(); i++) {
-                            s.getJSONObject(i).put("default", false);
+                            if (s.getJSONObject(i) != srv) {
+                                re.put(s.getJSONObject(i));
+                            }
                         }
+                        v.put("servers", re);
                     }
-                    srv.put("default", d);
                     break;
                 case "allowIps":
                     srv.put("allowIps", list(value));
+                    break;
+                case "enabled":
+                case "use":
+                    srv.put(p[2], bool(value));
+                    break;
+                case "maxDocs":
+                    srv.put(p[2], num(key, value));
+                    break;
+                case "formats":
+                    if (value.trim().isEmpty()) {
+                        srv.remove("formats");
+                    } else {
+                        srv.put("formats", list(value));
+                    }
                     break;
                 default:
                     srv.put(p[2], value.trim());

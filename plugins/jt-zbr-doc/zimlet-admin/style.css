@@ -15,6 +15,10 @@
 .jtdoc-section > .jtdoc-hint, .jtdoc-hint0 { margin-left: 0; }
 .jtdoc-check { display: block; margin: 6px 0; cursor: pointer; }
 .jtdoc-check input { margin-right: 6px; }
+.jtdoc-fmts { display: flex; flex-wrap: wrap; gap: 2px 12px; max-width: 640px; }
+.jtdoc-fmt { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-family: monospace; }
+.jtdoc-pos { font-weight: bold; margin-right: 6px; }
+.jtdoc-server button[disabled], .jtdoc-server input[disabled], .jtdoc-page select[disabled] { opacity: 0.5; }
 .jtdoc-row { margin: 4px 0; }
 .jtdoc-row button, .jtdoc-section > button, .jtdoc-actions button, .jtdoc-map button, .jtdoc-filter button { margin: 4px 8px 4px 0; padding: 3px 12px; }
 .jtdoc-primary { font-weight: bold; }

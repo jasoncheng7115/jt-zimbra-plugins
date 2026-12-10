@@ -5,7 +5,6 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Map;
-import java.util.TreeMap;
 
 import com.zimbra.cs.account.Account;
 import com.zimbra.cs.account.Domain;
@@ -68,33 +67,10 @@ final class Core {
     }
 
     /**
-     * Formats the user may open: ext → {view, edit}. A format belongs to the server the settings route it to
-     * (format table, else the default server), must be supported by that server, and allowed by the administrator.
-     * viewOnly: edit is false everywhere.
+     * Formats the user may open: ext → {view, edit}: offered by at least one server the switching strategy may use for
+     * it (see {@link Router#offered}) and allowed by the administrator. viewOnly: edit is false everywhere.
      */
     static Map<String, boolean[]> formats(Settings cfg) {
-        Map<String, boolean[]> out = new TreeMap<>();
-        for (Settings.Server s : cfg.servers()) {
-            Connector c = Connectors.get(s.type);
-            if (c == null) {
-                continue;
-            }
-            Connector.Formats f = c.formats(s);
-            if (!f.ok()) {
-                continue;
-            }
-            for (String ext : f.all()) {
-                Settings.Server route = cfg.serverFor(ext);
-                if (route == null || !route.id.equals(s.id) || !cfg.formatAllowed(ext)) {
-                    continue;
-                }
-                boolean view = f.canView(ext);
-                boolean edit = f.canEdit(ext) && !cfg.viewOnly();
-                if (view || edit) {
-                    out.put(ext, new boolean[] { view || edit, edit });
-                }
-            }
-        }
-        return out;
+        return Router.offered(cfg, Routing.FETCHING);
     }
 }

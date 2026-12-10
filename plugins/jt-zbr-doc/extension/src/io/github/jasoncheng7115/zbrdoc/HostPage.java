@@ -60,9 +60,9 @@ final class HostPage {
             }
             Settings cfg = Settings.get();
             Settings.Server s = cfg.server(t.serverId);
-            Connector conn = s == null ? null : Connectors.get(s.type);
+            Connector conn = s == null || !s.enabled ? null : Connectors.get(s.type);   // see Wopi.usable
             if (conn == null) {
-                throw new Http.Reject(503, "no_server");
+                throw new Http.Reject(503, "no_server");   // removed or disabled since the open
             }
             boolean edit = "edit".equals(t.mode) && !cfg.viewOnly();   // settings may have changed since "open"
             Tokens.Claims c = new Tokens.Claims(acct.getId(), t.fileId, edit ? "edit" : "view", now + cfg.tokenTtlMs(), Tokens.newId(), s.id);
