@@ -58,6 +58,19 @@ final class Http {
     }
 
     /**
+     * A valid, registered, unexpired, non-delegated session, or null; records nothing (pages that only pick a language,
+     * such as GET /converted: a delegated session is simply not used there, it is not an attempt to reach any data).
+     */
+    static AuthToken sessionQuiet(HttpServletRequest req) {
+        try {
+            AuthToken at = AuthProvider.getAuthToken(req, false);
+            return at == null || at.isExpired() || !at.isRegistered() || at.isDelegatedAuth() ? null : at;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
      * Session + CSRF token + marker header (the custom header forces a CORS preflight for any cross-site attempt).
      */
     static AuthToken authenticate(HttpServletRequest req, boolean admin) throws Reject {

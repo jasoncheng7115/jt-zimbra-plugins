@@ -46,6 +46,10 @@ JtZbrDoc.ID_RE = /^(?:[0-9A-Za-z-]{1,64}:)?[0-9]{1,10}$/;            // "123" or
 JtZbrDoc.PART_RE = /^[0-9]{1,5}(?:\.[0-9]{1,5}){0,30}$/;              // "2", "2.3"
 JtZbrDoc.TICKET_RE = /^[A-Za-z0-9_-]{20,200}$/;                       // base64url
 JtZbrDoc.CODE_RE = /^[a-z][a-z0-9_]{0,31}$/;
+JtZbrDoc.CONVERT_RE = /^(docx|xlsx|pptx)$/;
+JtZbrDoc.JOB_RE = /^[A-Za-z0-9_-]{43}$/;
+JtZbrDoc.CONVERT_POLL_MS = 1500;
+JtZbrDoc.CONVERT_MAX_MS = 200000;
 JtZbrDoc.TAB_TEXT_MAX = 24;
 // sandbox of the in-app iframe: our own host page (same origin) and the document server inside it may run scripts,
 // forms, pop-ups, downloads and dialogs, but cannot navigate the Zimbra page itself
@@ -121,6 +125,9 @@ JtZbrDoc.normInfo = function(d) {
 		for (var k in f) {
 			if (f.hasOwnProperty(k) && JtZbrDoc.EXT_RE.test(k) && f[k] && typeof f[k] === "object" && (f[k].view === true || f[k].edit === true)) {
 				out.formats[k] = { view: f[k].view === true || f[k].edit === true, edit: f[k].edit === true && !out.viewOnly };
+				if (!out.formats[k].edit && !out.viewOnly && JtZbrDoc.CONVERT_RE.test(String(f[k].convert || ""))) {
+					out.formats[k].convert = f[k].convert;   // 0.9.1: no server edits it, a copy in this format can be edited
+				}
 				out.count++;
 			}
 		}
@@ -412,6 +419,12 @@ JtZbrDoc.prototype.canView = function(name) {
 JtZbrDoc.prototype.canEdit = function(name) {
 	var f = this._on() && !this._info.viewOnly && this._info.formats[JtZbrDoc.extOf(name)];
 	return !!(f && f.edit);
+};
+
+/* 0.9.1: the target format ("docx" ...) when no server edits this file but a converted copy can be edited, else "" */
+JtZbrDoc.prototype.canConvert = function(name) {
+	var f = this._on() && !this._info.viewOnly && this._info.formats[JtZbrDoc.extOf(name)];
+	return f && !f.edit && f.convert ? f.convert : "";
 };
 
 JtZbrDoc.prototype._tooBig = function(size) {
@@ -1067,7 +1080,7 @@ JtZbrDoc.prototype._resetOps = function(controller, parent) {
 	try {
 		var item = this._briefcaseItem(controller);
 		var canV = !!(item && this.canView(item.name));
-		var editable = !!(item && this.canEdit(item.name));
+		var editable = !!(item && (this.canEdit(item.name) || this.canConvert(item.name)));
 		var dv = item && JtZbrDoc.docOf(item);
 		var canE = editable && !this._readOnly(item) && !(dv && dv.ver);   // older versions: view only
 		var showEdit = this._on() && !this._info.viewOnly && (!item || editable || !canV);
@@ -1146,6 +1159,11 @@ JtZbrDoc.prototype._briefcaseAction = function(controller, mode, where, ev) {
 		this._showError(this._t("e_format"));
 		return;
 	}
+	if (mode === "edit" && !this.canEdit(item.name) && this.canConvert(item.name) && !JtZbrDoc.docOf(item).ver
+		&& !this._tooBig(item.size)) {
+		this._convertAsk(item, JtZbrDoc.docOf(item), this.canConvert(item.name), where);
+		return;
+	}
 	if (mode === "edit" && !this.canEdit(item.name)) {
 		this._showError(this._t(this._info && this._info.viewOnly ? "e_view_only" : "e_format"));
 		return;
@@ -1166,6 +1184,72 @@ JtZbrDoc.prototype._briefcaseAction = function(controller, mode, where, ev) {
 		name = JtZbrDoc.withVersion(item.name, d.ver);
 	}
 	this._open(req, name, { where: where });
+};
+
+/* ---- 0.9.1: convert, then edit ---------------------------------------------------------------------------------- */
+
+/* "Create an editable copy?" (OK / Cancel); OK starts the conversion */
+JtZbrDoc.prototype._convertAsk = function(item, d, target, where) {
+	var dlg = appCtxt.getOkCancelMsgDialog();
+	dlg.reset();
+	var args = { name: item.name, target: "." + target };
+	dlg.setMessage(JtZbrDoc.esc(this._t("cvAsk", args)), DwtMessageDialog.INFO_STYLE, this._t("cvTitle"));
+	dlg.registerCallback(DwtDialog.OK_BUTTON, AjxCallback.simpleClosure(this._convertOk, this, dlg, item.name, d.id, target, where));
+	dlg.popup();
+};
+
+JtZbrDoc.prototype._convertOk = function(dlg, name, id, target, where) {
+	dlg.popdown();
+	where = this._where(where);
+	var busy = this._t("cvBusy", { name: name, target: "." + target });
+	// a browser tab must be opened now, while the click still counts as a user action (pop-up blockers)
+	var win = where === "window" ? JtZbrDoc.preopen(busy) : null;
+	this._status(busy);
+	this._api({ action: "convert", id: id }, AjxCallback.simpleClosure(this._convertStarted, this, name, target, where, win, busy));
+};
+
+JtZbrDoc.prototype._convertStarted = function(name, target, where, win, busy, status, data) {
+	if (status !== 200 || !data || !JtZbrDoc.JOB_RE.test(String(data.job || ""))) {
+		this._closeWin(win);
+		this._showError(this._errorText(status, data));
+		return;
+	}
+	var st = { job: data.job, name: name, target: target, where: where, win: win, busy: busy, t0: new Date().getTime(), shown: 0 };
+	this._convertPoll(st);
+};
+
+JtZbrDoc.prototype._convertPoll = function(st) {
+	setTimeout(AjxCallback.simpleClosure(this._convertAskStatus, this, st), JtZbrDoc.CONVERT_POLL_MS);
+};
+
+JtZbrDoc.prototype._convertAskStatus = function(st) {
+	this._api({ action: "convertStatus", job: st.job }, AjxCallback.simpleClosure(this._convertPolled, this, st));
+};
+
+JtZbrDoc.prototype._convertPolled = function(st, status, data) {
+	var now = new Date().getTime();
+	if (status === 200 && data && data.state === "running" && now - st.t0 < JtZbrDoc.CONVERT_MAX_MS) {
+		if (now - st.shown > 6000) {
+			st.shown = now;
+			this._status(st.busy);
+		}
+		this._convertPoll(st);
+		return;
+	}
+	if (status === 200 && data && data.state === "done" && typeof data.id === "string" && JtZbrDoc.ID_RE.test(data.id)
+		&& typeof data.name === "string" && data.name) {
+		this._status(this._t("cvDone", { name: data.name }));
+		this._open({ src: "doc", id: String(data.id), mode: "edit" }, data.name, { where: st.where, win: st.win });
+		return;
+	}
+	this._closeWin(st.win);
+	if (status === 200 && data && data.state === "failed") {
+		this._showError(this._errorText(400, { error: String(data.error || "convert_failed") }));
+	} else if (status === 200 && data && data.state === "running") {
+		this._showError(this._t("e_convert_timeout"));
+	} else {
+		this._showError(this._errorText(status, data));
+	}
 };
 
 JtZbrDoc.prototype._applyAvailability = function() {

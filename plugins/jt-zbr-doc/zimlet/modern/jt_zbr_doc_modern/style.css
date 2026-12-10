@@ -61,3 +61,16 @@ html.jtzbrdoc-dark .jtzbrdoc-toast { background: #e4e6ee; color: #1e2027; }
 html.jtzbrdoc-dark .jtzbrdoc-toast-bad { background: #ff8a80; color: #2a0c0a; }
 html.jtzbrdoc-dark .jtzbrdoc-toastBtn { border-color: currentColor; color: inherit; }
 html.jtzbrdoc-dark .jtzbrdoc-toastX { color: inherit; }
+
+/* 0.9.1: convert, then edit (confirmation) */
+.jtzbrdoc-modalBack { position: fixed; inset: 0; z-index: 2147482900; background: rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: center; }
+.jtzbrdoc-modal { max-width: 460px; width: calc(100% - 32px); box-sizing: border-box; padding: 20px 22px 16px; border-radius: 6px; background: #fff; color: #1e2027;
+	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.jtzbrdoc-modalTitle { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+.jtzbrdoc-modalText { margin: 0 0 16px; overflow-wrap: anywhere; }
+.jtzbrdoc-modalRow { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.jtzbrdoc-modalBtn { font: inherit; padding: 6px 14px; border: 1px solid #b8bcc8; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+.jtzbrdoc-modalBtnMain { background: #0b65c2; border-color: #0b65c2; color: #fff; }
+html.jtzbrdoc-dark .jtzbrdoc-modal { background: #2a2d36; color: #e4e6ee; }
+html.jtzbrdoc-dark .jtzbrdoc-modalBtn { border-color: #5b6070; }
+html.jtzbrdoc-dark .jtzbrdoc-modalBtnMain { background: #5aa0f0; border-color: #5aa0f0; color: #10131a; }

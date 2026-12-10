@@ -17,7 +17,9 @@ import com.zimbra.cs.extension.ExtensionHttpHandler;
 /**
  * /service/extension/jt-zbr-doc and everything below it:
  *
- *   POST ""                  user API, JSON {"action": ...}: info, open, saveAttachment (see PLAN 11.2)
+ *   POST ""                  user API, JSON {"action": ...}: info, open, saveAttachment (see PLAN 11.2), convert and
+ *                            convertStatus (see {@link Convert})
+ *   GET /converted           where a converted copy's HostEditUrl points: a short note, see {@link Convert}
  *   POST /host               host page (form field "ticket"), see {@link HostPage}; GET /host: HostPage.reloaded
  *   GET|POST /wopi/files/... doc server callbacks, see {@link Wopi}
  *   GET|POST /fwd/...        requests forwarded from another mailbox server, see {@link Forward}
@@ -83,6 +85,8 @@ public class UserHandler extends ExtensionHttpHandler {
                 } else {
                     HostPage.post(req, resp);
                 }
+            } else if (sub.equals(Convert.CONVERTED_PATH) && "GET".equals(method)) {
+                Convert.convertedPage(req, resp);
             } else if (sub.startsWith("/fwd/")) {
                 Forward.receive(req, resp, method, sub.substring(4));
             } else {
@@ -124,6 +128,12 @@ public class UserHandler extends ExtensionHttpHandler {
                 case "saveAttachment":
                     saveAttachment(acct, body, req, resp);
                     return;
+                case "convert":
+                    Convert.start(acct, body, req, resp);
+                    return;
+                case "convertStatus":
+                    Convert.status(acct, body, resp);
+                    return;
                 default:
                     throw new Http.Reject(400, "action");
             }
@@ -163,7 +173,14 @@ public class UserHandler extends ExtensionHttpHandler {
         Settings cfg = Settings.get();
         JSONObject formats = new JSONObject();
         for (Map.Entry<String, boolean[]> e : Core.formats(cfg).entrySet()) {
-            formats.put(e.getKey(), new JSONObject().put("view", e.getValue()[0]).put("edit", e.getValue()[1]));
+            JSONObject f = new JSONObject().put("view", e.getValue()[0]).put("edit", e.getValue()[1]);
+            if (!e.getValue()[1]) {
+                Convert.Offer o = Convert.offer(cfg, e.getKey(), Routing.FETCHING);
+                if (o != null) {
+                    f.put("convert", o.target);   // no server edits it, NCODS converts it (PLAN 14)
+                }
+            }
+            formats.put(e.getKey(), f);
         }
         Http.sendJson(resp, 200, new JSONObject().put("version", JtZbrDocExtension.version())
             .put("enabled", cfg.anyEnabled()).put("viewOnly", cfg.viewOnly()).put("openIn", cfg.openIn())

@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.0
+# jt-zbr-doc v0.9.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -23,6 +23,10 @@ switching strategy that picks the server for each document.
 - **Mail attachments**: **View online** (read only) and **Save to Briefcase and edit**: choose a Briefcase folder (your
   own or a shared folder you may write to), the copy is saved there and opens for editing. A name that is already
   taken gets " (2)", " (3)" and so on.
+- **Convert, then edit** (0.9.1): when no document server in the settings can edit a file type, but NCODS can
+  convert it (for example .doc, .xls and .ppt when NCODS is the only server), **Edit online** offers to create an
+  editable .docx, .xlsx or .pptx copy in the same folder and opens it; the original is kept. Needs permission to add
+  files to the folder. When Collabora Online or OxOOL can edit the format, the file simply opens there.
 - **Classic web client**:
   - Documents open in a **Zimbra tab** inside the web client or in a **new browser tab**; the administrator sets the
     default, and the right-click menu offers the other place. Several documents can be open at once, each in its own
@@ -159,7 +163,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.0/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.1/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -314,6 +318,12 @@ tag or digest, never `latest`).
    `interval`, default off); it would add more revisions and was not tested with jt-zbr-doc.
 5. **Not used by jt-zbr-doc**: the ONLYOFFICE Docs API (`/coauthoring/CommandService.ashx`, `/converter`, ...) is
    protected with the JWT secret; keep it internal anyway (next section).
+6. **Convert, then edit** (0.9.1): for formats that NCODS only views but can convert (its discovery's `convert`
+   actions to docx, xlsx or pptx), the mailbox server starts NCODS's WOPI conversion itself (`/hosting/wopi/convert-and-edit/...`
+   and its status handler; the browser does not take part) and NCODS returns the result with WOPI PutRelativeFile.
+   The mailbox servers must reach these two paths of the server URL; nobody else needs them (see
+   [Making the document server reachable from the internet](#making-the-document-server-reachable-from-the-internet)).
+   Leave `JWT_ENABLED=true`: the status handler then checks NCODS's own token.
 
 ### Command line
 
@@ -378,6 +388,11 @@ still read no file without an access token from Zimbra:
      `/ConvertService.ashx`, `/coauthoring/CommandService.ashx`, `/command`, `/docbuilder`, `/healthcheck`, `/admin`,
      `/example`, `/info`, `/internal`. The editor page builds its own address from `X-Forwarded-Proto` and
      `X-Forwarded-Host`, so the reverse proxy must send both.
+   - **NCODS, convert then edit** (0.9.1): `/hosting/wopi/convert-and-edit/` and `/hosting/wopi/convert-and-edit-handler`
+     are called only by the mailbox servers. Allow these two paths from the mailbox servers' addresses only, and leave the
+     query string out of the reverse proxy's access log for them: the status URL carries the conversion's access token,
+     and anybody who has that URL can use the token through NCODS (read the original file, start its conversion) until
+     it expires (10 minutes).
 3. **Only Zimbra may embed the editor** (OxOOL default: its own pages and the WOPI host; add nothing else).
 4. **TLS everywhere**: HTTPS with a valid certificate and HSTS on the reverse proxy; the document server checks
    Zimbra's certificate (`ssl.ssl_verification=true` on OxOOL and Collabora Online, `NODE_EXTRA_CA_CERTS` with TLS
@@ -402,6 +417,11 @@ bash jt-zbr-doc-install.sh
 ```
 Settings and the COS selection are kept. mailboxd is restarted (after asking) only if the extension changed. Users
 reload the web client afterwards.
+
+With several mailbox servers, upgrade all of them together. While 0.9.1 and older versions run side by side,
+converting a file whose mailbox is on a server that still runs 0.9.0 fails, and the 0.9.0 server lists "Request
+between mailbox servers without a valid signature" under Unusual use (0.9.1 signs the new conversion headers, which
+0.9.0 does not know).
 
 ## Uninstall
 

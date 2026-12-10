@@ -54,6 +54,11 @@ final class Discovery {
          */
         final String family;
         final long fetched;
+        /**
+         * "convert" actions (Euro-Office / NCODS: convert-and-edit): ext → target ext, ext → urlsrc. Used only by
+         * {@link Convert}; never for viewing or editing.
+         */
+        final Map<String, String> convTarget, convUrl;
 
         Info(Map<String, String> view, Map<String, String> edit, PublicKey key, PublicKey oldKey, String product, String version,
             String error, long fetched) {
@@ -62,6 +67,13 @@ final class Discovery {
 
         Info(Map<String, String> view, Map<String, String> edit, PublicKey key, PublicKey oldKey, String product, String version,
             String family, String error, long fetched) {
+            this(view, edit, key, oldKey, product, version, family, error, fetched, new TreeMap<>(), new TreeMap<>());
+        }
+
+        Info(Map<String, String> view, Map<String, String> edit, PublicKey key, PublicKey oldKey, String product, String version,
+            String family, String error, long fetched, Map<String, String> convTarget, Map<String, String> convUrl) {
+            this.convTarget = Collections.unmodifiableMap(convTarget);
+            this.convUrl = Collections.unmodifiableMap(convUrl);
             this.family = family == null ? "" : family;
             this.view = Collections.unmodifiableMap(view);
             this.edit = Collections.unmodifiableMap(edit);
@@ -109,7 +121,7 @@ final class Discovery {
                 ed.put(e);
             }
             return new JSONObject().put("ok", ok()).put("product", product).put("version", version).put("family", family)
-                .put("view", v).put("edit", ed)
+                .put("view", v).put("edit", ed).put("convert", new JSONObject(convTarget))
                 .put("proofKey", key != null).put("proofKeyOld", oldKey != null)
                 .put("lastError", error == null ? JSONObject.NULL : error).put("checked", fetched);
         }
@@ -233,7 +245,7 @@ final class Discovery {
             // optional
         }
         return new Info(new TreeMap<>(parsed.view), new TreeMap<>(parsed.edit), parsed.key, parsed.oldKey, product, version,
-            parsed.error, now);
+            parsed.family, parsed.error, now, new TreeMap<>(parsed.convTarget), new TreeMap<>(parsed.convUrl));
     }
 
     /** Parses a discovery document (no DTDs, no external entities). */
@@ -247,7 +259,7 @@ final class Discovery {
         f.setXIncludeAware(false);
         f.setNamespaceAware(false);
         Document d = f.newDocumentBuilder().parse(new ByteArrayInputStream(xml));
-        Map<String, String> view = new TreeMap<>(), edit = new TreeMap<>();
+        Map<String, String> view = new TreeMap<>(), edit = new TreeMap<>(), convT = new TreeMap<>(), convU = new TreeMap<>();
         NodeList actions = d.getElementsByTagName("action");
         for (int i = 0; i < actions.getLength(); i++) {
             Element a = (Element) actions.item(i);
@@ -261,6 +273,12 @@ final class Discovery {
                 edit.putIfAbsent(ext, src);
             } else if (name.equals("view")) {
                 view.putIfAbsent(ext, src);
+            } else if (name.equals("convert")) {
+                String to = a.getAttribute("targetext").toLowerCase(Locale.ROOT);
+                if (Names.EXT.matcher(to).matches() && !convT.containsKey(ext)) {
+                    convT.put(ext, to);
+                    convU.put(ext, src);
+                }
             }
         }
         PublicKey key = null, old = null;
@@ -271,7 +289,7 @@ final class Discovery {
             old = Proof.key(p.getAttribute("oldmodulus"), p.getAttribute("oldexponent"));
         }
         String error = view.isEmpty() && edit.isEmpty() ? "no_formats" : null;
-        return new Info(view, edit, key, old, "", "", error, now);
+        return new Info(view, edit, key, old, "", "", family(view, edit), error, now, convT, convU);
     }
 
     /**
@@ -408,7 +426,7 @@ final class Discovery {
         } catch (Exception e) {
             return serverUrl;
         }
-        for (Map<String, String> m : List.of(i.view, i.edit)) {
+        for (Map<String, String> m : List.of(i.view, i.edit, i.convUrl)) {
             for (String src : m.values()) {
                 String o;
                 try {
@@ -431,6 +449,20 @@ final class Discovery {
 
     /** GET with the given connect and read timeout (the health probe uses a short one). */
     static byte[] httpGet(String url, int max, int timeoutMs) throws IOException {
+        return http(url, null, max, timeoutMs);
+    }
+
+    /**
+     * GET (form null) or POST of an application/x-www-form-urlencoded body, with the same rules: no proxy, no
+     * redirects, strict host name check, no link-local/any/multicast address, timeouts, size limit.
+     */
+    static byte[] http(String url, byte[] form, int max, int timeoutMs) throws IOException {
+        return http(url, form, max, timeoutMs, 3 * timeoutMs);
+    }
+
+    /** As above; totalMs: the whole call (connect, send, read) must end within it. */
+    static byte[] http(String url, byte[] form, int max, int timeoutMs, int totalMs) throws IOException {
+        long callDeadline = System.currentTimeMillis() + Math.max(1, totalMs);
         URI u;
         try {
             u = URI.create(url);
@@ -470,6 +502,21 @@ final class Discovery {
         c.setUseCaches(false);
         c.setRequestProperty("User-Agent", "jt-zbr-doc");
         try {
+            if (form != null) {
+                c.setRequestMethod("POST");
+                c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+                c.setDoOutput(true);
+                c.setFixedLengthStreamingMode(form.length);
+                try (java.io.OutputStream out = c.getOutputStream()) {
+                    out.write(form);
+                } catch (javax.net.ssl.SSLException e) {
+                    throw new IOException("tls");
+                } catch (java.net.SocketTimeoutException e) {
+                    throw new IOException("timeout");
+                } catch (IOException e) {
+                    throw new IOException(tlsName(e) ? "tls" : "connect");
+                }
+            }
             int code;
             try {
                 code = c.getResponseCode();
@@ -494,7 +541,7 @@ final class Discovery {
                 java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
                 byte[] buf = new byte[16384];
                 int n;
-                long deadline = System.currentTimeMillis() + 3L * timeoutMs;
+                long deadline = callDeadline;
                 while ((n = in.read(buf)) != -1) {
                     if (bos.size() + n > max) {
                         throw new IOException("too_large");

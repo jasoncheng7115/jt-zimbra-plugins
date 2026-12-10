@@ -53,6 +53,8 @@ zimlet(function (context) {
 	var PART = /^[1-9][0-9]{0,3}(?:\.[1-9][0-9]{0,3}){0,9}$/;
 	var TICKET = /^[A-Za-z0-9_-]{20,128}$/;
 	var EXT = /\.([A-Za-z0-9]{1,10})$/;
+	var CONVERT = /^(docx|xlsx|pptx)$/;
+	var JOB = /^[A-Za-z0-9_-]{43}$/;
 	var has = function (o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); };
 
 	/* ---- language ------------------------------------------------------------------------------------------- */
@@ -169,7 +171,9 @@ zimlet(function (context) {
 		var m = EXT.exec(String(name || ''));
 		var ext = m ? m[1].toLowerCase() : '';
 		var f = ext && info && info.formats && has(info.formats, ext) ? info.formats[ext] : null;
-		return f && f.view === true ? { ext: ext, view: true, edit: f.edit === true && info.viewOnly !== true } : null;
+		if (!f || f.view !== true) { return null; }
+		var edit = f.edit === true && info.viewOnly !== true;
+		return { ext: ext, view: true, edit: edit, convert: !edit && info.viewOnly !== true && CONVERT.test(String(f.convert || '')) ? f.convert : '' };
 	}
 	function tooBig(size) {
 		var max = info && typeof info.maxSize === 'number' ? info.maxSize : 0;
@@ -341,6 +345,84 @@ zimlet(function (context) {
 		});
 	}
 
+	/* ---- 0.9.1: convert, then edit (no server edits this format; a copy in docx / xlsx / pptx can be edited) ----- */
+	function closeModal() {
+		var old = document.getElementById('jtzbrdoc-modal');
+		if (old && old.parentNode) { old.parentNode.removeChild(old); }
+	}
+	function askConvert(ref, target) {
+		closeModal();
+		applyThemeClass();
+		var back = document.createElement('div');
+		back.id = 'jtzbrdoc-modal';
+		back.className = 'jtzbrdoc-modalBack';
+		var box = document.createElement('div');
+		box.className = 'jtzbrdoc-modal';
+		box.setAttribute('role', 'dialog');
+		box.setAttribute('aria-modal', 'true');
+		box.setAttribute('aria-labelledby', 'jtzbrdoc-modalTitle');
+		var title = document.createElement('div');
+		title.id = 'jtzbrdoc-modalTitle';
+		title.className = 'jtzbrdoc-modalTitle';
+		title.textContent = t('cvTitle');
+		var text = document.createElement('p');
+		text.className = 'jtzbrdoc-modalText';
+		text.textContent = t('cvAsk', { name: ref.name, target: '.' + target });
+		var row = document.createElement('div');
+		row.className = 'jtzbrdoc-modalRow';
+		var cancel = document.createElement('button');
+		cancel.type = 'button';
+		cancel.className = 'jtzbrdoc-modalBtn';
+		cancel.textContent = t('btnCancel');
+		var ok = document.createElement('button');
+		ok.type = 'button';
+		ok.className = 'jtzbrdoc-modalBtn jtzbrdoc-modalBtnMain';
+		ok.textContent = t('cvOk');
+		var onKey = function (e) { if (e.key === 'Escape') { done(); } };
+		var done = function () { document.removeEventListener('keydown', onKey, true); closeModal(); };
+		cancel.addEventListener('click', done);
+		back.addEventListener('click', function (e) { if (e.target === back) { done(); } });
+		ok.addEventListener('click', function () { done(); runConvert(ref, target); });
+		document.addEventListener('keydown', onKey, true);
+		row.appendChild(cancel);
+		row.appendChild(ok);
+		box.appendChild(title);
+		box.appendChild(text);
+		box.appendChild(row);
+		back.appendChild(box);
+		document.body.appendChild(back);
+		try { ok.focus(); } catch (e) { /* ignore */ }
+	}
+	function runConvert(ref, target) {
+		var busy = t('cvBusy', { name: ref.name, target: '.' + target });
+		var w = blankTab(busy);   // inside the click: pop-up blockers
+		toast(busy, false);
+		var fail = function (code) {
+			if (w) { try { w.close(); } catch (e) { /* already closed */ } }
+			toast(errorText(code), true);
+		};
+		api({ action: 'convert', id: ref.id }).then(function (r) {
+			var job = r && r.status === 200 && r.data && typeof r.data.job === 'string' ? r.data.job : '';
+			if (!JOB.test(job)) { fail(r && r.status === 200 ? 'internal' : errorCode(r)); return; }
+			var t0 = Date.now();
+			var poll = function () {
+				api({ action: 'convertStatus', job: job }).then(function (s) {
+					var d = s && s.status === 200 ? s.data : null;
+					if (d && d.state === 'running' && Date.now() - t0 < 200000) { window.setTimeout(poll, 1500); return; }
+					if (d && d.state === 'done' && typeof d.id === 'string' && ITEM_ID.test(d.id) && typeof d.name === 'string' && d.name) {
+						toast(t('cvDone', { name: d.name }), false);
+						tabText(w, t('opening', { name: d.name }));
+						api({ action: 'open', src: 'doc', id: d.id, mode: 'edit' }).then(function (r2) { finish(w, r2); });
+						return;
+					}
+					if (d && d.state === 'failed') { fail(typeof d.error === 'string' && /^[a-z_]{1,32}$/.test(d.error) ? d.error : 'convert_failed'); return; }
+					fail(d && d.state === 'running' ? 'convert_timeout' : errorCode(s));
+				});
+			};
+			window.setTimeout(poll, 1500);
+		});
+	}
+
 	/* ---- elements ----------------------------------------------------------------------------------------------- */
 	function icon(kind, extra) {
 		return h('span', { class: 'jtzbrdoc-ico jtzbrdoc-ico-' + kind + (extra ? ' ' + extra : ''), 'aria-hidden': 'true' });
@@ -401,6 +483,7 @@ zimlet(function (context) {
 		if (!f || tooBig(ref.size)) { return null; }
 		var acts = [['view', 'viewOnline', function () { openDoc(ref, 'view'); }]];
 		if (f.edit && writable(props, list[0])) { acts.push(['edit', 'editOnline', function () { openDoc(ref, 'edit'); }]); }
+		else if (f.convert && writable(props, list[0])) { acts.push(['edit', 'editOnline', function () { askConvert(ref, f.convert); }]); }
 		if (typeof props.handleEditZimbraDocument === 'function') {   // passed only when Zimbra Docs may edit it
 			var zd = props.handleEditZimbraDocument;
 			acts.push(['zdocs', 'editZimbraDocs', function () { zd(); }]);
@@ -458,6 +541,7 @@ zimlet(function (context) {
 			for (var k in d.formats) {
 				if (has(d.formats, k) && /^[a-z0-9]{1,10}$/.test(k) && d.formats[k] && d.formats[k].view === true) {
 					out.formats[k] = { view: true, edit: d.formats[k].edit === true };
+					if (!out.formats[k].edit && CONVERT.test(String(d.formats[k].convert || ''))) { out.formats[k].convert = d.formats[k].convert; }
 				}
 			}
 		}
@@ -486,6 +570,6 @@ zimlet(function (context) {
 		});
 	};
 	// for tests/modern_zimlet_test.js (node): the pure helpers
-	exports.__test = { attRef: attRef, docRef: docRef, cleanInfo: cleanInfo, errorText: errorText, t: t, dump: dump };
+	exports.__test = { attRef: attRef, docRef: docRef, cleanInfo: cleanInfo, errorText: errorText, t: t, dump: dump, fmtOf: function (n, i) { info = i; return fmtOf(n); } };
 	return exports;
 });

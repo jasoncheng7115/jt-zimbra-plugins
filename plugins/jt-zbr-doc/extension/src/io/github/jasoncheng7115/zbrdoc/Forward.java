@@ -52,12 +52,20 @@ final class Forward {
     private static final String[] REQUEST_HEADERS = { "X-WOPI-Override", "X-WOPI-Lock", "X-WOPI-OldLock", "X-OXOOL-WOPI-Timestamp",
         "X-LOOL-WOPI-Timestamp", "X-COOL-WOPI-Timestamp", "X-OXOOL-WOPI-IsAutosave", "X-LOOL-WOPI-IsAutosave",
         "X-COOL-WOPI-IsAutosave", "X-OXOOL-WOPI-IsExitSave", "X-LOOL-WOPI-IsExitSave", "X-COOL-WOPI-IsExitSave",
-        "X-OXOOL-WOPI-IsModifiedByUser", "X-LOOL-WOPI-IsModifiedByUser", "X-COOL-WOPI-IsModifiedByUser", "Content-Type" };
+        "X-OXOOL-WOPI-IsModifiedByUser", "X-LOOL-WOPI-IsModifiedByUser", "X-COOL-WOPI-IsModifiedByUser", "Content-Type",
+        "X-WOPI-SuggestedTarget", "X-WOPI-RelativeTarget", "X-WOPI-OverwriteRelativeTarget", "X-WOPI-FileConversion", "X-WOPI-Size" };
     /** passed-on request headers that are covered by the signature (Content-Type is not: the HTTP client may set it) */
     static final String[] SIGNED_HEADERS = { "X-WOPI-Override", "X-WOPI-Lock", "X-WOPI-OldLock", "X-OXOOL-WOPI-Timestamp",
         "X-LOOL-WOPI-Timestamp", "X-COOL-WOPI-Timestamp", "X-OXOOL-WOPI-IsAutosave", "X-LOOL-WOPI-IsAutosave",
         "X-COOL-WOPI-IsAutosave", "X-OXOOL-WOPI-IsExitSave", "X-LOOL-WOPI-IsExitSave", "X-COOL-WOPI-IsExitSave",
         "X-OXOOL-WOPI-IsModifiedByUser", "X-LOOL-WOPI-IsModifiedByUser", "X-COOL-WOPI-IsModifiedByUser", IP_HEADER };
+    /**
+     * Passed-on request headers of PutRelativeFile (0.9.1), also signed, but each one only when present: a request
+     * without them signs exactly as in 0.9.0 (servers of both versions keep forwarding to each other during an
+     * upgrade), and adding or removing one still breaks the signature.
+     */
+    static final String[] SIGNED_HEADERS_2 = { "X-WOPI-SuggestedTarget", "X-WOPI-RelativeTarget", "X-WOPI-OverwriteRelativeTarget",
+        "X-WOPI-FileConversion", "X-WOPI-Size" };
     private static final int MAX_NONCES = 200_000;
     private static final java.util.LinkedHashMap<String, Long> NONCES = new java.util.LinkedHashMap<>();   // nonce -> ts
     private static final java.security.SecureRandom RNG = new java.security.SecureRandom();
@@ -89,6 +97,12 @@ final class Forward {
             sb.append('|').append(h.toLowerCase(java.util.Locale.ROOT)).append('=');
             if (v != null) {
                 sb.append(v.length()).append(':').append(v);
+            }
+        }
+        for (String h : SIGNED_HEADERS_2) {
+            String v = headers == null ? null : headers.apply(h);
+            if (v != null) {
+                sb.append('|').append(h.toLowerCase(java.util.Locale.ROOT)).append('=').append(v.length()).append(':').append(v);
             }
         }
         return sb.toString();
@@ -330,11 +344,43 @@ final class Forward {
      * server and binds the file ({@link Routing}), because it keeps the bindings and receives the WOPI requests.
      */
     static Routed meta(Account owner, String openerId, String fileId, long maxBytes, boolean edit) throws Http.Reject {
+        JSONObject j = metaCall(owner, openerId, fileId, maxBytes, edit, false, true, null);
+        return parseRouted(Store.Meta.fromJson(j), j);
+    }
+
+    /**
+     * Meta of a file on another mailbox server without routing (Convert, 0.9.1); convert: the answer also says
+     * whether the opener may add files to the document's folder ("insert"; an older server leaves it out).
+     */
+    static JSONObject metaJson(Account owner, String openerId, String fileId, long maxBytes, boolean convert) throws Http.Reject {
+        return metaCall(owner, openerId, fileId, maxBytes, false, convert, false, null);
+    }
+
+    /**
+     * Meta of a converted copy on another mailbox server, with "markerOk": its note carries the convert token's marker
+     * (the copy that token made; an older server leaves it out).
+     */
+    static JSONObject metaJson(Account owner, String openerId, String fileId, long maxBytes, boolean convert, String marker)
+        throws Http.Reject {
+        return metaCall(owner, openerId, fileId, maxBytes, false, convert, false, marker);
+    }
+
+    private static JSONObject metaCall(Account owner, String openerId, String fileId, long maxBytes, boolean edit, boolean convert,
+        boolean route, String marker) throws Http.Reject {
         try {
             Server target = homeServer(owner);
             String path = "/service/extension/" + JtZbrDocExtension.NAME + "/fwd/meta";
-            byte[] body = new JSONObject().put("opener", openerId).put("fileId", fileId).put("max", maxBytes)
-                .put("route", new JSONObject().put("edit", edit)).toString().getBytes(StandardCharsets.UTF_8);
+            JSONObject req = new JSONObject().put("opener", openerId).put("fileId", fileId).put("max", maxBytes);
+            if (route) {
+                req.put("route", new JSONObject().put("edit", edit));
+            }
+            if (convert) {
+                req.put("convert", true);
+            }
+            if (marker != null) {
+                req.put("marker", marker);
+            }
+            byte[] body = req.toString().getBytes(StandardCharsets.UTF_8);
             long ts = System.currentTimeMillis();
             HttpURLConnection c = open(URLUtil.getServiceURL(target, path, true), "POST");
             c.setRequestProperty(HEADER, sign(Keys.forwardKey(), "POST", path, null, ts, body.length,
@@ -353,8 +399,7 @@ final class Forward {
                 throw new Http.Reject(502, "server");
             }
             try (InputStream in = c.getInputStream()) {
-                JSONObject j = new JSONObject(new String(Http.readLimited(in, 65536), StandardCharsets.UTF_8));
-                return parseRouted(Store.Meta.fromJson(j), j);
+                return new JSONObject(new String(Http.readLimited(in, 65536), StandardCharsets.UTF_8));
             }
         } catch (Http.Reject r) {
             throw r;
@@ -484,6 +529,13 @@ final class Forward {
             long max = Math.min(cfg.maxBytes(), Math.max(0, in.optLong("max", 0)));
             Store.Meta m = Store.meta(opener, owner, ref, max);
             JSONObject out = m.toJson();
+            if (in.optBoolean("convert", false)) {
+                out.put("insert", !ref.ro() && Store.canInsert(opener, owner, ref.id));
+            }
+            String mk = in.optString("marker", "");
+            if (!mk.isEmpty()) {   // Convert: is this the copy that token made?
+                out.put("markerOk", !ref.ro() && Convert.validMarker(mk) && Store.hasMarker(opener, owner, ref.id, mk));
+            }
             JSONObject route = in.optJSONObject("route");
             if (route != null) {
                 boolean edit = route.optBoolean("edit", false);

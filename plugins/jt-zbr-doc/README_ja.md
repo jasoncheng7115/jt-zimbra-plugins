@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.0
+# jt-zbr-doc v0.9.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -21,6 +21,10 @@ Zimbra の間は WOPI プロトコルでやり取りします。対応する文�
 - **メールの添付ファイル**：「オンラインで表示」（読み取り専用）と「ブリーフケースに保存して編集」。ブリーフケースのフォルダー
   （自分のフォルダー、または書き込みできる共有フォルダー）を選ぶと、コピーが保存されて編集モードで開きます。同じ名前が
   すでにある場合は「 (2)」「 (3)」などを付けます。
+- **変換して編集**（0.9.1）：設定済みのどの文書サーバーも編集できないが NCODS が変換できるファイル形式（例：NCODS だけの場合の
+  .doc、.xls、.ppt）では、「オンラインで編集」で同じフォルダーに編集できる .docx、.xlsx または .pptx のコピーを作成して開くか確認します。
+  元のファイルは残ります。フォルダーにファイルを追加する権限が必要です。Collabora Online または OxOOL がその形式を編集できる場合は、
+  そのままそちらで開きます。
 - **Classic Web クライアント**：
   - 文書は Web クライアント内の **Zimbra のタブ**、または**新しいブラウザータブ**で開きます。既定の開き方は管理者が決め、
     右クリックメニューからもう一方も選べます。複数の文書を同時に開け、それぞれ自分のタブを持ちます。
@@ -149,7 +153,7 @@ Modern Web クライアントのスクリーンショットは後日追加しま
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.0/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.1/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、
@@ -297,6 +301,10 @@ Nextcloud は不要です。jt-zbr-doc はほかのサーバーと同じく WOPI
    jt-zbr-doc との組み合わせはテストしていません。
 5. **jt-zbr-doc が使わない部分**：ONLYOFFICE Docs API（`/coauthoring/CommandService.ashx`、`/converter` など）は JWT の
    秘密鍵で保護されていますが、社内ネットワークのみにしてください（次の節）。
+6. **変換して編集**（0.9.1）：NCODS が表示のみで変換はできる形式（discovery の `convert` アクション、変換先は docx、xlsx、pptx）は、
+   メールボックスサーバー自身が NCODS の WOPI 変換（`/hosting/wopi/convert-and-edit/...` とその状態確認。ブラウザーは関与しません）を
+   開始し、NCODS は WOPI PutRelativeFile で結果を返します。メールボックスサーバーからサーバー URL 配下のこの 2 つのパスに接続できる
+   必要があります。ほかの人は使いません（「文書サーバーをインターネットに安全に公開する」を参照）。`JWT_ENABLED=true` のままにしてください（状態確認で NCODS 自身のトークンが検査されます）。
 
 ### コマンドライン
 
@@ -360,6 +368,10 @@ jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
      `/coauthoring/CommandService.ashx`、`/command`、`/docbuilder`、`/healthcheck`、`/admin`、`/example`、`/info`、`/internal`。
      エディター画面は `X-Forwarded-Proto` と `X-Forwarded-Host` から自身のアドレスを組み立てるため、リバースプロキシは両方を
      送る必要があります。
+   - **NCODS の変換して編集**（0.9.1）：`/hosting/wopi/convert-and-edit/` と `/hosting/wopi/convert-and-edit-handler` は
+     メールボックスサーバーだけが呼び出します。この 2 つのパスはメールボックスサーバーのアドレスからだけ許可し、リバースプロキシの
+     アクセスログにはクエリ文字列を記録しないでください。状態確認の URL にはこの変換のアクセストークンが含まれ、URL を
+     入手した人はトークンの有効期限（10 分）まで NCODS 経由でそれを使えます（元のファイルの読み取り、変換の開始）。
 3. **エディターを埋め込めるのは Zimbra のみ**（文書サーバーの既定は自身のページと WOPI ホスト。ほかは追加しない）。
 4. **すべて TLS**：リバースプロキシで有効な証明書の HTTPS と HSTS。文書サーバーは Zimbra の証明書を検証します（OxOOL と
    Collabora Online は `ssl.ssl_verification=true`、NCODS は TLS の検証を有効のまま `NODE_EXTRA_CA_CERTS`。上記参照）。文書サーバー自身のポート（9980）にはリバースプロキシだけが接続
@@ -382,6 +394,10 @@ bash jt-zbr-doc-install.sh
 ```
 設定と COS の選択は保持されます。mailboxd は拡張機能が変わった場合だけ（確認のうえ）再起動します。アップグレード後、
 ユーザーは Web クライアントを再読み込みします。
+
+メールボックスサーバーが複数ある場合は、すべてを同時にアップグレードしてください。0.9.1 と旧バージョンが混在している間は、
+メールボックスが 0.9.0 のサーバーにあるファイルの変換が失敗し、0.9.0 のサーバーの不審な利用一覧に「メールボックスサーバー間の
+要求に有効な署名がない」が記録されます（0.9.1 は新しい変換用ヘッダーに署名しますが、0.9.0 はそれを知りません）。
 
 ## アンインストール
 

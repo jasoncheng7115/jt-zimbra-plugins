@@ -83,6 +83,18 @@ final class Names {
     }
 
     /**
+     * Name of a converted copy: the source name without its extension, then the target extension ("report.doc",
+     * "docx" → "report.docx"; ".doc" → "document.docx"); safe and within {@link #MAX} characters.
+     */
+    static String converted(String source, String target) {
+        String n = source == null ? "" : source;
+        String e = ext(n);
+        String base = e.isEmpty() ? n : n.substring(0, n.length() - e.length() - 1);
+        String s = sanitize(base + "." + target);
+        return ext(s).equals(target) ? s : sanitize("document." + target);
+    }
+
+    /**
      * Name of the copy that keeps a conflicting NCODS edit: "report.docx", "conflicting edit" → "report (conflicting
      * edit).docx", n > 1 → "report (conflicting edit 2).docx"; kept within {@link #MAX} characters.
      */

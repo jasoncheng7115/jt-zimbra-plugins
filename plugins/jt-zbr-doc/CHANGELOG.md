@@ -2,6 +2,25 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.1
+
+- **Convert, then edit**: when no document server in the settings can edit a file type (for example .doc, .xls and .ppt
+  when Nextcloud Office Document Server is the only server), "Edit online" now asks whether to create an editable copy
+  in .docx, .xlsx or .pptx format in the same folder. After OK, the document server converts the file, the copy is
+  created next to the original (numbered when the name is taken; nothing is overwritten) and opens for editing. The
+  original file is kept unchanged. When Collabora Online or OxOOL can edit the format, nothing changes: the file opens
+  there, without a copy.
+  - Classic and Modern web clients, in English, 繁體中文 and 日本語; the Modern dialog follows the light or dark theme.
+  - The user needs permission to add files to the folder; with a read-only share the copy is refused with a message.
+  - The conversion runs between the mailbox server and the document server: the browser does not receive the access
+    token. The document server can create only one copy per conversion, only in the format it was asked for.
+  - Drawings (.odg) are not offered; mail attachments are converted after saving them to the Briefcase.
+- **Upgrade all mailbox servers together**: while 0.9.1 and 0.9.0 run side by side, converting a file whose mailbox is on a
+  0.9.0 server fails, and that server lists a request between mailbox servers without a valid signature.
+- **NCODS behind a reverse proxy**: allow `/hosting/wopi/convert-and-edit/` and `/hosting/wopi/convert-and-edit-handler`
+  only from the mailbox servers and keep their query strings out of the access log (see the README).
+- Needs a mailboxd restart (the installer handles it).
+
 ## 0.9.0
 
 - **Nextcloud Office Document Server**: documents can now also be opened on Nextcloud Office Document Server (NCODS,

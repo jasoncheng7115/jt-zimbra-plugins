@@ -353,6 +353,104 @@ final class Store {
         return mb.createDocument(oc, d.getFolderId(), name, d.getContentType(), opener.getName(), "jt-zbr-doc: conflicting edit", in);
     }
 
+    // ---------------------------------------------------------------- converted copies (PLAN 14)
+
+    /**
+     * May the opener add items to the folder of document id (in the owner's mailbox)? Zimbra's effective permissions
+     * as the opener (the owner has every right); false when the document cannot be read.
+     */
+    static boolean canInsert(Account opener, Account owner, int id) {
+        try {
+            Document d = doc(opener, owner, id);
+            short p = mailbox(owner).getEffectivePermissions(new OperationContext(opener), d.getFolderId(), MailItem.Type.FOLDER);
+            return (p & ACL.RIGHT_INSERT) != 0;
+        } catch (Http.Reject | ServiceException e) {
+            return false;
+        }
+    }
+
+    /** Does document id's note end with "[marker]" (the copy made with that convert token)? Read as the opener. */
+    static boolean hasMarker(Account opener, Account owner, int id, String marker) {
+        try {
+            return noteHasMarker(doc(opener, owner, id).getDescription(), marker);
+        } catch (Http.Reject e) {
+            return false;
+        }
+    }
+
+    /** A document note ending with "[marker]", for a well-formed marker only. */
+    static boolean noteHasMarker(String note, String marker) {
+        return note != null && Convert.validMarker(marker) && note.endsWith("[" + marker + "]");
+    }
+
+    /** A converted copy: its item id and name; existed true when an earlier call with the same marker made it. */
+    static final class Copy {
+        final int id;
+        final String name;
+        final boolean existed;
+
+        Copy(int id, String name, boolean existed) {
+            this.id = id;
+            this.name = name;
+            this.existed = existed;
+        }
+    }
+
+    /** The note on a converted copy; the marker ties it to one convert token (restart-safe "once"). */
+    static String convertNote(String sourceName, String marker) {
+        String n = Anomalies.clean(sourceName, 200);
+        return "jt-zbr-doc: converted from " + n + " [" + marker + "]";
+    }
+
+    /**
+     * The document converted from d into the target format: a NEW document in d's folder (the owner's mailbox), created
+     * as the opener (Zimbra checks the right to add items there), named by {@link Names#converted}, numbered when the
+     * name is taken; nothing is ever overwritten. A document in that folder whose note carries the marker already is
+     * the copy of an earlier call with the same token: returned (existed) without writing anything.
+     * content: opens the (already spooled) content again for each attempt.
+     */
+    static Copy convertCopy(Account opener, Account owner, Document d, String target, String marker,
+        java.util.concurrent.Callable<InputStream> content) throws ServiceException, IOException {
+        Mailbox mb = mailbox(owner);
+        OperationContext oc = new OperationContext(opener);
+        Set<String> taken = new HashSet<>();
+        String tag = "[" + marker + "]";
+        for (Document x : mb.getDocumentList(oc, d.getFolderId())) {
+            String desc = x.getDescription();
+            if (desc != null && desc.endsWith(tag)) {
+                return new Copy(x.getId(), x.getName(), true);
+            }
+            taken.add(x.getName().toLowerCase(Locale.ROOT));
+        }
+        String base = Names.converted(d.getName(), target);
+        String name = base;
+        int n = 1;
+        String ct = contentType(target, null);
+        String note = convertNote(d.getName(), marker);
+        for (int attempt = 0; attempt < 200; attempt++) {
+            if (taken.contains(name.toLowerCase(Locale.ROOT))) {
+                name = Names.numbered(base, ++n);
+                continue;
+            }
+            try (InputStream in = content.call()) {
+                Document c = mb.createDocument(oc, d.getFolderId(), name, ct, opener.getName(), note, in);
+                return new Copy(c.getId(), c.getName(), false);
+            } catch (ServiceException e) {
+                if (MailServiceException.ALREADY_EXISTS.equals(e.getCode())) {
+                    taken.add(name.toLowerCase(Locale.ROOT));
+                    name = Names.numbered(base, ++n);
+                    continue;
+                }
+                throw e;
+            } catch (IOException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IOException("content");
+            }
+        }
+        throw ServiceException.FAILURE("no free name", null);
+    }
+
     // ---------------------------------------------------------------- save attachment to Briefcase
 
     static final class Saved {

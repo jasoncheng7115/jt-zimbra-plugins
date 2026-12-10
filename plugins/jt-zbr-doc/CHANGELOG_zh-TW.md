@@ -2,6 +2,21 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 0.9.1
+
+- **轉換後編輯**：設定中沒有任何文件伺服器能編輯某種檔案 (例如只有 Nextcloud Office Document Server 時的 .doc、.xls、.ppt) 時，
+  「線上編輯」會詢問是否在同一個資料夾建立 .docx、.xlsx 或 .pptx 格式的可編輯副本。按確定後，文件伺服器轉換檔案，副本建立在原檔旁邊
+  (名稱已存在時加上編號，不會覆寫任何檔案) 並開啟編輯，原檔保留不變。Collabora Online 或 OxOOL 能編輯這種格式時維持原狀：在那裡開啟，
+  不產生副本。
+  - Classic 與 Modern 網頁介面，English、繁體中文、日本語；Modern 的對話框跟隨亮色或暗色主題。
+  - 使用者需要在資料夾新增檔案的權限；唯讀共用時會拒絕並顯示訊息。
+  - 轉換在信箱伺服器與文件伺服器之間進行，瀏覽器拿不到存取權杖；文件伺服器每次轉換只能建立一個副本，而且只能是要求的格式。
+  - 不提供繪圖 (.odg)；郵件附件請先存到公事包再轉換。
+- **請一次升級所有信箱伺服器**：0.9.1 與 0.9.0 並存期間，信箱在 0.9.0 伺服器上的檔案轉換會失敗，那台並會記錄一筆信箱伺服器之間沒有有效簽章的請求。
+- **反向代理後面的 NCODS**：`/hosting/wopi/convert-and-edit/` 與 `/hosting/wopi/convert-and-edit-handler` 只允許信箱伺服器存取，
+  存取記錄不要記下它們的查詢字串 (見 README)。
+- 需要重啟 mailboxd (安裝程式會處理)。
+
 ## 0.9.0
 
 - **Nextcloud Office Document Server**：文件現在也可以用 Nextcloud Office Document Server (NCODS，由 Euro-Office

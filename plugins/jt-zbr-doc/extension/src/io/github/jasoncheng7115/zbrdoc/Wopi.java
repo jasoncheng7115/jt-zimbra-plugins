@@ -163,14 +163,22 @@ final class Wopi {
         // current strategy would still send this format there and it is not busy (an old token of a server that is
         // filtered out, drained or full must not pin the file to it). Cached discovery only: no fetch of another server
         // inside a WOPI request (unknown means not adoptable, the file stays unbound)
-        boolean mayBind = Bindings.bound(ref.fileId(), now, cfg.routingKey()) == null && Router.mayAdopt(cfg, m.ext, s, Routing.LIVE);
-        Bindings.touch(ref.fileId(), s.id, opener.getId(), now, mayBind, cfg.routingKey());
+        // A convert token (Convert, 0.9.1) is not an open document: it neither binds the file nor counts for maxDocs.
+        if (c.convert() && (!"ncods".equals(s.kind) || ref.ro())) {
+            Events.log("deny", "reason", "convert_token", "user", user, "server", s.id, "ip", ip);
+            Http.sendStatus(resp, 401);   // issued only for current documents and NCODS servers
+            return;
+        }
+        if (!c.convert()) {
+            boolean mayBind = Bindings.bound(ref.fileId(), now, cfg.routingKey()) == null && Router.mayAdopt(cfg, m.ext, s, Routing.LIVE);
+            Bindings.touch(ref.fileId(), s.id, opener.getId(), now, mayBind, cfg.routingKey());
+        }
         Connector.Formats f = Connectors.get(s.type).formats(s);
         boolean canWrite = c.edit() && !ref.ro() && !cfg.viewOnly() && m.canWrite && f.canEdit(m.ext);
         String override = req.getHeader("X-WOPI-Override");
         try {
             if ("GET".equals(method) && !contents) {
-                checkFileInfo(resp, opener, ref, m, canWrite, base, ncods(s), s != null && "oxool".equals(s.kind));
+                checkFileInfo(resp, opener, ref, m, canWrite, base, ncods(s), s != null && "oxool".equals(s.kind), c.convert());
             } else if ("GET".equals(method)) {
                 getFile(resp, opener, owner, ref, m, cfg);
             } else if ("POST".equals(method) && contents) {
@@ -179,6 +187,10 @@ final class Wopi {
                     return;
                 }
                 putFile(req, resp, opener, owner, ref, m, canWrite, c, cfg, s, ip, now);
+            } else if ("POST".equals(method) && "PUT_RELATIVE".equals(override)) {
+                Convert.putRelative(req, resp, opener, owner, ref, c, cfg, s, ip, base);   // 501 unless a convert token
+            } else if ("POST".equals(method) && c.convert()) {
+                Http.sendStatus(resp, 401);   // a convert token never locks or unlocks
             } else if ("POST".equals(method)) {
                 lockOp(req, resp, override == null ? "" : override, ref, m, canWrite, user, ip, now, s.id);
             } else {
@@ -233,7 +245,7 @@ final class Wopi {
      * action takes no lock. Display only: every write (PutFile, Lock) is still checked against the access token here.
      */
     private static void checkFileInfo(HttpServletResponse resp, Account opener, Store.Ref ref, Store.Meta m, boolean canWrite,
-        String base, boolean eo, boolean oxool) throws IOException {
+        String base, boolean eo, boolean oxool, boolean convert) throws IOException {
         try {
             String friendly = opener.getDisplayName();
             JSONObject o = new JSONObject()
@@ -245,9 +257,10 @@ final class Wopi {
                 .put("UserFriendlyName", friendly == null || friendly.trim().isEmpty() ? opener.getName() : friendly)
                 .put("UserCanWrite", canWrite || eo)
                 .put("ReadOnly", !canWrite)
-                .put("UserCanNotWriteRelative", true)
-                .put("SupportsLocks", !ref.ro())
-                .put("SupportsGetLock", !ref.ro())
+                // a convert token may send one PutRelativeFile (its converted copy); nobody else writes relative files
+                .put("UserCanNotWriteRelative", !convert)
+                .put("SupportsLocks", !ref.ro() && !convert)
+                .put("SupportsGetLock", !ref.ro() && !convert)
                 .put("SupportsUpdate", !ref.ro())
                 .put("SupportsRename", false)
                 .put("SupportsDeleteFile", false)

@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.0
+# jt-zbr-doc v0.9.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -19,6 +19,9 @@ PowerPoint 與 OpenDocument 檔案，由**你自己架設**的文件伺服器開
   依照 Zimbra 的分享權限：唯讀分享只能檢視；分享被收回後，下一次存檔會被拒絕。
 - **郵件附件**：「線上檢視」 (唯讀) 與「存到公事包並編輯」：選擇公事包資料夾 (自己的，或有寫入權限的分享資料夾)，
   複本存進去後以編輯模式開啟。檔名已存在時自動加上「 (2)」「 (3)」等。
+- **轉換後編輯** (0.9.1)：設定中沒有任何文件伺服器能編輯某種檔案，但 NCODS 可以轉換時 (例如只有 NCODS 時的 .doc、.xls、.ppt)，
+  「線上編輯」會詢問是否在同一個資料夾建立可編輯的 .docx、.xlsx 或 .pptx 副本並開啟，原檔保留。需要在資料夾新增檔案的權限。
+  Collabora Online 或 OxOOL 能編輯這種格式時，直接在那裡開啟。
 - **Classic 網頁版**：
   - 文件開在網頁版裡的 **Zimbra 分頁**，或開在**新的瀏覽器分頁**；預設位置由管理員設定，右鍵選單可以選另一種。
     可以同時開啟多份文件，每份各有自己的分頁。
@@ -136,7 +139,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.0/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.1/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁、命令列工具與 zimlet (Modern 只裝在
@@ -265,6 +268,9 @@ jt-zbr-doc 和其他文件伺服器一樣經由 WOPI 連線。它和使用 Colla
    預設關閉)；開啟後版本會變多，尚未搭配 jt-zbr-doc 測試。
 5. **jt-zbr-doc 不使用的部分**：ONLYOFFICE Docs API (`/coauthoring/CommandService.ashx`、`/converter` 等) 有 JWT 密鑰保護，
    仍請只限內部網路 (下一節)。
+6. **轉換後編輯** (0.9.1)：NCODS 只能檢視、但可以轉換的格式 (discovery 的 `convert` 動作，目標為 docx、xlsx、pptx)，
+   由信箱伺服器自己啟動 NCODS 的 WOPI 轉換 (`/hosting/wopi/convert-and-edit/...` 與其狀態查詢，瀏覽器不參與)，NCODS 用 WOPI PutRelativeFile
+   送回結果。信箱伺服器要能連到伺服器網址下的這兩個路徑，其他人都不需要 (見下方「讓文件伺服器安全地對外開放」)。請維持 `JWT_ENABLED=true`：狀態查詢才會檢查 NCODS 自己的權杖。
 
 ### 命令列設定
 
@@ -324,6 +330,9 @@ jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
      就能轉檔)、`/converter`、`/ConvertService.ashx`、`/coauthoring/CommandService.ashx`、`/command`、`/docbuilder`、
      `/healthcheck`、`/admin`、`/example`、`/info`、`/internal`。編輯器畫面依 `X-Forwarded-Proto` 與 `X-Forwarded-Host`
      組出自己的網址，反向代理兩個都要送。
+   - **NCODS 的轉換後編輯** (0.9.1)：`/hosting/wopi/convert-and-edit/` 與 `/hosting/wopi/convert-and-edit-handler` 只由信箱伺服器呼叫。
+     請只允許信箱伺服器的位址存取這兩個路徑，並且反向代理的存取記錄不要記下它們的查詢字串：狀態網址含有這次轉換的存取權杖，
+     拿到這個網址的人在權杖到期前 (10 分鐘) 可以經由 NCODS 使用它 (讀取原檔、啟動轉換)。
 3. **只允許 Zimbra 內嵌編輯器** (文件伺服器預設允許自己的頁面與 WOPI 主機；不要再加其他網站)。
 4. **全程 TLS**：反向代理使用有效憑證的 HTTPS 並開啟 HSTS；文件伺服器要驗證 Zimbra 的憑證 (OxOOL 與 Collabora Online 設
    `ssl.ssl_verification=true`；NCODS 用 `NODE_EXTRA_CA_CERTS`，TLS 驗證維持開啟；見上方)；文件伺服器自己的連接埠 (9980) 只讓反向代理連線
@@ -344,6 +353,9 @@ curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/
 bash jt-zbr-doc-install.sh
 ```
 設定與 COS 選擇都會保留。只有擴充程式有變更時，才會 (先詢問後) 重啟 mailboxd。升級後使用者重新整理網頁版。
+
+有多台信箱伺服器時，請一次升級全部。0.9.1 與舊版並存期間，信箱在 0.9.0 伺服器上的檔案轉換會失敗，而且 0.9.0 那台的異常使用清單會出現
+「信箱伺服器之間的請求沒有有效簽章」(0.9.1 會簽章新的轉換標頭，0.9.0 不認得)。
 
 ## 移除
 
