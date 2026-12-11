@@ -2,6 +2,27 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.3
+
+- **New setting "Hide Zimbra Docs"** (settings page, Opening documents; command line `hideZimbraDocs=true|false`),
+  **on by default**: for the file types jt-zbr-doc opens, the Classic web client no longer shows Zimbra's own **Edit**
+  in the Briefcase toolbar and context menu (it edits only Zimbra's own web documents and was greyed next to
+  **Edit online**), and the Modern web client (Network Edition) no longer shows **Edit with Zimbra Docs**. Zimbra's own
+  web documents and the file types jt-zbr-doc does not open keep Zimbra's behaviour.
+  - Default: on for new installs, and also after the upgrade from 0.9.2 or earlier (settings without the value count as
+    on), so Zimbra's **Edit** disappears for Office files after the upgrade. Untick it (or
+    `jt-zbr-doc-config set hideZimbraDocs=false`) to keep both side by side; users get Zimbra's original menus back
+    after reloading the web client.
+  - With "Leave the Briefcase to Zimbra Docs" (`zimbraDocs=yield`) the setting is greyed out and not used: nothing of
+    Zimbra's is hidden. The choice is kept for when both are offered again.
+  - Stored with the signed settings of 0.9.2 like every other setting; changing it unsigned in LDAP has no effect.
+- Documentation: the OxOOL screenshots were retaken with the file name in the title bar readable, and the README has a
+  new section on fixing that file name in OxOOL's edit mode with a rule in OxOOL's `branding.css`
+  ([Known issue: file name hard to read in edit mode](README.md#known-issue-file-name-hard-to-read-in-edit-mode)).
+- Settings page, Unusual use: the event "settings_rejected" (0.9.2) is now shown with its description instead of the raw
+  type name.
+- The server extension changes in this release: mailboxd restarts once.
+
 ## 0.9.2
 
 Security update: upgrading every mailbox server is recommended.

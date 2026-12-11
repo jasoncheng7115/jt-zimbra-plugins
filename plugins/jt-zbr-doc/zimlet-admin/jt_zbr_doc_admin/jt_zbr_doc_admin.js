@@ -242,6 +242,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             tokenTtlMin: input("number", typeof d.tokenTtlMin === "number" ? d.tokenTtlMin : 600, { min: LIMITS.tokenTtlMin[0], max: LIMITS.tokenTtlMin[1] }),
             openIn: select([["tab", t("open_tab")], ["window", t("open_window")]], d.openIn === "window" ? "window" : "tab"),
             zimbraDocs: select([["offer", t("zdocs_offer")], ["yield", t("zdocs_yield")]], d.zimbraDocs === "yield" ? "yield" : "offer"),
+            hideZimbraDocs: input("checkbox", d.hideZimbraDocs !== false),   // 0.9.3: absent = on
             zimbraUrl: input("text", typeof d.zimbraUrl === "string" ? d.zimbraUrl : "", { maxlength: 300, placeholder: "https://mail.example.com" })
         };
         pane.appendChild(el("div", { cls: "jtdoc-section" }, [
@@ -255,8 +256,12 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         pane.appendChild(el("div", { cls: "jtdoc-section" }, [
             el("h2", { text: t("opening") }),
             field(t("openin"), this.f.openIn, t("openin_hint")),
-            field(t("zdocs"), this.f.zimbraDocs, t("zdocs_hint"))
+            field(t("zdocs"), this.f.zimbraDocs, t("zdocs_hint")),
+            this.hideZdLabel = el("label", { cls: "jtdoc-check" }, [this.f.hideZimbraDocs, t("hidezd")]),
+            this.hideZdHint = el("div", { cls: "jtdoc-hint jtdoc-hint0" })
         ]));
+        this.f.zimbraDocs.addEventListener("change", function () { self.refreshHideZd(); });
+        this.refreshHideZd();
         pane.appendChild(el("div", { cls: "jtdoc-section" }, [
             el("h2", { text: t("zurl") }),
             field(t("zurl_field"), this.f.zimbraUrl, t("zurl_hint"))
@@ -280,6 +285,14 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         ]));
         this.refreshRouting();
         this.showTab(this.tab || "settings");
+    };
+
+    // "Hide Zimbra Docs" means nothing while the Briefcase is left to Zimbra Docs: greyed then (the choice is kept)
+    Page.prototype.refreshHideZd = function () {
+        var y = this.f.zimbraDocs.value === "yield";
+        this.f.hideZimbraDocs.disabled = y;
+        this.hideZdLabel.className = "jtdoc-check" + (y ? " jtdoc-off" : "");
+        this.hideZdHint.textContent = t(y ? "hidezd_yield" : "hidezd_hint");
     };
 
     Page.prototype.tabButton = function (k) {
@@ -582,6 +595,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         out.viewOnly = this.f.viewOnly.checked;
         out.openIn = this.f.openIn.value === "window" ? "window" : "tab";
         out.zimbraDocs = this.f.zimbraDocs.value === "yield" ? "yield" : "offer";
+        out.hideZimbraDocs = this.f.hideZimbraDocs.checked === true;
         if (typeof this.data.rev === "number") { out.rev = this.data.rev; }   // refused if someone saved meanwhile
         if (typeof this.data.generation === "number") { out.generation = this.data.generation; }
         return { settings: out };

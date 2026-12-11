@@ -111,13 +111,14 @@ JtZbrDoc.clip = function(s, n) {
 
 /* the "info" answer, checked and reduced to what this zimlet uses */
 JtZbrDoc.normInfo = function(d) {
-	var out = { enabled: false, viewOnly: true, openIn: "tab", maxSize: 0, formats: {}, count: 0, version: "" };
+	var out = { enabled: false, viewOnly: true, openIn: "tab", hideZimbraDocs: false, maxSize: 0, formats: {}, count: 0, version: "" };
 	if (!d || typeof d !== "object") {
 		return out;
 	}
 	out.enabled = d.enabled === true;
 	out.viewOnly = d.viewOnly === true;
 	out.openIn = d.openIn === "window" ? "window" : "tab";
+	out.hideZimbraDocs = d.hideZimbraDocs === true;   // 0.9.3: the server sends false with zimbraDocs "yield"
 	out.maxSize = typeof d.maxSize === "number" && d.maxSize > 0 ? d.maxSize : 0;
 	out.version = typeof d.version === "string" ? d.version : "";
 	var f = d.formats;
@@ -1085,6 +1086,13 @@ JtZbrDoc.prototype._resetOps = function(controller, parent) {
 		var canE = editable && !this._readOnly(item) && !(dv && dv.ver);   // older versions: view only
 		var showEdit = this._on() && !this._info.viewOnly && (!item || editable || !canV);
 		var v = parent.getOp(JtZbrDoc.OP_VIEW), e = parent.getOp(JtZbrDoc.OP_EDIT), alt = parent.getOp(JtZbrDoc.OP_ALT);
+		// 0.9.3 "Hide Zimbra Docs": Zimbra's own "Edit" (web documents only, greyed for Office files) is hidden while a
+		// file we open is selected. Zimbra's _resetOperations shows it again on every selection (setFileOperations), so
+		// web documents, other files and the setting turned off all get Zimbra's own behaviour back.
+		var zEdit = window.ZmOperation && ZmOperation.EDIT_FILE ? parent.getOp(ZmOperation.EDIT_FILE) : null;
+		if (zEdit && canV && this._info.hideZimbraDocs) {
+			zEdit.setVisible(false);
+		}
 		if (v) {
 			v.setVisible(this._on());
 			v.setEnabled(canV);

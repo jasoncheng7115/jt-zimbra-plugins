@@ -15,6 +15,7 @@
 .jtdoc-section > .jtdoc-hint, .jtdoc-hint0 { margin-left: 0; }
 .jtdoc-check { display: block; margin: 6px 0; cursor: pointer; }
 .jtdoc-check input { margin-right: 6px; }
+.jtdoc-check.jtdoc-off { opacity: .55; cursor: default; }
 .jtdoc-fmts { display: flex; flex-wrap: wrap; gap: 2px 12px; max-width: 640px; }
 .jtdoc-fmt { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-family: monospace; }
 .jtdoc-pos { font-weight: bold; margin-right: 6px; }

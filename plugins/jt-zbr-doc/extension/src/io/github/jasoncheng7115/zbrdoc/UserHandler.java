@@ -184,7 +184,8 @@ public class UserHandler extends ExtensionHttpHandler {
         }
         Http.sendJson(resp, 200, new JSONObject().put("version", JtZbrDocExtension.version())
             .put("enabled", cfg.anyEnabled()).put("viewOnly", cfg.viewOnly()).put("openIn", cfg.openIn())
-            .put("zimbraDocs", cfg.zimbraDocs()).put("maxSize", cfg.maxBytes()).put("formats", formats));
+            .put("zimbraDocs", cfg.zimbraDocs()).put("hideZimbraDocs", cfg.hidesZimbraDocs()).put("maxSize", cfg.maxBytes())
+            .put("formats", formats));
     }
 
     private void open(Account acct, JSONObject body, HttpServletRequest req, HttpServletResponse resp) throws Exception {

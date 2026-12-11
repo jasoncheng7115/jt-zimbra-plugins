@@ -48,8 +48,10 @@ import com.zimbra.cs.account.Zimlet;
  *                 "maxDocs":0,"use":true[,"formats":["docx"]],"default":true[,"secretEnc"]} ],   (list order = priority)
  *   "formatMap": {}, "allowedFormats": [],          (empty: DEFAULT_FORMATS)
  *   "viewOnly": false, "maxSizeMB": 100, "tokenTtlMin": 600, "openIn": "tab", "zimbraDocs": "offer",
- *   "generation": 1 }
+ *   "hideZimbraDocs": true, "generation": 1 }
  * </pre>
+ * "hideZimbraDocs" (0.9.3): absent = true, also in settings stored by 0.9.2 and older (the user's choice: on after
+ * installing). It only takes effect with "zimbraDocs": "offer" ({@link #hidesZimbraDocs}).
  * "formats" absent = every format the server's discovery offers. "default" is written for older builds only (true on
  * the first server). Settings without "strategy" come from 0.1 (a default server and a format table "formatMap") and
  * are migrated on reading: see {@link #migrate}. Routing itself: {@link Router}; docs/ROUTING.md.
@@ -278,6 +280,19 @@ final class Settings {
 
     String zimbraDocs() {
         return json.optString("zimbraDocs", "offer");
+    }
+
+    /** The administrator's "Hide Zimbra Docs" choice as stored (absent: true). */
+    boolean hideZimbraDocs() {
+        return json.optBoolean("hideZimbraDocs", true);
+    }
+
+    /**
+     * What the web clients get as "hideZimbraDocs": the choice, but never with "zimbraDocs": "yield" (the Briefcase is
+     * left to Zimbra Docs then, so nothing of Zimbra's own is hidden either).
+     */
+    boolean hidesZimbraDocs() {
+        return hideZimbraDocs() && !"yield".equals(zimbraDocs());
     }
 
     int generation() {
@@ -863,7 +878,7 @@ final class Settings {
         JSONObject o = old.adminView();
         JSONObject n = next.adminView();
         for (String k : new String[] { "zimbraUrl", "strategy", "servers", "allowedFormats", "viewOnly", "maxSizeMB",
-            "tokenTtlMin", "openIn", "zimbraDocs", "generation" }) {
+            "tokenTtlMin", "openIn", "zimbraDocs", "hideZimbraDocs", "generation" }) {
             if (!String.valueOf(o.opt(k)).equals(String.valueOf(n.opt(k)))) {
                 sb.append(k).append(' ');
             }
@@ -1222,6 +1237,9 @@ final class Settings {
         out.put("tokenTtlMin", range(in.optInt("tokenTtlMin", 600), 5, 1440, "tokenTtlMin"));
         out.put("openIn", choice(in.optString("openIn", "tab"), "openIn", "tab", "window"));
         out.put("zimbraDocs", choice(in.optString("zimbraDocs", "offer"), "zimbraDocs", "offer", "yield"));
+        // 0.9.3: absent = on (fresh installs and settings stored by 0.9.2 and older); a settings page that does not
+        // know the field yet (cached by the browser over an upgrade) keeps the stored choice
+        out.put("hideZimbraDocs", bool(in, "hideZimbraDocs", fromAdmin && old != null ? old.hideZimbraDocs() : true));
         out.put("generation", fromAdmin ? (old == null ? 1 : old.generation()) : Math.max(1, in.optInt("generation", 1)));
         return out;
     }

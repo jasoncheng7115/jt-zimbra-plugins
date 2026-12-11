@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.2
+# jt-zbr-doc v0.9.3
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -41,9 +41,13 @@ switching strategy that picks the server for each document.
 - **Modern web client** (Network Edition): **View online** next to an attachment, an attachment viewer with
   **Open in online viewer** and **Save to Briefcase and edit**, and **View online** / **Edit online** in the Briefcase
   menu and toolbar. Documents open in a new browser tab.
-- **Zimbra Docs on Network Edition**: by default both stay available; the Briefcase menu of the Modern web client also
+- **Hide Zimbra Docs** (on by default): for the file types the plugin opens, the Classic Briefcase toolbar and context
+  menu no longer show Zimbra's own **Edit** (which only edits Zimbra's own web documents and is greyed for Office
+  files), and the Modern Briefcase shows no **Edit with Zimbra Docs**. Zimbra's own web documents and other file types
+  keep Zimbra's behaviour. Turn the setting off to keep both side by side.
+- **Zimbra Docs on Network Edition**: with "Hide Zimbra Docs" off, the Briefcase menu of the Modern web client also
   offers **Edit with Zimbra Docs**. With the setting "Leave the Briefcase to Zimbra Docs" (`zimbraDocs=yield`) the plugin
-  adds nothing to the Modern Briefcase.
+  adds nothing to the Modern Briefcase and hides nothing of Zimbra's.
 - **Several document servers** (up to 10, OxOOL, Collabora Online and NCODS can be mixed), each enabled or disabled, with a
   **switching strategy**: priority order with failover to the next server when one is unreachable or busy (default),
   spreading the load, by file type, or only the ticked servers. A document that is already open always goes back to the
@@ -163,7 +167,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.2/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.3/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -200,6 +204,7 @@ users cannot change it.
 | Access token lifetime | 600 minutes | 5 to 1440 minutes: how long an opened document keeps working |
 | Default opening place | Zimbra tab | or a new browser tab (Classic web client; the Modern web client always uses a new browser tab) |
 | Zimbra Docs (Network Edition) | offer both | or leave the Briefcase to Zimbra Docs (`yield`) |
+| Hide Zimbra Docs | on | for file types the plugin opens: no Zimbra "Edit" in the Classic Briefcase toolbar and context menu, no "Edit with Zimbra Docs" in the Modern Briefcase; Zimbra's own web documents and other types unchanged. Greyed (not used) while the Briefcase is left to Zimbra Docs. Users see a change after reloading the web client |
 | Zimbra external URL | worked out by Zimbra | the address in WOPI requests; requests are verified against it, so it must match exactly |
 | Access token key | — | **Generate new key** stops every open document and every access token at once, on every mailbox server |
 
@@ -343,6 +348,7 @@ jt-zbr-doc-config set servers.office.enabled=false                 # disable a s
 jt-zbr-doc-config set zimbraUrl=https://mail.example.com
 jt-zbr-doc-config set allowedFormats=docx,xlsx,pptx,odt,ods,odp     # empty value: built-in office formats
 jt-zbr-doc-config set viewOnly=true maxSizeMB=50 tokenTtlMin=480 openIn=window zimbraDocs=yield
+jt-zbr-doc-config set hideZimbraDocs=false                         # show Zimbra's own Edit / Zimbra Docs again
 jt-zbr-doc-config unset servers.office                             # remove a server
 jt-zbr-doc-config regenerate                                       # new access token key
 jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
@@ -359,6 +365,7 @@ jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
 | `maxSizeMB` / `tokenTtlMin` | 1 to 1024 / 5 to 1440 |
 | `openIn` | `tab` (Zimbra tab) or `window` (new browser tab) |
 | `zimbraDocs` | `offer` or `yield` |
+| `hideZimbraDocs` | `true` (default) / `false` |
 | `zimbraUrl` | `https://host[:port]`, empty = worked out by Zimbra |
 
 `set` changes all given values together; if one is invalid nothing is saved. If the settings were changed in the
@@ -477,8 +484,27 @@ download the document as PDF from the editor and print that.
 
 ### Known issue: file name hard to read in edit mode
 
-In edit mode OxOOL shows the file name in dark text on its blue header bar. This is OxOOL's styling; the plugin cannot
-change it (an OxOOL administrator can, with a rule in its `branding.css`). Collabora Online is not affected.
+In edit mode OxOOL shows the file name in dark text on its blue header bar. This is OxOOL's own styling; the plugin
+cannot change it. An OxOOL administrator fixes it on the OxOOL server:
+
+1. Append this rule to the end of `/usr/share/oxool/browser/dist/branding.css`:
+
+   ```css
+   .main-nav[class*="-color-indicator"] #document-name-input:disabled,.main-nav[class*="-color-indicator"] #document-name-input:not(:focus):not(:hover){color:var(--nav-color-main-text,#fff) !important;-webkit-text-fill-color:var(--nav-color-main-text,#fff);opacity:1}
+   ```
+
+2. Restart OxOOL (`systemctl restart oxool`). OxOOL caches its browser files, so the change shows only after a restart.
+   Users then reload the editor.
+
+`branding.css` belongs to the OxOOL package: an OxOOL upgrade replaces it and the rule is gone. Keep the rule in a file
+of your own (for example `/etc/oxool/jt-branding-docname.css`) and append it again after every OxOOL upgrade:
+
+```sh
+cat /etc/oxool/jt-branding-docname.css >> /usr/share/oxool/browser/dist/branding.css
+systemctl restart oxool
+```
+
+The OxOOL screenshots in this README were taken with the rule in place. Collabora Online is not affected.
 
 ## Security and privacy
 

@@ -8,8 +8,8 @@
  *     attachment-viewer                "Open in online viewer" panel for supported formats; null for everything else
  *                                      (the built-in preview stays)
  *     briefcase-document-context-menu  "View online" / "Edit online" (+ "Edit with Zimbra Docs" when the admin chose
- *     briefcase-document-header-action  zimbraDocs "offer" and the slot passed handleEditZimbraDocument); nothing at all
- *                                      when zimbraDocs is "yield"
+ *     briefcase-document-header-action  zimbraDocs "offer", "Hide Zimbra Docs" is off (0.9.3; on by default) and the
+ *                                      slot passed handleEditZimbraDocument); nothing at all when zimbraDocs is "yield"
  *   open: a blank browser tab is opened inside the click (pop-up blockers), then POST {action: open} -> one-time
  *   ticket -> a form in that tab posts the ticket to /service/extension/jt-zbr-doc/host (never in a URL).
  *
@@ -472,7 +472,9 @@ zimlet(function (context) {
 	}
 
 	// (b) Briefcase: context menu and toolbar. Anything returned here replaces the built-in "Edit" (Zimbra Docs),
-	// so with zimbraDocs "offer" the slot's handleEditZimbraDocument gets its own item; "yield" renders nothing.
+	// so with zimbraDocs "offer" the slot's handleEditZimbraDocument gets its own item, unless the administrator hides
+	// Zimbra Docs (0.9.3 hideZimbraDocs: the built-in item stays replaced for the formats we open); "yield" renders
+	// nothing. Formats we do not open render nothing either: Zimbra's own button stays for them.
 	function briefcaseActions(slot, props) {
 		props = props || {};
 		debug('slot ' + slot, props);
@@ -484,7 +486,7 @@ zimlet(function (context) {
 		var acts = [['view', 'viewOnline', function () { openDoc(ref, 'view'); }]];
 		if (f.edit && writable(props, list[0])) { acts.push(['edit', 'editOnline', function () { openDoc(ref, 'edit'); }]); }
 		else if (f.convert && writable(props, list[0])) { acts.push(['edit', 'editOnline', function () { askConvert(ref, f.convert); }]); }
-		if (typeof props.handleEditZimbraDocument === 'function') {   // passed only when Zimbra Docs may edit it
+		if (typeof props.handleEditZimbraDocument === 'function' && !info.hideZimbraDocs) {   // passed only when Zimbra Docs may edit it
 			var zd = props.handleEditZimbraDocument;
 			acts.push(['zdocs', 'editZimbraDocs', function () { zd(); }]);
 		}
@@ -535,6 +537,7 @@ zimlet(function (context) {
 		out.enabled = d.enabled === true;
 		out.viewOnly = d.viewOnly === true;
 		out.zimbraDocs = d.zimbraDocs === 'yield' ? 'yield' : 'offer';
+		out.hideZimbraDocs = d.hideZimbraDocs === true && out.zimbraDocs === 'offer';   // 0.9.3; older servers: not sent = off
 		out.maxSize = typeof d.maxSize === 'number' && d.maxSize > 0 ? d.maxSize : 0;
 		out.version = typeof d.version === 'string' ? d.version : '';
 		if (d.formats && typeof d.formats === 'object') {

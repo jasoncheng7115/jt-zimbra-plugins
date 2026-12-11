@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.2
+# jt-zbr-doc v0.9.3
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -30,8 +30,11 @@ PowerPoint 與 OpenDocument 檔案，由**你自己架設**的文件伺服器開
     (見 [NCODS](#nextcloud-office-document-server-ncods))。
 - **Modern 網頁版** (Network Edition)：附件旁的「線上檢視」、附件檢視器裡的「開啟線上檢視」與「存到公事包並編輯」，
   以及公事包選單與工具列的「線上檢視」、「線上編輯」。文件開在新的瀏覽器分頁。
-- **在 Network Edition 上與 Zimbra Docs 並存**：預設兩者都能用，Modern 網頁版的公事包選單另外提供「用 Zimbra Docs 編輯」。
-  設定「公事包讓給 Zimbra Docs」 (`zimbraDocs=yield`) 時，外掛不在 Modern 公事包加任何項目。
+- **隱藏 Zimbra Docs** (預設開啟)：外掛能開啟的檔案類型，Classic 公事包的工具列與右鍵選單不再顯示 Zimbra 原本的「編輯」
+  (它只能編輯 Zimbra 自己的網頁文件，Office 檔案時是灰色的)，Modern 公事包也不顯示「用 Zimbra Docs 編輯」。
+  Zimbra 自己的網頁文件與其他檔案類型維持 Zimbra 原本的行為。關閉這項設定即可兩者並列。
+- **在 Network Edition 上與 Zimbra Docs 並存**：關閉「隱藏 Zimbra Docs」時，Modern 網頁版的公事包選單另外提供「用 Zimbra Docs 編輯」。
+  設定「公事包讓給 Zimbra Docs」 (`zimbraDocs=yield`) 時，外掛不在 Modern 公事包加任何項目，也不隱藏 Zimbra 的項目。
 - **多台文件伺服器** (最多 10 台，OxOOL、Collabora Online 與 NCODS 可以混用)，每台可以啟用或停用，並提供**切換策略**：依排序優先，
   連不上或忙碌時改用下一台 (預設)；依負載平均分配；依檔案類型；只用勾選的伺服器。已經開啟中的文件一律回到原本那台，
   一起編輯的人才會在同一台。見[多台文件伺服器](#多台文件伺服器)。
@@ -139,7 +142,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.2/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.3/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁、命令列工具與 zimlet (Modern 只裝在
@@ -172,6 +175,7 @@ Network Edition)，重啟 mailboxd 前會先詢問 (網頁郵件、IMAP 與 Acti
 | 存取權杖時效 | 600 分鐘 | 5 到 1440 分鐘：開啟的文件可以持續使用多久 |
 | 預設開啟位置 | Zimbra 分頁 | 或新的瀏覽器分頁 (Classic 網頁版；Modern 網頁版一律開新的瀏覽器分頁) |
 | Zimbra Docs (Network Edition) | 兩者都提供 | 或「公事包讓給 Zimbra Docs」 (`yield`) |
+| 隱藏 Zimbra Docs | 開啟 | 外掛能開啟的檔案類型：Classic 公事包的工具列與右鍵選單不顯示 Zimbra 的「編輯」，Modern 公事包不顯示「用 Zimbra Docs 編輯」；Zimbra 自己的網頁文件與其他類型不變。公事包讓給 Zimbra Docs 時呈灰色 (不使用)。使用者重新載入網頁版後生效 |
 | Zimbra 對外網址 | 由 Zimbra 推算 | WOPI 請求使用的網址；請求依這個網址驗證，所以必須完全相符 |
 | 存取權杖金鑰 | — | 「產生新金鑰」會讓所有開啟中的文件與所有存取權杖立即失效，所有信箱伺服器都一樣 |
 
@@ -289,6 +293,7 @@ jt-zbr-doc-config set servers.office.enabled=false                 # 停用一�
 jt-zbr-doc-config set zimbraUrl=https://mail.example.com
 jt-zbr-doc-config set allowedFormats=docx,xlsx,pptx,odt,ods,odp     # 值空白表示使用內建的文書格式
 jt-zbr-doc-config set viewOnly=true maxSizeMB=50 tokenTtlMin=480 openIn=window zimbraDocs=yield
+jt-zbr-doc-config set hideZimbraDocs=false                         # 再顯示 Zimbra 原本的「編輯」與 Zimbra Docs
 jt-zbr-doc-config unset servers.office                             # 刪除一台伺服器
 jt-zbr-doc-config regenerate                                       # 新的存取權杖金鑰
 jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
@@ -305,6 +310,7 @@ jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
 | `maxSizeMB` / `tokenTtlMin` | 1 到 1024 / 5 到 1440 |
 | `openIn` | `tab` (Zimbra 分頁) 或 `window` (新的瀏覽器分頁) |
 | `zimbraDocs` | `offer` 或 `yield` |
+| `hideZimbraDocs` | `true` (預設) 或 `false` |
 | `zimbraUrl` | `https://主機[:連接埠]`，空白表示由 Zimbra 推算 |
 
 `set` 會一次套用所有指定的值；只要有一個不合法就全部不儲存。設定在這段期間被變更過 (管理主控台或另一個指令) 就不儲存。
@@ -398,8 +404,26 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 
 ### 已知問題：編輯模式的檔名不易閱讀
 
-編輯模式下，OxOOL 在藍色標題列上以深色文字顯示檔名。這是 OxOOL 的樣式，外掛無法修改 (OxOOL 的管理員可以在它的
-`branding.css` 加一條規則修正)。Collabora Online 沒有這個問題。
+編輯模式下，OxOOL 在藍色標題列上以深色文字顯示檔名。這是 OxOOL 本身的樣式，外掛無法修改；OxOOL 的管理員可以在
+OxOOL 伺服器上修正：
+
+1. 把下面這條規則加到 `/usr/share/oxool/browser/dist/branding.css` 的最後面：
+
+   ```css
+   .main-nav[class*="-color-indicator"] #document-name-input:disabled,.main-nav[class*="-color-indicator"] #document-name-input:not(:focus):not(:hover){color:var(--nav-color-main-text,#fff) !important;-webkit-text-fill-color:var(--nav-color-main-text,#fff);opacity:1}
+   ```
+
+2. 重新啟動 OxOOL (`systemctl restart oxool`)。OxOOL 會快取瀏覽器端的檔案，重新啟動後才會套用。之後使用者重新載入編輯器。
+
+`branding.css` 是 OxOOL 套件裡的檔案，升級 OxOOL 時會被換掉，規則也會跟著消失。請把規則另存在自己的檔案
+(例如 `/etc/oxool/jt-branding-docname.css`)，每次升級 OxOOL 後再加回去：
+
+```sh
+cat /etc/oxool/jt-branding-docname.css >> /usr/share/oxool/browser/dist/branding.css
+systemctl restart oxool
+```
+
+本文件的 OxOOL 截圖是加上這條規則後拍攝的。Collabora Online 沒有這個問題。
 
 ## 資安與隱私
 

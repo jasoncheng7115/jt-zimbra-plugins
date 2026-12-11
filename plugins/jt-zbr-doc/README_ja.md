@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.2
+# jt-zbr-doc v0.9.3
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -35,9 +35,13 @@ Zimbra の間は WOPI プロトコルでやり取りします。対応する文�
 - **Modern Web クライアント**（Network Edition）：添付ファイルの横の「オンラインで表示」、添付ファイルビューアーの
   「オンラインビューアーで開く」と「ブリーフケースに保存して編集」、ブリーフケースのメニューとツールバーの「オンラインで表示」
   「オンラインで編集」。文書は新しいブラウザータブで開きます。
-- **Network Edition での Zimbra Docs との共存**：既定では両方を使えます。Modern Web クライアントのブリーフケースのメニューには
-  「Zimbra Docs で編集」も表示されます。「ブリーフケースは Zimbra Docs に任せる」（`zimbraDocs=yield`）を選ぶと、
-  プラグインは Modern のブリーフケースに何も追加しません。
+- **Zimbra Docs を隠す**（既定でオン）：プラグインが開けるファイル形式では、Classic のブリーフケースのツールバーと右クリック
+  メニューに Zimbra 本来の「編集」（Zimbra 自身の Web ドキュメント専用で、Office ファイルではグレー表示）を表示せず、Modern の
+  ブリーフケースにも「Zimbra Docs で編集」を表示しません。Zimbra 自身の Web ドキュメントとその他のファイル形式は Zimbra 本来の
+  動作のままです。両方を並べたい場合はこの設定をオフにします。
+- **Network Edition での Zimbra Docs との共存**：「Zimbra Docs を隠す」がオフのとき、Modern Web クライアントのブリーフケースの
+  メニューには「Zimbra Docs で編集」も表示されます。「ブリーフケースは Zimbra Docs に任せる」（`zimbraDocs=yield`）を選ぶと、
+  プラグインは Modern のブリーフケースに何も追加せず、Zimbra の項目も隠しません。
 - **複数の文書サーバー**（最大 10 台。OxOOL、Collabora Online、NCODS を混在可）。サーバーごとに有効・無効を設定でき、
   **切り替え方式**を選べます：優先順位（接続できないか混雑している場合は次のサーバー。既定）、負荷を分散、ファイルの種類ごと、
   チェックしたサーバーのみ。すでに開いている文書は必ず同じサーバーに戻るため、共同編集する人は同じサーバーに集まります。
@@ -153,7 +157,7 @@ Modern Web クライアントのスクリーンショットは後日追加しま
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.2/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.3/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、
@@ -188,6 +192,7 @@ bash jt-zbr-doc-install.sh --cos default
 | アクセストークンの有効期間 | 600 分 | 5〜1440 分：開いた文書を使い続けられる時間 |
 | 既定の開き方 | Zimbra のタブ | または新しいブラウザータブ（Classic Web クライアント。Modern Web クライアントは常に新しいブラウザータブ） |
 | Zimbra Docs（Network Edition） | 両方を提供 | または「ブリーフケースは Zimbra Docs に任せる」（`yield`） |
+| Zimbra Docs を隠す | オン | プラグインが開けるファイル形式では、Classic のブリーフケースのツールバーと右クリックメニューに Zimbra の「編集」を、Modern のブリーフケースに「Zimbra Docs で編集」を表示しません。Zimbra 自身の Web ドキュメントとその他の形式は変わりません。ブリーフケースを Zimbra Docs に任せている間はグレー表示（使われません）。ユーザーが Web クライアントを再読み込みすると反映されます |
 | Zimbra の外部 URL | Zimbra が求める | WOPI リクエストに使うアドレス。リクエストはこのアドレスで検証するため、完全に一致している必要があります |
 | アクセストークンのキー | — | 「新しいキーを生成」で、開いているすべての文書とすべてのアクセストークンが、すべてのメールボックスサーバーで直ちに無効になります |
 
@@ -324,6 +329,7 @@ jt-zbr-doc-config set servers.office.enabled=false                 # サーバ�
 jt-zbr-doc-config set zimbraUrl=https://mail.example.com
 jt-zbr-doc-config set allowedFormats=docx,xlsx,pptx,odt,ods,odp     # 値が空なら組み込みのオフィス形式
 jt-zbr-doc-config set viewOnly=true maxSizeMB=50 tokenTtlMin=480 openIn=window zimbraDocs=yield
+jt-zbr-doc-config set hideZimbraDocs=false                         # Zimbra の「編集」と Zimbra Docs を再び表示
 jt-zbr-doc-config unset servers.office                             # サーバーを削除
 jt-zbr-doc-config regenerate                                       # 新しいアクセストークンのキー
 jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
@@ -340,6 +346,7 @@ jt-zbr-doc-config show > settings.json; jt-zbr-doc-config import settings.json
 | `maxSizeMB` / `tokenTtlMin` | 1〜1024 / 5〜1440 |
 | `openIn` | `tab`（Zimbra のタブ）または `window`（新しいブラウザータブ） |
 | `zimbraDocs` | `offer` または `yield` |
+| `hideZimbraDocs` | `true`（既定）または `false` |
 | `zimbraUrl` | `https://ホスト[:ポート]`、空なら Zimbra が求める |
 
 `set` は指定した値をまとめて変更します。1 つでも不正な値があれば何も保存しません。その間に設定が変更されていた場合
@@ -442,8 +449,27 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 
 ### 既知の問題：編集モードでファイル名が読みにくい
 
-編集モードでは、OxOOL は青いヘッダーバーにファイル名を暗い色の文字で表示します。これは OxOOL のスタイルで、プラグインからは
-変更できません（OxOOL の管理者は `branding.css` にルールを追加して直せます）。Collabora Online にはこの問題はありません。
+編集モードでは、OxOOL は青いヘッダーバーにファイル名を暗い色の文字で表示します。これは OxOOL 自身のスタイルで、プラグインからは
+変更できません。OxOOL の管理者が OxOOL サーバー上で次のように直せます。
+
+1. 次のルールを `/usr/share/oxool/browser/dist/branding.css` の末尾に追加します。
+
+   ```css
+   .main-nav[class*="-color-indicator"] #document-name-input:disabled,.main-nav[class*="-color-indicator"] #document-name-input:not(:focus):not(:hover){color:var(--nav-color-main-text,#fff) !important;-webkit-text-fill-color:var(--nav-color-main-text,#fff);opacity:1}
+   ```
+
+2. OxOOL を再起動します（`systemctl restart oxool`）。OxOOL はブラウザー用のファイルをキャッシュするため、再起動するまで
+   変更は反映されません。その後、ユーザーはエディターを再読み込みします。
+
+`branding.css` は OxOOL パッケージのファイルです。OxOOL をアップグレードすると置き換えられ、ルールも消えます。ルールを
+自分のファイル（例：`/etc/oxool/jt-branding-docname.css`）に保存しておき、OxOOL をアップグレードするたびに追加し直してください。
+
+```sh
+cat /etc/oxool/jt-branding-docname.css >> /usr/share/oxool/browser/dist/branding.css
+systemctl restart oxool
+```
+
+この README の OxOOL のスクリーンショットは、このルールを追加した状態で撮影したものです。Collabora Online にはこの問題はありません。
 
 ## セキュリティとプライバシー
 

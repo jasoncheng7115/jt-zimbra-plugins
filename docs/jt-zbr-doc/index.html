@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-doc <span class="ver">v0.9.2</span></h1>
+    <h1>jt-zbr-doc <span class="ver">v0.9.3</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -343,7 +343,7 @@ const T = {
   np_reset: '<b>Resetting the account\'s list instead</b> (not needed for this plugin): <code>su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets \'\'"</code> removes the account\'s own list, so the account follows its COS list again. It removes <b>all</b> of the account\'s own zimlet choices, including zimlets turned off for it on purpose (<code>-name</code>), so the account then gets every zimlet of its COS. Check the list with <code>zmprov ga</code> first and use it only when that is what you want.',
   t1: '<code>jt_zbr_doc</code> is the Classic zimlet, <code>jt_zbr_doc_modern</code> the Modern one. Users reload the web client afterwards.',
   t2: '<b>Printing</b> works when the document is open in a browser tab of its own. Inside a Zimbra tab the browser blocks it: use "Open in new browser tab (to print)" in the tab\'s toolbar, or download as PDF.',
-  t3: '<b>Known issue:</b> in edit mode OxOOL shows the file name in dark text on its blue header bar. This is OxOOL\'s styling; the plugin cannot change it.',
+  t3: '<b>Known issue:</b> in edit mode OxOOL shows the file name in dark text on its blue header bar. This is OxOOL\'s styling; the plugin cannot change it. An OxOOL administrator can fix it by appending one CSS rule to <code>branding.css</code> and restarting OxOOL (the rule is in the README); an OxOOL upgrade replaces that file, so append the rule again after each upgrade.',
   in_more: 'All options, the settings table and the limits:', in_more_link: 'README',
   sv_h: 'Document server', sv_sub: 'What the document server needs for Zimbra (OxOOL: oxoolwsd.xml, usually /etc/oxool/oxoolwsd.xml; Collabora Online: coolwsd.xml, usually /etc/coolwsd/coolwsd.xml; the keys are the same; NCODS: see the README), and how to open it to the internet safely.',
   sv1_h: 'WOPI hosts: only Zimbra', sv1: 'Set <code>storage.wopi.alias_groups</code> to <code>mode="groups"</code> with one group per Zimbra external URL, and remove the default private-network <code>host</code> entries. The default <code>mode="first"</code> accepts only the first host after a restart.',
@@ -477,7 +477,7 @@ const T = {
   np_reset: '<b>改為重設帳號的清單</b> (這個外掛不需要)：<code>su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets \'\'"</code> 會移除帳號自己的清單，讓帳號重新使用 COS 的清單。這會移除這個帳號<b>所有</b>個別的 zimlet 設定，包括刻意停用的 zimlet (<code>-名稱</code>)，之後帳號會取得 COS 的全部 zimlet。請先用 <code>zmprov ga</code> 查看清單，確定要這樣做才使用。',
   t1: '<code>jt_zbr_doc</code> 是 Classic 的 zimlet，<code>jt_zbr_doc_modern</code> 是 Modern 的。之後使用者重新整理網頁版。',
   t2: '<b>列印</b>：文件開在獨立的瀏覽器分頁時可以列印。在 Zimbra 分頁裡瀏覽器會封鎖列印：請用分頁工具列的「在新分頁開啟 (可列印)」，或下載成 PDF。',
-  t3: '<b>已知問題：</b>編輯模式下，OxOOL 在藍色標題列上以深色文字顯示檔名。這是 OxOOL 的樣式，外掛無法修改。',
+  t3: '<b>已知問題：</b>編輯模式下，OxOOL 在藍色標題列上以深色文字顯示檔名。這是 OxOOL 的樣式，外掛無法修改。OxOOL 的管理員可以在 <code>branding.css</code> 最後面加一條 CSS 規則，再重新啟動 OxOOL 修正 (規則見 README)；升級 OxOOL 會換掉這個檔案，每次升級後請再加回去。',
   in_more: '所有選項、設定表與限制：', in_more_link: 'README',
   sv_h: '文件伺服器', sv_sub: '文件伺服器為 Zimbra 需要的設定 (OxOOL：oxoolwsd.xml，通常是 /etc/oxool/oxoolwsd.xml；Collabora Online：coolwsd.xml，通常是 /etc/coolwsd/coolwsd.xml；設定的鍵相同；NCODS 見 README)，以及安全對外開放的方式。',
   sv1_h: 'WOPI 主機只留 Zimbra', sv1: '把 <code>storage.wopi.alias_groups</code> 設成 <code>mode="groups"</code>，每個 Zimbra 對外網址一個 group，並刪除預設的私有網段 <code>host</code> 項目。預設的 <code>mode="first"</code> 只接受重新啟動後第一台連上的主機。',
@@ -611,7 +611,7 @@ const T = {
   np_reset: '<b>代わりにアカウントのリストをリセットする場合</b>（このプラグインには不要）：<code>su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets \'\'"</code> でアカウント自身のリストが削除され、アカウントは再び COS のリストに従います。このアカウント個別の zimlet 設定は、意図的に無効にした zimlet（<code>-名前</code>）も含めて<b>すべて</b>消え、アカウントは COS のすべての zimlet を使えるようになります。先に <code>zmprov ga</code> でリストを確認し、それが目的の場合だけ使ってください。',
   t1: '<code>jt_zbr_doc</code> は Classic の zimlet、<code>jt_zbr_doc_modern</code> は Modern の zimlet です。その後、ユーザーは Web クライアントを再読み込みします。',
   t2: '<b>印刷</b>：文書を独立したブラウザータブで開いている場合は印刷できます。Zimbra のタブ内ではブラウザーが印刷を止めるため、タブのツールバーの「新しいブラウザータブで開く（印刷用）」を使うか、PDF としてダウンロードしてください。',
-  t3: '<b>既知の問題：</b>編集モードでは、OxOOL は青いヘッダーバーにファイル名を暗い色の文字で表示します。これは OxOOL のスタイルで、プラグインからは変更できません。',
+  t3: '<b>既知の問題：</b>編集モードでは、OxOOL は青いヘッダーバーにファイル名を暗い色の文字で表示します。これは OxOOL のスタイルで、プラグインからは変更できません。OxOOL の管理者は <code>branding.css</code> の末尾に CSS ルールを 1 つ追加し、OxOOL を再起動すれば直せます（ルールは README を参照）。OxOOL をアップグレードするとこのファイルは置き換えられるため、アップグレードのたびに追加し直してください。',
   in_more: 'すべてのオプション、設定の一覧、制限：', in_more_link: 'README',
   sv_h: '文書サーバー', sv_sub: '文書サーバーに必要な Zimbra 用の設定（OxOOL：oxoolwsd.xml、通常は /etc/oxool/oxoolwsd.xml。Collabora Online：coolwsd.xml、通常は /etc/coolwsd/coolwsd.xml。キーは同じ。NCODS は README を参照）と、インターネットへの安全な公開方法。',
   sv1_h: 'WOPI ホストは Zimbra のみ', sv1: '<code>storage.wopi.alias_groups</code> を <code>mode="groups"</code> にし、Zimbra の外部 URL ごとに group を 1 つ作り、既定のプライベートネットワークの <code>host</code> 項目を削除します。既定の <code>mode="first"</code> は再起動後に最初に接続したホストだけを受け付けます。',

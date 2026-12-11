@@ -2,6 +2,23 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 0.9.3
+
+- **新設定「隱藏 Zimbra Docs」** (設定頁的「開啟文件」；命令列 `hideZimbraDocs=true|false`)，**預設開啟**：jt-zbr-doc 能開啟的
+  檔案類型，Classic 網頁版的公事包工具列與右鍵選單不再顯示 Zimbra 原本的「編輯」 (它只能編輯 Zimbra 自己的網頁文件，
+  在「線上編輯」旁邊是灰色的)，Modern 網頁版 (Network Edition) 也不再顯示「用 Zimbra Docs 編輯」。Zimbra 自己的網頁文件與
+  jt-zbr-doc 不開啟的檔案類型維持 Zimbra 原本的行為。
+  - 預設值：全新安裝為開啟；從 0.9.2 或更早版本升級後也是開啟 (沒有這個值的設定視為開啟)，所以升級後 Office 檔案不再顯示
+    Zimbra 的「編輯」。要兩者並列時取消勾選 (或 `jt-zbr-doc-config set hideZimbraDocs=false`)，使用者重新載入網頁版後就恢復
+    Zimbra 原本的選單。
+  - 選擇「公事包讓給 Zimbra Docs」 (`zimbraDocs=yield`) 時，這項設定呈灰色且不使用：不隱藏 Zimbra 的任何項目。改回兩者都提供時
+    沿用原本的選擇。
+  - 和其他設定一樣存在 0.9.2 的簽章設定裡；在 LDAP 直接修改而沒有簽章時不會生效。
+- 文件：重新拍攝 OxOOL 的截圖，標題列的檔名清楚可讀；README 新增一節，說明以 OxOOL 的 `branding.css` 加一條規則修正編輯模式的檔名
+  ([已知問題：編輯模式的檔名不易閱讀](README_zh-TW.md#已知問題編輯模式的檔名不易閱讀))。
+- 設定頁的「異常使用」：事件「settings_rejected」 (0.9.2) 現在顯示說明文字，不再只顯示類型名稱。
+- 這一版變更了伺服器擴充套件，mailboxd 會重新啟動一次。
+
 ## 0.9.2
 
 安全性更新：建議所有信箱伺服器都升級。

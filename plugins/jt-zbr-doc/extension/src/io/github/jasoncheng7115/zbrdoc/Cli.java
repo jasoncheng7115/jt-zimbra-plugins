@@ -15,7 +15,7 @@ import org.json.JSONObject;
  * servers pick the change up within a minute.
  *
  *   show                              settings as JSON (secrets only as "hasSecret")
- *   set KEY=VALUE [KEY=VALUE ...]     zimbraUrl, viewOnly, maxSizeMB, tokenTtlMin, openIn, zimbraDocs,
+ *   set KEY=VALUE [KEY=VALUE ...]     zimbraUrl, viewOnly, maxSizeMB, tokenTtlMin, openIn, zimbraDocs, hideZimbraDocs,
  *                                     allowedFormats=a,b  strategy=priority|balance|format|fixed
  *                                     servers.ID.name|kind|url  (kind: oxool, collabora, ncods)  servers.ID.allowIps=CIDR,CIDR
  *                                     servers.ID.enabled|use=true|false  servers.ID.maxDocs=N (0: no limit)
@@ -31,7 +31,7 @@ import org.json.JSONObject;
 public final class Cli {
 
     private static final Set<String> TOP = Set.of("zimbraUrl", "viewOnly", "maxSizeMB", "tokenTtlMin", "openIn", "zimbraDocs",
-        "allowedFormats", "strategy");
+        "hideZimbraDocs", "allowedFormats", "strategy");
     private static final Set<String> SERVER_KEYS = Set.of("name", "kind", "type", "url", "default", "allowIps", "enabled", "use",
         "maxDocs", "formats");
 
@@ -290,6 +290,7 @@ public final class Cli {
         if (p.length == 1 && TOP.contains(p[0])) {
             switch (p[0]) {
                 case "viewOnly":
+                case "hideZimbraDocs":
                     v.put(p[0], bool(value));
                     break;
                 case "maxSizeMB":
