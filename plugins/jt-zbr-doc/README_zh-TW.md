@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.6
+# jt-zbr-doc v0.9.7
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -30,7 +30,7 @@ PowerPoint 與 OpenDocument 檔案，由**你自己架設**的文件伺服器開
     (見 [NCODS](#nextcloud-office-document-server-ncods))。
 - **Modern 網頁版** (Network Edition)：附件旁的「線上檢視」、附件檢視器裡的「開啟線上檢視」與「存到公事包並編輯」，
   以及公事包選單與工具列的「線上檢視」、「線上編輯」。文件開在新的瀏覽器分頁。在手機或寬度小於 1025 像素的視窗，於公事包
-  點選文件後，會以「線上檢視」與「線上編輯」取代 Zimbra 的預覽；點「顯示一般預覽」可改回 Zimbra 的預覽。
+  點選文件後，會以「線上檢視」與「線上編輯」取代 Zimbra 的預覽。這時文件開在同一個分頁，用瀏覽器的「上一頁」回到網頁版。
 - **隱藏 Zimbra Docs** (預設開啟)：外掛能開啟的檔案類型，Classic 公事包的工具列與右鍵選單不再顯示 Zimbra 原本的「編輯」
   (它只能編輯 Zimbra 自己的網頁文件，Office 檔案時是灰色的)，Modern 公事包也不顯示「用 Zimbra Docs 編輯」。
   Zimbra 自己的網頁文件與其他檔案類型維持 Zimbra 原本的行為。關閉這項設定即可兩者並列。
@@ -159,7 +159,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.6/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.7/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁、命令列工具與 zimlet (Modern 只裝在

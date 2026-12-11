@@ -2,6 +2,16 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.7
+
+- Modern web client on a phone: **View online** and **Edit online** did nothing on an iPhone. Opening a new tab sent
+  the browser there at once and froze the page that should ask the server to open the document, so the request was
+  never sent. On a phone the document now opens in the same tab; the browser's Back button returns to the web client.
+  The panel text says so. Desktop width keeps the new tab.
+- Modern web client on a phone: the Briefcase panel no longer has **Show the standard preview**. It was redundant next to
+  **View online**, and once tapped it kept Zimbra's preview for that document until the page was reloaded. Tapping a
+  document now always shows **View online** and **Edit online**. Mail attachments are unchanged.
+
 ## 0.9.6
 
 - Modern web client on a phone (or in a window narrower than 1025 px): tapping a document in the Briefcase showed only

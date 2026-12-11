@@ -284,7 +284,12 @@ zimlet(function (context) {
 			p.textContent = text;
 		} catch (e) { /* the tab went elsewhere */ }
 	}
+	// 0.9.7: on a phone (the Briefcase/attachment phone layout) the document opens in this same tab. iOS switches to a
+	// new tab at once and freezes this page, so the open request was never sent (seen live: no request left the phone);
+	// some phone browsers also drop the pop-up. The browser's Back button returns to the web client.
+	var SAME_TAB = { same: true, closed: false, close: function () { /* nothing to close */ } };
 	function blankTab(text) {
+		if (phoneLayout()) { return SAME_TAB; }
 		var w = null;
 		try { w = window.open('', '_blank'); } catch (e) { w = null; }
 		if (!w) { return null; }
@@ -319,6 +324,10 @@ zimlet(function (context) {
 		if (!TICKET.test(ticket)) {
 			if (w) { try { w.close(); } catch (e) { /* already closed */ } }
 			toast(errorText(r && r.status === 200 ? 'internal' : errorCode(r)), true);
+			return;
+		}
+		if (w === SAME_TAB) {
+			try { ticketForm(document, ticket, '_self'); } catch (e) { toast(errorText('internal'), true); }
 			return;
 		}
 		if (w && w.closed) { return; }   // the user closed the tab meanwhile
@@ -470,7 +479,7 @@ zimlet(function (context) {
 			h('div', { class: 'jtzbrdoc-viewerBox' },
 				h('span', { class: 'jtzbrdoc-docIcon', 'aria-hidden': 'true' }),
 				h('div', { class: 'jtzbrdoc-viewerName', title: ref.name }, ref.name),
-				h('div', { class: 'jtzbrdoc-muted' }, t('viewerHint')),
+				h('div', { class: 'jtzbrdoc-muted' }, phoneLayout() ? t('viewerHintPhone') : t('viewerHint')),
 				h('div', { class: 'jtzbrdoc-row' },
 					h('button', { type: 'button', class: 'jtzbrdoc-btn jtzbrdoc-btn-main', onClick: function (e) { stop(e); openAtt(ref); } },
 						icon('view'), h('span', null, t('viewerOpen'))),
@@ -488,8 +497,9 @@ zimlet(function (context) {
 	// delete) has no slot, and neither the header action nor the context menu slot is drawn. The document itself is
 	// shown by the attachment viewer, with the Briefcase item as "attachment" ({...document, url: "/home/<user>/...?id="})
 	// and its built-in HTML preview (view=html) unless a plugin fills the "attachment-viewer" slot. So there, for the
-	// formats we open, the slot shows the same choices as the desktop toolbar; "Show the standard preview" gives the
-	// built-in preview back. On wider screens the desktop reading pane draws the same viewer: nothing changes there.
+	// formats we open, the slot shows the same choices as the desktop toolbar. No "Show the standard preview" link here
+	// (0.9.7, user feedback): it was redundant next to View online and, once tapped, stayed in force for that document
+	// until the page was reloaded. On wider screens the desktop reading pane draws the same viewer: nothing changes there.
 	var DESKTOP = '(min-width: 1025px)';
 	function phoneLayout() {
 		try { return !window.matchMedia(DESKTOP).matches; } catch (e) { return false; }
@@ -500,7 +510,7 @@ zimlet(function (context) {
 	function BriefcaseViewer(d) {
 		if (!info || info.zimbraDocs === 'yield' || !briefcaseItem(d) || !phoneLayout()) { return null; }
 		var ref = docRef(d), f = ref && fmtOf(ref.name);
-		if (!f || tooBig(ref.size) || builtin['doc/' + ref.id]) { return null; }
+		if (!f || tooBig(ref.size)) { return null; }
 		var edit = null;
 		if (f.edit && writable({}, d)) { edit = function () { openDoc(ref, 'edit'); }; }
 		else if (f.convert && writable({}, d)) { edit = function () { askConvert(ref, f.convert); }; }
@@ -508,17 +518,12 @@ zimlet(function (context) {
 			h('div', { class: 'jtzbrdoc-viewerBox' },
 				h('span', { class: 'jtzbrdoc-docIcon', 'aria-hidden': 'true' }),
 				h('div', { class: 'jtzbrdoc-viewerName', title: ref.name }, ref.name),
-				h('div', { class: 'jtzbrdoc-muted' }, t('viewerHint')),
+				h('div', { class: 'jtzbrdoc-muted' }, phoneLayout() ? t('viewerHintPhone') : t('viewerHint')),
 				h('div', { class: 'jtzbrdoc-row' },
 					h('button', { type: 'button', class: 'jtzbrdoc-btn jtzbrdoc-btn-main jtzbrdoc-docView', onClick: function (e) { stop(e); openDoc(ref, 'view'); } },
 						icon('view'), h('span', null, t('viewOnline'))),
 					edit ? h('button', { type: 'button', class: 'jtzbrdoc-btn jtzbrdoc-docEdit', onClick: function (e) { stop(e); edit(); } },
-						icon('edit'), h('span', null, t('editOnline'))) : null),
-				h('button', { type: 'button', class: 'jtzbrdoc-link', onClick: function (e) {
-					stop(e);
-					builtin['doc/' + ref.id] = true;
-					refresh('attachment-viewer');
-				} }, t('viewerBuiltin'))));
+						icon('edit'), h('span', null, t('editOnline'))) : null)));
 	}
 
 	// (b) Briefcase: context menu and toolbar. Anything returned here replaces the built-in "Edit" (Zimbra Docs),

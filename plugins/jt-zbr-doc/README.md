@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.6
+# jt-zbr-doc v0.9.7
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -41,8 +41,8 @@ switching strategy that picks the server for each document.
 - **Modern web client** (Network Edition): **View online** next to an attachment, an attachment viewer with
   **Open in online viewer** and **Save to Briefcase and edit**, and **View online** / **Edit online** in the Briefcase
   menu and toolbar. Documents open in a new browser tab. On a phone, or in a window narrower than 1025 px, tapping a
-  document in the Briefcase shows **View online** and **Edit online** in place of Zimbra's preview; **Show the standard
-  preview** switches back to Zimbra's preview.
+  document in the Briefcase shows **View online** and **Edit online** in place of Zimbra's preview. There the document
+  opens in the same tab; the browser's Back button returns to the web client.
 - **Hide Zimbra Docs** (on by default): for the file types the plugin opens, the Classic Briefcase toolbar and context
   menu no longer show Zimbra's own **Edit** (which only edits Zimbra's own web documents and is greyed for Office
   files), and the Modern Briefcase shows no **Edit with Zimbra Docs**. Zimbra's own web documents and other file types
@@ -185,7 +185,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.6/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.7/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
