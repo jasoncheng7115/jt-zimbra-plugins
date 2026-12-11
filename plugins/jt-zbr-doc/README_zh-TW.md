@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.4
+# jt-zbr-doc v0.9.5
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -142,7 +142,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.4/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.5/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁、命令列工具與 zimlet (Modern 只裝在

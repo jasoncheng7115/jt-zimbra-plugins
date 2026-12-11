@@ -205,7 +205,7 @@ final class Http {
 
     /**
      * The raw query of a WOPI request must have exactly the shape document servers send: access_token once, optionally
-     * access_token_ttl once, nothing else; no '/' or '?' anywhere. NCODS 9.3.8 keys its document sessions by the text
+     * access_token_ttl once and Collabora's permission=edit|readonly|view once, nothing else; no '/' or '?' anywhere. NCODS 9.3.8 keys its document sessions by the text
      * after the last '/' of the whole WOPISrc (query included), so a query like "access_token=T&y=/d.OTHER.7" would let
      * a user with a token for his own file join another user's document session there. Refusing every other shape
      * closes that for all servers.
@@ -217,6 +217,7 @@ final class Http {
         }
         boolean token = false;
         boolean ttl = false;
+        boolean perm = false;
         for (String kv : rawQuery.split("&", -1)) {
             int eq = kv.indexOf('=');
             if (eq <= 0) {
@@ -228,6 +229,11 @@ final class Http {
                 token = true;
             } else if (k.equals("access_token_ttl") && !ttl && v.matches("[0-9]{1,20}")) {
                 ttl = true;
+            } else if (k.equals("permission") && !perm && (v.equals("edit") || v.equals("readonly") || v.equals("view"))) {
+                // Collabora Online adds it to CheckFileInfo when a document switches between view and edit
+                // (seen live: "&permission=edit", "&permission=readonly"); a fixed word, no '/', so it cannot
+                // name another file id. Our own token decides what is allowed, never this parameter.
+                perm = true;
             } else {
                 return false;
             }

@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md) | [繁體中文](CHANGELOG_zh-TW.md) | **日本語**
 
+## 0.9.5
+
+- 修正：Collabora Online（COOL）で、開いている文書を表示と編集の間で切り替えると失敗する（読み込み中のまま）ことがありました。COOL は一部のリクエストに `permission=edit` または `permission=readonly` を付けますが、0.9.0 で強化したリクエストの検査がそれを拒否していました。このパラメーター（決まった値のみ）を受け付けるようにしました。ユーザーができることは引き続きアクセストークンだけで決まります。
+- mailboxd の再起動が必要です（インストーラーが行います）。
+
 ## 0.9.4
 
 - 名称：文書サーバーの名称を OxOffice Online（OxOOL）、Collabora Online（COOL）、Nextcloud Office Document Server

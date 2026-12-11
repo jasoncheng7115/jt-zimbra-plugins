@@ -2,6 +2,14 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.5
+
+- Fix: with Collabora Online (COOL), switching an open document between viewing and editing could fail ("loading" forever).
+  COOL adds `permission=edit` or `permission=readonly` to some requests, and the stricter request check of 0.9.0
+  refused them. That parameter is now accepted (only these fixed values); what a user may do is still decided by the
+  access token alone.
+- Needs a mailboxd restart (the installer handles it).
+
 ## 0.9.4
 
 - Naming: the document servers are now named the same way everywhere: OxOffice Online (OxOOL), Collabora Online (COOL)
