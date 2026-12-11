@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.7
+# jt-zbr-doc v0.9.8
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -185,7 +185,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.7/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.8/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the

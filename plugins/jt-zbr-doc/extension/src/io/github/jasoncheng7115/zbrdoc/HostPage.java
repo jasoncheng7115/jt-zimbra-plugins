@@ -71,6 +71,9 @@ final class HostPage {
                 Core.publicBase(acct, cfg));
             lr.dark = "dark".equals(req.getParameter("theme"));   // form fields from the zimlet; anything else: light
             boolean pane = "1".equals(req.getParameter("pane")) && !edit;
+            // 0.9.8: the Modern zimlet opened this page in the web client's own tab (a phone): the editor's close or back
+            // button returns there with the browser history instead of leaving an empty page
+            boolean back = "1".equals(req.getParameter("back"));
             Connector.Launch l = conn.launch(s, lr);
             if (browserOrigins(req).contains(l.origin)) {
                 // the editor would run on the origin this page (and the Zimbra session) came from: never post the token there
@@ -80,7 +83,7 @@ final class HostPage {
             }
             Events.log("open", "user", user, "file", t.name, "mode", edit ? "edit" : "view", "server", s.id, "ip", ip);
             Events.session("open", user, t.name, edit ? "edit" : "view", s.id);
-            page(resp, t.name, l, lang, pane ? s.kind : null, docClass(t.ext), s.kind, edit);
+            page(resp, t.name, l, lang, pane ? s.kind : null, docClass(t.ext), s.kind, edit, back);
         } catch (Http.Reject r) {
             if (r.code.equals("session")) {
                 Anomalies.record("no_session", Anomalies.WARN, "", ip, "host page", 20);
@@ -182,6 +185,11 @@ final class HostPage {
      */
     static void page(HttpServletResponse resp, String name, Connector.Launch l, String lang, String paneKind, String docClass,
         String kind, boolean edit) throws IOException {
+        page(resp, name, l, lang, paneKind, docClass, kind, edit, false);
+    }
+
+    static void page(HttpServletResponse resp, String name, Connector.Launch l, String lang, String paneKind, String docClass,
+        String kind, boolean edit, boolean back) throws IOException {
         String n = nonce();
         String o = l.origin;
         headers(resp, "default-src 'none'; frame-src " + o + "; form-action " + o + "; frame-ancestors 'self'; script-src 'nonce-" + n
@@ -213,6 +221,8 @@ final class HostPage {
             + "try{if(window.top===window.self){document.getElementById('jtzbrdoc_editor').removeAttribute('sandbox');}}catch(e){}"
             + saveNotice(o, "ncods".equals(kind) ? closeSaveText(lang) : savedText(lang), paneKind, docClass, againText(lang),
                 kind, edit)
+            + "var jh0=history.length,jclosed=false;"
+            + closeScript(back)
             + "var f=document.getElementById('f');f.submit();f.parentNode.removeChild(f);</script></body></html>";
         resp.setStatus(200);
         resp.getOutputStream().write(html.getBytes(StandardCharsets.UTF_8));
@@ -225,6 +235,29 @@ final class HostPage {
 
     static String savedText(String lang) {
         return lang.equals("zh-TW") ? "已儲存" : lang.equals("ja") ? "保存しました" : "Saved";
+    }
+
+    /**
+     * The editor's close or back button (WOPI postMessage UI_Close; the phone layout of Collabora Online and OxOffice
+     * Online always shows one) closes the document and then leaves an empty page. In a browser tab of its own this page
+     * goes back instead: to the web client when the zimlet opened it in the web client's tab ("back"), otherwise the tab
+     * is closed (it was opened by the zimlet, so the browser allows it). Inside a Zimbra tab nothing changes. Only
+     * messages from the editor frame and its origin count, as in saveNotice.
+     */
+    static String closeScript(boolean back) {
+        return "window.addEventListener('message',function(e){var fr=document.getElementById('jtzbrdoc_editor');"
+            + "if(e.origin!==jo||!fr||e.source!==fr.contentWindow||typeof e.data!=='string'||e.data.length>65536){return;}"
+            + "var m;try{m=JSON.parse(e.data);}catch(x){return;}"
+            + "if(!m||m.MessageId!=='UI_Close'||window.top!==window.self||jclosed){return;}jclosed=true;"
+            // back: the Navigation API lists this tab's top-level entries of this origin only (no editor frame entries),
+            // so the entry before this page is the web client whatever the frame added or the browser dropped (Chrome
+            // keeps 50). Without it, one step past the frame's entries (k: what the frame added; fails safe, no retry:
+            // a retry could step past the web client while it is still loading)
+            + (back ? "try{if(window.navigation&&navigation.currentEntry){var en=navigation.entries(),i=navigation.currentEntry.index;"
+                + "if(i>0&&en[i-1]){navigation.traverseTo(en[i-1].key);return;}}}catch(x){}"
+                + "var k=history.length-jh0;history.go(-(k>0?k+1:1));"
+                : "try{window.close();}catch(x){}")
+            + "});";
     }
 
     /** NCODS writes back only after the last editor closes the document: shown once when it loads for editing. */

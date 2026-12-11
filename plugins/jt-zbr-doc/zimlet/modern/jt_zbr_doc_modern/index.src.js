@@ -297,7 +297,7 @@ zimlet(function (context) {
 		tabText(w, text);
 		return w;
 	}
-	function ticketForm(d, ticket, target) {
+	function ticketForm(d, ticket, target, back) {
 		var form = d.createElement('form');
 		form.method = 'post';
 		form.action = origin() + HOST_PATH;
@@ -314,6 +314,13 @@ zimlet(function (context) {
 		theme.name = 'theme';
 		theme.value = isDark() ? 'dark' : 'light';
 		form.appendChild(theme);
+		if (back) {   // 0.9.8: opened in the web client's own tab: the editor's close button goes back here
+			var bk = d.createElement('input');
+			bk.type = 'hidden';
+			bk.name = 'back';
+			bk.value = '1';
+			form.appendChild(bk);
+		}
 		d.body.appendChild(form);
 		form.submit();
 		if (target === '_blank' && form.parentNode) { form.parentNode.removeChild(form); }
@@ -327,7 +334,7 @@ zimlet(function (context) {
 			return;
 		}
 		if (w === SAME_TAB) {
-			try { ticketForm(document, ticket, '_self'); } catch (e) { toast(errorText('internal'), true); }
+			try { ticketForm(document, ticket, '_self', true); } catch (e) { toast(errorText('internal'), true); }
 			return;
 		}
 		if (w && w.closed) { return; }   // the user closed the tab meanwhile

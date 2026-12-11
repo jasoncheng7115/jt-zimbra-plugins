@@ -2,6 +2,13 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.8
+
+- Opened on a phone (0.9.7: in the web client's own tab), the editor's back or close button (top left in the phone
+  layout of Collabora Online and OxOffice Online) closed the document and left an empty page. It now returns to the
+  web client. A document opened in a new browser tab closes that tab instead of leaving it empty. Inside a Zimbra tab
+  nothing changes.
+
 ## 0.9.7
 
 - Modern web client on a phone: **View online** and **Edit online** did nothing on an iPhone. Opening a new tab sent
