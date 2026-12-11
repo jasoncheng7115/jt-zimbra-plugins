@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-doc <span class="ver">v0.9.5</span></h1>
+    <h1>jt-zbr-doc <span class="ver">v0.9.6</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -108,6 +108,12 @@
     <figure><a class="shotlink" href="shots/en/cool-edit.webp" data-shot="cool-edit" data-cap="s_cool_edit"><img src="shots/en/cool-edit.webp" alt="" loading="lazy"></a><figcaption data-t="s_cool_edit"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/cool-preview.webp" data-shot="cool-preview" data-cap="s_cool_preview"><img src="shots/en/cool-preview.webp" alt="" loading="lazy"></a><figcaption data-t="s_cool_preview"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/cool-attachment.webp" data-shot="cool-attachment" data-cap="s_cool_att"><img src="shots/en/cool-attachment.webp" alt="" loading="lazy"></a><figcaption data-t="s_cool_att"></figcaption></figure>
+  </div>
+  <h3 class="shots-h" data-t="s_nco_h"></h3>
+  <div class="shots">
+    <figure><a class="shotlink" href="shots/en/ncods-edit.webp" data-shot="ncods-edit" data-cap="s_nco_edit"><img src="shots/en/ncods-edit.webp" alt="" loading="lazy"></a><figcaption data-t="s_nco_edit"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/ncods-preview.webp" data-shot="ncods-preview" data-cap="s_nco_preview"><img src="shots/en/ncods-preview.webp" alt="" loading="lazy"></a><figcaption data-t="s_nco_preview"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/ncods-convert.webp" data-shot="ncods-convert" data-cap="s_nco_convert"><img src="shots/en/ncods-convert.webp" alt="" loading="lazy"></a><figcaption data-t="s_nco_convert"></figcaption></figure>
   </div>
   <h3 class="shots-h" data-t="s_admin_h"></h3>
   <div class="shots">
@@ -279,6 +285,10 @@ const T = {
   s_cool_edit: 'A Briefcase document open for editing in Collabora Online, in a Zimbra tab',
   s_cool_preview: 'The Briefcase reading pane showing the document in Collabora Online (read only)',
   s_cool_att: 'A mail attachment open in Collabora Online',
+  s_nco_h: 'With NCODS (tested with Euro-Office DocumentServer 9.3.8)',
+  s_nco_edit: 'A Briefcase document open for editing in NCODS, in a Zimbra tab',
+  s_nco_preview: 'The Briefcase reading pane showing the document in NCODS (read only)',
+  s_nco_convert: 'Edit online on an older .doc file that no document server in the settings can edit: the offer to create an editable .docx copy in the same folder (0.9.1, conversion by NCODS)',
   s_att: 'Mail attachments: View online and Save to Briefcase and edit',
   s_save: 'Save to Briefcase and edit: choose a Briefcase folder',
   s_briefcase: 'Briefcase: View online and Edit online in the toolbar, the document in the reading pane',
@@ -413,6 +423,10 @@ const T = {
   s_cool_edit: '在 Zimbra 分頁以 Collabora Online 編輯公事包文件',
   s_cool_preview: '公事包閱讀窗格以 Collabora Online 顯示文件 (唯讀)',
   s_cool_att: '以 Collabora Online 開啟郵件附件',
+  s_nco_h: '搭配 NCODS (已用 Euro-Office DocumentServer 9.3.8 測試)',
+  s_nco_edit: '在 Zimbra 分頁以 NCODS 編輯公事包文件',
+  s_nco_preview: '公事包閱讀窗格以 NCODS 顯示文件 (唯讀)',
+  s_nco_convert: '舊格式 .doc 按「線上編輯」，而設定中沒有文件伺服器能編輯它：詢問是否在同一個資料夾建立可編輯的 .docx 副本 (0.9.1，由 NCODS 轉換)',
   s_att: '郵件附件：「線上檢視」與「存到公事包並編輯」',
   s_save: '存到公事包並編輯：選擇公事包資料夾',
   s_briefcase: '公事包：工具列的「線上檢視」與「線上編輯」，閱讀窗格顯示文件',
@@ -547,6 +561,10 @@ const T = {
   s_cool_edit: 'Zimbra のタブで、ブリーフケースの文書を Collabora Online で編集',
   s_cool_preview: 'ブリーフケースの閲覧ウィンドウで、文書を Collabora Online で表示（読み取り専用）',
   s_cool_att: 'メールの添付ファイルを Collabora Online で表示',
+  s_nco_h: 'NCODS との組み合わせ（Euro-Office DocumentServer 9.3.8 でテスト）',
+  s_nco_edit: 'Zimbra のタブで、ブリーフケースの文書を NCODS で編集',
+  s_nco_preview: 'ブリーフケースの閲覧ウィンドウで、文書を NCODS で表示（読み取り専用）',
+  s_nco_convert: '設定済みのどの文書サーバーも編集できない旧形式の .doc で「オンラインで編集」：同じフォルダーに編集できる .docx のコピーを作成するかの確認（0.9.1、変換は NCODS）',
   s_att: 'メールの添付ファイル：「オンラインで表示」と「ブリーフケースに保存して編集」',
   s_save: 'ブリーフケースに保存して編集：ブリーフケースのフォルダーを選ぶ',
   s_briefcase: 'ブリーフケース：ツールバーの「オンラインで表示」と「オンラインで編集」、閲覧ウィンドウに文書',

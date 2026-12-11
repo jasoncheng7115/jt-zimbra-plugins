@@ -153,6 +153,9 @@ final class HostPage {
         resp.setContentType("text/html; charset=utf-8");
     }
 
+    /** Every page here: a phone shows it at its own width instead of a zoomed-out 980 px desktop page. */
+    static final String VIEWPORT = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">";
+
     static void page(HttpServletResponse resp, String name, Connector.Launch l, String lang) throws IOException {
         page(resp, name, l, lang, null, "", "oxool", false);
     }
@@ -190,7 +193,7 @@ final class HostPage {
         String title = esc(name);
         String html = "<!doctype html><html lang=\"" + esc(lang) + "\"><head><meta charset=\"utf-8\">"
             + "<meta name=\"referrer\" content=\"no-referrer\"><meta name=\"color-scheme\" content=\"light dark\">"
-            + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            + VIEWPORT
             + "<title>" + title + "</title>"
             + "<style nonce=\"" + n + "\">html,body{margin:0;padding:0;height:100%;overflow:hidden}"
             + "iframe{display:block;border:0;width:100%;height:100%}.jtnote{font:16px/1.4 sans-serif;margin:2em}"
@@ -312,7 +315,7 @@ final class HostPage {
         String msg = lang.equals("zh-TW") ? "請從 Zimbra 重新開啟文件。" : lang.equals("ja") ? "Zimbra から文書を開き直してください。"
             : "Open the document again from Zimbra.";
         String html = "<!doctype html><html data-jtzbrdoc=\"reload\"><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" "
-            + "content=\"light dark\"><title>jt-zbr-doc</title><style nonce=\"" + n + "\">body{font-family:sans-serif;margin:2em}</style>"
+            + "content=\"light dark\">" + VIEWPORT + "<title>jt-zbr-doc</title><style nonce=\"" + n + "\">body{font-family:sans-serif;margin:2em}</style>"
             + "</head><body><p>" + esc(msg) + "</p></body></html>";
         resp.setStatus(200);
         resp.getOutputStream().write(html.getBytes(StandardCharsets.UTF_8));
@@ -335,8 +338,8 @@ final class HostPage {
             title = "The document cannot be opened";
             msg = "The link is no longer valid or you have no permission. Open the document again from Zimbra.";
         }
-        String html = "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light dark\"><title>"
-            + esc(title) + "</title><style nonce=\"" + n + "\">body{font-family:sans-serif;margin:2em}</style></head><body><h1>"
+        String html = "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light dark\">" + VIEWPORT
+            + "<title>" + esc(title) + "</title><style nonce=\"" + n + "\">body{font-family:sans-serif;margin:2em}</style></head><body><h1>"
             + esc(title) + "</h1><p>" + esc(msg) + "</p></body></html>";
         resp.setStatus(status);
         resp.getOutputStream().write(html.getBytes(StandardCharsets.UTF_8));

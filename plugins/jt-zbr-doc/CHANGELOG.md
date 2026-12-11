@@ -2,6 +2,21 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.6
+
+- Modern web client on a phone (or in a window narrower than 1025 px): tapping a document in the Briefcase showed only
+  Zimbra's own preview, without any way to open it with the plugin. It now shows **View online** and **Edit online**
+  in place of that preview; **Show the standard preview** switches back. Desktop width is unchanged.
+- The page that opens a document, and its error and reload pages, now fit a phone screen.
+- Administration Console: the layout of each document server is reworked. Fields are grouped (Connection, Switching
+  and limits, File types, Status) and aligned; long hints moved behind an (i) button; the file types have a count and
+  select all / none; greyed fields say why; the status shows the number of viewable and editable types with the lists
+  folded; **Test connection** is the main button and **Remove** sits apart in red and now asks before removing a saved
+  server. The checkbox "Use (with "Only ticked servers")" is now "Include in "Only ticked servers"". The saved settings
+  and their format are unchanged.
+- README and project page: screenshots with Nextcloud Office Document Server (NCODS), including the offer to convert
+  an old-format document.
+
 ## 0.9.5
 
 - Fix: with Collabora Online (COOL), switching an open document between viewing and editing could fail ("loading" forever).

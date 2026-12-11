@@ -35,6 +35,11 @@
 .jtzbrdoc-btn-main:hover { background: #185bb0; }
 .jtzbrdoc-link { font: inherit; font-size: 13px; padding: 0; border: 0; background: transparent; color: #1f6fd1; cursor: pointer; text-decoration: underline; }
 
+/* (b) Briefcase document on a small screen (the panel above, in the viewer's place): the viewer's loading spinner and
+   zoom bar belong to the built-in preview, which is not loaded while the panel shows */
+.zimbra-client_attachment-viewer_inner:has(.jtzbrdoc-viewer-doc) > .zimbra-client_attachment-viewer_spinner,
+.zimbra-client_attachment-viewer_inner:has(.jtzbrdoc-viewer-doc) .zimbra-client_attachment-viewer_controls { display: none; }
+
 /* (b) Briefcase: fallback menu item (when the client has no ActionMenuItem) and the toolbar buttons */
 .jtzbrdoc-menuItem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .jtzbrdoc-menuItem:hover { background: rgba(127, 127, 127, 0.15); }

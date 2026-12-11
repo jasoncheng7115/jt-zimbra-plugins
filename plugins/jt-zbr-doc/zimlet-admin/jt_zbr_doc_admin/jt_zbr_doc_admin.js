@@ -326,6 +326,58 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         return d.hasOwnProperty(id) && typeof d[id] === "object" ? d[id] : null;
     };
 
+    /* a small (i) button: the help text as its tooltip; a click shows / hides it as a line below (touch screens) */
+    Page.prototype.info = function (text) {
+        var box = el("div", { cls: "jtdoc-hint jtdoc-hint0 jtdoc-help", text: text });
+        box.style.display = "none";
+        var b = el("button", { type: "button", cls: "jtdoc-info", title: text, "aria-label": text, "aria-expanded": "false", text: "i" });
+        b.addEventListener("click", function () {
+            var open = box.style.display === "none";
+            box.style.display = open ? "" : "none";
+            b.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+        b.helpBox = box;
+        return b;
+    };
+
+    /* one row of a server block: label column + controls, an optional (i) help; the help line goes below the controls */
+    Page.prototype.gridRow = function (label, ctls, help) {
+        var cell = el("div", { cls: "jtdoc-gv" }, ctls), b;
+        if (help) {
+            b = this.info(help);
+            cell.appendChild(b);
+            cell.appendChild(b.helpBox);
+        }
+        return el("div", { cls: "jtdoc-grow2" }, [el("div", { cls: "jtdoc-gk", text: label }), cell]);
+    };
+
+    /* "Position 1  Collabora Online" at the top of a server block (the name as typed, as text) */
+    Page.prototype.showTitle = function (row) {
+        row.titleEl.textContent = row.name.value.trim();
+    };
+
+    /* "12 of 23 selected"; select all / none follow the boxes' state */
+    Page.prototype.fmtCount = function (row) {
+        var n = 0, on = 0, off = false, e;
+        for (e in row.fmtChecks) {
+            if (!row.fmtChecks.hasOwnProperty(e)) { continue; }
+            n++;
+            if (row.fmtChecks[e].checked) { on++; }
+            off = row.fmtChecks[e].disabled;
+        }
+        row.fmtCountEl.textContent = n ? tf("fmt_count", [on, n]) : "";
+        row.fmtAllBtn.style.display = row.fmtNoneBtn.style.display = n ? "" : "none";
+        row.fmtAllBtn.disabled = off || on === n;
+        row.fmtNoneBtn.disabled = off || on === 0;
+    };
+
+    Page.prototype.tickFormats = function (row, on) {
+        for (var e in row.fmtChecks) {
+            if (row.fmtChecks.hasOwnProperty(e) && !row.fmtChecks[e].disabled) { row.fmtChecks[e].checked = on; }
+        }
+        this.fmtCount(row);
+    };
+
     Page.prototype.addServer = function (s) {
         var self = this;
         if (this.serverRows.length >= MAX_SERVERS) { return; }
@@ -345,34 +397,49 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         row.maxDocs = input("number", typeof s.maxDocs === "number" ? s.maxDocs : 0, { min: 0, max: MAX_DOCS });
         row.use = input("checkbox", s.use !== false);
         row.formatsStored = s.formats instanceof Array ? s.formats.filter(function (x) { return typeof x === "string" && EXT_RE.test(x); }) : null;
-        row.fmtBox = el("div", { cls: "jtdoc-fmts" });
+        row.fmtBox = el("div", { cls: "jtdoc-fmts", on: { change: function () { self.fmtCount(row); } } });
+        row.fmtCountEl = el("span", { cls: "jtdoc-count" });
+        row.fmtAllBtn = el("button", { type: "button", cls: "jtdoc-small", text: t("fmt_all"), on: { click: function () { self.tickFormats(row, true); } } });
+        row.fmtNoneBtn = el("button", { type: "button", cls: "jtdoc-small", text: t("fmt_none"), on: { click: function () { self.tickFormats(row, false); } } });
+        row.fmtNote = el("div", { cls: "jtdoc-note" });
+        row.useNote = el("span", { cls: "jtdoc-note" });
+        row.maxNote = el("span", { cls: "jtdoc-note" });
         row.result = el("div", { cls: "jtdoc-test" });
         row.stateEl = el("div", { cls: "jtdoc-test" });
         var disc = this.discFor(s.id);
         this.showDisc(row.stateEl, disc, false);
-        this.fillFormats(row, formatLists(disc).view);
         row.upBtn = el("button", { type: "button", text: t("up"), title: t("up"), on: { click: function () { self.moveServer(row, -1); } } });
         row.downBtn = el("button", { type: "button", text: t("down"), title: t("down"), on: { click: function () { self.moveServer(row, 1); } } });
-        var testBtn = el("button", { type: "button", text: t("test"), on: { click: function () { self.test(row); } } });
-        var delBtn = el("button", { type: "button", text: t("remove"), on: { click: function () { self.removeServer(row); } } });
+        var testBtn = el("button", { type: "button", cls: "jtdoc-primary", text: t("test"), on: { click: function () { self.test(row); } } });
+        var delBtn = el("button", { type: "button", cls: "jtdoc-danger", text: t("remove"), on: { click: function () { self.removeServer(row); } } });
         row.posEl = el("span", { cls: "jtdoc-pos" });
+        row.titleEl = el("span", { cls: "jtdoc-srvname" });
+        row.name.addEventListener("input", function () { self.showTitle(row); });
+        row.useLabel = el("label", { cls: "jtdoc-check jtdoc-inline" }, [row.use, t("srv_use")]);
         row.box = el("div", { cls: "jtdoc-server" }, [
-            el("div", { cls: "jtdoc-row" }, [row.posEl, " ", row.upBtn, row.downBtn]),
-            el("label", { cls: "jtdoc-check" }, [row.enabled, t("srv_enabled")]),
-            el("div", { cls: "jtdoc-hint jtdoc-hint0", text: t("srv_enabled_hint") }),
-            field(t("srv_id"), row.id, isNew ? t("srv_id_hint") : t("srv_id_fixed")),
-            field(t("srv_name"), row.name),
-            field(t("srv_kind"), row.kind, t("srv_kind_hint")),
-            field(t("srv_type"), el("span", { text: t("type_wopi") })),
-            field(t("srv_url"), row.url, t("srv_url_hint")),
-            field(t("srv_ips"), row.ips, t("srv_ips_hint")),
-            field(t("srv_maxdocs"), row.maxDocs, t("srv_maxdocs_hint")),
-            el("label", { cls: "jtdoc-check" }, [row.use, t("srv_use")]),
-            field(t("srv_formats"), row.fmtBox, t("srv_formats_hint")),
+            el("div", { cls: "jtdoc-srvhead" }, [row.posEl, row.titleEl, el("span", { cls: "jtdoc-move" }, [row.upBtn, row.downBtn]),
+                el("span", { cls: "jtdoc-grow" }),
+                el("label", { cls: "jtdoc-check jtdoc-inline" }, [row.enabled, t("srv_enabled")]), this.info(t("srv_enabled_hint"))]),
+            el("h3", { text: t("sec_conn") }),
+            this.gridRow(t("srv_id"), [row.id], isNew ? t("srv_id_hint") : t("srv_id_fixed")),
+            this.gridRow(t("srv_name"), [row.name]),
+            this.gridRow(t("srv_kind"), [row.kind], t("srv_kind_hint")),
+            this.gridRow(t("srv_type"), [el("span", { cls: "jtdoc-plain", text: t("type_wopi") })]),
+            this.gridRow(t("srv_url"), [row.url], t("srv_url_hint")),
+            this.gridRow(t("srv_ips"), [row.ips], t("srv_ips_hint")),
+            el("h3", { text: t("sec_routing") }),
+            this.gridRow(t("srv_maxdocs"), [row.maxDocs, row.maxNote], t("srv_maxdocs_hint")),
+            this.gridRow("", [row.useLabel, row.useNote]),
+            el("h3", {}, [t("sec_formats"), this.info(t("srv_formats_hint"))]),
+            el("div", { cls: "jtdoc-fmtbar" }, [row.fmtCountEl, row.fmtAllBtn, row.fmtNoneBtn, row.fmtNote]),
+            row.fmtBox,
+            el("h3", { text: t("sec_status") }),
             row.stateEl,
-            el("div", { cls: "jtdoc-row" }, [testBtn, delBtn]),
+            el("div", { cls: "jtdoc-srvact" }, [testBtn, el("span", { cls: "jtdoc-grow" }), delBtn]),
             row.result
         ]);
+        this.showTitle(row);
+        this.fillFormats(row, formatLists(disc).view);
         this.serverRows.push(row);
         this.srvList.appendChild(row.box);
         this.addBtn.disabled = this.serverRows.length >= MAX_SERVERS;
@@ -401,6 +468,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         row.fmtChecks = {};
         if (!exts.length) {
             row.fmtBox.appendChild(el("div", { cls: "jtdoc-muted", text: stored ? stored.join(" ") || t("srv_formats_empty") : t("srv_formats_none") }));
+            this.fmtCount(row);
             return;
         }
         for (i = 0; i < exts.length; i++) {
@@ -411,6 +479,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             row.fmtBox.appendChild(el("label", { cls: "jtdoc-fmt" }, [cb, e]));
         }
         this.refreshRouting();
+        this.fmtCount(row);
     };
 
     /* formats to save: null = every type the server offers (all boxes ticked); unchanged when no boxes are shown */
@@ -434,7 +503,9 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         this.refreshRouting();
     };
 
+    /* a saved server: asked first (the removal takes effect with "Save") */
     Page.prototype.removeServer = function (row) {
+        if (row.saved && !window.confirm(tf("remove_confirm", [row.origId]))) { return; }
         this.serverRows.splice(this.serverRows.indexOf(row), 1);
         this.srvList.removeChild(row.box);
         this.addBtn.disabled = this.serverRows.length >= MAX_SERVERS;
@@ -457,6 +528,13 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             for (var e in r.fmtChecks) {
                 if (r.fmtChecks.hasOwnProperty(e)) { r.fmtChecks[e].disabled = !multi || st !== "format"; }
             }
+            // why a field is greyed out, next to it
+            r.maxNote.textContent = multi ? "" : t("off_single");
+            r.useNote.textContent = !multi ? t("off_single") : st !== "fixed" ? t("off_use") : "";
+            r.useLabel.className = "jtdoc-check jtdoc-inline" + (r.use.disabled ? " jtdoc-off" : "");
+            r.fmtNote.textContent = !multi ? t("off_single") : st !== "format" ? t("off_formats") : "";
+            r.fmtBox.className = "jtdoc-fmts" + (!multi || st !== "format" ? " jtdoc-fmts-off" : "");
+            this.fmtCount(r);
         }
     };
 
@@ -493,7 +571,17 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         return x instanceof Array ? x.length : typeof x === "number" ? x : null;
     }
 
-    /* one server's discovery state (from "get") or a test result, as text lines in box */
+    /* one label / value line of the status area (values: list of text / nodes); the colon is kept for screen readers and
+       copied text only */
+    function kv(label, values, cls) {
+        return el("div", { cls: "jtdoc-kv" + (cls ? " " + cls : "") }, [
+            el("span", { cls: "jtdoc-k" }, [label, el("span", { cls: "jtdoc-sr", text: t("colon") })]),
+            el("span", { cls: "jtdoc-v" }, values)
+        ]);
+    }
+
+    /* one server's discovery state (from "get") or a test result: a result line, notices, then label / value lines;
+       the file type lists are folded behind "Show" */
     Page.prototype.showDisc = function (box, r, isTest) {
         box.textContent = "";
         box.className = "jtdoc-test";
@@ -501,8 +589,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         var failed = r.ok === false || (typeof r.error === "string" && r.error && !r.product);
         if (failed) {
             box.className = "jtdoc-test jtdoc-err";
-            box.appendChild(el("div", { text: (isTest ? t("test_fail") : t("state_fail")) + t("colon") + tc("terr_", r.error || "unknown") }));
-            if (!isTest && r.checked) { box.appendChild(el("div", { cls: "jtdoc-muted", text: tf("state_checked", [stamp(r.checked)]) })); }
+            box.appendChild(el("div", { cls: "jtdoc-res", text: (isTest ? t("test_fail") : t("state_fail")) + t("colon") + tc("terr_", r.error || "unknown") }));
+            if (!isTest && r.checked) { box.appendChild(kv(t("state_checked_k"), [stamp(r.checked)])); }
             return;
         }
         if (isTest) { box.className = "jtdoc-test jtdoc-ok"; }
@@ -510,23 +598,36 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         var lists = formatLists(r);
         var nView = lists.view.length || countOf(r.viewCount) || countOf(r.view) || 0;
         var nEdit = lists.edit.length || countOf(r.editCount) || countOf(r.edit) || 0;
-        box.appendChild(el("div", { text: (isTest ? t("test_ok") : t("state_ok")) + (prod ? t("colon") + prod : "") }));
-        if (/Development Edition/i.test(r.product || "")) { box.appendChild(el("div", { cls: "jtdoc-muted", text: t("code_note") })); }
-        if (r.family === "eo" && !r.kindMismatch) { box.appendChild(el("div", { cls: "jtdoc-muted", text: t("ncods_note") })); }
-        if (r.kindMismatch === true) { box.appendChild(el("div", { cls: "jtdoc-err", text: t("kind_mismatch") })); }
-        if (!isTest && r.up === false) { box.appendChild(el("div", { cls: "jtdoc-err", text: t("state_down") })); }
-        if (!isTest && typeof r.open === "number") {
-            box.appendChild(el("div", { text: tf("state_open", [r.open, typeof r.bound === "number" ? r.bound : r.open]) }));
-        }
-        box.appendChild(el("div", { text: tf("formats_count", [nView, nEdit]) }));
-        if (lists.view.length) { box.appendChild(el("div", { cls: "jtdoc-exts", text: t("can_view") + t("colon") + lists.view.join(" ") })); }
-        if (lists.edit.length) { box.appendChild(el("div", { cls: "jtdoc-exts", text: t("can_edit") + t("colon") + lists.edit.join(" ") })); }
+        box.appendChild(el("div", { cls: "jtdoc-res jtdoc-res-ok", text: (isTest ? t("test_ok") : t("state_ok")) + (prod ? t("colon") + prod : "") }));
+        if (r.kindMismatch === true) { box.appendChild(el("div", { cls: "jtdoc-notice jtdoc-notice-err", text: t("kind_mismatch") })); }
+        if (!isTest && r.up === false) { box.appendChild(el("div", { cls: "jtdoc-notice jtdoc-notice-err", text: t("state_down") })); }
+        if (/Development Edition/i.test(r.product || "")) { box.appendChild(el("div", { cls: "jtdoc-notice", text: t("code_note") })); }
+        if (r.family === "eo" && !r.kindMismatch) { box.appendChild(el("div", { cls: "jtdoc-notice jtdoc-notice-info", text: t("ncods_note") })); }
+        if (!isTest && r.checked) { box.appendChild(kv(t("state_checked_k"), [stamp(r.checked)])); }
         var pk = proofText(r.proofKey !== undefined ? r.proofKey : r.proof);
-        if (pk) { box.appendChild(el("div", { cls: r.proofKey === false || r.proof === false ? "jtdoc-err" : "", text: t("proof") + t("colon") + pk })); }
-        if (!isTest && typeof r.lastError === "string" && r.lastError) {
-            box.appendChild(el("div", { cls: "jtdoc-err", text: t("state_lasterr") + t("colon") + tc("terr_", r.lastError) }));
+        if (pk) { box.appendChild(kv(t("proof"), [pk], r.proofKey === false || r.proof === false ? "jtdoc-err" : "")); }
+        if (!isTest && typeof r.open === "number") {
+            box.appendChild(kv(t("state_open_k"), [tf("state_open", [r.open, typeof r.bound === "number" ? r.bound : r.open])]));
         }
-        if (!isTest && r.checked) { box.appendChild(el("div", { cls: "jtdoc-muted", text: tf("state_checked", [stamp(r.checked)]) })); }
+        var more = null, lines = null;
+        if (lists.view.length || lists.edit.length) {
+            lines = el("div", { cls: "jtdoc-extlist" }, [
+                lists.view.length ? kv(t("can_view"), [el("span", { cls: "jtdoc-exts", text: lists.view.join(" ") })]) : null,
+                lists.edit.length ? kv(t("can_edit"), [el("span", { cls: "jtdoc-exts", text: lists.edit.join(" ") })]) : null
+            ]);
+            lines.style.display = "none";
+            more = el("button", { type: "button", cls: "jtdoc-link", "aria-expanded": "false", text: t("exts_show"), on: { click: function () {
+                var open = lines.style.display === "none";
+                lines.style.display = open ? "" : "none";
+                more.textContent = t(open ? "exts_hide" : "exts_show");
+                more.setAttribute("aria-expanded", open ? "true" : "false");
+            } } });
+        }
+        box.appendChild(kv(t("sec_formats"), [tf("formats_count", [nView, nEdit]), more ? " " : null, more]));
+        if (lines) { box.appendChild(lines); }
+        if (!isTest && typeof r.lastError === "string" && r.lastError) {
+            box.appendChild(kv(t("state_lasterr"), [tc("terr_", r.lastError)], "jtdoc-err"));
+        }
     };
 
     Page.prototype.serverPayload = function (row) {

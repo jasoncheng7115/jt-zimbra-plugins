@@ -6,7 +6,9 @@
  *     email-attachment-action          "View online" icon next to an attachment (read view only, not in compose)
  *     (attachment-single-action is not used: it turns every attachment Download into a Save dialog)
  *     attachment-viewer                "Open in online viewer" panel for supported formats; null for everything else
- *                                      (the built-in preview stays)
+ *                                      (the built-in preview stays); below 1025 px it also shows "View online" /
+ *                                      "Edit online" for a Briefcase document (the phone layout draws neither of the
+ *                                      two Briefcase slots below)
  *     briefcase-document-context-menu  "View online" / "Edit online" (+ "Edit with Zimbra Docs" when the admin chose
  *     briefcase-document-header-action  zimbraDocs "offer", "Hide Zimbra Docs" is off (0.9.3; on by default) and the
  *                                      slot passed handleEditZimbraDocument); nothing at all when zimbraDocs is "yield"
@@ -264,6 +266,14 @@ zimlet(function (context) {
 			d.title = t('label');
 			var p = d.getElementById('jtzbrdoc-wait');
 			if (!p) {
+				try {   // without a viewport a phone shows the blank tab zoomed out
+					if (d.head && !d.querySelector('meta[name=viewport]')) {
+						var vp = d.createElement('meta');
+						vp.name = 'viewport';
+						vp.content = 'width=device-width, initial-scale=1';
+						d.head.appendChild(vp);
+					}
+				} catch (e) { /* the text shows anyway */ }
 				p = d.createElement('p');
 				p.id = 'jtzbrdoc-wait';
 				var dark = isDark();
@@ -448,11 +458,13 @@ zimlet(function (context) {
 
 	// (a) attachment preview: only for formats the document server handles; null = the built-in preview stays.
 	// "Show the standard preview" hides the panel for that attachment until the page is reloaded.
+	// The same slot also shows a Briefcase document on small screens: see BriefcaseViewer.
 	var builtin = {};
 	function AttachmentViewer(props) {
 		props = props || {};
 		debug('slot attachment-viewer', props);
 		var ref = attRef(props.attachment), f = ref && fmtOf(ref.name);
+		if (!ref) { return BriefcaseViewer(props.attachment); }
 		if (!f || tooBig(ref.size) || builtin[ref.msgId + '/' + ref.part]) { return null; }
 		return h('div', { class: 'jtzbrdoc-viewer' },
 			h('div', { class: 'jtzbrdoc-viewerBox' },
@@ -467,6 +479,44 @@ zimlet(function (context) {
 				h('button', { type: 'button', class: 'jtzbrdoc-link', onClick: function (e) {
 					stop(e);
 					builtin[ref.msgId + '/' + ref.part] = true;
+					refresh('attachment-viewer');
+				} }, t('viewerBuiltin'))));
+	}
+
+	// (b) Briefcase on small screens. Below 1025 px (the Modern client's "desktopView" breakpoint, screenMd) the
+	// Briefcase uses its phone layout: tapping a document opens a full-page view whose toolbar (back, download, move,
+	// delete) has no slot, and neither the header action nor the context menu slot is drawn. The document itself is
+	// shown by the attachment viewer, with the Briefcase item as "attachment" ({...document, url: "/home/<user>/...?id="})
+	// and its built-in HTML preview (view=html) unless a plugin fills the "attachment-viewer" slot. So there, for the
+	// formats we open, the slot shows the same choices as the desktop toolbar; "Show the standard preview" gives the
+	// built-in preview back. On wider screens the desktop reading pane draws the same viewer: nothing changes there.
+	var DESKTOP = '(min-width: 1025px)';
+	function phoneLayout() {
+		try { return !window.matchMedia(DESKTOP).matches; } catch (e) { return false; }
+	}
+	function briefcaseItem(d) {
+		return !!d && typeof d === 'object' && !d.messageId && !d.part && typeof d.url === 'string' && d.url.indexOf('/home/') === 0;
+	}
+	function BriefcaseViewer(d) {
+		if (!info || info.zimbraDocs === 'yield' || !briefcaseItem(d) || !phoneLayout()) { return null; }
+		var ref = docRef(d), f = ref && fmtOf(ref.name);
+		if (!f || tooBig(ref.size) || builtin['doc/' + ref.id]) { return null; }
+		var edit = null;
+		if (f.edit && writable({}, d)) { edit = function () { openDoc(ref, 'edit'); }; }
+		else if (f.convert && writable({}, d)) { edit = function () { askConvert(ref, f.convert); }; }
+		return h('div', { class: 'jtzbrdoc-viewer jtzbrdoc-viewer-doc' },
+			h('div', { class: 'jtzbrdoc-viewerBox' },
+				h('span', { class: 'jtzbrdoc-docIcon', 'aria-hidden': 'true' }),
+				h('div', { class: 'jtzbrdoc-viewerName', title: ref.name }, ref.name),
+				h('div', { class: 'jtzbrdoc-muted' }, t('viewerHint')),
+				h('div', { class: 'jtzbrdoc-row' },
+					h('button', { type: 'button', class: 'jtzbrdoc-btn jtzbrdoc-btn-main jtzbrdoc-docView', onClick: function (e) { stop(e); openDoc(ref, 'view'); } },
+						icon('view'), h('span', null, t('viewOnline'))),
+					edit ? h('button', { type: 'button', class: 'jtzbrdoc-btn jtzbrdoc-docEdit', onClick: function (e) { stop(e); edit(); } },
+						icon('edit'), h('span', null, t('editOnline'))) : null),
+				h('button', { type: 'button', class: 'jtzbrdoc-link', onClick: function (e) {
+					stop(e);
+					builtin['doc/' + ref.id] = true;
 					refresh('attachment-viewer');
 				} }, t('viewerBuiltin'))));
 	}
@@ -573,6 +623,6 @@ zimlet(function (context) {
 		});
 	};
 	// for tests/modern_zimlet_test.js (node): the pure helpers
-	exports.__test = { attRef: attRef, docRef: docRef, cleanInfo: cleanInfo, errorText: errorText, t: t, dump: dump, fmtOf: function (n, i) { info = i; return fmtOf(n); } };
+	exports.__test = { attRef: attRef, docRef: docRef, briefcaseItem: briefcaseItem, cleanInfo: cleanInfo, errorText: errorText, t: t, dump: dump, fmtOf: function (n, i) { info = i; return fmtOf(n); } };
 	return exports;
 });

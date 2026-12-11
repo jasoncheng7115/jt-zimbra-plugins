@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.5
+# jt-zbr-doc v0.9.6
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -40,7 +40,9 @@ switching strategy that picks the server for each document.
     closed, so it shows a note about that instead (see [NCODS](#nextcloud-office-document-server-ncods)).
 - **Modern web client** (Network Edition): **View online** next to an attachment, an attachment viewer with
   **Open in online viewer** and **Save to Briefcase and edit**, and **View online** / **Edit online** in the Briefcase
-  menu and toolbar. Documents open in a new browser tab.
+  menu and toolbar. Documents open in a new browser tab. On a phone, or in a window narrower than 1025 px, tapping a
+  document in the Briefcase shows **View online** and **Edit online** in place of Zimbra's preview; **Show the standard
+  preview** switches back to Zimbra's preview.
 - **Hide Zimbra Docs** (on by default): for the file types the plugin opens, the Classic Briefcase toolbar and context
   menu no longer show Zimbra's own **Edit** (which only edits Zimbra's own web documents and is greyed for Office
   files), and the Modern Briefcase shows no **Edit with Zimbra Docs**. Zimbra's own web documents and other file types
@@ -112,6 +114,22 @@ Tested with Collabora Online Development Edition (CODE) 26.04.
 
 ![A mail attachment open in Collabora Online](docs/screenshots/cool-attachment-en.png)
 
+### With NCODS
+
+Tested with NCODS built from Euro-Office DocumentServer 9.3.8.
+
+**A Briefcase document open for editing in NCODS, in a Zimbra tab**
+
+![A Briefcase document open for editing in NCODS, in a Zimbra tab](docs/screenshots/ncods-edit-en.png)
+
+**The Briefcase reading pane showing the document in NCODS (read only)**
+
+![The Briefcase reading pane showing the document in NCODS](docs/screenshots/ncods-preview-en.png)
+
+**Edit online on an older .doc file that no document server in the settings can edit: the offer to create an editable .docx copy in the same folder (0.9.1, conversion by NCODS)**
+
+![Edit online on an older .doc file: the offer to create an editable .docx copy in the same folder](docs/screenshots/ncods-convert-en.png)
+
 ### Administration Console
 
 **Settings: two document servers (Collabora Online and OxOffice Online) in priority order, the switching strategy, each server's kind, limit and status**
@@ -167,7 +185,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.5/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.6/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -196,7 +214,7 @@ users cannot change it.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Document servers | — | up to 10, in priority order; per server: enabled, ID (fixed after saving), name, kind (OxOffice Online, Collabora Online or Nextcloud Office Document Server; all WOPI), URL (`https://` only), **allowed source IP addresses** (required: empty refuses every request), open documents limit (0 = no limit), "Use" and file types (for the strategies that need them) |
+| Document servers | — | up to 10, in priority order; per server: enabled, ID (fixed after saving), name, kind (OxOffice Online, Collabora Online or Nextcloud Office Document Server; all WOPI), URL (`https://` only), **allowed source IP addresses** (required: empty refuses every request), open documents limit (0 = no limit), "Include" and file types (for the strategies that need them) |
 | Switching strategy | priority order | with more than one server: priority order, spread the load, by file type, or only ticked servers (next section); greyed out with a single server |
 | Allowed file types | built-in office formats | the list above; a list entered here replaces it. Only types that the server also supports are offered |
 | View only | off | users can only view; enforced on the server, not only by hiding buttons |
@@ -224,12 +242,12 @@ reinstall.
 | Priority order (default) | the first enabled server in the list; when it is unreachable or busy, the next one |
 | Spread the load | the enabled server with the lowest load (open documents divided by its limit; ties go to the server higher in the list) |
 | By file type | only servers whose ticked file types include the document's type, in list order with failover (for example odt to OxOOL, docx to COOL) |
-| Only ticked servers | only enabled servers with "Use" ticked, in list order with failover; unticked servers are never used (for example during maintenance) |
+| Only ticked servers | only enabled servers with "Include" ticked, in list order with failover; unticked servers are never used (for example during maintenance) |
 
 - **A document that is already open goes back to the server it is open on**, whatever the strategy or load, so people
   editing together meet on one server. If that server cannot be reached, the document cannot be opened until it is
   back (it is never opened for editing on a second server). After the administrator changes the strategy, the order,
-  "Enabled", "Use" or the file types, this holds only for documents someone is editing; a document that is only being
+  "Enabled", "Include" or the file types, this holds only for documents someone is editing; a document that is only being
   read goes through the new settings at its next open.
 - **Busy**: a server counts as busy when it has as many open documents as its limit. jt-zbr-doc counts them itself, on
   each mailbox server: a document counts while someone is editing it (it holds a lock) or for 5 minutes after the
@@ -240,7 +258,7 @@ reinstall.
   server that was down). When no server can take a document, users see "busy or cannot be reached, try again later".
 - **Disabling a server** stops the editing sessions open on it at once (unsaved changes are lost); to move new
   documents away first, use "Only ticked servers".
-- With **a single server**, the strategy, the order, "Use", the file types and the limit do not apply.
+- With **a single server**, the strategy, the order, "Include", the file types and the limit do not apply.
 - Every mailbox server must run the same jt-zbr-doc version. A mailbox server that cannot read the settings (for
   example written by a newer version) keeps the last good settings for up to 10 minutes, then opens no documents until
   it can read them again; the settings page shows a warning. Meanwhile, whatever it can still read of the new settings
