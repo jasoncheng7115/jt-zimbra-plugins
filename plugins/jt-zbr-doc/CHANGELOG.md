@@ -2,6 +2,15 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.4
+
+- Naming: the document servers are now named the same way everywhere: OxOffice Online (OxOOL), Collabora Online (COOL)
+  and Nextcloud Office Document Server (NCODS). The full name comes first, the short name after it; next to the full
+  name "Collabora Online" the README and the settings page now write "OxOffice Online" instead of "OxOOL". On the
+  settings page the server kinds read "OxOffice Online (OxOOL)", "Collabora Online (COOL)" and "Nextcloud Office
+  Document Server (NCODS)", and the Recent sessions table shows the short names. The kind values on the command line
+  (`oxool`, `collabora`, `ncods`) do not change.
+
 ## 0.9.3
 
 - **New setting "Hide Zimbra Docs"** (settings page, Opening documents; command line `hideZimbraDocs=true|false`),

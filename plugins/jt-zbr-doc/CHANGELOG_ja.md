@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) | [繁體中文](CHANGELOG_zh-TW.md) | **日本語**
 
+## 0.9.4
+
+- 名称：文書サーバーの名称を OxOffice Online（OxOOL）、Collabora Online（COOL）、Nextcloud Office Document Server
+  （NCODS）に統一しました。正式名称を先に、略称を後に書きます。README と設定ページでは、Collabora Online などの正式名称と
+  並ぶ箇所で「OxOOL」ではなく「OxOffice Online」と書くようになりました。設定ページのサーバーの種類は「OxOffice Online
+  （OxOOL）」「Collabora Online（COOL）」「Nextcloud Office Document Server（NCODS）」と表示し、「最近のセッション」の表は略称で
+  表示します。コマンドラインの種類の値（`oxool`、`collabora`、`ncods`）は変わりません。
+
 ## 0.9.3
 
 - **新しい設定「Zimbra Docs を隠す」**（設定ページの「文書を開く」、コマンドラインでは `hideZimbraDocs=true|false`）。

@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 0.9.4
+
+- 名稱：文件伺服器的名稱統一為 OxOffice Online (OxOOL)、Collabora Online (COOL) 與 Nextcloud Office Document Server
+  (NCODS)，先寫全名，簡稱放在後面；README 與設定頁在 Collabora Online 這類全名旁邊改寫「OxOffice Online」，不再寫
+  「OxOOL」。設定頁的伺服器種類顯示為「OxOffice Online (OxOOL)」、「Collabora Online (COOL)」與「Nextcloud Office
+  Document Server (NCODS)」，「最近的工作階段」表格顯示簡稱。命令列的種類值 (`oxool`、`collabora`、`ncods`) 不變。
+
 ## 0.9.3
 
 - **新設定「隱藏 Zimbra Docs」** (設定頁的「開啟文件」；命令列 `hideZimbraDocs=true|false`)，**預設開啟**：jt-zbr-doc 能開啟的

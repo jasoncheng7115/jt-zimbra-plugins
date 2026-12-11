@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.3
+# jt-zbr-doc v0.9.4
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -9,7 +9,7 @@ Part of [jt-zimbra-plugins](../../README.md).
 **Online documents for Zimbra**: view and edit Word, Excel, PowerPoint and OpenDocument files from the **Briefcase** and
 from **mail attachments**, in the **Classic and Modern web client**, on a document server **you** run. The document
 server talks to Zimbra through the WOPI protocol. Supported document servers: **OxOffice Online (OxOOL)**,
-**Collabora Online** (including CODE) and **Nextcloud Office Document Server** (NCODS, built from Euro-Office
+**Collabora Online (COOL)** (including CODE) and **Nextcloud Office Document Server** (NCODS, built from Euro-Office
 DocumentServer; it runs on its own, without Nextcloud). Several document servers can be set up together, with a
 switching strategy that picks the server for each document.
 
@@ -26,7 +26,7 @@ switching strategy that picks the server for each document.
 - **Convert, then edit** (0.9.1): when no document server in the settings can edit a file type, but NCODS can
   convert it (for example .doc, .xls and .ppt when NCODS is the only server), **Edit online** offers to create an
   editable .docx, .xlsx or .pptx copy in the same folder and opens it; the original is kept. Needs permission to add
-  files to the folder. When Collabora Online or OxOOL can edit the format, the file simply opens there.
+  files to the folder. When Collabora Online or OxOffice Online can edit the format, the file simply opens there.
 - **Classic web client**:
   - Documents open in a **Zimbra tab** inside the web client or in a **new browser tab**; the administrator sets the
     default, and the right-click menu offers the other place. Several documents can be open at once, each in its own
@@ -36,7 +36,7 @@ switching strategy that picks the server for each document.
     a link; images keep Zimbra's preview. Older versions
     (rows #1, #2 ...) also show in the online viewer, read only; "View online" opens them in a tab as
     "name (#2).docx" ("Edit online" stays greyed: restore a version to edit it).
-  - A short "Saved" notice appears after each save (OxOOL and Collabora Online). NCODS saves only when the editor is
+  - A short "Saved" notice appears after each save (OxOffice Online and Collabora Online). NCODS saves only when the editor is
     closed, so it shows a note about that instead (see [NCODS](#nextcloud-office-document-server-ncods)).
 - **Modern web client** (Network Edition): **View online** next to an attachment, an attachment viewer with
   **Open in online viewer** and **Save to Briefcase and edit**, and **View online** / **Edit online** in the Briefcase
@@ -48,7 +48,7 @@ switching strategy that picks the server for each document.
 - **Zimbra Docs on Network Edition**: with "Hide Zimbra Docs" off, the Briefcase menu of the Modern web client also
   offers **Edit with Zimbra Docs**. With the setting "Leave the Briefcase to Zimbra Docs" (`zimbraDocs=yield`) the plugin
   adds nothing to the Modern Briefcase and hides nothing of Zimbra's.
-- **Several document servers** (up to 10, OxOOL, Collabora Online and NCODS can be mixed), each enabled or disabled, with a
+- **Several document servers** (up to 10, OxOOL, COOL and NCODS can be mixed), each enabled or disabled, with a
   **switching strategy**: priority order with failover to the next server when one is unreachable or busy (default),
   spreading the load, by file type, or only the ticked servers. A document that is already open always goes back to the
   server it is open on, so people editing together meet on one server. See
@@ -68,7 +68,7 @@ switching strategy that picks the server for each document.
 
 ## Screenshots
 
-Synthetic test environment (Zimbra Open Source Edition with OxOOL and Collabora Online), fictional documents and names only.
+Synthetic test environment (Zimbra Open Source Edition with OxOffice Online and Collabora Online), fictional documents and names only.
 
 ### Classic web client
 
@@ -114,7 +114,7 @@ Tested with Collabora Online Development Edition (CODE) 26.04.
 
 ### Administration Console
 
-**Settings: two document servers (Collabora Online and OxOOL) in priority order, the switching strategy, each server's kind, limit and status**
+**Settings: two document servers (Collabora Online and OxOffice Online) in priority order, the switching strategy, each server's kind, limit and status**
 
 ![Settings: two document servers in priority order, the switching strategy, each server's kind, limit and status](docs/screenshots/admin-settings-en.png)
 
@@ -124,7 +124,7 @@ these screenshots runs the Open Source Edition.
 ## How it works
 
 ```
- browser (Classic / Modern)          Zimbra mailbox server                 document server (OxOOL / Collabora)
+ browser (Classic / Modern)          Zimbra mailbox server                 document server (OxOOL / COOL)
  "Edit online" ── session + CSRF ──► extension: format, size, permission
  one-time ticket ◄──────────────────  → ticket (60 s, single use)
  host page   ── ticket (form POST) ─► access token (signed, 10 h)
@@ -146,9 +146,9 @@ these screenshots runs the Open Source Edition.
   Console, full test run) and **NE 10.1.22** (Classic web client, opening a Briefcase document). The Modern web client
   part is installed only where the Modern web client exists (Network Edition); see [Limitations](#limitations).
 - **A WOPI document server**: **OxOffice Online (OxOOL)**, tested with OxOffice Online Community 5.0.1, or **Collabora
-  Online**, tested with Collabora Online Development Edition (CODE) 26.04. It must offer proof keys in its discovery
+  Online (COOL)**, tested with Collabora Online Development Edition (CODE) 26.04. It must offer proof keys in its discovery
   (both do by default). CODE is meant for testing and small installations and shows a notice above a number of users;
-  for production use Collabora Online with a subscription, or OxOOL. Or **Nextcloud Office Document Server (NCODS)**,
+  for production use Collabora Online with a subscription, or OxOffice Online. Or **Nextcloud Office Document Server (NCODS)**,
   tested with the Euro-Office DocumentServer Docker image v9.3.8, with WOPI turned on (it is off by default); see
   [NCODS](#nextcloud-office-document-server-ncods).
 - **Network**:
@@ -167,7 +167,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.3/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.4/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -181,10 +181,10 @@ for no COS, so you can set up the document server first. Other options: `--yes` 
 
 Then:
 1. Set up the document server for Zimbra (next section).
-2. **Administration Console → Home → Configure → jt-zbr-doc**: add the document server (ID, name, kind OxOOL or
-   Collabora Online, URL such as `https://office.example.com`, the allowed source IP address of the document server such
-   as `192.0.2.10/32`), click **Test connection**, then **Save**. With several servers, put them in the order you want
-   and choose the switching strategy.
+2. **Administration Console → Home → Configure → jt-zbr-doc**: add the document server (ID, name, kind OxOffice Online,
+   Collabora Online or Nextcloud Office Document Server, URL such as `https://office.example.com`, the allowed source
+   IP address of the document server such as `192.0.2.10/32`), click **Test connection**, then **Save**. With several
+   servers, put them in the order you want and choose the switching strategy.
 3. Check **Zimbra external URL**: it must be exactly the address the document server uses to reach Zimbra, for example
    `https://mail.example.com` (empty: worked out from the Zimbra server settings).
 4. Users reload the web client with **F5 / Ctrl+R / Cmd+R**.
@@ -196,7 +196,7 @@ users cannot change it.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Document servers | — | up to 10, in priority order; per server: enabled, ID (fixed after saving), name, kind (OxOOL, Collabora Online or Nextcloud Office Document Server; all WOPI), URL (`https://` only), **allowed source IP addresses** (required: empty refuses every request), open documents limit (0 = no limit), "Use" and file types (for the strategies that need them) |
+| Document servers | — | up to 10, in priority order; per server: enabled, ID (fixed after saving), name, kind (OxOffice Online, Collabora Online or Nextcloud Office Document Server; all WOPI), URL (`https://` only), **allowed source IP addresses** (required: empty refuses every request), open documents limit (0 = no limit), "Use" and file types (for the strategies that need them) |
 | Switching strategy | priority order | with more than one server: priority order, spread the load, by file type, or only ticked servers (next section); greyed out with a single server |
 | Allowed file types | built-in office formats | the list above; a list entered here replaces it. Only types that the server also supports are offered |
 | View only | off | users can only view; enforced on the server, not only by hiding buttons |
@@ -223,7 +223,7 @@ reinstall.
 |---|---|
 | Priority order (default) | the first enabled server in the list; when it is unreachable or busy, the next one |
 | Spread the load | the enabled server with the lowest load (open documents divided by its limit; ties go to the server higher in the list) |
-| By file type | only servers whose ticked file types include the document's type, in list order with failover (for example odt to OxOOL, docx to Collabora Online) |
+| By file type | only servers whose ticked file types include the document's type, in list order with failover (for example odt to OxOOL, docx to COOL) |
 | Only ticked servers | only enabled servers with "Use" ticked, in list order with failover; unticked servers are never used (for example during maintenance) |
 
 - **A document that is already open goes back to the server it is open on**, whatever the strategy or load, so people
@@ -249,7 +249,7 @@ reinstall.
 
 ### Document server settings
 
-For OxOOL in `oxoolwsd.xml` (usually `/etc/oxool/oxoolwsd.xml`), for Collabora Online in `coolwsd.xml` (usually
+For OxOffice Online (OxOOL) in `oxoolwsd.xml` (usually `/etc/oxool/oxoolwsd.xml`), for Collabora Online (COOL) in `coolwsd.xml` (usually
 `/etc/coolwsd/coolwsd.xml`); the keys are the same. Restart the server afterwards.
 
 1. **WOPI host allow list: only Zimbra.** Set `storage.wopi.alias_groups` to `mode="groups"` with one group per Zimbra
@@ -267,7 +267,7 @@ For OxOOL in `oxoolwsd.xml` (usually `/etc/oxool/oxoolwsd.xml`), for Collabora O
    documents (linked pictures, `=WEBSERVICE()`).
 2. **TLS to Zimbra: keep certificate checks on.** The document server must verify Zimbra's certificate, otherwise
    anybody who can redirect its connections could pose as Zimbra. Set `ssl.ssl_verification` to `true` (Collabora
-   Online packages ship it as `false`; OxOOL defaults to `true`). When Zimbra's certificate is not from a public
+   Online packages ship it as `false`; OxOffice Online defaults to `true`). When Zimbra's certificate is not from a public
    certificate authority, put the system CAs plus your CA into one PEM file and set `storage.ssl.ca_file_path` (or
    `ssl.ca_file_path`) to it. Never turn verification off to make a self-signed certificate work.
 3. **Proof keys**: the server signs its WOPI requests and publishes the keys in its discovery. **Test connection** shows
@@ -279,7 +279,7 @@ For OxOOL in `oxoolwsd.xml` (usually `/etc/oxool/oxoolwsd.xml`), for Collabora O
    skipping them. `welcome.enable` set to `false` turns the welcome off in licensed Collabora Online only; CODE ignores
    it unless `home_mode.enable` is on, which limits the server to 20 connections and 10 documents.
 
-OxOOL's watermark module needs `UserExtraInfo` in the file information; the plugin always sends it (Collabora Online
+OxOffice Online's watermark module needs `UserExtraInfo` in the file information; the plugin always sends it (Collabora Online
 and NCODS ignore it).
 
 ### Nextcloud Office Document Server (NCODS)
@@ -382,10 +382,10 @@ still read no file without an access token from Zimbra:
    internal network.
 2. **Publish only what browsers need**, through a reverse proxy:
    - from the internet: `/browser/` (editor pages; the first request is a POST) and the editing connection over
-     **WebSocket**, plus downloads and inserted pictures: `/oxool/` (OxOOL) or `/cool/` (Collabora Online);
+     **WebSocket**, plus downloads and inserted pictures: `/oxool/` (OxOOL) or `/cool/` (COOL);
    - LAN only (blocked at the reverse proxy): the conversion service (`/oxool/convert-to`, `/cool/convert-to`), the
-     admin console (`/oxool/adminws`, `/browser/dist/admin/`; Collabora: `/cool/adminws`, `/browser/*/admin/`),
-     `/cool/getMetrics` (Collabora), `/hosting/discovery` (read by the mailbox servers).
+     admin console (`/oxool/adminws`, `/browser/dist/admin/`; COOL: `/cool/adminws`, `/browser/*/admin/`),
+     `/cool/getMetrics` (COOL), `/hosting/discovery` (read by the mailbox servers).
    - Behind a reverse proxy the document server sees the proxy's address for every client, so its own `net.post_allow`
      list no longer protects the conversion service; block it at the reverse proxy.
    - **NCODS**: from the internet `/hosting/wopi/` (editor pages, POST), `/web-apps/`, `/sdkjs/`, `/sdkjs-plugins/`,
@@ -402,7 +402,7 @@ still read no file without an access token from Zimbra:
      it expires (10 minutes).
 3. **Only Zimbra may embed the editor** (OxOOL default: its own pages and the WOPI host; add nothing else).
 4. **TLS everywhere**: HTTPS with a valid certificate and HSTS on the reverse proxy; the document server checks
-   Zimbra's certificate (`ssl.ssl_verification=true` on OxOOL and Collabora Online, `NODE_EXTRA_CA_CERTS` with TLS
+   Zimbra's certificate (`ssl.ssl_verification=true` on OxOOL and COOL, `NODE_EXTRA_CA_CERTS` with TLS
    checks left on for NCODS; see above); the document server's own port
    (9980) reachable only from the reverse proxy (`ssl.termination` when TLS ends at the proxy).
 5. **Limits**: connections and requests per source address on the reverse proxy; the document server's maximum file
@@ -484,7 +484,7 @@ download the document as PDF from the editor and print that.
 
 ### Known issue: file name hard to read in edit mode
 
-In edit mode OxOOL shows the file name in dark text on its blue header bar. This is OxOOL's own styling; the plugin
+In edit mode OxOffice Online (OxOOL) shows the file name in dark text on its blue header bar. This is OxOOL's own styling; the plugin
 cannot change it. An OxOOL administrator fixes it on the OxOOL server:
 
 1. Append this rule to the end of `/usr/share/oxool/browser/dist/branding.css`:
@@ -504,7 +504,7 @@ cat /etc/oxool/jt-branding-docname.css >> /usr/share/oxool/browser/dist/branding
 systemctl restart oxool
 ```
 
-The OxOOL screenshots in this README were taken with the rule in place. Collabora Online is not affected.
+The OxOffice Online screenshots in this README were taken with the rule in place. Collabora Online is not affected.
 
 ## Security and privacy
 
@@ -602,11 +602,11 @@ permissions are checked again, as the user, on every call.
 
 - **Unit tests** (429): access tokens, proof keys, address lists, file names and ids, settings, discovery, signatures
   of forwarded calls, limits, and choosing among several document servers.
-- **Tests on a test server, once with each document server** (OxOOL and Collabora Online 170 each, NCODS 183): the user
+- **Tests on a test server, once with each document server** (OxOOL and COOL 170 each, NCODS 183): the user
   and admin interfaces, the host page headers, WOPI calls with forged, expired or foreign tokens, from addresses not on
   the allow list, without or with forged or old proof keys, forwarding without a valid signature; editing and saving,
   conflicts, read-only and revoked shares, attachments, view only, a new key, unreadable settings, and the logs.
-- **Two document servers at once** (OxOOL with Collabora Online or with NCODS, 34 checks): failover and return, spreading the load, by
+- **Two document servers at once** (OxOOL with COOL or with NCODS, 34 checks): failover and return, spreading the load, by
   file type, only ticked servers, a shared document staying on its server, and a server that can only view a format.
 - **Requests between mailbox servers** (12 checks): signature, length, body hash, replay and size checks before the
   body is read, and the server choice made on the owner's mailbox server.
@@ -621,13 +621,13 @@ permissions are checked again, as the user, on every call.
 
 ## Limitations
 
-- Supported document servers: OxOffice Online (OxOOL), Collabora Online and Nextcloud Office Document Server (NCODS,
-  over WOPI). ONLYOFFICE Docs through its own API is not supported.
+- Supported document servers: OxOffice Online (OxOOL), Collabora Online (COOL) and Nextcloud Office Document Server
+  (NCODS, over WOPI). ONLYOFFICE Docs through its own API is not supported.
 - NCODS saves only when the last editor closes the document (see
   [NCODS](#nextcloud-office-document-server-ncods)). If the Briefcase file gets a newer version while someone edits
   it (for example an upload in Zimbra), the edit is saved as a separate document next to it, "name (conflicting
-  edit).docx", and the newer version stays as it is; nobody is told in the editor, so look for such copies. (OxOOL and
-  Collabora Online show the conflict in the editor at the next save.)
+  edit).docx", and the newer version stays as it is; nobody is told in the editor, so look for such copies. (OxOffice
+  Online and Collabora Online show the conflict in the editor at the next save.)
 - No new blank documents, no "Save as" and no renaming from the editor.
 - Mail attachments are view only; to edit one, save it to the Briefcase.
 - The Modern web client part is new in this release. It passed its offline tests and a check on a running Network
