@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.1.0
+# jt-zbr-pmg v1.1.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -111,14 +111,14 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.1/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記 (連同這台伺服器的郵件網域)、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。
@@ -395,6 +395,7 @@ systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
 ## 限制
 
 - Modern 網頁版是 Zimbra Network Edition 的功能；Open Source Edition 只使用 Classic 網頁版。
+- Zimbra NE 10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0 (Content Security Policy 更嚴格、zimlet 工具更新)。Modern 部分與 10.1.23 的相容性仍在測試中；Classic 網頁版不受影響。確認之前，請將 Modern UI 套件維持在 10.1.22 (依 Zimbra 的三步驟修補方式) 或改用 Classic 網頁版。
 - Modern 網頁版沒有 Zimlet 面板，所以「把郵件拖曳到 Proxmox MG」只有 Classic 網頁版有。
 
 ## 從原始碼建置

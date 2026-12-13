@@ -36,9 +36,13 @@ zimlet(function (context) {
 		return g;
 	})();
 	var document = window.document;
-	var shims = context.shims;
-	var preact = shims['preact'];
-	var hooks = shims['preact/hooks'];
+	// Fail closed: a client that does not hand out what this zimlet needs (another zimlet API, e.g. a later Modern UI
+	// before this zimlet is rebuilt for it) gets nothing registered (init() below) - never an exception that could stop
+	// the client's own start-up or its other zimlets.
+	context = context || {};
+	var shims = context.shims || {};
+	var preact = shims['preact'] || {};
+	var hooks = shims['preact/hooks'] || {};
 	var zc = shims['@zimbra-client/components'] || {};
 	var zh = shims['@zimbra-client/hooks'] || {};
 	var h = preact.createElement || preact.h;
@@ -993,6 +997,19 @@ __CLASSIC__
 		return board;
 	}
 
+	/* a slot function or component that throws renders nothing (and says so in the console) instead of breaking the
+	   client's render. Only the call is wrapped: the hooks inside run in the same order as before. */
+	function guarded(name, fn) {
+		return function () {
+			try {
+				return fn.apply(this, arguments);
+			} catch (e) {
+				try { window.console.error('jt-zbr-kanban: ' + name + ' failed', e); } catch (e2) { /* no console */ }
+				return null;
+			}
+		};
+	}
+
 	function useSlugs() {
 		try { return zh.useClientConfig({ slugs: 'routes.slugs' }).slugs || {}; } catch (e) { return {}; }
 	}
@@ -1013,34 +1030,97 @@ __CLASSIC__
 	function KanbanPage() {
 		var ref = useRef(null);
 		useEffect(function () {
-			var b = getBoard();
-			if (ref.current) {
-				b.attach(ref.current);
+			var b = null;
+			try {
+				b = getBoard();
+				if (ref.current) {
+					b.attach(ref.current);
+				}
+			} catch (e) {
+				try { window.console.error('jt-zbr-kanban: page failed', e); } catch (e2) { /* no console */ }
 			}
-			return function () { b.detach(); };
+			return function () {
+				try {
+					if (b) { b.detach(); }
+				} catch (e) {
+					try { window.console.error('jt-zbr-kanban: page failed', e); } catch (e2) { /* no console */ }
+				}
+			};
 		}, []);
 		return h('div', { class: 'JtKb-page', ref: ref });
 	}
+	var SafeKanbanPage = guarded('page', KanbanPage);
 
 	function Routes() {
 		var slugs = useSlugs();
-		return [h(KanbanPage, { key: 'jt-zbr-kanban', path: '/' + (slugs.integrations || 'integrations') + '/' + ROUTE })];
+		return [h(SafeKanbanPage, { key: 'jt-zbr-kanban', path: '/' + (slugs.integrations || 'integrations') + '/' + ROUTE })];
 	}
 
 	/* ---- styles ------------------------------------------------------------------------------------------------- */
 	var CSS = __CSS__;
 
-	var exports = {};
-	exports.init = function () {
-		context.plugins.register('slot::integrations-tab-item', TabItem);
-		context.plugins.register('slot::routes', Routes);
-		// our own <style> in the page (the dragged card floats in <body>, outside the client's views)
-		if (context.styles && context.styles.set) { context.styles.set(CSS); }
-		if (!document.getElementById('jtzbrkanban-css')) {
-			var st = document.createElement('style');
+	/*
+	 * Styles: through the client's context.styles.set() when it has one (the way a client with a Content Security
+	 * Policy can permit) AND our own <style> in the page's <head>, as before. Checked on NE 10.1.22 (Modern client
+	 * 4.50): set() puts an unscoped <style> in the top document's <head>, which also reaches the dragged card that
+	 * floats in <body>. But the client loads all server zimlets as ONE bundle ("serverConsolidatedZimlets") with one
+	 * shared styles object: <style id="zimlet-style-serverConsolidatedZimlets">, and every set() replaces its text -
+	 * the last zimlet that calls set() wins (jt-zbr-ai, -doc, -pmg call it too). So set() alone could leave this
+	 * zimlet without its styles; our own <style> keeps them. A client whose Content Security Policy refuses inline
+	 * <style> elements leaves that copy without a sheet (.sheet is null): then, and only then (otherwise the cascade
+	 * stays as before), the same CSS is adopted as a constructable stylesheet, which is not an inline style. It is made
+	 * with the page's own CSSStyleSheet (a sheet from another frame is refused).
+	 */
+	function cssFallback() {
+		var st = document.getElementById('jtzbrkanban-css');
+		if (!st) {
+			st = document.createElement('style');
 			st.id = 'jtzbrkanban-css';
 			st.textContent = CSS;
 			document.head.appendChild(st);
+		}
+		try {
+			if ((st.sheet && st.sheet.cssRules && st.sheet.cssRules.length) || window.__jtzbrkanbanSheet) { return; }
+			if (typeof window.CSSStyleSheet !== 'function' || !document.adoptedStyleSheets) { return; }
+			var sh = new window.CSSStyleSheet();
+			sh.replaceSync(CSS);
+			document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sh]);
+			window.__jtzbrkanbanSheet = true;
+		} catch (e) { /* no styles */ }
+	}
+
+	var exports = {};
+	exports.init = function () {
+		var plugins = context.plugins;
+		if (typeof h !== 'function' || typeof useRef !== 'function' || typeof useEffect !== 'function' ||
+				!plugins || typeof plugins.register !== 'function') {
+			try { window.console.warn('jt-zbr-kanban: this web client does not offer what the Modern zimlet needs - not loaded'); } catch (e) { /* no console */ }
+			return;
+		}
+		var tab = guarded('tab', TabItem), routes = guarded('routes', Routes), tabDone = false;
+		try {
+			plugins.register('slot::integrations-tab-item', tab);
+			tabDone = true;
+			plugins.register('slot::routes', routes);
+		} catch (e) {
+			try { window.console.error('jt-zbr-kanban: start failed', e); } catch (e2) { /* no console */ }
+			// all or nothing: a tab without its route would lead nowhere, so take it back
+			if (tabDone && typeof plugins.unregister === 'function') {
+				try { plugins.unregister('slot::integrations-tab-item', tab); } catch (e3) { /* keep going */ }
+			}
+			return;
+		}
+		if (context.styles && typeof context.styles.set === 'function') {
+			try {
+				context.styles.set(CSS);
+			} catch (e) {
+				// refused: our own <style> below
+			}
+		}
+		try {
+			cssFallback();
+		} catch (e) {
+			try { window.console.error('jt-zbr-kanban: styles failed', e); } catch (e2) { /* no console */ }
 		}
 	};
 	return exports;

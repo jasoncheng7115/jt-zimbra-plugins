@@ -24,9 +24,11 @@ zimlet(function (context) {
 		return g;
 	})();
 	var document = window.document;
-	var shims = context.shims;
-	var preact = shims['preact'];
-	var hooks = shims['preact/hooks'];
+	// Fail closed: a client that hands out other shims (or none) gets no zimlet instead of a broken page; init() then
+	// registers nothing (see ready()).
+	var shims = (context && context.shims) || {};
+	var preact = shims['preact'] || {};
+	var hooks = shims['preact/hooks'] || {};
 	var h = preact.createElement || preact.h;
 	var useState = hooks.useState, useEffect = hooks.useEffect;
 	var zc = shims['@zimbra-client/components'] || {};
@@ -312,7 +314,7 @@ zimlet(function (context) {
 				ref: function (e) { head = e; }, onClick: function () { open = refOpen(!open); show(); } },
 				h('span', { class: 'jtzbrai-ico jtzbrai-ico-' + (open ? 'collapse' : 'expand'), 'aria-hidden': 'true', ref: function (e) { ico = e; } }),
 				h('span', null, t('replyReference'))),
-			h('div', { class: 'jtzbrai-refText', style: open ? undefined : 'display:none', ref: function (e) { body = e; } }, props.text));
+			h('div', { class: 'jtzbrai-refText', style: open ? undefined : { display: 'none' }, ref: function (e) { body = e; } }, props.text));
 	}
 	function ReplyBody(props) {
 		var key = props.k, st = states[key] || {}, r = st.result || {};
@@ -582,21 +584,96 @@ zimlet(function (context) {
 
 	var CSS = __CSS__;
 
+	/* everything the zimlet needs from the client; without it init() registers nothing */
+	function ready() {
+		return typeof h === 'function' && typeof useState === 'function' && typeof useEffect === 'function'
+			&& !!(context && context.plugins) && typeof context.plugins.register === 'function';
+	}
+	/* A slot component that throws must never break the client's render: the error is logged once and the slot shows
+	   nothing. The whole component call is wrapped (its hooks still run in the same order inside it). */
+	var warned = {};
+	function guarded(name, Comp) {
+		return function (props) {
+			try { return Comp(props); } catch (e) {
+				if (!warned[name]) {
+					warned[name] = true;
+					try { console.warn('jt-zbr-ai: ' + name + ' failed, not shown:', e); } catch (e2) { /* no console */ }
+				}
+				return null;
+			}
+		};
+	}
+	/* The client calls every slot function directly inside its own Slot render (invokePlugin, NE 10.1.22): the hooks of
+	   all zimlets in one slot share the Slot's hook list, and errors in child components (the AI answer views) or in
+	   effects never reach guarded(). The bar is therefore drawn as a component of its own under an error boundary: own
+	   hooks, and an error anywhere below shows nothing. Without preact.Component: the plain guarded() call as before. */
+	var Component = preact.Component;
+	var Boundary = null;
+	if (typeof Component === 'function') {
+		Boundary = function (props) { Component.call(this, props); this.state = { failed: false }; };
+		Boundary.prototype = Object.create(Component.prototype);
+		Boundary.prototype.constructor = Boundary;
+		Boundary.getDerivedStateFromError = function () { return { failed: true }; };
+		Boundary.prototype.componentDidCatch = function (e) {
+			try { console.warn('jt-zbr-ai: ' + this.props.name + ' failed, not shown:', e); } catch (x) { /* no console */ }
+		};
+		Boundary.prototype.render = function (p, s) { return s.failed ? null : p.children; };
+	}
+	function BoundedAiBar(props) {
+		// keyed by message: a failure hides the bar for that message only; the next message gets a fresh boundary
+		var id = props && props.emailData && props.emailData.id;
+		return Boundary ? h(Boundary, { name: 'message-body-top', key: 'm' + String(id || '') }, h(AiBar, props)) : AiBar(props);
+	}
+	var GuardedAiBar = guarded('message-body-top', BoundedAiBar), GuardedMoreMenu = guarded('action-menu-mail-more', MoreMenu);
+	/* Under a Content Security Policy without 'unsafe-inline' for styles the browser refuses an inline <style> (its
+	   .sheet stays null). A constructable stylesheet is not an inline style, so in that case (only then: otherwise the
+	   cascade stays as before) the same CSS is adopted by the page, made with the page's own CSSStyleSheet. */
+	function adoptCss(st) {
+		try {
+			if ((st && st.sheet && st.sheet.cssRules && st.sheet.cssRules.length) || window.__jtzbraiSheet) { return; }
+			if (typeof window.CSSStyleSheet !== 'function' || !document.adoptedStyleSheets) { return; }
+			var sh = new window.CSSStyleSheet();
+			sh.replaceSync(CSS);
+			document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sh]);
+			window.__jtzbraiSheet = true;
+		} catch (e) { /* no styles */ }
+	}
+
 	var exports = {};
 	exports.init = function () {
-		context.plugins.register('slot::message-body-top', AiBar);
-		context.plugins.register('slot::action-menu-mail-more', MoreMenu);
-		applyThemeClass();
-		var mo = new window.MutationObserver(function () { setTimeout(applyThemeClass, 50); });
-		mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-		if (context.styles && context.styles.set) { context.styles.set(CSS); }
-		if (!document.getElementById('jtzbrai-css')) {
-			var st = document.createElement('style');
-			st.id = 'jtzbrai-css';
-			st.textContent = CSS;
-			document.head.appendChild(st);
+		if (!ready()) { return; }
+		var done = [];
+		try {
+			context.plugins.register('slot::message-body-top', GuardedAiBar);
+			done.push(['slot::message-body-top', GuardedAiBar]);
+			context.plugins.register('slot::action-menu-mail-more', GuardedMoreMenu);
+		} catch (e) {
+			// all or nothing: take back what was registered before the failure
+			done.forEach(function (d) {
+				try { if (typeof context.plugins.unregister === 'function') { context.plugins.unregister(d[0], d[1]); } } catch (x) { /* keep going */ }
+			});
+			return;
 		}
-		loadInfo();
+		try {
+			applyThemeClass();
+			var mo = new window.MutationObserver(function () { setTimeout(applyThemeClass, 50); });
+			mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+		} catch (e) { /* no theme following: the light styles stay */ }
+		// Styles in both places. context.styles.set keeps one <style> per zimlet bundle name, and all server zimlets load
+		// as one consolidated bundle: they share that element and each set() replaces its text (the last caller wins;
+		// jt-zbr-doc and jt-zbr-pmg call it too; seen in the NE 10.1.22 client). So our own <style> is always added too.
+		try { if (context.styles && typeof context.styles.set === 'function') { context.styles.set(CSS); } } catch (e) { /* own copy below */ }
+		try {
+			var st = document.getElementById('jtzbrai-css');
+			if (!st) {
+				st = document.createElement('style');
+				st.id = 'jtzbrai-css';
+				st.textContent = CSS;
+				document.head.appendChild(st);
+			}
+			adoptCss(st);
+		} catch (e) { /* styles.set copy only */ }
+		try { loadInfo(); } catch (e) { /* no fetch: info stays empty, the slots show nothing */ }
 	};
 	return exports;
 });

@@ -2,6 +2,17 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.9
+
+- Modern web client: the Modern zimlet is prepared for Zimbra NE 10.1.23, which moves the Modern web client to
+  Modern UI 5.0.0 (stricter Content Security Policy, new zimlet tools):
+  - when the client lacks an interface the zimlet needs, the zimlet does not load and the rest of the web client keeps working;
+  - an error in one of its parts hides only that part instead of breaking the web client;
+  - its styles are always added by the zimlet itself, so another zimlet's styles can no longer replace them.
+- Compatibility of the Modern part with 10.1.23 is still being tested. Until it is confirmed, keep the Modern UI package
+  at 10.1.22 (Zimbra's three-step patch path) or use the Classic web client. The Classic web client does not change.
+- The server extension itself does not change, but it carries the version number: the installer restarts mailboxd once (as with every jt-zbr-doc release).
+
 ## 0.9.8
 
 - Opened on a phone (0.9.7: in the web client's own tab), the editor's back or close button (top left in the phone

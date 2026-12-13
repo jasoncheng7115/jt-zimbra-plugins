@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.4
+# jt-zbr-ai v1.0.5
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -150,6 +150,9 @@ AI 不會寄出或刪除郵件。
 
 - **Zimbra 10.1**，Open Source 或 Network Edition (已測試：OSE 10.1.21、NE 10.1.22)。Modern 網頁版的部分只裝在有
   Modern 網頁版的伺服器上 (Network Edition)。
+  - Zimbra NE 10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0 (Content Security Policy 更嚴格、zimlet 工具更新)。
+    Modern 部分與 10.1.23 的相容性仍在測試中；Classic 網頁版不受影響。確認之前，請將 Modern UI 套件維持在 10.1.22
+    (依 Zimbra 的三步驟修補方式) 或改用 Classic 網頁版。
 - **提供 OpenAI 相容 API 的 AI 伺服器** (`/v1/chat/completions`、`/v1/models`)：地端 Ollama、vLLM、llama.cpp server、
   LM Studio 或雲端服務。已用 **Ollama** 與 **gemma4:26b** 測試。
 - **網路**：每台信箱伺服器都要連得到 AI 伺服器 (Ollama 為 TCP 11434)。使用者的瀏覽器不需要。
@@ -159,7 +162,7 @@ AI 不會寄出或刪除郵件。
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.4/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.5/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁與 zimlet (Modern 只裝在 Network Edition)，

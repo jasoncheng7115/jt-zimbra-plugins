@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.1.0
+# jt-zbr-pmg v1.1.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -135,7 +135,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -143,7 +143,7 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.1/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <fingerprint> --all-cos
 ```
 It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key stays
@@ -544,6 +544,9 @@ and then `sso.baseUrl` and `pmg.api.url` on every Zimbra server.
 ## Limitations
 
 - The Modern web client is part of Zimbra Network Edition; on Open Source Edition only the Classic web client is used.
+- Zimbra NE 10.1.23 moves the Modern web client to Modern UI 5.0.0 (stricter Content Security Policy, new zimlet
+  tools). Compatibility of the Modern part with 10.1.23 is being tested; the Classic web client is not affected. Until it
+  is confirmed, keep the Modern UI packages at 10.1.22 (Zimbra's three-step patch path) or use the Classic web client.
 - The Modern web client has no Zimlets panel, so dragging mail onto "Proxmox MG" is a Classic feature.
 
 ## Building from source

@@ -2,6 +2,19 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 1.1.1
+
+- Modern 網頁版：Modern zimlet 為 Zimbra NE 10.1.23 預作準備 (10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0，
+  Content Security Policy 更嚴格、zimlet 工具更新)：
+  - 網頁版缺少 zimlet 需要的介面時，zimlet 不載入，網頁版其他部分照常運作；
+  - 某個部分出錯時只隱藏該部分，不會讓整個網頁版出錯；
+  - 樣式一律由 zimlet 自己加入，不會再被其他 zimlet 的樣式取代。
+- Modern 部分與 10.1.23 的相容性仍在測試中。確認之前，請將 Modern UI 套件維持在 10.1.22 (依 Zimbra 的三步驟修補方式)
+  或改用 Classic 網頁版。Classic 網頁版沒有變更。
+- Modern 網頁版：確認對話框 (封鎖、信任、移除) 改為不使用 HTML 標記建立，地址一律以純文字顯示。外觀與操作不變。
+- PMG 端只有版本號變更。照常先升級 PMG，再升級每一台 Zimbra 伺服器。
+- Zimbra 端只更新 zimlet，不需要重啟 mailboxd。
+
 ## 1.1.0
 
 先升級 PMG，再升級每一台 Zimbra 伺服器。從這一版起，每一版都會一起升級 PMG，兩端的版本號相同。

@@ -2,6 +2,17 @@
 
 [English](CHANGELOG.md) | [繁體中文](CHANGELOG_zh-TW.md) | **日本語**
 
+## 1.0.5
+
+- Modern Web クライアント：Modern zimlet を Zimbra NE 10.1.23 に備えて強化しました（10.1.23 では Modern Web クライアントが
+  Modern UI 5.0.0 になり、Content Security Policy が厳しくなり、zimlet ツールも更新されます）。
+  - クライアントに zimlet が必要とするインターフェースがない場合、zimlet は読み込まれず、Web クライアントのほかの部分は通常どおり動作します。
+  - 一部でエラーが起きても、その部分だけを非表示にし、Web クライアント全体には影響しません。
+  - スタイルは常に zimlet 自身が追加するため、ほかの zimlet のスタイルに置き換えられることはなくなりました。
+- Modern 部分と 10.1.23 の互換性はテスト中です。確認されるまでは、Modern UI パッケージを 10.1.22 のままにする（Zimbra の
+  3 段階パッチ手順）か、Classic Web クライアントをお使いください。Classic Web クライアントに変更はありません。
+- zimlet のみの更新です。mailboxd の再起動は不要です。
+
 ## 1.0.4
 
 セキュリティ更新：すべてのメールボックスサーバーのアップグレードをおすすめします。

@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.1.0
+# jt-zbr-pmg v1.1.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -112,14 +112,14 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 **1. PMG ホストで**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.1/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 PMG 側コンポーネントをインストールし、`jt-zbr-pmg check`（[PMG の前提条件](#pmg-の前提条件)を参照）を実行して、手順 2 で実行するコマンド（1 時間有効なワンタイムトークン付き）を表示します。
 
 **2. Zimbra サーバーで**：手順 1 で表示されたコマンドを貼り付けます。例：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.0/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.1/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <フィンガープリント> --all-cos
 ```
 まずフィンガープリント（`--pmg-fp`）で PMG の証明書を確認し、このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンでこのサーバーのメールドメインとともに PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。
@@ -399,6 +399,7 @@ systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
 ## 制限事項
 
 - Modern Web クライアントは Zimbra Network Edition の機能です。Open Source Edition では Classic Web クライアントだけを使います。
+- Zimbra NE 10.1.23 では Modern Web クライアントが Modern UI 5.0.0 に移行します（より厳格な Content Security Policy、新しい zimlet ツール）。Modern 用部分の 10.1.23 との互換性は検証中です。Classic Web クライアントには影響ありません。確認が取れるまでは、Modern UI のパッケージを 10.1.22 のままにする（Zimbra の 3 段階のパッチ手順）か、Classic Web クライアントを使用してください。
 - Modern Web クライアントには Zimlet パネルがないため、「Proxmox MG」へのドラッグは Classic Web クライアントだけの機能です。
 
 ## ソースからのビルド

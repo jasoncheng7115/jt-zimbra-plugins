@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.4
+# jt-zbr-ai v1.0.5
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -170,6 +170,10 @@ sent or deleted by the AI.
 
 - **Zimbra 10.1**, Open Source or Network Edition (tested: OSE 10.1.21, NE 10.1.22). The Modern web client part is
   installed only where it exists (Network Edition).
+  - Zimbra NE 10.1.23 moves the Modern web client to Modern UI 5.0.0 (stricter Content Security Policy, new zimlet
+    tools). Compatibility of the Modern part with 10.1.23 is being tested; the Classic web client is not affected. Until
+    it is confirmed, keep the Modern UI packages at 10.1.22 (Zimbra's three-step patch path) or use the Classic web
+    client.
 - **An AI server with an OpenAI-compatible API** (`/v1/chat/completions`, `/v1/models`): on-premises Ollama, vLLM, llama.cpp
   server, LM Studio, or a cloud service. Tested with **Ollama** and **gemma4:26b**.
 - **Network**: every mailbox server must reach the AI server (for Ollama TCP 11434). Users' browsers do not.
@@ -179,7 +183,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.4/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.5/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration

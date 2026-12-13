@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.8
+# jt-zbr-doc v0.9.9
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -175,7 +175,7 @@ Modern Web クライアントのスクリーンショットは後日追加しま
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.8/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.9/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、
@@ -612,6 +612,10 @@ WOPI リクエストは毎回、次の順に確認します：トークンの署
 - Modern Web クライアントの部分はこのリリースで新しく加わりました。オフラインのテストに合格し、稼働中の
   Network Edition 10.1.22 サーバーでも確認しました（ブリーフケースのボタン、新しいタブでの表示）。ただし Modern のすべての画面はまだ試していません。Classic Web クライアントの部分だけをインストールするには `--no-modern` を
   使います。Modern Web クライアントは常に新しいブラウザータブで文書を開きます。
+- Zimbra NE 10.1.23 では Modern Web クライアントが Modern UI 5.0.0 に移行します（より厳格な Content Security Policy、
+  新しい zimlet ツール）。Modern 用部分の 10.1.23 との互換性は検証中です。Classic Web クライアントには影響ありません。
+  確認が取れるまでは、Modern UI のパッケージを 10.1.22 のままにする（Zimbra の 3 段階のパッチ手順）か、Classic Web
+  クライアントを使用してください。
 - 複数のメールボックスサーバー：転送の機能と、その確認処理のテストは済んでいますが、複数のメールボックスサーバーがある環境では
   まだ実際に試していません。
 - 複数の文書サーバーがある場合、開いている文書数はメールボックスサーバーごとに数えます（メールボックスサーバーが複数あるときは

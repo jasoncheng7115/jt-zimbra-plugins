@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.8
+# jt-zbr-doc v0.9.9
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -159,7 +159,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.8/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.9/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁、命令列工具與 zimlet (Modern 只裝在
@@ -544,6 +544,9 @@ systemctl restart oxool
 - 郵件附件只能檢視；要編輯請先存到公事包。
 - Modern 網頁版的部分是這一版新加入的：已通過離線測試，也在執行中的 Network Edition 10.1.22 伺服器上檢查過 (公事包的按鈕、
   在新分頁開啟文件)，但還沒有試過 Modern 的每一個畫面。只要裝 Classic 網頁版的部分，請加上 `--no-modern`。Modern 網頁版一律在新的瀏覽器分頁開啟文件。
+- Zimbra NE 10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0 (Content Security Policy 更嚴格、zimlet 工具更新)。
+  Modern 部分與 10.1.23 的相容性仍在測試中；Classic 網頁版不受影響。確認之前，請將 Modern UI 套件維持在 10.1.22
+  (依 Zimbra 的三步驟修補方式) 或改用 Classic 網頁版。
 - 多台信箱伺服器：轉送功能已內建，轉送的檢查也已測試，但還沒有在多台信箱伺服器的環境實際測試。
 - 有多台文件伺服器時，開啟中的文件數由每台信箱伺服器各自計算 (有多台信箱伺服器時，上限請保留餘裕)，只閱讀的文件
   載入 5 分鐘後就不再計算。已經開在某台的文件，那台停機時要等它恢復才能開啟。

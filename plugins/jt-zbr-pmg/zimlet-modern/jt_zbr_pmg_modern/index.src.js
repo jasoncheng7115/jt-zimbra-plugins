@@ -32,9 +32,11 @@ zimlet(function (context) {
 	var document = window.document, location = window.location;
 	var MutationObserver = window.MutationObserver, ResizeObserver = window.ResizeObserver;
 	var getComputedStyle = function (el) { return window.getComputedStyle(el); };
-	var shims = context.shims;
-	var preact = shims['preact'];
-	var hooks = shims['preact/hooks'];
+	// Fail closed: a client without the objects below (another Modern UI version) gets no PMG parts, and no error.
+	context = context || {};
+	var shims = context.shims || {};
+	var preact = shims['preact'] || {};
+	var hooks = shims['preact/hooks'] || {};
 	var zc = shims['@zimbra-client/components'] || {};
 	var zh = shims['@zimbra-client/hooks'] || {};
 	var h = preact.createElement || preact.h;
@@ -457,26 +459,41 @@ zimlet(function (context) {
 		setTimeout(function () { if (el.parentNode) { el.parentNode.removeChild(el); } }, 5200);
 	}
 
+	// One element with its class (DOM calls only, no HTML strings: nothing for a strict Content Security Policy to block).
+	function elem(tag, cls, parent) {
+		var e = document.createElement(tag);
+		e.className = cls;
+		if (parent) { parent.appendChild(e); }
+		return e;
+	}
+
 	// Confirmation dialog. Resolves true only on the confirm button; Cancel has the focus (a stray Enter changes
 	// nothing); Escape, a click outside and Cancel all resolve false.
 	function confirmDialog(html, verb) {
 		return new Promise(function (resolve) {
 			var prev = document.activeElement;
-			var back = document.createElement('div');
-			back.className = 'jtzbrpmg-modal-back';
-			back.innerHTML = '<div class="jtzbrpmg-modal" role="alertdialog" aria-modal="true" aria-labelledby="jtzbrpmg-mt" aria-describedby="jtzbrpmg-mb">' +
-				'<div class="jtzbrpmg-modal-head" id="jtzbrpmg-mt"><span class="jtzbrpmg-tabicon"></span></div>' +
-				'<div class="jtzbrpmg-modal-body" id="jtzbrpmg-mb"></div>' +
-				'<div class="jtzbrpmg-modal-btns"><button type="button" class="jtzbrpmg-mbtn jtzbrpmg-mbtn-cancel"></button>' +
-				'<button type="button" class="jtzbrpmg-mbtn jtzbrpmg-mbtn-' + (verb === 'block' ? 'bad' : verb === 'welcome' ? 'ok' : 'neutral') + '"></button></div></div>';
-			back.querySelector('.jtzbrpmg-modal-head').appendChild(document.createTextNode(t('confirmTitle')));
-			// the message: texts from our own translations, the address escaped; <br> becomes a line break
-			var body = back.querySelector('.jtzbrpmg-modal-body');
+			var back = elem('div', 'jtzbrpmg-modal-back');
+			var box = elem('div', 'jtzbrpmg-modal', back);
+			box.setAttribute('role', 'alertdialog');
+			box.setAttribute('aria-modal', 'true');
+			box.setAttribute('aria-labelledby', 'jtzbrpmg-mt');
+			box.setAttribute('aria-describedby', 'jtzbrpmg-mb');
+			var head = elem('div', 'jtzbrpmg-modal-head', box);
+			head.id = 'jtzbrpmg-mt';
+			elem('span', 'jtzbrpmg-tabicon', head);
+			head.appendChild(document.createTextNode(t('confirmTitle')));
+			// the message: texts from our own translations, the address as text; <br> becomes a line break
+			var body = elem('div', 'jtzbrpmg-modal-body', box);
+			body.id = 'jtzbrpmg-mb';
 			html.split(/<br\s*\/?>/i).forEach(function (line, i) {
 				if (i) { body.appendChild(document.createElement('br')); }
 				body.appendChild(document.createTextNode(line));
 			});
-			var cancel = back.querySelector('.jtzbrpmg-mbtn-cancel'), ok = back.querySelector('.jtzbrpmg-mbtn:not(.jtzbrpmg-mbtn-cancel)');
+			var btns = elem('div', 'jtzbrpmg-modal-btns', box);
+			var cancel = elem('button', 'jtzbrpmg-mbtn jtzbrpmg-mbtn-cancel', btns);
+			var ok = elem('button', 'jtzbrpmg-mbtn jtzbrpmg-mbtn-' + (verb === 'block' ? 'bad' : verb === 'welcome' ? 'ok' : 'neutral'), btns);
+			cancel.type = 'button';
+			ok.type = 'button';
 			cancel.textContent = t('btnCancel');
 			ok.textContent = t({ block: 'btnDoBlock', welcome: 'btnDoTrust', unblock: 'btnDoUnblock', unwelcome: 'btnDoUntrust' }[verb]);
 			function close(v) {
@@ -747,7 +764,11 @@ zimlet(function (context) {
 
 	function Routes() {
 		var slugs = useSlugs();
-		return [h(QuarantinePage, { path: '/' + (slugs.email || 'email') + '/' + ROUTE })];
+		return [h(QuarantineRoute, { path: '/' + (slugs.email || 'email') + '/' + ROUTE })];
+	}
+	// the route item keeps `path` on itself (the router reads it); the page below it runs under the error boundary
+	function QuarantineRoute(props) {
+		return Boundary ? h(Boundary, { name: 'quarantine page' }, h(QuarantinePage, props)) : h(QuarantinePage, props);
 	}
 
 	/* ---- verdict bar above the message body ------------------------------------------------------------------- */
@@ -904,33 +925,121 @@ zimlet(function (context) {
 	/* ---- styles ------------------------------------------------------------------------------------------------- */
 	var CSS = __CSS__;
 
+	// A Content Security Policy without 'unsafe-inline' for styles makes the browser refuse an inline <style> (its
+	// .sheet stays null), and the shared styles.set copy can be replaced by another zimlet. A constructable stylesheet
+	// is not an inline style, so in that case (only then: otherwise the cascade stays as before) the same CSS is adopted
+	// by the document. The sheet is made with the page's own CSSStyleSheet (a sheet from another frame is refused).
+	function adoptCss(st) {
+		try {
+			if ((st && st.sheet && st.sheet.cssRules && st.sheet.cssRules.length) || window.__jtzbrpmgSheet) { return; }
+			if (typeof window.CSSStyleSheet !== 'function' || !document.adoptedStyleSheets) { return; }
+			var sh = new window.CSSStyleSheet();
+			sh.replaceSync(CSS);
+			document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sh]);
+			window.__jtzbrpmgSheet = true;
+		} catch (e) { /* no styles */ }
+	}
+
+	/* ---- registration ------------------------------------------------------------------------------------------- */
+	// A slot component that throws renders nothing (null) instead of breaking the client's own view; logged once.
+	// The component runs inside the wrapper's render, so its hooks are called in the same order as before.
+	function guard(name, Comp) {
+		var logged = false;
+		return function (props) {
+			try { return Comp(props); } catch (e) {
+				if (!logged) { logged = true; try { console.warn('jt-zbr-pmg: ' + name + ' failed', e); } catch (x) { /* no console */ } }
+				return null;
+			}
+		};
+	}
+	// The client calls every slot function directly inside its own Slot render (invokePlugin, NE 10.1.22), so the
+	// hooks of all zimlets in one slot share the Slot's hook list, and an error thrown in a child component or an
+	// effect is not caught by guard(). The verdict bar and the quarantine page (both draw data from mail headers or
+	// PMG) are therefore drawn as components of their own under an error boundary: own hooks, and an error anywhere
+	// below shows nothing instead of breaking the client. Without preact.Component: the plain guard() call as before.
+	var Component = preact.Component;
+	var Boundary = null;
+	if (typeof Component === 'function') {
+		Boundary = function (props) { Component.call(this, props); this.state = { failed: false }; };
+		Boundary.prototype = Object.create(Component.prototype);
+		Boundary.prototype.constructor = Boundary;
+		Boundary.getDerivedStateFromError = function () { return { failed: true }; };
+		Boundary.prototype.componentDidCatch = function (e) {
+			try { console.warn('jt-zbr-pmg: ' + this.props.name + ' failed', e); } catch (x) { /* no console */ }
+		};
+		Boundary.prototype.render = function (p, s) { return s.failed ? null : p.children; };
+	}
+	function bounded(name, Comp) {
+		// keyed by message: a failure hides the bar for that message only; the next message gets a fresh boundary
+		return guard(name, function (props) {
+			var id = props && props.emailData && props.emailData.id;
+			return Boundary ? h(Boundary, { name: name, key: 'm' + String(id || '') }, h(Comp, props)) : Comp(props);
+		});
+	}
+	// slot name -> the guarded component (the same object for register and any later unregister)
+	var SLOTS = {
+		'slot::email-tab-item': guard('slot::email-tab-item', TabItem),
+		'slot::routes': guard('slot::routes', Routes),
+		'slot::message-body-top': bounded('slot::message-body-top', VerdictBar),
+		'slot::action-menu-mail-more': guard('slot::action-menu-mail-more', MoreMenu)
+	};
+
 	var exports = {};
-	// for tools/zimlet_parse_test.js (node): the header parsers on their own
+	// for tools/zimlet_parse_test.js and tests/modern_zimlet_test.js (node): the header parsers on their own, the slots
 	exports.__test = { parseReceived: parseReceived, viaPmg: viaPmg, pickInfo: pickInfo, parseSpamLevel: parseSpamLevel, once: once,
-		spamLevels: spamLevels, scoreLevel: scoreLevel, fmtScore: fmtScore };
+		spamLevels: spamLevels, scoreLevel: scoreLevel, fmtScore: fmtScore, guard: guard, slots: SLOTS };
 	exports.init = function () {
-		info().then(function (x) { infoNow = x; });
-		context.plugins.register('slot::email-tab-item', TabItem);
-		context.plugins.register('slot::routes', Routes);
-		context.plugins.register('slot::message-body-top', VerdictBar);
-		context.plugins.register('slot::action-menu-mail-more', MoreMenu);
-		applyThemeClass();
-		onThemeChange(function () { setTimeout(applyThemeClass, 50); });
-		// Styles in both places: the client's zimlet styles reach what we render inside its slots (the message view has
-		// its own scope), and our own <style> in the page reaches the confirmation dialog and the notices in <body>.
-		if (context.styles && context.styles.set) { context.styles.set(CSS); }
-		if (!document.getElementById('jtzbrpmg-css')) {
-			var st = document.createElement('style');
-			st.id = 'jtzbrpmg-css';
-			st.textContent = CSS;
-			document.head.appendChild(st);
+		var plugins = context.plugins;
+		// fail closed: without preact (h, hooks) or the plugin registry this client is not one we know; add nothing
+		if (typeof h !== 'function' || typeof useState !== 'function' || typeof useEffect !== 'function' || typeof useRef !== 'function'
+			|| !plugins || typeof plugins.register !== 'function') {
+			try { console.warn('jt-zbr-pmg: Modern client API not found, PMG parts not loaded'); } catch (e) { /* no console */ }
+			return;
 		}
+		// all or nothing: if one registration throws, the ones before it are taken back (same objects) and nothing
+		// else starts (no tab without its route, no PMG preload)
+		var done = [];
+		try {
+			for (var name in SLOTS) {
+				if (Object.prototype.hasOwnProperty.call(SLOTS, name)) { plugins.register(name, SLOTS[name]); done.push(name); }
+			}
+		} catch (e) {
+			done.forEach(function (n) {
+				try { if (typeof plugins.unregister === 'function') { plugins.unregister(n, SLOTS[n]); } } catch (x) { /* keep going */ }
+			});
+			try { console.warn('jt-zbr-pmg: registration failed, PMG parts not loaded', e); } catch (x) { /* no console */ }
+			return;
+		}
+		info().then(function (x) { infoNow = x; });
+		// everything after the registration in its own try: one failing step (e.g. no MutationObserver) must not skip
+		// the styles, the preload or the PMG sign-out below
+		try {
+			applyThemeClass();
+			onThemeChange(function () { setTimeout(applyThemeClass, 50); });
+		} catch (e) { /* no theme following: the light styles stay */ }
+		// Styles in both places. context.styles.set puts the CSS unscoped into the page's <head>, and it does reach
+		// <body> too (checked on NE 10.1.22), but it is not ours alone: every server zimlet is loaded in one consolidated
+		// bundle ("serverConsolidatedZimlets") that shares one <style id="zimlet-style-serverConsolidatedZimlets">, and
+		// each set() replaces its text, so another zimlet's CSS can wipe ours. Hence our own <style> as well (added once).
+		try { if (context.styles && typeof context.styles.set === 'function') { context.styles.set(CSS); } } catch (e) { /* own <style> below */ }
+		try {
+			var st = document.getElementById('jtzbrpmg-css');
+			if (!st) {
+				st = document.createElement('style');
+				st.id = 'jtzbrpmg-css';
+				st.textContent = CSS;
+				document.head.appendChild(st);
+			}
+			adoptCss(st);
+		} catch (e) { /* styles.set copy only */ }
 		setTimeout(function () { if (pmg.step === 'idle') { pmgConnect(); } }, PRELOAD_DELAY_MS);   // tab opens instantly later
 		// Signing out of Zimbra (the client then leaves the page), closing or reloading the tab: sign out of PMG too
 		// (the PMG component expires its login cookie; a beacon still goes out while the page unloads).
-		window.addEventListener('pagehide', function (ev) {
-			if (!ev.persisted && pmg.loadedAt) { pmgSignOut(); }
-		});
+		try {
+			window.addEventListener('pagehide', function (ev) {
+				if (!ev.persisted && pmg.loadedAt) { pmgSignOut(); }
+			});
+		} catch (e) { /* no sign-out on unload */ }
 		setTimeout(refreshBadge, BADGE_FIRST_MS);
 		setInterval(refreshBadge, BADGE_POLL_MS);
 	};

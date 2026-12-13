@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.2.0
+# jt-zbr-kanban v1.2.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -144,13 +144,16 @@ CalDAV 用戶端看到的是同一份資料，修改是雙向同步：在看板�
 - **Zimbra 10.1**，Open Source 或 Network Edition (已測試：OSE 10.1.21 與 NE 10.1.22)。
 - **Classic 網頁版**兩種版本都可用；**Modern 網頁版**只有 Network Edition 有 (Zimbra 的 Open Source Edition 沒有 Modern
   網頁版)。安裝程式只在能用的地方安裝 Modern zimlet。
+- Zimbra NE 10.1.23 會把 Modern 網頁版換成 Modern UI 5.0.0 (更嚴格的 Content Security Policy、新的 zimlet 工具)。
+  Modern 部分在 10.1.23 上的相容性正在測試中，Classic 網頁版不受影響。確認之前，請讓 Modern UI 套件維持在 10.1.22
+  (Zimbra 的三步驟修補程序)，或改用 Classic 網頁版。
 - 不需要其他東西：沒有伺服器擴充程式、資料庫或外部服務。
 
 ## 安裝
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.0/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.1/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # 先用一個帳號試用
 bash jt-zbr-kanban-install.sh --cos default                  # 再對 COS 開放
 ```

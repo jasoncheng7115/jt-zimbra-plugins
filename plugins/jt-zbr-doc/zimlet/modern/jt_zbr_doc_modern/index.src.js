@@ -25,6 +25,7 @@
 /* global zimlet */
 zimlet(function (context) {
 	'use strict';
+	context = context || {};   // no context: usable() is false below and nothing is registered
 	// Zimlet code runs in a same-origin sandbox frame: work on the real page (the window that holds #zimbra-client).
 	var window = (function () {
 		var g = typeof globalThis !== 'undefined' ? globalThis : self;
@@ -571,15 +572,27 @@ zimlet(function (context) {
 	function HeaderAction(props) { return briefcaseActions('briefcase-document-header-action', props); }
 
 	/* ---- registration ---------------------------------------------------------------------------------------------- */
+	// Every function handed to the client is wrapped: an exception in our code returns null (nothing drawn) instead
+	// of breaking the client's render. The wrapped function is kept in SLOTS, so register and unregister see the same one.
+	function guard(name, fn) {
+		return function () {
+			try { return fn.apply(this, arguments); } catch (e) {
+				debug('error in ' + name, String((e && e.message) || e));
+				return null;
+			}
+		};
+	}
 	var SLOTS = {
-		'email-attachment-action': AttachmentAction,
-		'attachment-viewer': AttachmentViewer,
-		'briefcase-document-context-menu': ContextMenu,
-		'briefcase-document-header-action': HeaderAction
+		'email-attachment-action': guard('email-attachment-action', AttachmentAction),
+		'attachment-viewer': guard('attachment-viewer', AttachmentViewer),
+		'briefcase-document-context-menu': guard('briefcase-document-context-menu', ContextMenu),
+		'briefcase-document-header-action': guard('briefcase-document-header-action', HeaderAction)
 	};
 	// a slot re-renders when its plugins change: unregister + register makes the client draw it again
 	function refresh(slot) {
 		var fn = SLOTS[slot];
+		// without unregister, registering again would add a second copy of the slot (two panels)
+		if (!context.plugins || typeof context.plugins.unregister !== 'function') { return; }
 		try {
 			context.plugins.unregister('slot::' + slot, fn);
 			context.plugins.register('slot::' + slot, fn);
@@ -589,8 +602,44 @@ zimlet(function (context) {
 	// every attachment's "Download" into a "Save" dialog. "Save to Briefcase and edit" stays in the attachment viewer.
 	function register() {
 		for (var s in SLOTS) {
-			if (has(SLOTS, s)) { context.plugins.register('slot::' + s, SLOTS[s]); }
+			if (has(SLOTS, s)) {
+				try { context.plugins.register('slot::' + s, SLOTS[s]); } catch (e) { debug('register ' + s, String((e && e.message) || e)); }
+			}
 		}
+	}
+	// what this client offers: preact and a plugin registry; without them (a client this build does not know) nothing
+	// is registered at all
+	function usable() {
+		return typeof h === 'function' && !!context.plugins && typeof context.plugins.register === 'function';
+	}
+	// Styles in both places. context.styles.set belongs to the zimlet *name*, and all server zimlets load as one bundle
+	// ("serverConsolidatedZimlets"): they share one styles object, each set() replaces the text, the last caller wins.
+	// So the client's copy is not reliable when other zimlets call set() too, and our own <style> (added once) always
+	// carries the CSS (the toast and the convert dialog in <body> included). set() stays in a try: a client where it
+	// throws must not stop the rest of init.
+	// A Content Security Policy without 'unsafe-inline' for styles makes the browser refuse the inline <style> (its
+	// .sheet stays null): then, and only then (otherwise the cascade stays as before), the same CSS is adopted as a
+	// constructable stylesheet, which is not an inline style; made with the page's own CSSStyleSheet (a sheet from
+	// another frame is refused).
+	function addStyles() {
+		if (context.styles && typeof context.styles.set === 'function') {
+			try { context.styles.set(CSS); } catch (e) { debug('styles.set', String((e && e.message) || e)); }
+		}
+		var st = document.getElementById('jtzbrdoc-css');
+		if (!st) {
+			st = document.createElement('style');
+			st.id = 'jtzbrdoc-css';
+			st.textContent = CSS;
+			document.head.appendChild(st);
+		}
+		try {
+			if ((st.sheet && st.sheet.cssRules && st.sheet.cssRules.length) || window.__jtzbrdocSheet) { return; }
+			if (typeof window.CSSStyleSheet !== 'function' || !document.adoptedStyleSheets) { return; }
+			var sh = new window.CSSStyleSheet();
+			sh.replaceSync(CSS);
+			document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sh]);
+			window.__jtzbrdocSheet = true;
+		} catch (e) { debug('adoptedStyleSheets', String((e && e.message) || e)); }
 	}
 	// formats must be an object of {ext: {view, edit}}: anything else counts as "nothing supported"
 	function cleanInfo(d) {
@@ -615,24 +664,25 @@ zimlet(function (context) {
 
 	var exports = {};
 	exports.init = function () {
-		applyThemeClass();
-		try {
-			var mo = new window.MutationObserver(function () { window.setTimeout(applyThemeClass, 50); });
-			mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-		} catch (e) { /* no theme updates */ }
-		if (context.styles && context.styles.set) { context.styles.set(CSS); }
-		if (!document.getElementById('jtzbrdoc-css')) {
-			var st = document.createElement('style');
-			st.id = 'jtzbrdoc-css';
-			st.textContent = CSS;
-			document.head.appendChild(st);
+		if (!usable()) {   // fail closed: no preact or no plugin registry in this client
+			debug('init', { skipped: 'no preact or plugins.register', preact: typeof h, register: typeof (context.plugins && context.plugins.register) });
+			return;
 		}
-		api({ action: 'info' }).then(function (r) {
-			debug('info', { status: r.status, data: r.data });
-			if (r.status !== 200) { return; }
-			info = cleanInfo(r.data);
-			if (info.enabled) { register(); }
-		});
+		try {
+			applyThemeClass();
+			try {
+				var mo = new window.MutationObserver(function () { window.setTimeout(applyThemeClass, 50); });
+				mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+			} catch (e) { /* no theme updates */ }
+			// a style failure must not keep the buttons away
+			try { addStyles(); } catch (e) { debug('addStyles', String((e && e.message) || e)); }
+			api({ action: 'info' }).then(function (r) {
+				debug('info', { status: r.status, data: r.data });
+				if (r.status !== 200) { return; }
+				info = cleanInfo(r.data);
+				if (info.enabled) { register(); }
+			}).catch(function (e) { debug('info', String((e && e.message) || e)); });
+		} catch (e) { debug('init', String((e && e.message) || e)); }
 	};
 	// for tests/modern_zimlet_test.js (node): the pure helpers
 	exports.__test = { attRef: attRef, docRef: docRef, briefcaseItem: briefcaseItem, cleanInfo: cleanInfo, errorText: errorText, t: t, dump: dump, fmtOf: function (n, i) { info = i; return fmtOf(n); } };

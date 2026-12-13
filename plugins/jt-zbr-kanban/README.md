@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.2.0
+# jt-zbr-kanban v1.2.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -173,13 +173,16 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 - **Zimbra 10.1**, Open Source or Network Edition (tested: OSE 10.1.21 and NE 10.1.22).
 - **Classic web client** on both editions; **Modern web client** on Network Edition (Zimbra has no Modern web client in
   the Open Source Edition). The installer adds the Modern zimlet only where it can be used.
+- Zimbra NE 10.1.23 moves the Modern web client to Modern UI 5.0.0 (stricter Content Security Policy, new zimlet
+  tools). Compatibility of the Modern part with 10.1.23 is being tested; the Classic web client is not affected. Until
+  it is confirmed, keep the Modern UI packages at 10.1.22 (Zimbra's three-step patch path) or use the Classic web client.
 - Nothing else: no server extension, no database, no outside service.
 
 ## Installation
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.0/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.1/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # try it with one account first
 bash jt-zbr-kanban-install.sh --cos default                  # then enable it for a COS
 ```

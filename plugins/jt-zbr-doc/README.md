@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.8
+# jt-zbr-doc v0.9.9
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -185,7 +185,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.8/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.9/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -652,6 +652,9 @@ permissions are checked again, as the user, on every call.
   Edition 10.1.22 server (Briefcase buttons, opening a document in a new tab); not every Modern screen has been tried
   yet. Use `--no-modern` to install the Classic web client part only. The Modern web client always opens documents in a
   new browser tab.
+- Zimbra NE 10.1.23 moves the Modern web client to Modern UI 5.0.0 (stricter Content Security Policy, new zimlet tools).
+  Compatibility of the Modern part with 10.1.23 is being tested; the Classic web client is not affected. Until it is
+  confirmed, keep the Modern UI packages at 10.1.22 (Zimbra's three-step patch path) or use the Classic web client.
 - Several mailbox servers: forwarding is built in and tested for its checks, but not yet on an installation with more
   than one mailbox server.
 - With several document servers, open documents are counted on each mailbox server separately (set the limits with some

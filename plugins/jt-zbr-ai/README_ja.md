@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.4
+# jt-zbr-ai v1.0.5
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -161,6 +161,10 @@
 
 - **Zimbra 10.1**（Open Source Edition または Network Edition。テスト済み：OSE 10.1.21、NE 10.1.22）。Modern Web クライアント用の
   部分は、Modern Web クライアントがあるサーバー（Network Edition）にのみインストールされます。
+  - Zimbra NE 10.1.23 では Modern Web クライアントが Modern UI 5.0.0 に移行します（より厳格な Content Security Policy、
+    新しい zimlet ツール）。Modern 用部分の 10.1.23 との互換性は検証中です。Classic Web クライアントには影響ありません。
+    確認が取れるまでは、Modern UI のパッケージを 10.1.22 のままにする（Zimbra の 3 段階のパッチ手順）か、Classic Web
+    クライアントを使用してください。
 - **OpenAI 互換 API の AI サーバー**（`/v1/chat/completions`、`/v1/models`）：オンプレミスの Ollama、vLLM、llama.cpp server、LM Studio、
   またはクラウドサービス。**Ollama** と **gemma4:26b** でテスト済み。
 - **ネットワーク**：すべてのメールボックスサーバーから AI サーバーに接続できること（Ollama は TCP 11434）。ユーザーのブラウザからは不要です。
@@ -170,7 +174,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.4/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.5/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、zimlet

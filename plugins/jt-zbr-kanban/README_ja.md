@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.2.0
+# jt-zbr-kanban v1.2.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -167,13 +167,16 @@
 - **Zimbra 10.1**（Open Source Edition または Network Edition。テスト済み：OSE 10.1.21 と NE 10.1.22）。
 - **Classic Web クライアント**は両方のエディションで、**Modern Web クライアント**は Network Edition で使えます（Zimbra の
   Open Source Edition には Modern Web クライアントがありません）。インストーラーは使える場合だけ Modern 用の zimlet を追加します。
+- Zimbra NE 10.1.23 では Modern Web クライアントが Modern UI 5.0.0 に移行します（より厳格な Content Security Policy、新しい
+  zimlet ツール）。10.1.23 での Modern 部分の互換性はテスト中です。Classic Web クライアントには影響ありません。確認できるまでは、
+  Modern UI のパッケージを 10.1.22 のままにする（Zimbra の 3 段階のパッチ手順）か、Classic Web クライアントを使ってください。
 - その他は不要です：サーバー拡張機能、データベース、外部サービスはありません。
 
 ## インストール
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.0/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.1/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # まず 1 つのアカウントで試す
 bash jt-zbr-kanban-install.sh --cos default                  # その後 COS に対して有効にする
 ```
