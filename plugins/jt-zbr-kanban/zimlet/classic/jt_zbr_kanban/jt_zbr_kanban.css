@@ -203,7 +203,7 @@
 .JtKb-iconBtn:disabled { opacity: .35; cursor: default; }
 
 /* ---------- board ---------- */
-.JtKb-main { position: relative; flex: 1 1 auto; overflow: hidden; }
+.JtKb-main { position: relative; z-index: 0; flex: 1 1 auto; overflow: hidden; }   /* own stacking layer: see .JtKb-hvScrim */
 .JtKb-board {
 	position: absolute;
 	top: 0; right: 0; bottom: 0; left: 0;
@@ -805,8 +805,8 @@ html.JtKb-fullwin #skin_tr_top, html.JtKb-fullwin #skin_tr_top_ad, html.JtKb-ful
 /* ---------- export ---------- */
 
 /* ---------- hover card ---------- */
-/* a floating card: it is set apart from the board by elevation (layered soft shadow, thin hairline border) and a thin
-   accent line on top, not by a heavy frame */
+/* a floating layer, not one more card: the board behind is dimmed, the header is a solid accent bar, an arrow points at
+   the item it is about, plus elevation (layered soft shadow, hairline border) */
 .JtKb-hover {
 	position: fixed;
 	z-index: 1000;
@@ -819,9 +819,8 @@ html.JtKb-fullwin #skin_tr_top, html.JtKb-fullwin #skin_tr_top_ad, html.JtKb-ful
 	border-radius: 10px;
 	background: var(--kb-surface);
 	color: var(--kb-text);
-	border: 1px solid rgba(16, 24, 40, .12);
-	border-top: 3px solid var(--kb-accent);
-	box-shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 6px 12px -2px rgba(16, 24, 40, .10), 0 20px 40px -8px rgba(16, 24, 40, .24);
+	border: 1px solid rgba(16, 24, 40, .18);
+	box-shadow: 0 1px 2px rgba(16, 24, 40, .08), 0 8px 16px -2px rgba(16, 24, 40, .16), 0 24px 48px -8px rgba(16, 24, 40, .32);
 	font-size: 12px;
 	line-height: 1.5;
 	pointer-events: none;
@@ -830,16 +829,48 @@ html.JtKb-fullwin #skin_tr_top, html.JtKb-fullwin #skin_tr_top_ad, html.JtKb-ful
 @keyframes JtKbHvIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .JtKb-hover.JtKb-show { animation: none; } }
 .JtKb-hvHead {
-	display: flex; gap: 6px; align-items: flex-start; margin: 0 -14px 8px; padding: 10px 14px 9px;
-	background: var(--kb-accent-bg); border-bottom: 1px solid rgba(16, 24, 40, .08);
+	display: flex; gap: 6px; align-items: flex-start; margin: 0 -14px 10px; padding: 10px 14px 9px;
+	background: var(--kb-accent); color: var(--kb-on-accent);
+}
+.JtKb-hvHead .JtKb-prio { color: inherit; }   /* the priority arrow in the header's text colour (red on blue is unreadable) */
+/* the board area behind the hover card is dimmed (the main toolbar is not; the Gantt toolbar is part of the board area), the item it is about stays bright above it */
+.JtKb-hvScrim {
+	position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 999;
+	background: rgba(16, 24, 40, .14); opacity: 0; visibility: hidden; pointer-events: none;
+	transition: opacity .15s ease-out, visibility 0s linear .15s;
+}
+.JtKb-hvScrim.JtKb-show { opacity: 1; visibility: visible; transition: opacity .15s ease-out, visibility 0s; }
+.JtKb-hvScrim.JtKb-hvScrimOff { transition: none; }
+.JtKb-card.JtKb-hoverSrc { z-index: 1000; }
+.JtKb-gRow.JtKb-hoverRow { z-index: 1000; }
+.JtKb-gRow.JtKb-gHeadRow { z-index: 1001; }   /* the sticky header stays above a lifted row scrolled under it */
+/* the arrow from the hover card to its item: a small rotated square half under the card's edge */
+.JtKb-hvArrow {
+	position: fixed; z-index: 1001; display: none; width: 10px; height: 10px; margin: -6px 0 0 -6px;
+	background: var(--kb-surface); border: 1px solid rgba(16, 24, 40, .18); transform: rotate(45deg); pointer-events: none;
+}
+.JtKb-hvArrow.JtKb-show { display: block; }
+.JtKb-hvArrow-right { border-top-color: transparent; border-right-color: transparent; }
+.JtKb-hvArrow-left { border-bottom-color: transparent; border-left-color: transparent; }
+.JtKb-hvArrow-below { border-right-color: transparent; border-bottom-color: transparent; }
+.JtKb-hvArrow.JtKb-hvArrow-head { background: var(--kb-accent); border-color: var(--kb-accent); }
+@media (prefers-reduced-motion: reduce) { .JtKb-hvScrim, .JtKb-hvScrim.JtKb-show { transition: none; } }
+/* high contrast: no dimming wash and no arrow outline over the card's edge; the header keeps a line */
+@media (forced-colors: active) {
+	.JtKb-hvScrim, .JtKb-hvArrow { display: none !important; }
+	.JtKb-hvHead { border-bottom: 1px solid CanvasText; }
 }
 .JtKb-root.JtKb-dark .JtKb-hover {
 	background: #2a313a;   /* a step lighter than the cards: raised above them */
 	border-color: rgba(255, 255, 255, .10);
-	border-top-color: var(--kb-accent);
 	box-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 16px -2px rgba(0, 0, 0, .45), 0 24px 48px -8px rgba(0, 0, 0, .6);
 }
-.JtKb-root.JtKb-dark .JtKb-hvHead { border-bottom-color: rgba(255, 255, 255, .08); }
+.JtKb-root.JtKb-dark .JtKb-hvScrim { background: rgba(0, 0, 0, .40); }
+.JtKb-root.JtKb-dark .JtKb-hvArrow { background: #2a313a; border-color: rgba(255, 255, 255, .10); }
+.JtKb-root.JtKb-dark .JtKb-hvArrow-right { border-top-color: transparent; border-right-color: transparent; }
+.JtKb-root.JtKb-dark .JtKb-hvArrow-left { border-bottom-color: transparent; border-left-color: transparent; }
+.JtKb-root.JtKb-dark .JtKb-hvArrow-below { border-right-color: transparent; border-bottom-color: transparent; }
+.JtKb-root.JtKb-dark .JtKb-hvArrow.JtKb-hvArrow-head { background: var(--kb-accent); border-color: var(--kb-accent); }
 /* the card or bar the hover card is about: a thin accent ring */
 .JtKb-hoverSrc { box-shadow: 0 0 0 1px var(--kb-accent), 0 2px 6px rgba(16, 24, 40, .12); }
 .JtKb-hvSubj { font-weight: 600; font-size: 13px; line-height: 1.4; word-break: break-word; }

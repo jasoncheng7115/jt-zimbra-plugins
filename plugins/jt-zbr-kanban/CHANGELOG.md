@@ -2,6 +2,16 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.2
+
+- The details card that appears when the pointer rests on a card or a Gantt item now stands apart from the board
+  instead of looking like one more card:
+  - while it is shown, the board behind it is dimmed slightly and the card it is about keeps its brightness;
+  - its header is a solid bar in the accent colour with white text;
+  - an arrow points at the card it belongs to.
+  Classic and Modern web clients, light and dark themes.
+- Only the zimlets are updated; mailboxd does not need a restart.
+
 ## 1.2.1
 
 - Modern web client: the Modern zimlet is prepared for Zimbra NE 10.1.23, which moves the Modern web client to

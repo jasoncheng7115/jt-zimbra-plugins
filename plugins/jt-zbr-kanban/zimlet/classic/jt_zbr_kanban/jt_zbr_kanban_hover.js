@@ -20,8 +20,16 @@ JtKb.prototype._hoverTarget = function(t) {
 
 JtKb.prototype._initHover = function() {
 	var me = this, root = this._root;
+	// the board behind is dimmed while a card is shown, and an arrow points at the item it is about: the floating card
+	// reads as a layer above the board, not as one more card on it (all three ignore the pointer)
+	// the dimming lives in the board area (its own stacking layer): it never covers the toolbar, the side panel, menus,
+	// dialogs or toasts, and the item lifted above it stays below those too
+	this._hoverScrim = JtKb.add(this._main || root, JtKb.el("div", "JtKb-hvScrim"));
+	this._hoverScrim.setAttribute("aria-hidden", "true");
 	var hc = this._hoverEl = JtKb.add(root, JtKb.el("div", "JtKb-hover"));
 	hc.setAttribute("role", "tooltip");
+	this._hoverArrow = JtKb.add(root, JtKb.el("div", "JtKb-hvArrow"));
+	this._hoverArrow.setAttribute("aria-hidden", "true");
 	hc.id = Dwt.getNextId("JtKbHover_");
 	var enter = function(ev) {
 		ev = ev || window.event;
@@ -29,7 +37,7 @@ JtKb.prototype._initHover = function() {
 		if (el === me._hoverOn) {
 			return;
 		}
-		me._hideHover();
+		me._hideHover(true);
 		if (!el || me._dragging || me._press) {
 			return;
 		}
@@ -43,11 +51,11 @@ JtKb.prototype._initHover = function() {
 	root.addEventListener("mouseout", function(ev) {
 		var to = ev.relatedTarget;
 		if (me._hoverOn && (!to || me._hoverTarget(to) !== me._hoverOn)) {
-			me._hideHover();
+			me._hideHover(true);   // maybe on to the next item: keep the dimming a moment
 		}
 	}, false);
 	root.addEventListener("focusout", function() {
-		me._hideHover();
+		me._hideHover(true);
 	}, false);
 	root.addEventListener("scroll", function() {
 		// a redraw restores scroll positions (scroll events): only scrolling by the user hides the card
@@ -65,17 +73,34 @@ JtKb.prototype._initHover = function() {
 	}, false);
 };
 
-JtKb.prototype._hideHover = function() {
+/* moving: the pointer left the item (maybe on to the next one); otherwise (click, drag, Esc, scroll, view or tab
+   switch) everything goes at once */
+JtKb.prototype._hideHover = function(moving) {
 	window.clearTimeout(this._hoverTimer);
 	if (this._hoverOn) {
 		this._hoverOn.removeAttribute("aria-describedby");
 		JtKb.toggleClass(this._hoverOn, "JtKb-hoverSrc", false);
 	}
+	if (this._hoverRow) {
+		JtKb.toggleClass(this._hoverRow, "JtKb-hoverRow", false);
+		this._hoverRow = null;
+	}
 	this._hoverOn = null;
 	if (this._hoverEl) {
 		this._hoverEl.className = "JtKb-hover";
+		this._hoverArrow.className = "JtKb-hvArrow";
+		var scrim = this._hoverScrim;
+		window.clearTimeout(this._scrimTimer);
+		if (moving) {   // moving straight on to the next item keeps the board dimmed (no flicker)
+			this._scrimTimer = window.setTimeout(function() {
+				scrim.className = "JtKb-hvScrim";
+			}, JtKb.HOVER_SCRIM_HOLD_MS);
+		} else {
+			scrim.className = "JtKb-hvScrim JtKb-hvScrimOff";   // no fade-out either
+		}
 	}
 };
+JtKb.HOVER_SCRIM_HOLD_MS = 250;
 
 JtKb.prototype._showHover = function(el) {
 	var id = el.getAttribute("data-id");
@@ -87,25 +112,61 @@ JtKb.prototype._showHover = function(el) {
 	JtKb.clear(hc);
 	this._hoverContent(hc, card);
 	hc.className = "JtKb-hover JtKb-show";
-	JtKb.toggleClass(el, "JtKb-hoverSrc", true);   // the item the card belongs to stands out too
+	window.clearTimeout(this._scrimTimer);
+	this._hoverScrim.className = "JtKb-hvScrim JtKb-show";
+	JtKb.toggleClass(el, "JtKb-hoverSrc", true);   // the item the card belongs to stands out too (above the dimming)
+	// a Gantt item: its whole row is lifted above the dimming (the row is its own stacking layer)
+	var row = JtKb.closest(el, "JtKb-gRow", this._root);
+	if (row) {
+		this._hoverRow = row;
+		JtKb.toggleClass(row, "JtKb-hoverRow", true);
+	}
 	el.setAttribute("aria-describedby", hc.id);
 	// beside the item (right, else left), kept inside the window
 	var r = el.getBoundingClientRect(), w = hc.offsetWidth, h = hc.offsetHeight;
 	var vw = window.innerWidth || document.documentElement.clientWidth, vh = window.innerHeight || document.documentElement.clientHeight;
-	var x = r.right + 8, y = r.top;
+	var gap = JtKb.HOVER_GAP, side = "right";
+	var x = r.right + gap, y = r.top;
 	if (x + w > vw - 8) {
-		x = r.left - w - 8;
+		x = r.left - w - gap;
+		side = "left";
 	}
 	if (x < 8) {   // no room on either side: below the item
 		x = Math.min(Math.max(8, r.left), vw - w - 8);
-		y = r.bottom + 6;
+		y = r.bottom + gap;
+		side = "below";
 	}
 	if (y + h > vh - 8) {
 		y = Math.max(8, vh - h - 8);
 	}
-	hc.style.left = Math.round(x) + "px";
-	hc.style.top = Math.round(y) + "px";
+	x = Math.round(x);
+	y = Math.round(y);
+	hc.style.left = x + "px";
+	hc.style.top = y + "px";
+	// the arrow: on the card's edge facing the item, at the item's first line (or its middle when short); it takes the
+	// header colour where it meets the header
+	var a = this._hoverArrow, head = hc.firstChild, headH = head ? head.offsetHeight : 0, ax, ay, onHead, half = 8;
+	if (side === "below") {
+		if (y < r.bottom) {   // pushed up over the item (short window): no arrow
+			return;
+		}
+		ax = Math.min(Math.max(r.left + Math.min(r.width / 2, 24), x + 14), x + w - 14);
+		ay = y;
+		onHead = true;
+	} else {
+		ay = Math.min(Math.max(r.top + Math.min(r.height / 2, 20), y + 12), y + h - 12);
+		ax = side === "right" ? x : x + w;
+		// all of the arrow on the header or all of it on the body, never across their border
+		if (ay - y + half > headH && ay - y - half < headH) {
+			ay = ay - y < headH ? y + headH - half : y + headH + half;
+		}
+		onHead = ay - y < headH;
+	}
+	a.style.left = Math.round(ax) + "px";
+	a.style.top = Math.round(ay) + "px";
+	a.className = "JtKb-hvArrow JtKb-show JtKb-hvArrow-" + side + (onHead ? " JtKb-hvArrow-head" : "");
 };
+JtKb.HOVER_GAP = 10;
 
 JtKb.prototype._hoverContent = function(hc, card) {
 	var col = this._cardColumn(card), ds = JtKanban.dueState(card, this._today) || { state: "none" }, row, i;

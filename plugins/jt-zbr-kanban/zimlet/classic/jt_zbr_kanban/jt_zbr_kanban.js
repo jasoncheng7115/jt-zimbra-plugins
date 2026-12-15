@@ -370,6 +370,9 @@ JtKb.prototype.appActive = function(appName, active) {
 	this._applyFull();   // full window: Zimbra's header only while another tab is shown
 	if (!active) {
 		window.clearInterval(this._noopTimer);
+		if (this._hideHover) {
+			this._hideHover();   // left by a shortcut or Back while pointing at a card: no card or dimming on return
+		}
 	}
 	if (active && this._rendered) {
 		this._collapsedNow = {};
@@ -1176,7 +1179,7 @@ JtKb.prototype._renderView = function() {
 			}
 		}
 	}
-	this._hideHover();
+	this._hideHover(!!keep);   // shown again on the redrawn item below: keep the dimming (no flash)
 	this._applyColWidth();
 	if (this._view === "gantt") {
 		this._renderGantt();

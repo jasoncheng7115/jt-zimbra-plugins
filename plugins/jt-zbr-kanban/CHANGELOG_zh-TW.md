@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 1.2.2
+
+- 滑鼠停在卡片或甘特圖項目上時出現的詳細資訊卡，改為與看板明顯區分，不再像是多出一張卡片：
+  - 顯示時，後面的看板會稍微變暗，所指的卡片保持原本的亮度；
+  - 標題列改為主色底、白字；
+  - 加上指向所屬卡片的箭頭。
+  Classic 與 Modern 網頁版、淺色與深色主題都適用。
+- 只更新 zimlet，不需要重啟 mailboxd。
+
 ## 1.2.1
 
 - Modern 網頁版：Modern zimlet 為 Zimbra NE 10.1.23 預作準備 (10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0，
