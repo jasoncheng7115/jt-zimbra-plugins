@@ -15,7 +15,7 @@ jt_zbr_pmg_HandlerObject.prototype.constructor = jt_zbr_pmg_HandlerObject;
 
 var JtZbrPmg = jt_zbr_pmg_HandlerObject;
 
-JtZbrPmg.VERSION = "1.1.1";   // set by release.sh
+JtZbrPmg.VERSION = "1.1.2";   // set by release.sh
 JtZbrPmg.ENDPOINT = "/service/extension/jt-zbr-pmg";
 // HTML encoding for text AND attribute values. Zimbra's AjxStringUtil.htmlEncode only encodes < > &, so a quote in a
 // mail header (e.g. the HELO name) could end a quoted attribute and inject markup — always use this one.
@@ -42,6 +42,7 @@ JtZbrPmg.prototype.init = function() {
 	if (JtZbrPmg.PRELOAD_DELAY_MS >= 0) {
 		window.setTimeout(AjxCallback.simpleClosure(this._preload, this), JtZbrPmg.PRELOAD_DELAY_MS);
 	}
+	this._initKeepAlive();   // keeps the PMG sign-in valid across sleep, network drops and long idle times
 };
 
 // Delay after login before PMG is loaded in the background (ms); -1 disables preloading.
@@ -99,6 +100,15 @@ JtZbrPmg.prototype._pmgSignOut = function(done) {
 		return;
 	}
 	this._signedOut = true;
+	this._keepEnd();   // no background sign-in after this
+	if (this._loadingSso) {   // an SSO page still loading in the PMG frame could sign in again after the sign-out below
+		this._loadingSso = false;
+		window.clearTimeout(this._loadTimer);
+		var f = this._frameId && document.getElementById(this._frameId);
+		if (f) {
+			f.src = "about:blank";
+		}
+	}
 	var finished = false;
 	var finish = function() {
 		if (!finished) {
@@ -225,10 +235,140 @@ JtZbrPmg.prototype.appLaunch = function(appName) {
 
 JtZbrPmg.prototype.appActive = function(appName, active) {
 	if (appName === this._appName && active) {
+		if ((this._step === "error" || (this._keepWanted && this._loadedAt)) && !this._busy && !this._loadingSso) {
+			// a background sign-in failed (e.g. no network yet after waking up), or one was put off while the tab was
+			// shown: sign in now (the user opened the tab)
+			this._markSeen();
+			this._keepWanted = false;
+			this._connect();
+			return;
+		}
 		this._showFresh();
 	}
-	// The PMG GUI renews its own ticket while it is open. If it ever falls back to its login window,
-	// the "Reload" button starts a fresh SSO.
+};
+
+/*
+ * Keep the PMG sign-in valid without the user noticing. PMG's login ticket lasts 2 hours and the PMG page renews it
+ * every 15 minutes, but only while its timers run: after the computer slept or the browser froze the tab, or when a
+ * renewal failed (network drop, PMG restart), PMG falls back to its login window. PMG is another origin, so its state
+ * cannot be read from here; instead sign in again (one SSO, the same as the Reload button):
+ * - after this page's own timer was stopped for KEEPALIVE_GAP_MS (the computer slept or the tab was frozen);
+ * - when the network comes back after being down for at least KEEPALIVE_OFFLINE_MS (a tab being looked at only after
+ *   KEEPALIVE_OFFLINE_SHOWN_MS; after a shorter outage it signs in the next time the tab is opened);
+ * - in the background every KEEPALIVE_REFRESH_MS while the tab is not shown (also covers failed renewals).
+ * Bounded: not within KEEPALIVE_RECENT_MS of a successful load, one series at a time, a random delay of up to
+ * KEEPALIVE_JITTER_MS (several Zimbra tabs share the account's SSO limit), at most KEEPALIVE_RETRIES retries (a 429 waits
+ * out the server's one-minute window), the next background try only KEEPALIVE_REFRESH_MS after the last one, and none
+ * at all after 401 / 403 until a sign-in succeeds (e.g. the user's Reload).
+ */
+JtZbrPmg.KEEPALIVE_TICK_MS = 60000;
+JtZbrPmg.KEEPALIVE_GAP_MS = 30 * 60000;
+JtZbrPmg.KEEPALIVE_OFFLINE_MS = 60000;
+JtZbrPmg.KEEPALIVE_OFFLINE_SHOWN_MS = 15 * 60000;
+JtZbrPmg.KEEPALIVE_REFRESH_MS = 60 * 60000;
+JtZbrPmg.KEEPALIVE_RECENT_MS = 5 * 60000;
+JtZbrPmg.KEEPALIVE_JITTER_MS = 15000;
+JtZbrPmg.KEEPALIVE_RETRY_MS = 30000;
+JtZbrPmg.KEEPALIVE_RATE_RETRY_MS = 65000;
+JtZbrPmg.KEEPALIVE_RETRIES = 5;
+
+JtZbrPmg.prototype._initKeepAlive = function() {
+	var me = this;
+	this._lastTick = new Date().getTime();
+	this._keepLastTry = 0;
+	this._keepRetries = 0;
+	window.setInterval(function() {
+		var now = new Date().getTime();
+		var gap = now - me._lastTick;
+		me._lastTick = now;
+		if (gap < 0) {   // the clock was set back: count again from here
+			if (me._loadedAt) {
+				me._loadedAt = Math.floor(now / 1000);
+			}
+			me._keepLastTry = Math.min(me._keepLastTry, now);
+			return;
+		}
+		if (gap >= JtZbrPmg.KEEPALIVE_GAP_MS) {
+			me._renew(false);   // also when the tab is shown: PMG may be at its login window
+		} else if (!me._isShown() && me._loadedAt
+				&& now - Math.max(me._loadedAt * 1000, me._keepLastTry) >= JtZbrPmg.KEEPALIVE_REFRESH_MS) {
+			me._renew(true);
+		}
+	}, JtZbrPmg.KEEPALIVE_TICK_MS);
+	if (window.addEventListener) {
+		window.addEventListener("offline", function() {
+			me._offlineAt = new Date().getTime();
+		}, false);
+		window.addEventListener("online", function() {
+			var down = me._offlineAt ? new Date().getTime() - me._offlineAt : 0;
+			me._offlineAt = 0;
+			if (down >= JtZbrPmg.KEEPALIVE_OFFLINE_MS) {
+				me._renew(down < JtZbrPmg.KEEPALIVE_OFFLINE_SHOWN_MS);
+			}
+		}, false);
+	}
+};
+
+JtZbrPmg.prototype._isShown = function() {
+	return appCtxt.getCurrentAppName() === this._appName;
+};
+
+/*
+ * Start a background sign-in series. hiddenOnly: not while the tab is shown (never reload what the user is looking
+ * at); then it is done the next time the tab is opened.
+ */
+JtZbrPmg.prototype._renew = function(hiddenOnly) {
+	var now = new Date().getTime();
+	if (!this._loadedAt || this._signedOut || this._keepStopped || this._keepActive || this._busy || this._loadingSso
+			|| now - this._loadedAt * 1000 < JtZbrPmg.KEEPALIVE_RECENT_MS) {
+		return;   // not loaded yet, signing out, refused before, a series running, signing in, or just loaded
+	}
+	if (hiddenOnly && this._isShown()) {
+		this._keepWanted = true;
+		return;
+	}
+	this._keepActive = true;
+	this._keepHiddenOnly = hiddenOnly;
+	this._keepRetries = 0;
+	this._keepLastTry = now;
+	// the tab in front signs in at once (only one tab can be in front); the others after a random delay
+	var front = this._isShown() && (!document.visibilityState || document.visibilityState === "visible");
+	this._keepLater(front ? 0 : Math.floor(Math.random() * JtZbrPmg.KEEPALIVE_JITTER_MS));
+};
+
+/* The series' next sign-in after ms (only if nothing else signed in or out meanwhile). */
+JtZbrPmg.prototype._keepLater = function(ms) {
+	var me = this;
+	window.clearTimeout(this._keepTimer);
+	this._keepTimer = window.setTimeout(function() {
+		if (!me._keepActive || me._signedOut || me._busy || me._loadingSso) {
+			return;
+		}
+		if (me._keepHiddenOnly && me._isShown() && me._step === "done") {
+			me._keepEnd();   // the user opened the tab meanwhile and is reading it: sign in the next time it is opened
+			me._keepWanted = true;
+			return;
+		}
+		me._connect();
+	}, ms);
+};
+
+/* A sign-in failed (status 0 = no answer or a load timeout): retry within a series, stop it for good on 401 / 403. */
+JtZbrPmg.prototype._keepFailed = function(status) {
+	if (status === 401 || status === 403) {
+		this._keepStopped = true;   // signed out of Zimbra or not allowed: retrying does not help
+	}
+	if (!this._keepActive || this._keepStopped || this._keepRetries >= JtZbrPmg.KEEPALIVE_RETRIES) {
+		this._keepEnd();
+		return;
+	}
+	this._keepRetries++;
+	this._keepLater(status === 429 ? JtZbrPmg.KEEPALIVE_RATE_RETRY_MS : JtZbrPmg.KEEPALIVE_RETRY_MS);
+};
+
+JtZbrPmg.prototype._keepEnd = function() {
+	window.clearTimeout(this._keepTimer);
+	this._keepActive = false;
 };
 
 // The count of quarantined mail since this many seconds before the page loaded is the baseline for "new since then".
@@ -356,6 +496,12 @@ JtZbrPmg.prototype._openSource = function() {
  * "done" (fade out), or an error message (shown with a Retry button).
  */
 JtZbrPmg.prototype._setStep = function(step, errorText) {
+	this._step = step;
+	if (step === "done") {   // signed in: the keep-alive starts over
+		this._keepEnd();
+		this._keepStopped = false;
+		this._keepWanted = false;
+	}
 	var ov = document.getElementById(this._overlayId);
 	if (!ov) {
 		return;
@@ -444,6 +590,9 @@ JtZbrPmg.LOAD_TIMEOUT_MS = 30000;
 
 JtZbrPmg.prototype._handleConnect = function(status, data) {
 	this._busy = false;
+	if (this._signedOut) {
+		return;   // signing out of Zimbra meanwhile: do not sign in to PMG again
+	}
 
 	var url = data && data.url;
 	if (status !== 200 || !url || !JtZbrPmg.SSO_URL_RE.test(url)) {
@@ -454,6 +603,7 @@ JtZbrPmg.prototype._handleConnect = function(status, data) {
 			: status === 502 ? "errPmg"
 			: "errGeneric";
 		this._setStep("error", this.getMessage(key) + (status ? " (" + status + ")" : ""));
+		this._keepFailed(status);
 		return;
 	}
 
@@ -480,6 +630,7 @@ JtZbrPmg.prototype._handleConnect = function(status, data) {
 			me._takeBaseline();
 			me._badgeAtLoad = me._badgeCount || 0;   // already in the list just loaded
 			me._setStep("error", me.getMessage("errPmg"));
+			me._keepFailed(0);
 		}
 	}, JtZbrPmg.LOAD_TIMEOUT_MS);
 	frame.src = url;

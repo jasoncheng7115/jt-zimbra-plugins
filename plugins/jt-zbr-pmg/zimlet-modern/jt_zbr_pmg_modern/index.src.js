@@ -137,8 +137,13 @@ zimlet(function (context) {
 	}
 
 	// POST an action to the Zimbra extension. Resolves {status, data}. Identity = the Zimbra session cookie.
+	var API_TIMEOUT_MS = 20000;   // a hung request (e.g. a dead socket right after waking up) gives up like Classic's
 	function api(body) {
+		var ac = null, tm = 0;
+		try { ac = typeof AbortController === 'function' ? new AbortController() : null; } catch (e) { ac = null; }
+		if (ac) { tm = setTimeout(function () { try { ac.abort(); } catch (e) { /* done */ } }, API_TIMEOUT_MS); }
 		return fetch(ENDPOINT, {
+			signal: ac ? ac.signal : undefined,
 			method: 'POST',
 			credentials: 'same-origin',
 			headers: { 'Content-Type': 'application/json', 'X-Zimbra-Csrf-Token': csrf(), 'X-JtZbrPmg': '1' },
@@ -147,9 +152,10 @@ zimlet(function (context) {
 			return r.text().then(function (txt) {
 				var data = null;
 				try { data = JSON.parse(txt); } catch (e) { data = null; }
+				clearTimeout(tm);
 				return { status: r.status, data: data };
 			});
-		}, function () { return { status: 0, data: null }; });
+		}).then(null, function () { clearTimeout(tm); return { status: 0, data: null }; });   // also a failed body read
 	}
 
 	// From the extension, once: the addresses PMG delivers mail from (the verdict bar only for mail that came through
@@ -623,9 +629,11 @@ zimlet(function (context) {
 	 * opening the tab again shows the signed-in page at once. It is placed over the tab's area while the tab is open
 	 * and hidden otherwise; PMG renews its own ticket while loaded. Signed in in the background after login.
 	 */
-	var pmg = { box: null, frame: null, step: 'idle', err: '', theme: null, busy: false, timer: 0, loadedAt: 0, base: null, baseSince: 0, listeners: [] };
+	var pmg = { box: null, frame: null, step: 'idle', err: '', theme: null, busy: false, timer: 0, loadedAt: 0, base: null, baseSince: 0, listeners: [],
+		shown: false, signedOut: false, keep: false, keepTries: 0, keepTimer: 0, keepLastTry: 0, keepStopped: false, keepWanted: false };
 	function pmgState(step, err) {
 		pmg.step = step; pmg.err = err || '';
+		if (step === 'done') { keepEnd(); pmg.keepStopped = false; pmg.keepWanted = false; }   // signed in: the keep-alive starts over
 		pmg.listeners.forEach(function (f) { f(); });
 	}
 	function pmgBox() {
@@ -677,11 +685,13 @@ zimlet(function (context) {
 		pmgState('auth');
 		api({ action: 'sso' }).then(function (r) {
 			pmg.busy = false;
+			if (pmg.signedOut) { return; }   // the page is being left / signed out meanwhile: no new PMG sign-in
 			var url = r.data && r.data.url;
 			if (r.status !== 200 || !url || !SSO_URL_RE.test(url)) {
 				var key = r.status === 401 ? 'errSession' : r.status === 403 && r.data && r.data.error === 'domain' ? 'errDomain'
 					: r.status === 403 ? 'errDenied' : r.status === 429 ? 'errRate' : r.status === 502 ? 'errPmg' : 'errGeneric';
 				pmgState('error', t(key) + (r.status ? ' (' + r.status + ')' : ''));
+				keepFailed(r.status);
 				return;
 			}
 			var loc = pmgLocale();
@@ -690,8 +700,73 @@ zimlet(function (context) {
 			url += '&t=' + (pmg.theme ? 'proxmox-dark' : 'crisp');
 			pmgState('load');
 			clearTimeout(pmg.timer);
-			pmg.timer = setTimeout(function () { if (pmg.step === 'load') { pmgState('error', t('errPmg')); } }, LOAD_TIMEOUT_MS);
+			pmg.timer = setTimeout(function () { if (pmg.step === 'load') { pmgState('error', t('errPmg')); keepFailed(0); } }, LOAD_TIMEOUT_MS);
 			pmg.frame.src = url;
+		});
+	}
+
+	/*
+	 * Keep the PMG sign-in valid without the user noticing. PMG's login ticket lasts 2 hours and the PMG page renews it
+	 * every 15 minutes, but only while its timers run: after the computer slept or the browser froze the tab, or when a
+	 * renewal failed (network drop, PMG restart), PMG falls back to its login window. PMG is another origin, so its
+	 * state cannot be read from here; instead sign in again (one SSO, the same as the Reload button):
+	 * - after this page's own timer was stopped for KEEP_GAP_MS (the computer slept or the tab was frozen);
+	 * - when the network comes back after being down for at least KEEP_OFFLINE_MS (a tab being looked at only after
+	 *   KEEP_OFFLINE_SHOWN_MS; after a shorter outage it signs in the next time the tab is opened);
+	 * - in the background every KEEP_REFRESH_MS while the tab is not shown (also covers failed renewals).
+	 * Bounded: not within KEEP_RECENT_MS of a successful load, one series at a time, a random delay of up to
+	 * KEEP_JITTER_MS (several Zimbra tabs share the account's SSO limit), at most KEEP_RETRIES retries (a 429 waits out
+	 * the server's one-minute window), the next background try only KEEP_REFRESH_MS after the last one, and none at all
+	 * after 401 / 403 until a sign-in succeeds (e.g. the user's Reload).
+	 */
+	var KEEP_TICK_MS = 60000, KEEP_GAP_MS = 30 * 60000, KEEP_OFFLINE_MS = 60000, KEEP_OFFLINE_SHOWN_MS = 15 * 60000;
+	var KEEP_REFRESH_MS = 60 * 60000, KEEP_RECENT_MS = 5 * 60000, KEEP_JITTER_MS = 15000;
+	var KEEP_RETRY_MS = 30000, KEEP_RATE_RETRY_MS = 65000, KEEP_RETRIES = 5;
+	function pmgRenew(hiddenOnly) {
+		var now = Date.now();
+		if (!pmg.loadedAt || pmg.signedOut || pmg.keepStopped || pmg.keep || pmg.busy || pmg.step === 'load' || pmg.step === 'auth'
+			|| now - pmg.loadedAt * 1000 < KEEP_RECENT_MS) { return; }   // not loaded, refused before, running, or just loaded
+		if (hiddenOnly && pmg.shown) { pmg.keepWanted = true; return; }   // done the next time the tab is opened
+		pmg.keep = true; pmg.keepHiddenOnly = hiddenOnly; pmg.keepTries = 0; pmg.keepLastTry = now;
+		// the tab in front signs in at once (only one tab can be in front); the others after a random delay
+		var front = pmg.shown && (!document.visibilityState || document.visibilityState === 'visible');
+		keepLater(front ? 0 : Math.floor(Math.random() * KEEP_JITTER_MS));
+	}
+	function keepLater(ms) {
+		clearTimeout(pmg.keepTimer);
+		pmg.keepTimer = setTimeout(function () {
+			if (!pmg.keep || pmg.signedOut || pmg.busy || pmg.step === 'load') { return; }
+			// the user opened the tab meanwhile and is reading it: sign in the next time it is opened
+			if (pmg.keepHiddenOnly && pmg.shown && pmg.step === 'done') { keepEnd(); pmg.keepWanted = true; return; }
+			pmgConnect();
+		}, ms);
+	}
+	// a sign-in failed (status 0 = no answer or a load timeout): retry within a series, stop for good on 401 / 403
+	function keepFailed(status) {
+		if (status === 401 || status === 403) { pmg.keepStopped = true; }
+		if (!pmg.keep || pmg.keepStopped || pmg.keepTries >= KEEP_RETRIES) { keepEnd(); return; }
+		pmg.keepTries++;
+		keepLater(status === 429 ? KEEP_RATE_RETRY_MS : KEEP_RETRY_MS);
+	}
+	function keepEnd() { clearTimeout(pmg.keepTimer); pmg.keep = false; }
+	function initKeepAlive() {
+		var last = Date.now(), offAt = 0;
+		setInterval(function () {
+			var now = Date.now(), gap = now - last;
+			last = now;
+			if (gap < 0) {   // the clock was set back: count again from here
+				if (pmg.loadedAt) { pmg.loadedAt = Math.floor(now / 1000); }
+				pmg.keepLastTry = Math.min(pmg.keepLastTry, now);
+				return;
+			}
+			if (gap >= KEEP_GAP_MS) { pmgRenew(false); }   // also when the tab is shown: PMG may be at its login window
+			else if (!pmg.shown && pmg.loadedAt && now - Math.max(pmg.loadedAt * 1000, pmg.keepLastTry) >= KEEP_REFRESH_MS) { pmgRenew(true); }
+		}, KEEP_TICK_MS);
+		window.addEventListener('offline', function () { offAt = Date.now(); });
+		window.addEventListener('online', function () {
+			var down = offAt ? Date.now() - offAt : 0;
+			offAt = 0;
+			if (down >= KEEP_OFFLINE_MS) { pmgRenew(down < KEEP_OFFLINE_SHOWN_MS); }
 		});
 	}
 
@@ -703,7 +778,9 @@ zimlet(function (context) {
 			markSeen();
 			var rerender = function () { setTick(function (n) { return n + 1; }); };
 			pmg.listeners.push(rerender);
-			if (pmg.step === 'idle' || pmg.step === 'error' || (pmg.step === 'done' && pmg.theme !== isDark())) {
+			pmg.shown = true;
+			if (pmg.step === 'idle' || pmg.step === 'error' || pmg.keepWanted || (pmg.step === 'done' && pmg.theme !== isDark())) {
+				pmg.keepWanted = false;
 				pmgConnect();
 			} else if (pmg.step === 'done' && pmg.loadedAt) {
 				// The page was loaded earlier and does not refresh its list by itself (another origin: no way to refresh
@@ -742,6 +819,7 @@ zimlet(function (context) {
 				off(); clearInterval(iv); window.removeEventListener('resize', place);
 				if (ro) { ro.disconnect(); }
 				pmg.listeners = pmg.listeners.filter(function (f) { return f !== rerender && f !== place; });
+				pmg.shown = false;
 				parkBox(box);   // out of sight, not removed: it stays signed in
 			};
 		}, []);
@@ -917,7 +995,7 @@ zimlet(function (context) {
 				form.method = 'POST'; form.action = url; form.target = pmg.frame.name; form.style.display = 'none';
 				document.body.appendChild(form);
 				form.submit();
-				pmg.loadedAt = 0; pmg.step = 'idle';
+				pmg.loadedAt = 0; pmg.step = 'idle'; pmg.signedOut = true; keepEnd();
 			}
 		} catch (e) { /* page is going */ }
 	}
@@ -987,7 +1065,7 @@ zimlet(function (context) {
 	var exports = {};
 	// for tools/zimlet_parse_test.js and tests/modern_zimlet_test.js (node): the header parsers on their own, the slots
 	exports.__test = { parseReceived: parseReceived, viaPmg: viaPmg, pickInfo: pickInfo, parseSpamLevel: parseSpamLevel, once: once,
-		spamLevels: spamLevels, scoreLevel: scoreLevel, fmtScore: fmtScore, guard: guard, slots: SLOTS };
+		spamLevels: spamLevels, scoreLevel: scoreLevel, fmtScore: fmtScore, guard: guard, slots: SLOTS, pmg: pmg };
 	exports.init = function () {
 		var plugins = context.plugins;
 		// fail closed: without preact (h, hooks) or the plugin registry this client is not one we know; add nothing
@@ -1033,6 +1111,7 @@ zimlet(function (context) {
 			adoptCss(st);
 		} catch (e) { /* styles.set copy only */ }
 		setTimeout(function () { if (pmg.step === 'idle') { pmgConnect(); } }, PRELOAD_DELAY_MS);   // tab opens instantly later
+		try { initKeepAlive(); } catch (e) { /* the Reload button still signs in again */ }
 		// Signing out of Zimbra (the client then leaves the page), closing or reloading the tab: sign out of PMG too
 		// (the PMG component expires its login cookie; a beacon still goes out while the page unloads).
 		try {

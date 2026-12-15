@@ -2,6 +2,19 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.2
+
+- The "Proxmox MG" tab now keeps the PMG sign-in valid in the background. After the computer slept, the browser froze
+  the tab or the network was down, the PMG sign-in could expire and switching back to the tab showed PMG's login
+  window. The zimlet now signs in again in the background (the same single sign-on as the Reload button):
+  - after the computer slept or the tab was frozen for 30 minutes or more;
+  - when the network comes back after being down for 1 minute or more;
+  - every 60 minutes while the tab is not open.
+  A failed background sign-in is retried every 30 seconds, up to 5 times; switching to the tab after that tries again.
+  The tab is not reloaded while it is open (except after sleep or a network outage). Classic and Modern web clients.
+- The PMG side changes only its version number. As usual, upgrade PMG first, then every Zimbra server.
+- On Zimbra only the zimlets are updated; mailboxd does not need a restart.
+
 ## 1.1.1
 
 - Modern web client: the Modern zimlet is prepared for Zimbra NE 10.1.23, which moves the Modern web client to
