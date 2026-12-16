@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.9
+# jt-zbr-doc v0.9.10
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -175,7 +175,7 @@ Modern Web クライアントのスクリーンショットは後日追加しま
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.9/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.10/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、
@@ -526,6 +526,10 @@ WOPI リクエストは毎回、次の順に確認します：トークンの署
 現在と 1 つ前のキー、タイムスタンプは 20 分以内、URL は設定された Zimbra の外部 URL から組み立てる。2048 ビット未満のキーは拒否）
 → アカウントがまだ有効で zimlet も有効か → リクエストのたびにユーザーとして権限を再確認。
 
+- **送信元アドレス**：リクエストヘッダーで設定できる値ではなく、ネットワーク接続そのもののアドレスを使います。そのアドレスが
+  Zimbra の信頼するプロキシ（`zimbraMailTrustedIP`）の場合は、プロキシが `X-Forwarded-For` に追加したアドレスを、右から信頼する
+  プロキシだけをたどって使います（それより左の項目はクライアントが書き込める値です）。接続のアドレスを読み取れない場合、
+  リクエストは拒否します。ログも同じアドレスを使います。
 - **保存**：WOPI のロックを確認します。その間に文書が変更されていた場合は、新しいバージョンを上書きせずに競合として保存を拒否します。
   保存はすべて新しいバージョンになり、サイズの上限が適用されます。WOPI でのファイルの作成、名前の変更、削除には対応していません。
 - **discovery** は設定された URL からだけ読み込みます。リダイレクトに従わず、タイムアウト 10 秒、最大 5 MB、リンクローカルと

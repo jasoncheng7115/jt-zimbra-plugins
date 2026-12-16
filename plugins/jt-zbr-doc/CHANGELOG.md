@@ -2,6 +2,23 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.10
+
+- Security fix: the document server's source address allow list could be bypassed. Zimbra's web server lets a client
+  set the address it reports for a request with a request header, and the WOPI check used that address. A client
+  holding a valid access token could make its calls look as if they came from an allowed address (the token and
+  proof key checks still applied). The address is now read from the network connection itself; behind Zimbra's
+  trusted proxies (`zimbraMailTrustedIP`) the address the proxy added to `X-Forwarded-For` is used, read from the
+  right as before. When the connection's address cannot be read, WOPI calls are refused and the mailbox log says so
+  once.
+- Logs and the **Unusual use** list now record the same address, so a client can no longer choose the address written
+  there with a request header.
+- The settings calls of the Administration Console now read the port from the connection itself as an extra safeguard
+  (no bypass of the previous check is known).
+- If a document server's allow list was given the address of Zimbra's own proxy as a workaround, remove it: behind
+  the proxy the document server's own address is what counts now.
+- Upgrade recommended. Needs a mailboxd restart (the installer handles it).
+
 ## 0.9.9
 
 - Modern web client: the Modern zimlet is prepared for Zimbra NE 10.1.23, which moves the Modern web client to

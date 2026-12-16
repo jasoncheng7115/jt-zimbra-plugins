@@ -17,7 +17,8 @@ import com.zimbra.cs.mailbox.Document;
  * WOPI host: /service/extension/jt-zbr-doc/wopi/files/&lt;fileId&gt;[/contents].
  *
  * Every request, in this order: access token (signature, expiry, generation) → token is for this fileId →
- * source address on the doc server's allow list → proof key (X-WOPI-Proof / ProofOld against discovery's current and
+ * source address on the doc server's allow list (the real TCP peer, or the client behind Zimbra's trusted proxies
+ * from X-Forwarded-For; refused when the peer cannot be read) → proof key (X-WOPI-Proof / ProofOld against discovery's current and
  * old key, timestamp within 20 minutes, URL built from the configured public Zimbra URL) → opener still active and
  * the zimlet still enabled → owner mailbox on this server (otherwise forwarded) → permissions checked again as the
  * opener on the owner's mailbox. Requests forwarded from another mailbox server ({@link Forward}) skip the address
@@ -35,10 +36,22 @@ final class Wopi {
     static final String TERMINATOR = ".z";
     private static final String CONFLICT = "{\"OXOOLStatusCode\":1010,\"LOOLStatusCode\":1010,\"COOLStatusCode\":1010}";
 
+    /**
+     * The doc server's allow list against the source address from the real TCP peer ({@link Anomalies#ipStrict});
+     * null (the peer cannot be read) is refused.
+     */
+    static boolean sourceAllowed(java.util.List<Cidr> allow, String strictIp) {
+        return strictIp != null && Cidr.anyMatch(allow, strictIp);
+    }
+
     static void handle(HttpServletRequest req, HttpServletResponse resp, String method, String rest, boolean forwarded)
         throws IOException {
         long now = System.currentTimeMillis();
-        String ip = forwarded ? Anomalies.clean(req.getHeader(Forward.IP_HEADER), 64) : Anomalies.ip(req);
+        // the source address: from the real TCP peer (never getRemoteAddr(), which a client can set with Zimbra's
+        // "bogus" forwarding header), through Zimbra's trusted proxies; null when the peer cannot be read. A forwarded
+        // request carries the address the first server checked, inside the signed header.
+        String strictIp = forwarded ? null : Anomalies.ipStrict(req);
+        String ip = forwarded ? Anomalies.clean(req.getHeader(Forward.IP_HEADER), 64) : strictIp != null ? strictIp : Anomalies.ip(req);
         boolean contents = rest.endsWith("/contents");
         String fileId = contents ? rest.substring(0, rest.length() - "/contents".length()) : rest;
         if (fileId.endsWith(TERMINATOR)) {   // NCODS form (see WopiConnector.launch): the same file, prefix-free key
@@ -106,9 +119,14 @@ final class Wopi {
             return;
         }
         if (!forwarded) {
-            if (!Cidr.anyMatch(s.allow, ip)) {
-                Events.log("ip_deny", "user", user, "server", s.id, "ip", ip);
-                Anomalies.record("ip_deny", Anomalies.HIGH, user, ip, "doc server " + s.id, 3);
+            if (!sourceAllowed(s.allow, strictIp)) {
+                if (strictIp == null) {   // fail closed; the address logged here is getRemoteAddr() and may be forged
+                    Events.log("ip_deny", "reason", "peer_unknown", "user", user, "server", s.id, "ip", ip);
+                } else {
+                    Events.log("ip_deny", "user", user, "server", s.id, "ip", ip);
+                }
+                Anomalies.record("ip_deny", Anomalies.HIGH, user, ip,
+                    "doc server " + s.id + (strictIp == null ? ", source address unknown" : ""), 3);
                 Http.sendStatus(resp, 403);
                 return;
             }

@@ -48,7 +48,9 @@ public class AdminHandler extends ExtensionHttpHandler {
         try {
             Provisioning prov = Provisioning.getInstance();
             int adminPort = prov.getLocalServer().getIntAttr(Provisioning.A_zimbraAdminPort, 7071);
-            if (req.getLocalPort() != adminPort) {
+            // the connection's own local port (Jetty's end point); getLocalPort() only when that cannot be read
+            int port = Anomalies.localPortStrict(req);
+            if ((port > 0 ? port : req.getLocalPort()) != adminPort) {
                 Anomalies.record("admin_wrong_port", Anomalies.HIGH, "", Anomalies.ip(req), "", 3);
                 throw new Http.Reject(404, "not_found");
             }

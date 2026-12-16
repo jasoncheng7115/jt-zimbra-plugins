@@ -59,36 +59,201 @@ final class Anomalies {
     }
 
     /**
-     * Client address. Behind Zimbra's proxy the direct peer is the proxy, so when the peer is one of Zimbra's
-     * trusted IPs (zimbraMailTrustedIP, localhost) the client comes from X-Forwarded-For. That header is read from
-     * the right, skipping trusted proxies: entries further left were written by the client and can be forged.
-     * (RemoteIP.getClientIP() is the direct peer, not the originating client.)
+     * Client address for logs and anomaly records. Behind Zimbra's proxy the direct peer is the proxy, so when the
+     * peer is one of Zimbra's trusted IPs (zimbraMailTrustedIP, localhost) the client comes from X-Forwarded-For,
+     * read from the right, skipping trusted proxies: entries further left were written by the client and can be
+     * forged. The peer is the real TCP peer ({@link #peerIpStrict}); only when that cannot be read (logged once) is
+     * getRemoteAddr() used here, which a client can set (see there). Never decide access on this value: use
+     * {@link #ipStrict}.
      */
     static String ip(HttpServletRequest req) {
         if (req == null) {
             return "";
         }
+        String s = ipStrict(req);
+        if (s != null) {
+            return s;
+        }
         String peer = req.getRemoteAddr();
+        return clean(clientIp(peer, headerList(req, xffHeader()), trusted()), 64);
+    }
+
+    /**
+     * Client address for access decisions (a doc server's allow list): as {@link #ip} but from the real TCP peer
+     * only; null when the peer cannot be read from the connection (callers fail closed).
+     */
+    static String ipStrict(HttpServletRequest req) {
+        return ipStrict(req, trusted(), xffHeader());
+    }
+
+    static String ipStrict(HttpServletRequest req, java.util.function.Predicate<String> trusted, String xffHeader) {
+        if (req == null) {
+            return null;
+        }
+        String peer = peerIpStrict(req);
+        if (peer == null) {
+            return null;
+        }
+        return clean(clientIp(peer, headerList(req, xffHeader), trusted), 64);
+    }
+
+    /**
+     * All lines of a list header joined in order ("a, b" sent as two lines is the list a, b): getHeader() would return
+     * only the first line, which the client wrote when a proxy adds its own line after it. Bounded by Jetty's request
+     * header size.
+     */
+    static String headerList(HttpServletRequest req, String name) {
+        java.util.Enumeration<String> e = req.getHeaders(name);
+        if (e == null) {
+            return req.getHeader(name);
+        }
+        StringBuilder sb = null;
+        while (e.hasMoreElements()) {
+            String v = e.nextElement();
+            if (v == null) {
+                continue;
+            }
+            sb = sb == null ? new StringBuilder(v) : sb.append(',').append(v);
+        }
+        return sb == null ? null : sb.toString();
+    }
+
+    /** Zimbra's client address header (localconfig zimbra_http_originating_ip_header, X-Forwarded-For by default). */
+    static String xffHeader() {
+        try {
+            String h = RemoteIP.X_ORIGINATING_IP_HEADER;
+            return h == null || h.isEmpty() ? "X-Forwarded-For" : h;
+        } catch (VirtualMachineError e) {
+            throw e; // out of memory and the like are never swallowed
+        } catch (Throwable e) {
+            return "X-Forwarded-For";
+        }
+    }
+
+    /** Zimbra's trusted IPs (zimbraMailTrustedIP, localhost); when they cannot be read nothing is trusted. */
+    static java.util.function.Predicate<String> trusted() {
         try {
             RemoteIP.TrustedIPs t = com.zimbra.cs.servlet.ZimbraServlet.getTrustedIPs();
-            if (t == null) {
-                return clean(peer, 64);
+            if (t != null) {
+                return trusted(t);
             }
-            return clean(clientIp(peer, req.getHeader(RemoteIP.X_ORIGINATING_IP_HEADER), t::isIpTrusted), 64);
+        } catch (VirtualMachineError e) {
+            throw e; // out of memory and the like are never swallowed
         } catch (Throwable e) {
-            return clean(peer, 64);
+            // fall through: trust nobody
+        }
+        return x -> false;
+    }
+
+    /**
+     * Zimbra compares trusted IPs as exact strings in Jetty's form: IPv6 in brackets ("[0:0:0:0:0:0:0:1]"). The
+     * addresses here come without them, so both forms are tried.
+     */
+    static java.util.function.Predicate<String> trusted(RemoteIP.TrustedIPs t) {
+        return x -> {
+            try {
+                return x != null && (t.isIpTrusted(x) || x.indexOf(':') >= 0 && t.isIpTrusted("[" + x + "]"));
+            } catch (Exception e) {
+                return false;
+            }
+        };
+    }
+
+    private static volatile boolean peerFallbackLogged;
+    /** request wrappers unwrapped at most (a fixed bound, not driven by the request) */
+    static final int MAX_WRAPPERS = 8;
+
+    /**
+     * The real TCP peer of the request, or null when it cannot be read (logged once). Zimbra's Jetty runs a
+     * ForwardedRequestCustomizer whose forwarded-for header is named "bogus": a client that sends "bogus: 192.0.2.10"
+     * changes getRemoteAddr() (and X-Forwarded-Proto/Host/Port change the scheme, server name and port). The address
+     * is read from Jetty's connection end point instead (Request.getHttpChannel().getEndPoint().getRemoteAddress(), by
+     * reflection: the Jetty classes are not on the compile path), after unwrapping servlet request wrappers.
+     */
+    static String peerIpStrict(javax.servlet.ServletRequest req) {
+        Object sa = endPointAddress(req, "getRemoteAddress");
+        if (sa instanceof java.net.InetSocketAddress && ((java.net.InetSocketAddress) sa).getAddress() != null) {
+            return ((java.net.InetSocketAddress) sa).getAddress().getHostAddress();
+        }
+        if (!peerFallbackLogged) {
+            peerFallbackLogged = true;
+            ZimbraLog.extensions.warn("%s: cannot read the connection's peer address from Jetty; WOPI requests are refused "
+                + "(source address unknown) and client addresses in logs may be forged", JtZbrDocExtension.NAME);
+        }
+        return null;
+    }
+
+    /** The local port of the connection (from Jetty's end point, not changed by forwarding headers), or -1. */
+    static int localPortStrict(javax.servlet.ServletRequest req) {
+        Object sa = endPointAddress(req, "getLocalAddress");
+        return sa instanceof java.net.InetSocketAddress ? ((java.net.InetSocketAddress) sa).getPort() : -1;
+    }
+
+    private static Object endPointAddress(javax.servlet.ServletRequest req, String getter) {
+        try {
+            Object r = req;
+            for (int i = 0; i < MAX_WRAPPERS && r instanceof javax.servlet.ServletRequestWrapper; i++) {
+                r = ((javax.servlet.ServletRequestWrapper) r).getRequest();
+            }
+            if (r == null || r instanceof javax.servlet.ServletRequestWrapper) {
+                return null;   // wrapped deeper than expected: unknown
+            }
+            Object ch = call(r, "getHttpChannel");
+            Object ep = ch == null ? null : call(ch, "getEndPoint");
+            return ep == null ? null : call(ep, getter);
+        } catch (VirtualMachineError e) {
+            throw e; // out of memory and the like are never swallowed
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    /**
+     * Calls a public no-argument method. When the object's class is not public (Jetty's end points are inner classes),
+     * the same method is called through a public superclass or interface. Loops over the class hierarchy only.
+     */
+    private static Object call(Object o, String name) throws Exception {
+        java.lang.reflect.Method m = o.getClass().getMethod(name);
+        try {
+            return m.invoke(o);
+        } catch (IllegalAccessException e) {
+            for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
+                if (c != o.getClass() && java.lang.reflect.Modifier.isPublic(c.getModifiers())) {
+                    try {
+                        return c.getMethod(name).invoke(o);
+                    } catch (NoSuchMethodException | IllegalAccessException x) {
+                        // next
+                    }
+                }
+                for (Class<?> i : c.getInterfaces()) {
+                    if (java.lang.reflect.Modifier.isPublic(i.getModifiers())) {
+                        try {
+                            return i.getMethod(name).invoke(o);
+                        } catch (NoSuchMethodException | IllegalAccessException x) {
+                            // next
+                        }
+                    }
+                }
+            }
+            throw e;
         }
     }
 
     private static final java.util.regex.Pattern IP_LIKE = java.util.regex.Pattern.compile("[0-9A-Fa-f:.]{2,45}");
+    /** X-Forwarded-For entries read at most, from the right */
+    static final int MAX_HOPS = 32;
 
+    /**
+     * The client behind a trusted peer: X-Forwarded-For from the right through trusted hops (at most {@link #MAX_HOPS});
+     * a malformed entry stops at the last address a trusted hop vouched for. An untrusted peer is the client.
+     */
     static String clientIp(String peer, String xff, java.util.function.Predicate<String> trusted) {
         String ip = peer == null ? "" : peer;
         if (xff == null || xff.isEmpty() || !trusted.test(ip)) {
             return ip;
         }
-        String[] parts = xff.split(",", 32);
-        for (int i = parts.length - 1; i >= 0; i--) {
+        String[] parts = xff.split(",", -1); // keep empty trailing entries (they stop the walk); bounded by the header size
+        for (int i = parts.length - 1; i >= Math.max(0, parts.length - MAX_HOPS); i--) {
             String p = parts[i].trim();
             if (!IP_LIKE.matcher(p).matches() || (p.indexOf('.') < 0 && p.indexOf(':') < 0)) {
                 return ip;   // malformed entry: keep the last address a trusted hop vouched for
@@ -155,7 +320,7 @@ final class Anomalies {
                     dropOldestEntry();
                 }
                 String line = "anomaly type=" + e.getString("type") + " severity=" + severity + " user=" + (u.isEmpty() ? "-" : u)
-                    + " ip=" + (a.isEmpty() ? "-" : a) + (d.isEmpty() ? "" : " detail=" + d)
+                    + " ip=\"" + (a.isEmpty() ? "-" : a) + "\"" + (d.isEmpty() ? "" : " detail=" + d)
                     + (threshold > 1 ? " count=" + e.getInt("count") + "/10min" : "");
                 ZimbraLog.security.warn("%s %s", JtZbrDocExtension.NAME, line);
                 if (!INFO.equals(severity)) {

@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.9
+# jt-zbr-doc v0.9.10
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -159,7 +159,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.9/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.10/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁、命令列工具與 zimlet (Modern 只裝在
@@ -473,6 +473,9 @@ systemctl restart oxool
 網址以設定的 Zimbra 對外網址組成；短於 2048 位元的金鑰一律拒絕) → 帳號仍是啟用狀態，而且仍開放 zimlet →
 每個請求都以使用者身分重新檢查權限。
 
+- **來源位址**：取自網路連線本身的位址，不採用請求標頭可以設定的值。這個位址是 Zimbra 信任的代理伺服器 (`zimbraMailTrustedIP`) 時，
+  改用代理伺服器加在 `X-Forwarded-For` 的位址，從右邊開始讀，只越過信任的代理伺服器 (更左邊的項目可能由用戶端填寫)。
+  讀不到連線的位址時，拒絕該請求。記錄也使用同一個位址。
 - **存檔**：檢查 WOPI 鎖定；文件在這段期間已被修改時，以衝突拒絕存檔，不會蓋掉較新的版本；每次存檔都是新版本；
   套用大小上限。不支援透過 WOPI 建立、重新命名或刪除檔案。
 - **Discovery** 只從設定的網址讀取：不跟隨重新導向、逾時 10 秒、最多 5 MB，拒絕 link-local 與 multicast 位址。

@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.9
+# jt-zbr-doc v0.9.10
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -185,7 +185,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.9/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.10/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -562,6 +562,10 @@ the server's discovery, current and previous key, timestamp within 20 minutes, U
 external URL; keys shorter than 2048 bits are refused) → the account is still active and still has the zimlet → the
 permissions are checked again, as the user, on every call.
 
+- **Source address**: the address of the network connection itself, not one a request header can set. When that
+  address is one of Zimbra's trusted proxies (`zimbraMailTrustedIP`), the address the proxy added to
+  `X-Forwarded-For` is used, read from the right through trusted proxies only (entries further left can be written by
+  the client). When the connection's address cannot be read, the request is refused. Logs use the same address.
 - **Saves**: the WOPI lock is checked; when the document was changed in the meantime the save is refused with a
   conflict instead of overwriting the newer version; every save is a new revision; the size limit applies. Creating,
   renaming and deleting files through WOPI is not supported.
