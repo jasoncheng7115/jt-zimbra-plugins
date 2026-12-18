@@ -160,7 +160,7 @@ final class Audit {
     static final java.util.regex.Pattern GATEWAY_NAMES = java.util.regex.Pattern.compile("^(auth_[a-z_]+|cred_new_ip|cred_multi_location|"
         + "ip_blocked|ip_blocked_aggregated|ip_unblocked|search|search_rejected|search_[a-z]+_?aggregated|search_aggregated|quota_[a-z0-9_]+|conn_[a-z_]+|"
         + "fail_rate_high|net_wide_failures|net_wide_failures_aggregated|tls_fail|proto_error_[a-z_]+|proxy_header_bad|push_ok|push_rejected|push_unauthorized|"
-        + "push_unauthorized_source|push_peer_refused|pairing_changed|cert_loaded|cert_updated|cert_reload_failed|suspended_set|service_start|"
+        + "push_unauthorized_source|push_peer_refused|pairing_changed|cert_loaded|cert_updated|cert_reload_failed|cert_rejected|suspended_set|service_start|"
         + "service_stop|not_paired|events_dropped|store_error|accept_error|"
         + "directory_downloaded|directory_downloaded_aggregated|directory_download_refused|directory_download_refused_aggregated|"
         + "download_limit_reached)$");
@@ -324,7 +324,7 @@ final class Audit {
             CLASS_OF.put(n, "important");
         }
         for (String n : new String[] { "push_unauthorized", "push_rejected", "push_peer_refused", "pairing_changed", "cert_updated",
-            "cert_loaded", "cert_reload_failed", "service_start", "service_stop", "suspended_set", "ip_unblocked", "not_paired" }) {
+            "cert_loaded", "cert_reload_failed", "cert_rejected", "service_start", "service_stop", "suspended_set", "ip_unblocked", "not_paired" }) {
             CLASS_OF.put(n, "alert");
         }
     }

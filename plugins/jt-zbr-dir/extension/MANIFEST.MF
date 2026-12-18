@@ -1,4 +1,4 @@
 Manifest-Version: 1.0
 Zimbra-Extension-Class: io.github.jasoncheng7115.zbrdir.JtZbrDirExtension
 Implementation-Title: jt-zbr-dir
-Implementation-Version: 0.1.1
+Implementation-Version: 0.1.2

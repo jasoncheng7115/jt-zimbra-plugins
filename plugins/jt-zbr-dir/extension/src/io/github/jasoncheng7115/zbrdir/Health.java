@@ -224,6 +224,35 @@ final class Health {
             }
         }
         o.put("last_push", l);
+        // The LDAPS certificate in use (0.1.2): only known values, short printable strings (a hostile gateway can lie
+        // about these, which changes only what the console shows and whether the zimlet mentions a security exception).
+        String src = h.optString("ldaps_source", "");
+        if ("gateway".equals(src) || "zimbra".equals(src)) {
+            o.put("ldaps_source", src);
+            o.put("ldaps_subject", Util.displaySafe(h.optString("ldaps_subject", ""), 256));
+            o.put("ldaps_issuer", Util.displaySafe(h.optString("ldaps_issuer", ""), 256));
+            JSONArray sans = h.optJSONArray("ldaps_sans");
+            JSONArray sn = new JSONArray();
+            for (int i = 0; sans != null && i < sans.length() && sn.length() < 50; i++) {
+                String n = sans.optString(i, "").toLowerCase(java.util.Locale.ROOT);
+                if (n.matches("^[a-z0-9*.:_-]{1,253}$")) {
+                    sn.put(n);
+                }
+            }
+            o.put("ldaps_sans", sn);
+            for (String k : new String[] { "ldaps_sha256", "ldaps_chain_sha256" }) {
+                String x = h.optString(k, "");
+                if (x.matches("^[0-9a-f]{64}$")) {
+                    o.put(k, x);
+                }
+            }
+            o.put("ldaps_trusted", h.optBoolean("ldaps_trusted", false));
+            o.put("ldaps_self_signed", h.optBoolean("ldaps_self_signed", false));
+            String ze = h.optString("ldaps_zimbra_error", "");
+            if (ze.matches("^[a-z_]{1,40}$")) {
+                o.put("ldaps_zimbra_error", ze);
+            }
+        }
         String csr = h.optString("csr", "");
         if (csr.length() < 16384 && csr.matches("(?s)^-----BEGIN CERTIFICATE REQUEST-----[A-Za-z0-9+/=\\r\\n]+-----END CERTIFICATE REQUEST-----\\s*$")
             && csrNamesOk(csr, Settings.get().ldapsHost())) {

@@ -169,20 +169,68 @@ final class Gateway {
         return send(Settings.get(), path, kind, payload);
     }
 
+    /**
+     * Pushes a body that holds a private key (the "cert" kind with Zimbra's certificate, PROTOCOL 3.4): built by the
+     * caller as bytes (never a String), and every buffer this side owns (the plain body, the compressed copies) is zeroed
+     * after the request, whatever its outcome. Waits at most waitMs for a push in progress.
+     */
+    static Result pushSecret(String kind, byte[] plain, long waitMs, Settings snap) {
+        try {
+            if (!PUSH_LOCK.tryLock(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                ZimbraCert.zero(plain);
+                return new Result(-1, Util.err("push_busy"));
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            ZimbraCert.zero(plain);
+            return new Result(-1, Util.err("push_busy"));
+        }
+        try {
+            // The key goes only where the administrator's settings said when it was read: the gateway address, its pin
+            // and the choice of Zimbra's certificate must not have changed in between (checked under the push lock).
+            Settings now = Settings.get();
+            if (!now.gatewayUrl().equals(snap.gatewayUrl()) || !now.gatewayPin().equals(snap.gatewayPin())
+                || !"zimbra".equals(now.ldapsCert()) || !"zimbra".equals(snap.ldapsCert())) {
+                return new Result(-1, Util.err("settings_changed"));
+            }
+            return sendBytes(snap, "/v1/push", kind, plain, true);
+        } finally {
+            PUSH_LOCK.unlock();
+            ZimbraCert.zero(plain);
+        }
+    }
+
+    /** A ByteArrayOutputStream whose buffer can be zeroed. */
+    private static final class WipeableBuffer extends ByteArrayOutputStream {
+        WipeableBuffer(int size) {
+            super(size);
+        }
+
+        void wipe() {
+            java.util.Arrays.fill(buf, (byte) 0);
+            count = 0;
+        }
+    }
+
     private static Result send(Settings st, String path, String kind, JSONObject payload) {
+        return sendBytes(st, path, kind, payload.toString().getBytes(StandardCharsets.UTF_8), false);
+    }
+
+    private static Result sendBytes(Settings st, String path, String kind, byte[] plain, boolean secret) {
         if (st.gatewayUrl().isEmpty() || st.gatewayPin().isEmpty()) {
             return new Result(-1, Util.err("not_configured"));
         }
         HttpsURLConnection c = null;
         java.util.concurrent.ScheduledFuture<?> watchdog = null;
+        // sized so it never grows (a grown buffer leaves the old copy behind, unzeroed); compressed data is smaller
+        WipeableBuffer bos = new WipeableBuffer(secret ? plain.length + 1024 : 8192);
+        byte[] body = null;
         try {
             Keys k = Keys.get();
-            byte[] plain = payload.toString().getBytes(StandardCharsets.UTF_8);
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
             try (GZIPOutputStream gz = new GZIPOutputStream(bos)) {
                 gz.write(plain);
             }
-            byte[] body = bos.toByteArray();
+            body = bos.toByteArray();
             long seq = State.nextSeq();
             long ts = System.currentTimeMillis() / 1000;
             byte[] sig = k.signBytes(signingString(path, kind, seq, ts, body).getBytes(StandardCharsets.UTF_8));
@@ -241,6 +289,10 @@ final class Gateway {
             }
             if (c != null) {
                 c.disconnect();
+            }
+            if (secret) {
+                bos.wipe();
+                ZimbraCert.zero(body);
             }
         }
     }

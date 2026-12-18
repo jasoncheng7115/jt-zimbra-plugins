@@ -737,8 +737,216 @@ final class Sync {
             if (full && okAll) {
                 State.put("full_push_at", now);
             }
+
+            // 4. LDAPS certificate (0.1.2): Zimbra's own when chosen, pushed only when it differs from the gateway's
+            try {
+                certStep(st, false);
+            } catch (Exception e) {
+                ZimbraLog.extensions.warn("%s: certificate step failed: %s", JtZbrDirExtension.NAME, e.toString());
+            }
         } catch (Exception e) {
             ZimbraLog.extensions.warn("%s: push cycle failed: %s", JtZbrDirExtension.NAME, e.toString());
+        } finally {
+            PUSH.unlock();
+        }
+    }
+
+    // ---- LDAPS certificate (0.1.2, PROTOCOL 3.4) ----
+
+    /** A failed certificate push of the same certificate is tried again after this long (or at once on "push now"). */
+    static final long CERT_RETRY_MS = 30 * 60_000L;
+    /** After a push the gateway's health shows the new certificate with the next pull: no second push before that. */
+    static final long CERT_SETTLE_MS = 5 * 60_000L;
+    /** More pushes of the same certificate in one day than this raise a warning. */
+    static final int CERT_REPEAT_ALERT = 5;
+
+    /**
+     * Keeps the gateway's LDAPS certificate as the administrator chose. "zimbra": Zimbra's deployed commercial certificate
+     * is pushed when the gateway reports another one (its chain hash, PROTOCOL 5), so a renewal reaches the gateway within
+     * a sync cycle; with only Zimbra's self-signed certificate the gateway keeps (or goes back to) its own. "gateway":
+     * the gateway is asked to go back to its own certificate when it still uses Zimbra's. Returns the outcome code
+     * (also kept as "zcert_push" in the state for the admin console).
+     */
+    static String certStep(Settings st, boolean force) throws Exception {
+        if (st.gatewayUrl().isEmpty() || st.gatewayPin().isEmpty()) {
+            return note("not_configured");
+        }
+        String mode = st.ldapsCert();
+        JSONObject h = State.getObject("health");
+        if (h == null || !h.has("time")) {
+            return note("no_health");
+        }
+        if (!h.has("ldaps_source")) {
+            // a gateway before 0.1.2 refuses the new keys: nothing is pushed (each refusal would be an alert there)
+            return note("zimbra".equals(mode) ? "gateway_too_old" : "ok");
+        }
+        String gwSource = h.optString("ldaps_source");
+        long now = System.currentTimeMillis();
+        JSONObject tried = State.getObject("zcert_try");
+        if ("gateway".equals(mode)) {
+            // Zimbra's certificate is not looked at at all (its files are not read)
+            if (State.getObject("zcert") != null) {
+                State.remove("zcert");
+            }
+            if (!"zimbra".equals(gwSource)) {
+                State.remove("zcert_try");
+                return note("ok");
+            }
+            return restoreGateway(st, tried, force, now);
+        }
+        ZimbraCert.Result z = ZimbraCert.status(force);
+        JSONObject zj = z.json();
+        if (!zj.toString().equals(String.valueOf(State.getObject("zcert")))) {
+            State.put("zcert", zj); // (written only when it changed: the sync thread asks every minute)
+        }
+        if (!z.ok() && !"self_signed".equals(z.status)) {
+            // Zimbra's certificate cannot be used now (expired, not deployed, ...): the gateway keeps the certificate it
+            // has, and the admin console shows why.
+            return note("zimbra_unusable");
+        }
+        if (!z.ok()) { // only Zimbra's self-signed certificate: the gateway uses (or goes back to) its own
+            if (!"zimbra".equals(gwSource)) {
+                State.remove("zcert_try");
+                return note("zimbra_self_signed");
+            }
+            return restoreGateway(st, tried, force, now);
+        }
+        // The names mail programs check: the LDAPS host name the users are given must be one of the certificate's
+        // names, or every client would see a name mismatch (the gateway keeps the certificate it has).
+        if (!coversHost(z.sans, st.ldapsHost())) {
+            return note("name_mismatch");
+        }
+        if ("zimbra".equals(gwSource) && z.chainHash.equals(h.optString("ldaps_chain_sha256"))) {
+            State.remove("zcert_try");
+            return note("ok");
+        }
+        JSONObject okAt = State.getObject("zcert_ok");
+        if (!force && okAt != null && z.chainHash.equals(okAt.optString("hash")) && now - okAt.optLong("at") < CERT_SETTLE_MS) {
+            return note("ok"); // pushed a moment ago; the next pull shows it
+        }
+        if (!force && tried != null && z.chainHash.equals(tried.optString("hash")) && now - tried.optLong("at") < CERT_RETRY_MS) {
+            return note(tried.optBoolean("local") ? "zimbra_unusable" : "failed");
+        }
+        ZimbraCert.Result full = ZimbraCert.read(true);
+        try {
+            if (!full.ok()) {
+                // a check that needs the key failed (a key that does not match: a renewal half done, an encrypted or
+                // weak key): not tried again for 30 minutes, shown with its reason
+                State.put("zcert_try", new JSONObject().put("hash", z.chainHash).put("at", now).put("error", full.error).put("local", true));
+                if (tried == null || !z.chainHash.equals(tried.optString("hash"))) {
+                    Audit.local("cert_zimbra_unusable", "warning", "error", full.error);
+                }
+                return note("zimbra_unusable");
+            }
+            if (!full.chainHash.equals(z.chainHash)) {
+                return note("changed"); // changed while we looked: next cycle
+            }
+            Gateway.Result r = Gateway.pushSecret("cert", certBody(full.chainPem, full.keyPem), 60_000, st);
+            return certResult(r, full.chainHash, "zimbra", full);
+        } finally {
+            full.wipe();
+        }
+    }
+
+    /** Asks the gateway to go back to its own certificate (and remove its copy of Zimbra's key). */
+    private static String restoreGateway(Settings st, JSONObject tried, boolean force, long now) throws Exception {
+        if (!force && tried != null && "gateway".equals(tried.optString("hash")) && now - tried.optLong("at") < CERT_RETRY_MS) {
+            return note("failed");
+        }
+        Gateway.Result r = Gateway.tryPush("cert", new JSONObject().put("source", "gateway"), 60_000);
+        return certResult(r, "gateway", "gateway", null);
+    }
+
+    /** Some name of the certificate covers the LDAPS host name (as mail programs match it). */
+    static boolean coversHost(List<String> sans, String host) {
+        for (String n : sans) {
+            if (UserHandler.nameMatches(n, host)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String note(String code) {
+        if (!code.equals(State.getString("zcert_push", ""))) {
+            State.put("zcert_push", code);
+        }
+        return code;
+    }
+
+    private static String certResult(Gateway.Result r, String hash, String source, ZimbraCert.Result z) throws Exception {
+        long now = System.currentTimeMillis();
+        if (r.ok()) {
+            // The same certificate pushed again and again (the gateway keeps losing it): counted per day, an alert
+            // from the 6th time.
+            JSONObject rep = State.getObject("zcert_repeat");
+            long day = now / 86_400_000L;
+            int n = rep != null && hash.equals(rep.optString("hash")) && rep.optLong("day") == day ? rep.optInt("n") + 1 : 1;
+            State.put("zcert_repeat", new JSONObject().put("hash", hash).put("day", day).put("n", n));
+            if (n == CERT_REPEAT_ALERT + 1) {
+                Audit.local("cert_push_repeated", "warning", "source", source, "count", String.valueOf(n));
+            }
+            State.put("zcert_ok", new JSONObject().put("hash", hash).put("at", now));
+            State.remove("zcert_try");
+            State.put("push_last_cert", now);
+            if (z != null) {
+                Audit.local("cert_zimbra_pushed", "notice", "subject", z.subject, "not_after", String.valueOf(z.notAfter), "sha256",
+                    hash.substring(0, 16));
+            } else {
+                Audit.local("cert_gateway_restored", "notice");
+            }
+            return note("ok");
+        }
+        JSONObject prev = State.getObject("zcert_try");
+        State.put("zcert_try", new JSONObject().put("hash", hash).put("at", now).put("error", r.error()));
+        if (prev == null || !hash.equals(prev.optString("hash"))) { // one event per certificate, not one per retry
+            Audit.local("cert_push_failed", "crit", "source", source, "error", r.error());
+        }
+        return note("failed");
+    }
+
+    /** {"source":"zimbra","cert_pem":...,"key_pem":...} as bytes: PEM needs no JSON escaping but its line breaks. */
+    static byte[] certBody(byte[] chainPem, byte[] keyPem) {
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(chainPem.length + keyPem.length * 2 + 64) {
+            @Override
+            public synchronized byte[] toByteArray() {
+                byte[] out = super.toByteArray();
+                java.util.Arrays.fill(buf, (byte) 0);
+                return out;
+            }
+        };
+        writeAscii(b, "{\"source\":\"zimbra\",\"cert_pem\":\"");
+        pemJson(b, chainPem);
+        writeAscii(b, "\",\"key_pem\":\"");
+        pemJson(b, keyPem);
+        writeAscii(b, "\"}");
+        return b.toByteArray();
+    }
+
+    private static void writeAscii(java.io.ByteArrayOutputStream b, String s) {
+        byte[] x = s.getBytes(StandardCharsets.US_ASCII);
+        b.write(x, 0, x.length);
+    }
+
+    private static void pemJson(java.io.ByteArrayOutputStream b, byte[] pem) {
+        for (byte c : pem) {
+            if (c == '\n') {
+                b.write('\\');
+                b.write('n');
+            } else if (c >= 0x20 && c < 0x7f && c != '"' && c != '\\') {
+                b.write(c);
+            } // (anything else cannot be in PEM built by ZimbraCert)
+        }
+    }
+
+    /** "Push now" from the admin console: reads Zimbra's certificate again and pushes it if needed. */
+    static String certNow() throws Exception {
+        if (!PUSH.tryLock(15, TimeUnit.SECONDS)) {
+            return "busy";
+        }
+        try {
+            pullLocked(5); // the gateway's current certificate first
+            return certStep(Settings.get(), true);
         } finally {
             PUSH.unlock();
         }

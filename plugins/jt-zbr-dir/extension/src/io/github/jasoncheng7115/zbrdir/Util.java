@@ -376,6 +376,25 @@ final class Util {
         return sb.toString();
     }
 
+    /** Display form of an untrusted value (certificate names): control and format characters dropped, capped; '=' and
+     *  ';' kept (never for log lines: use {@link #logSafe}). */
+    static String displaySafe(String s, int max) {
+        if (s == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        int n = 0;
+        for (int i = 0; i < s.length() && n < max;) {
+            int cp = s.codePointAt(i);
+            i += Character.charCount(cp);
+            if (!badChar(cp)) {
+                sb.appendCodePoint(cp);
+                n++;
+            }
+        }
+        return sb.toString();
+    }
+
     /** Reads at most max bytes; null if the body is longer. */
     static byte[] readLimited(InputStream in, int max) throws IOException {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();

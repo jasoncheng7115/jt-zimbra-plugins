@@ -341,7 +341,9 @@ JtZbrDirUI.prototype._cleanInfo = function(d) {
 			ssl: s.ssl !== false,
 			download: s.download === true,
 			downloadPerDay: JtZbrDirUI.num(s.download_per_day),
-			downloadInterval: JtZbrDirUI.num(s.download_interval_min)
+			downloadInterval: JtZbrDirUI.num(s.download_interval_min),
+			// a certificate mail programs trust without a question (0.1.2): no "security exception" hints
+			trusted: s.trusted === true
 		},
 		creds: []
 	};
@@ -1201,7 +1203,7 @@ JtZbrDirUI.prototype._renderSetup = function() {
 	this._steps(tbd, [
 		this.m("tb1"),
 		this.m("tb2", [s.host, s.baseDn, s.port, s.login]),
-		this.m("tb3"),
+		this.m(s.trusted ? "tb3t" : "tb3"),
 		this.m("tb4")
 	]);
 	if (s.download) {
@@ -1223,7 +1225,11 @@ JtZbrDirUI.prototype._renderMoreClients = function(b, s) {
 		var sec = this._foldSection(b, list[i][0], this.m(list[i][0] + "Title"));
 		var steps = [];
 		for (var k = 1; k <= list[i][1]; k++) {
-			steps.push(this.m(list[i][0] + k, args));
+			// with a trusted certificate: no "trust the self-signed certificate first" (Apple Mail), no last step (KMail)
+			if (s.trusted && list[i][0] === "kmail" && k === 5) {
+				continue;
+			}
+			steps.push(this.m(list[i][0] + k + (s.trusted && list[i][0] === "apple" && k === 5 ? "t" : ""), args));
 		}
 		this._steps(sec, steps);
 		if (list[i][0] === "evo") {

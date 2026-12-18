@@ -329,6 +329,53 @@ public class UserHandler extends ExtensionHttpHandler {
         return Sync.owners().containsKey(acct.getId()) && Sync.liveOwner(acct.getBooleanAttr("zimbraHideInGal", false), st.allowHidden());
     }
 
+    private static volatile long trustedAt;
+    private static volatile boolean trustedVal;
+
+    /** {@link #trustedFresh}, worked out at most every 30 s (every zimlet start asks; the health copy is not small). */
+    static boolean trustedCert(Settings st) {
+        long now = System.currentTimeMillis();
+        if (now - trustedAt > 30_000L) {
+            trustedVal = trustedFresh(st);
+            trustedAt = now;
+        }
+        return trustedVal;
+    }
+
+    /** The gateway's LDAPS certificate verifies against public roots, is valid now and covers the LDAPS host name. */
+    static boolean trustedFresh(Settings st) {
+        JSONObject h = State.getObject("health");
+        if (h == null || !h.optBoolean("ldaps_trusted", false) || h.optBoolean("ldaps_self_signed", false)) {
+            return false;
+        }
+        long na = h.optLong("ldaps_not_after", 0);
+        if (na <= System.currentTimeMillis() / 1000) {
+            return false;
+        }
+        String host = st.ldapsHost();
+        JSONArray sans = h.optJSONArray("ldaps_sans");
+        for (int i = 0; sans != null && i < sans.length(); i++) {
+            if (nameMatches(sans.optString(i, ""), host)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** RFC 6125 matching as mail programs do it: exact, or a wildcard for exactly one leftmost label. */
+    static boolean nameMatches(String san, String host) {
+        san = san.toLowerCase(Locale.ROOT);
+        host = host.toLowerCase(Locale.ROOT);
+        if (host.isEmpty() || san.isEmpty()) {
+            return false;
+        }
+        if (san.startsWith("*.")) {
+            int dot = host.indexOf('.');
+            return dot > 0 && host.substring(dot + 1).equals(san.substring(2)) && san.substring(2).indexOf('.') > 0;
+        }
+        return san.equals(host);
+    }
+
     private JSONObject info(Account acct) throws Exception {
         Settings st = Settings.get();
         JSONObject p = st.password();
@@ -344,6 +391,9 @@ public class UserHandler extends ExtensionHttpHandler {
         } else {
             setup.put("download", false);
         }
+        // A certificate mail programs trust without a question (0.1.2): then the setup steps leave out the "security
+        // exception" hints. Publicly trusted at the gateway, valid now, and naming the host the users are given.
+        setup.put("trusted", trustedCert(st));
         long locked = lockedUntil(acct.getId());
         return new JSONObject()
             .put("account", acct.getName())

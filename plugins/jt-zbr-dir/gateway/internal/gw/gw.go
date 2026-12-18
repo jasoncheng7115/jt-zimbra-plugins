@@ -70,6 +70,9 @@ type App struct {
 	LDAPS   CertHolder
 	PushTLS CertHolder
 
+	ldapsInfo atomic.Pointer[CertInfo] // the LDAPS certificate in use (health)
+	ldapsErr  atomic.Pointer[string]   // why the last Zimbra certificate was refused ("" none)
+
 	state   atomic.Pointer[dir.State]
 	pairing atomic.Pointer[push.Pairing]
 	applyMu sync.Mutex
@@ -290,11 +293,10 @@ func (a *App) SetPairing(p *push.Pairing) error {
 // Run starts everything and blocks until ctx is cancelled.
 func (a *App) Run(ctx context.Context) error {
 	dd := a.Boot.DataDir
-	leaf, err := a.LDAPS.Load(filepath.Join(dd, LDAPSCrt), filepath.Join(dd, LDAPSKey))
-	if err != nil {
+	a.CleanDataDir()
+	if err := a.loadLDAPS(true); err != nil {
 		return fmt.Errorf("LDAPS certificate: %w", err)
 	}
-	a.Log.Emit(event.Notice, "cert_loaded", "which", "ldaps", "subject", leaf.Subject.CommonName, "not_after", leaf.NotAfter.UTC().Format(time.RFC3339))
 	pleaf, err := a.PushTLS.Load(filepath.Join(dd, PushCert), filepath.Join(dd, PushKey))
 	if err != nil {
 		return fmt.Errorf("push certificate: %w", err)
@@ -368,14 +370,12 @@ func (a *App) Run(ctx context.Context) error {
 	return runErr
 }
 
-// ReloadCerts re-reads certificate files (SIGHUP).
+// ReloadCerts re-reads the LDAPS certificate of the stored choice (SIGHUP); the one in use stays when it cannot be read.
+// It takes the push lock: a certificate push and a reload never interleave.
 func (a *App) ReloadCerts() {
-	dd := a.Boot.DataDir
-	if leaf, err := a.LDAPS.Load(filepath.Join(dd, LDAPSCrt), filepath.Join(dd, LDAPSKey)); err != nil {
-		a.Log.Emit(event.Err, "cert_reload_failed", "which", "ldaps", "error", err.Error())
-	} else {
-		a.Log.Emit(event.Notice, "cert_loaded", "which", "ldaps", "subject", leaf.Subject.CommonName, "not_after", leaf.NotAfter.UTC().Format(time.RFC3339))
-	}
+	a.applyMu.Lock()
+	defer a.applyMu.Unlock()
+	_ = a.loadLDAPS(false)
 }
 
 func (a *App) saveRuntime() {
@@ -625,6 +625,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, http.StatusRequestEntityTooLarge, h.Kind, "too_large", "", event.Err)
 		return
 	}
+	if h.Kind == "cert" {
+		defer zero(body) // may carry a private key (PROTOCOL 3.4): the request buffers are zeroed after use
+	}
 	if err := push.VerifySig(p, h, r.Method, r.URL.Path, body); err != nil {
 		a.fail(w, r, http.StatusForbidden, h.Kind, err.Error(), "", event.Crit)
 		return
@@ -662,6 +665,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			a.fail(w, r, http.StatusBadRequest, h.Kind, "bad_payload", "gzip", event.Err)
 			return
+		}
+		if h.Kind == "cert" {
+			defer zero(body)
 		}
 	} else if r.Header.Get("Content-Encoding") != "" {
 		a.fail(w, r, http.StatusBadRequest, h.Kind, "bad_payload", "encoding", event.Err)
@@ -765,27 +771,10 @@ func (a *App) apply(h *push.Header, body []byte) (reply, int, string, string) {
 		a.swap(st)
 		return reply{Entries: st.Count(), Creds: len(st.Creds)}, 0, "", ""
 	case "cert":
-		var c struct {
-			CertPEM string `json:"cert_pem"`
+		code, reason, detail := a.applyCert(body)
+		if reason != "" {
+			return reply{}, code, reason, detail
 		}
-		if err := strictJSON(body, &c); err != nil || len(c.CertPEM) > 64<<10 {
-			return bad("json")
-		}
-		dd := a.Boot.DataDir
-		key, err := LoadKey(filepath.Join(dd, LDAPSKey))
-		if err != nil {
-			return reply{}, 500, "key_error", ""
-		}
-		leaf, err := CheckChain([]byte(c.CertPEM), key, a.now())
-		if err != nil {
-			return bad(err.Error())
-		}
-		if err := WriteFileAtomic(filepath.Join(dd, LDAPSCrt), []byte(c.CertPEM)); err != nil {
-			return reply{}, 500, "store_error", ""
-		}
-		_ = os.Remove(filepath.Join(dd, LDAPSCSR))
-		a.ReloadCerts()
-		a.Log.Emit(event.Notice, "cert_updated", "subject", leaf.Subject.CommonName, "not_after", leaf.NotAfter.UTC().Format(time.RFC3339))
 		return reply{}, 0, "", ""
 	case "pair":
 		var p push.Pairing
@@ -869,6 +858,17 @@ type Health struct {
 	PushNotAfter int64            `json:"push_not_after"`
 	CSR          string           `json:"csr,omitempty"`
 	Emergency    bool             `json:"emergency"`
+	// The LDAPS certificate in use (0.1.2, PROTOCOL 5): its source ("gateway" or "zimbra"), names, fingerprint, whether
+	// it verifies against this host's system roots, and why the last Zimbra certificate was refused.
+	LDAPSSource     string   `json:"ldaps_source"`
+	LDAPSSubject    string   `json:"ldaps_subject"`
+	LDAPSIssuer     string   `json:"ldaps_issuer"`
+	LDAPSSANs       []string `json:"ldaps_sans"`
+	LDAPSSHA256     string   `json:"ldaps_sha256"`
+	LDAPSChain      string   `json:"ldaps_chain_sha256,omitempty"`
+	LDAPSTrusted    bool     `json:"ldaps_trusted"`
+	LDAPSSelfSigned bool     `json:"ldaps_self_signed"`
+	LDAPSZimbraErr  string   `json:"ldaps_zimbra_error,omitempty"`
 }
 
 // MaxHealthBlocks is the most blocks one health reply lists.
@@ -912,6 +912,19 @@ func (a *App) health() Health {
 	}
 	if l := a.PushTLS.Leaf(); l != nil {
 		h.PushNotAfter = l.NotAfter.Unix()
+	}
+	h.LDAPSSource, h.LDAPSSANs = SourceGateway, []string{}
+	if in := a.ldapsInfo.Load(); in != nil {
+		h.LDAPSSource, h.LDAPSSubject, h.LDAPSIssuer, h.LDAPSSHA256 = in.Source, in.Subject, in.Issuer, in.SHA256
+		h.LDAPSChain, h.LDAPSSelfSigned = in.ChainSHA256, in.SelfSigned
+		// verified when it was loaded; no longer trusted once it has expired since
+		h.LDAPSTrusted = in.Trusted && h.LDAPSNotAft > 0 && h.Time <= h.LDAPSNotAft
+		if in.SANs != nil {
+			h.LDAPSSANs = in.SANs
+		}
+	}
+	if e := a.ldapsErr.Load(); e != nil {
+		h.LDAPSZimbraErr = *e
 	}
 	if b, err := os.ReadFile(filepath.Join(a.Boot.DataDir, LDAPSCSR)); err == nil && len(b) < 16<<10 {
 		h.CSR = string(b)

@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-dir <span class="ver">v0.1.1</span></h1>
+    <h1>jt-zbr-dir <span class="ver">v0.1.2</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -157,6 +157,7 @@
   .zd-tag { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
   .zd-pts { margin-top: 14px; }
   .zd-flow { display: grid; gap: 10px; }
+  .zd-opt .zd-n { border-style: dashed; border-top-style: solid; }
   .zd-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 1fr); align-items: center; gap: 10px; }
   .zd-never { margin: 14px 0 0; padding: 12px 16px; border: 1px dashed #e11d48; border-radius: 12px; background: #fff1f2; color: #9f1239; }
   .zd-never b { display: block; margin-bottom: 4px; } .zd-never ul { margin: 0; padding-left: 0; list-style: none; }
@@ -194,6 +195,11 @@
       <div class="zd-row">
         <div class="zd-n zd-zm"><b data-t="zd_n_zm"></b><span data-t="zd_n_zm_s2"></span></div>
         <div class="zd-ar up"><svg viewBox="0 0 120 28" aria-hidden="true"><path d="M4 14H104" stroke="currentColor" stroke-width="3" fill="none"/><path d="M102 6L116 14L102 22Z" fill="currentColor"/></svg><span data-t="zd_f3"></span><span class="zd-tag" data-t="zd_z_out"></span></div>
+        <div class="zd-n zd-gw"><b data-t="zd_n_gw"></b><span data-t="zd_n_gw_s"></span></div>
+      </div>
+      <div class="zd-row zd-opt">
+        <div class="zd-n zd-zm"><b data-t="zd_n_zm"></b><span data-t="zd_n_zm_s4"></span></div>
+        <div class="zd-ar up"><svg viewBox="0 0 120 28" aria-hidden="true"><path d="M4 14H104" stroke="currentColor" stroke-width="3" stroke-dasharray="7 5" fill="none"/><path d="M102 6L116 14L102 22Z" fill="currentColor"/></svg><span data-t="zd_f6"></span><span class="zd-tag" data-t="zd_z_out"></span></div>
         <div class="zd-n zd-gw"><b data-t="zd_n_gw"></b><span data-t="zd_n_gw_s"></span></div>
       </div>
       <div class="zd-row">
@@ -236,14 +242,14 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<span class="v-cur">0.1.1</span>/jt-zbr-dir-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<span class="v-cur">0.1.2</span>/jt-zbr-dir-install.sh
 bash jt-zbr-dir-install.sh --cos default</pre></div>
       <ul class="ticks"><li data-t="i1a"></li><li data-th="i1b"></li><li data-th="i1c"></li><li data-t="i1d"></li></ul>
     </div>
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">2</span><div><h3 data-t="i2_h"></h3><p data-t="i2_d"></p></div></div>
       <div class="code"><button type="button" class="copy" data-t="copy"></button><pre><span class="c" data-t="c_modea"></span>
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<span class="v-cur">0.1.1</span>/jt-zbr-dir-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<span class="v-cur">0.1.2</span>/jt-zbr-dir-install.sh
 bash jt-zbr-dir-install.sh --gateway --cn ldap.example.com --push-listen 198.51.100.10:8636 --push-allow 198.51.100.20
 <span class="c" data-t="c_pair"></span>
 bash jt-zbr-dir-install.sh --pairing-info
@@ -258,7 +264,7 @@ bash jt-zbr-dir-install.sh --pair-local</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<span class="v-cur">0.1.1</span>/jt-zbr-dir-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<span class="v-cur">0.1.2</span>/jt-zbr-dir-install.sh
 bash jt-zbr-dir-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li><li data-t="u2"></li></ul>
     </div>
@@ -313,6 +319,7 @@ systemctl enable --now jt-zbr-dir-adexport.timer</pre></div>
     <div class="card"><h3><span class="ic">▣</span><span data-t="sec6_h"></span></h3><p data-t="sec6"></p></div>
     <div class="card"><h3><span class="ic">↺</span><span data-t="sec7_h"></span></h3><p data-t="sec7"></p></div>
     <div class="card"><h3><span class="ic">⚑</span><span data-t="sec8_h"></span></h3><p data-th="sec8"></p></div>
+    <div class="card" style="grid-column: 1 / -1"><h3><span class="ic">⚷</span><span data-t="sec9_h"></span></h3><p data-t="sec9"></p></div>
   </div>
   <h3 data-t="ver_h"></h3>
   <ul class="ticks"><li data-t="ver1"></li><li data-t="ver2"></li><li data-t="ver3"></li><li data-t="ver4"></li><li data-t="ver5"></li></ul>
@@ -365,7 +372,7 @@ const T = {
   f4_h: 'Anti-harvest',
   f4: 'Searches need a minimum search term and return at most 50 results; daily quotas per account and per IP address. The whole list only as a download for offline use, when the administrator allows it (on by default): a few times a day, logged.',
   f5_h: 'Administration Console',
-  f5: 'Overview with status lights and alerts, charts, settings with a preview of what is published, users and passwords, browse the published address book, AD export tools, logs and health, LDAPS certificate.',
+  f5: 'Overview with status lights and alerts, charts, settings with a preview of what is published, users and passwords, browse the published address book, AD export tools, logs and health, LDAPS certificate (Zimbra\'s own or the gateway\'s).',
   f6_h: 'Classic and Modern',
   f6: 'The user zimlet sits in the Zimlets panel of the Classic web client and under Integrations in the Modern web client: passwords, setup steps for Outlook and Thunderbird, recent sign-ins.',
   f7_h: 'Active Directory',
@@ -428,7 +435,7 @@ const T = {
   q1_h: 'Software',
   q1a: 'Zimbra 10.1. Tested: Open Source Edition 10.1.21 and Network Edition 10.1.23 (Ubuntu 22.04, Modern UI 5.0.0) with the Classic and the Modern zimlet. The Modern zimlet declares compatibility with Modern UI 4.0.0 and newer and is installed only where the Modern web client exists.',
   q1b: 'Gateway: Linux x86_64 with systemd, bash and python3 (installer). One static program. Up to 100,000 entries; for large directories at least 3 GB of memory and 2 CPUs.',
-  q1c: 'A certificate for the LDAPS host name that the users\' computers trust. The gateway creates its key and a certificate request; the signed certificate is uploaded in the Administration Console.',
+  q1c: 'A certificate for the LDAPS host name that the users\' computers trust: Zimbra\'s own commercial certificate when its names cover that host name (the default with the gateway on the Zimbra host, 0.1.2), or a certificate for the gateway\'s own key (the gateway creates its key and a certificate request; the signed certificate is uploaded in the Administration Console).',
   q1d: 'Mail programs with LDAP over SSL and simple bind. Tested: Thunderbird 153 ESR (Linux). Documented, not tested yet: Outlook (classic desktop app for Windows), Apple Mail (macOS Contacts), GNOME Evolution, KDE KMail. Not supported: Becky! Internet Mail (no SSL for LDAP), Mailspring (no LDAP address books), the new Outlook and Outlook for Mac.',
   q1e: 'Optional AD export tool: Windows Server 2016 to 2025 with Windows PowerShell 5.1, or a Linux host with systemd.',
   q2_h: 'Network',
@@ -471,13 +478,13 @@ const T = {
   i2d: 'The gateway runs as the systemd service jt-zbr-dir-gw under its own user, starts at boot and restarts on failure. Firewall rules are suggested, not applied.',
   i3_h: 'Settings and users',
   i3_d: 'Administration Console → Home → Configure → jt-zbr-dir.',
-  i3a: 'LDAPS certificate: have the gateway\'s certificate request signed by your CA and upload the signed certificate.',
+  i3a: 'LDAPS certificate: with the gateway on the Zimbra host it uses Zimbra\'s commercial certificate and follows its renewals (0.1.2); otherwise have the gateway\'s certificate request signed by your CA and upload the signed certificate.',
   i3b: 'Settings &gt; <b>Published data</b>: the domains whose accounts are published (none by default) and the fields (mobile numbers off by default). The preview shows what would be published.',
   i3c: 'Offer the zimlet: <code>jt_zbr_dir</code> (Classic) and <code>jt_zbr_dir_modern</code> (Modern) for a COS, or for single accounts with <code>zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_dir</code>.',
   i3d: 'A user can create LDAP address book passwords when the zimlet is enabled for them and their domain is published, after signing in to the web client themselves.',
   i3e: 'In Outlook and Thunderbird users sign in with their <b>email address</b> and an <b>LDAP address book password</b>; the zimlet\'s Setup tab shows every value.',
   u_h: 'Upgrade',
-  u_d: 'Gateway first, then every mailbox server, then the AD export tools. Use the same options as for the install. Upgrading to 0.1.1 turns on whole address book downloads (4 per account and 100 per network a day, 5 minutes apart); to keep search only, untick "Allow mail clients to download the whole address book" in the Settings.',
+  u_d: 'Gateway first, then every mailbox server, then the AD export tools. Use the same options as for the install. Upgrading to 0.1.1 turns on whole address book downloads (4 per account and 100 per network a day, 5 minutes apart); to keep search only, untick "Allow mail clients to download the whole address book" in the Settings. Upgrading to 0.1.2 with the gateway on the Zimbra host switches the LDAPS port to Zimbra\'s own commercial certificate (when there is one); to keep the gateway\'s certificate, choose "The gateway\'s own certificate" under Settings > Shown to users.',
   u1: 'Keys, passwords, settings, pairing and data are kept; LDAP address book passwords stay valid.',
   u2: 'The new gateway program must accept the existing configuration before the running gateway is stopped.',
   x_h: 'Uninstall',
@@ -491,7 +498,7 @@ const T = {
   t1: '<b>Zimbra 10.1.23, Modern web client: no Modern zimlet starts.</b> Some of Zimbra\'s own older Modern zimlets (<code>zimbra-zimlet-nextcloud</code>, <code>zm-x-zimlet-undosend</code>, <code>zimbra-zimlet-webex</code>, <code>zimbra-zimlet-eml-export</code>, <code>zimbra-zimlet-anyframe</code>) fail on Modern UI 5.0.0, and because all Modern zimlets load as one bundle, none of them starts, ours included. Take those zimlets out of every COS (and of accounts with their own list) until Zimbra ships 5.x builds. The Classic web client is not affected.',
   t2: 'Check the list first (values may be written without <code>+</code> or with <code>!</code>), repeat for every COS, then users reload the web client.',
   t3: 'Thunderbird searches the address book; "Download Now" (Properties, Offline tab) keeps an offline copy while the administrator allows downloads, within daily limits.',
-  t4: 'Thunderbird with a self-signed gateway certificate: the first search asks for the password, then shows Add Security Exception; confirm and search again. The gateway waits 60 seconds for the sign-in of a new connection; if that took longer, search again.',
+  t4: 'Thunderbird with a self-signed or otherwise untrusted gateway certificate: the first search asks for the password, then shows Add Security Exception; confirm and search again (with a trusted certificate, such as Zimbra\'s commercial one, the zimlet leaves this step out). The gateway waits 60 seconds for the sign-in of a new connection; if that took longer, search again.',
   t5: 'Accounts hidden in the GAL may only sign in (they are not returned by any search) while the administrator allows it; they sign in with the full email address.',
   ad_h: 'Active Directory, Samba AD and UCS',
   ad_sub: 'Optional: the OU tree and the people from your directory, pushed from inside the network every 30 minutes.',
@@ -583,6 +590,10 @@ const T = {
   zd_no1: 'No Zimbra, AD, Samba AD or UCS password goes to the gateway.',
   zd_no2: 'No connection from the gateway into the network: it only answers Zimbra\'s connections and the mail programs.',
   zd_no3: 'No connection from the gateway to AD, Samba AD or UCS; the export tool does not talk to the gateway.',
+  sec9_h: 'Certificate from Zimbra',
+  sec9: 'The gateway can use Zimbra\'s own SSL certificate and follows its renewals (0.1.2; the default with the gateway on the Zimbra host). Both sides check it first (key matches, valid, not self-signed, chain in order, size limits); a refused one leaves the current certificate in place. The key travels only over the signed push channel, is not logged and is kept 0600 by the gateway\'s own user. On a separate gateway host the key, often a wildcard one, would leak with that host: use a dedicated certificate there (the default; the console warns).',
+  zd_f6: 'optional: Zimbra\'s LDAPS certificate and its key, only when it changed (same channel)',
+  zd_n_zm_s4: 'reads Zimbra\'s deployed commercial certificate (setting "Zimbra\'s certificate")',
  },
  'zh-TW': {
   title: 'jt-zbr-dir — 讓 Outlook 與 Thunderbird 查詢 Zimbra 公司通訊錄',
@@ -616,7 +627,7 @@ const T = {
   f4_h: '防止整份抓取',
   f4: '搜尋有最少字數，每次最多 50 筆；每個帳號與每個 IP 位址都有每日上限。整份清單只能在管理員允許時 (預設開啟) 下載供離線使用，每天有次數限制並會記錄。',
   f5_h: '管理主控台',
-  f5: '總覽 (狀態燈號與告警)、圖表、附發布預覽的設定、使用者與密碼、瀏覽已發布的通訊錄、AD 匯出工具、記錄與健康狀態、LDAPS 憑證。',
+  f5: '總覽 (狀態燈號與告警)、圖表、附發布預覽的設定、使用者與密碼、瀏覽已發布的通訊錄、AD 匯出工具、記錄與健康狀態、LDAPS 憑證 (Zimbra 的或閘道自己的)。',
   f6_h: 'Classic 與 Modern',
   f6: '使用者 zimlet 在 Classic 網頁版的 Zimlet 面板，以及 Modern 網頁版的「整合」底下：密碼、Outlook 與 Thunderbird 的設定步驟、最近的登入。',
   f7_h: 'Active Directory',
@@ -679,7 +690,7 @@ const T = {
   q1_h: '軟體',
   q1a: 'Zimbra 10.1。已測試：Open Source Edition 10.1.21 與 Network Edition 10.1.23 (Ubuntu 22.04，Modern UI 5.0.0)，含 Classic 與 Modern zimlet。Modern zimlet 宣告相容 Modern UI 4.0.0 以上，只裝在有 Modern 網頁版的伺服器。',
   q1b: '閘道：Linux x86_64，需要 systemd、bash 與 python3 (安裝程式使用)。單一靜態執行檔。通訊錄最多 10 萬筆；大型通訊錄請準備至少 3 GB 記憶體與 2 顆 CPU。',
-  q1c: 'LDAPS 主機名稱的憑證，要被使用者的電腦信任。閘道自己產生金鑰與憑證簽署要求，簽好的憑證在管理主控台上傳。',
+  q1c: 'LDAPS 主機名稱的憑證，要被使用者的電腦信任：名稱涵蓋這個主機名稱的 Zimbra 商用憑證 (閘道在 Zimbra 主機上時的預設，0.1.2)，或是簽給閘道自己金鑰的憑證 (閘道自己產生金鑰與憑證簽署要求，簽好的憑證在管理主控台上傳)。',
   q1d: '支援 LDAP over SSL 與簡單登入的郵件軟體。已測試：Thunderbird 153 ESR (Linux)。有說明、尚未實測：Outlook (Windows 傳統版桌面應用程式)、Apple Mail (macOS 的「聯絡人」)、GNOME Evolution、KDE KMail。不支援：Becky! Internet Mail (LDAP 沒有 SSL)、Mailspring (不支援 LDAP 通訊錄)、新版 Outlook 與 Outlook for Mac。',
   q1e: '選用的 AD 匯出工具：Windows Server 2016 到 2025 加上 Windows PowerShell 5.1，或有 systemd 的 Linux 主機。',
   q2_h: '網路',
@@ -722,13 +733,13 @@ const T = {
   i2d: '閘道以 systemd 服務 jt-zbr-dir-gw 執行，使用專用帳號，開機自動啟動，異常時自動重新啟動。防火牆規則只會列出建議，不會套用。',
   i3_h: '設定與開放給使用者',
   i3_d: '管理主控台 → 首頁 → 設定 → jt-zbr-dir。',
-  i3a: 'LDAPS 憑證：把閘道的憑證簽署要求交給你的 CA 簽署，再上傳簽好的憑證。',
+  i3a: 'LDAPS 憑證：閘道在 Zimbra 主機上時沿用 Zimbra 的商用憑證，並跟著更新 (0.1.2)；其他情況把閘道的憑證簽署要求交給你的 CA 簽署，再上傳簽好的憑證。',
   i3b: '設定 &gt; <b>發布的資料</b>：要發布帳號的網域 (預設都不發布) 與欄位 (手機預設不發布)。預覽會列出將發布的資料。',
   i3c: '開放 zimlet：對 COS 開放 <code>jt_zbr_dir</code> (Classic) 與 <code>jt_zbr_dir_modern</code> (Modern)，或針對單一帳號執行 <code>zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_dir</code>。',
   i3d: '使用者的 zimlet 已開放、他的網域已發布，而且他自己登入網頁版時，就能建立 LDAP 通訊錄連接密碼。',
   i3e: '在 Outlook 與 Thunderbird 裡，使用者以<b>電子郵件地址</b>與 <b>LDAP 通訊錄連接密碼</b>登入；zimlet 的「設定方式」分頁列出所有設定值。',
   u_h: '升級',
-  u_d: '先升級閘道，再升級每一台信箱伺服器，最後升級 AD 匯出工具。使用和安裝時相同的選項。升級到 0.1.1 會開啟「下載整份通訊錄」(每個帳號每天 4 次、每個網段每天 100 次、間隔 5 分鐘)；只想提供搜尋時，在設定取消勾選「允許郵件軟體下載整份通訊錄」。',
+  u_d: '先升級閘道，再升級每一台信箱伺服器，最後升級 AD 匯出工具。使用和安裝時相同的選項。升級到 0.1.1 會開啟「下載整份通訊錄」(每個帳號每天 4 次、每個網段每天 100 次、間隔 5 分鐘)；只想提供搜尋時，在設定取消勾選「允許郵件軟體下載整份通訊錄」。升級到 0.1.2 時，閘道在 Zimbra 主機上的系統，LDAPS 連接埠會改用 Zimbra 本身的商用憑證 (有的話)；想保留閘道的憑證，在設定 > 顯示給使用者選「閘道自己的憑證」。',
   u1: '金鑰、密碼、設定、配對與資料都會保留；LDAP 通訊錄連接密碼繼續有效。',
   u2: '新的閘道程式要先接受既有的設定，才會停止執行中的閘道。',
   x_h: '移除',
@@ -742,7 +753,7 @@ const T = {
   t1: '<b>Zimbra 10.1.23 的 Modern 網頁版：所有 Modern zimlet 都無法啟動。</b>Zimbra 自己的一些舊版 Modern zimlet (<code>zimbra-zimlet-nextcloud</code>、<code>zm-x-zimlet-undosend</code>、<code>zimbra-zimlet-webex</code>、<code>zimbra-zimlet-eml-export</code>、<code>zimbra-zimlet-anyframe</code>) 在 Modern UI 5.0.0 上無法啟動；所有 Modern zimlet 是合成一包載入的，所以全部都不會啟動，包括本外掛。在 Zimbra 推出 5.x 版本之前，請把這些 zimlet 從每個 COS (以及有自己清單的帳號) 移除。Classic 網頁版不受影響。',
   t2: '請先確認清單 (值也可能沒有 <code>+</code> 或是以 <code>!</code> 開頭)，每個 COS 都要處理，再請使用者重新載入網頁版。',
   t3: 'Thunderbird 是用搜尋的方式查通訊錄；管理員允許下載時，「內容」的「離線模式」分頁按「立刻下載」可以保留離線副本，每天有次數限制。',
-  t4: 'Thunderbird 搭配自簽的閘道憑證：第一次搜尋會先詢問密碼，再顯示「新增安全例外」；確認後再搜尋一次。閘道等待新連線登入的時間是 60 秒，超過時再搜尋一次即可。',
+  t4: 'Thunderbird 搭配自簽或其他不受信任的閘道憑證：第一次搜尋會先詢問密碼，再顯示「新增安全例外」；確認後再搜尋一次 (使用受信任的憑證時，例如 Zimbra 的商用憑證，zimlet 不會提這個步驟)。閘道等待新連線登入的時間是 60 秒，超過時再搜尋一次即可。',
   t5: '管理員允許時，在 GAL 中隱藏的帳號只能登入 (任何搜尋都查不到他們)；登入時要使用完整的電子郵件地址。',
   ad_h: 'Active Directory、Samba AD 與 UCS',
   ad_sub: '選用：從內部網路每 30 分鐘推送目錄服務裡的 OU 樹與人員。',
@@ -834,6 +845,10 @@ const T = {
   zd_no1: 'Zimbra、AD、Samba AD 或 UCS 的密碼都不會送到閘道。',
   zd_no2: '閘道不會連進內部網路：它只回應 Zimbra 建立的連線與郵件軟體。',
   zd_no3: '閘道不會連到 AD、Samba AD 或 UCS；匯出工具也不會和閘道通訊。',
+  sec9_h: '沿用 Zimbra 的憑證',
+  sec9: '閘道可以使用 Zimbra 本身的 SSL 憑證並跟著更新 (0.1.2；閘道在 Zimbra 主機上時的預設)。兩端都先檢查 (私鑰相符、有效、不是自簽、憑證鏈順序、大小上限)，被拒的憑證不會取代目前的憑證。私鑰只經過有簽章的推送通道傳送，不寫進記錄，由閘道自己的帳號以 0600 保存。閘道在另一台主機時，私鑰 (常是萬用字元憑證) 會跟著那台主機一起外洩：那種情況請用閘道專用的憑證 (預設；管理主控台會警告)。',
+  zd_f6: '選用：Zimbra 的 LDAPS 憑證與私鑰，有變更時才送 (同一條通道)',
+  zd_n_zm_s4: '讀取 Zimbra 已部署的商用憑證 (設定為「Zimbra 的憑證」時)',
  },
  ja: {
   title: 'jt-zbr-dir — Outlook と Thunderbird で Zimbra の会社アドレス帳',
@@ -867,7 +882,7 @@ const T = {
   f4_h: '一括取得の防止',
   f4: '検索には最小文字数があり、1 回最大 50 件。アカウントごと・IP アドレスごとの 1 日の上限。一覧全体は、管理者が許可した場合（既定でオン）にオフライン用のダウンロードとしてだけ取得でき、1 日の回数制限と記録があります。',
   f5_h: '管理コンソール',
-  f5: '概要（状態ランプとアラート）、グラフ、公開内容のプレビュー付きの設定、ユーザーとパスワード、公開中のアドレス帳の閲覧、AD エクスポートツール、ログと稼働状態、LDAPS 証明書。',
+  f5: '概要（状態ランプとアラート）、グラフ、公開内容のプレビュー付きの設定、ユーザーとパスワード、公開中のアドレス帳の閲覧、AD エクスポートツール、ログと稼働状態、LDAPS 証明書（Zimbra のものかゲートウェイ自身のもの）。',
   f6_h: 'Classic と Modern',
   f6: 'ユーザー向け zimlet は Classic Web クライアントの Zimlet パネルと、Modern Web クライアントの「統合」の下に：パスワード、Outlook と Thunderbird の設定手順、最近のサインイン。',
   f7_h: 'Active Directory',
@@ -930,7 +945,7 @@ const T = {
   q1_h: 'ソフトウェア',
   q1a: 'Zimbra 10.1。検証済み：Open Source Edition 10.1.21 と Network Edition 10.1.23（Ubuntu 22.04、Modern UI 5.0.0）で Classic と Modern の zimlet。Modern zimlet は Modern UI 4.0.0 以降との互換性を宣言し、Modern Web クライアントがあるサーバーにだけ入ります。',
   q1b: 'ゲートウェイ：systemd、bash、python3（インストーラー用）のある Linux x86_64。静的な単一プログラム。最大 10 万件。大きなアドレス帳には 3 GB 以上のメモリと 2 CPU 以上。',
-  q1c: 'ユーザーのコンピューターが信頼する LDAPS のホスト名の証明書。ゲートウェイが鍵と証明書署名要求を作成し、署名済みの証明書は管理コンソールでアップロードします。',
+  q1c: 'ユーザーのコンピューターが信頼する LDAPS のホスト名の証明書：名前がそのホスト名を含む Zimbra の商用証明書（ゲートウェイが Zimbra のホスト上にある場合の既定、0.1.2）、またはゲートウェイ自身の鍵に対する証明書（ゲートウェイが鍵と証明書署名要求を作成し、署名済みの証明書は管理コンソールでアップロード）。',
   q1d: 'LDAP over SSL とシンプルバインドに対応したメールソフト。検証済み：Thunderbird 153 ESR（Linux）。手順はあるが未検証：Outlook（Windows のクラシック デスクトップ版）、Apple Mail（macOS の「連絡先」）、GNOME Evolution、KDE KMail。非対応：Becky! Internet Mail（LDAP で SSL を使えない）、Mailspring（LDAP のアドレス帳に非対応）、新しい Outlook と Outlook for Mac。',
   q1e: '任意の AD エクスポートツール：Windows Server 2016〜2025 と Windows PowerShell 5.1、または systemd のある Linux ホスト。',
   q2_h: 'ネットワーク',
@@ -973,13 +988,13 @@ const T = {
   i2d: 'ゲートウェイは systemd サービス jt-zbr-dir-gw として専用ユーザーで動き、起動時に開始し、異常終了すると再起動します。ファイアウォールのルールは表示するだけで適用しません。',
   i3_h: '設定とユーザーへの提供',
   i3_d: '管理コンソール → ホーム → 設定 → jt-zbr-dir。',
-  i3a: 'LDAPS 証明書：ゲートウェイの証明書署名要求を CA で署名し、署名済みの証明書をアップロードします。',
+  i3a: 'LDAPS 証明書：ゲートウェイが Zimbra のホスト上にある場合は Zimbra の商用証明書を使い、更新にも追従します（0.1.2）。それ以外はゲートウェイの証明書署名要求を CA で署名し、署名済みの証明書をアップロードします。',
   i3b: '設定 &gt; <b>公開するデータ</b>：アカウントを公開するドメイン（既定ではなし）と項目（携帯電話は既定でオフ）。プレビューに公開されるデータが表示されます。',
   i3c: 'zimlet の提供：COS で <code>jt_zbr_dir</code>（Classic）と <code>jt_zbr_dir_modern</code>（Modern）を有効にするか、個別のアカウントに <code>zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_dir</code>。',
   i3d: 'zimlet が有効で、ドメインが公開されていて、本人が Web クライアントにサインインしている場合に、LDAP アドレス帳接続パスワードを作成できます。',
   i3e: 'Outlook と Thunderbird では<b>メールアドレス</b>と <b>LDAP アドレス帳接続パスワード</b>でサインインします。zimlet の「設定方法」タブにすべての値が表示されます。',
   u_h: 'アップグレード',
-  u_d: 'ゲートウェイ、各メールボックスサーバー、AD エクスポートツールの順に。インストール時と同じオプションを使います。0.1.1 へのアップグレードで、アドレス帳全体のダウンロードがオンになります（アカウントごとに 1 日 4 回、ネットワークごとに 1 日 100 回、間隔 5 分）。検索だけにする場合は、設定で「メールソフトによるアドレス帳全体のダウンロードを許可する」をオフにします。',
+  u_d: 'ゲートウェイ、各メールボックスサーバー、AD エクスポートツールの順に。インストール時と同じオプションを使います。0.1.1 へのアップグレードで、アドレス帳全体のダウンロードがオンになります（アカウントごとに 1 日 4 回、ネットワークごとに 1 日 100 回、間隔 5 分）。検索だけにする場合は、設定で「メールソフトによるアドレス帳全体のダウンロードを許可する」をオフにします。0.1.2 へのアップグレードでは、ゲートウェイが Zimbra のホスト上にある場合、LDAPS ポートの証明書が Zimbra 自身の商用証明書（ある場合）に切り替わります。ゲートウェイの証明書を使い続ける場合は、設定 > ユーザーに表示する値 で「ゲートウェイ自身の証明書」を選んでください。',
   u1: '鍵、パスワード、設定、ペアリング、データは保持され、LDAP アドレス帳接続パスワードもそのまま使えます。',
   u2: '新しいゲートウェイのプログラムが既存の設定を受け付けた場合にだけ、動作中のゲートウェイを止めます。',
   x_h: 'アンインストール',
@@ -993,7 +1008,7 @@ const T = {
   t1: '<b>Zimbra 10.1.23 の Modern Web クライアント：Modern zimlet がどれも動かない。</b>Zimbra 自身の古い Modern zimlet の一部（<code>zimbra-zimlet-nextcloud</code>、<code>zm-x-zimlet-undosend</code>、<code>zimbra-zimlet-webex</code>、<code>zimbra-zimlet-eml-export</code>、<code>zimbra-zimlet-anyframe</code>）は Modern UI 5.0.0 で起動に失敗し、Modern zimlet はすべて 1 つのバンドルとして読み込まれるため、このプラグインを含めどれも起動しません。Zimbra が 5.x 用のビルドを出すまで、これらをすべての COS（と独自のリストを持つアカウント）から外してください。Classic Web クライアントには影響しません。',
   t2: '先に一覧を確認し（値は <code>+</code> なしや <code>!</code> 付きのこともあります）、すべての COS で行ってから、ユーザーに Web クライアントを再読み込みしてもらいます。',
   t3: 'Thunderbird ではアドレス帳を検索して使います。管理者がダウンロードを許可している場合、「プロパティ」の「オフライン」タブの「今すぐダウンロード」でオフライン用のコピーを保持できます（1 日の回数制限あり）。',
-  t4: '自己署名のゲートウェイ証明書と Thunderbird：最初の検索でパスワードを尋ねた後に「セキュリティ例外の追加」が表示されます。確認してもう一度検索してください。ゲートウェイは新しい接続のサインインを 60 秒間待ちます。それ以上かかった場合はもう一度検索してください。',
+  t4: '自己署名など信頼されていないゲートウェイ証明書と Thunderbird：最初の検索でパスワードを尋ねた後に「セキュリティ例外の追加」が表示されます。承認してもう一度検索してください（Zimbra の商用証明書など信頼される証明書なら、zimlet はこの手順を省きます）。ゲートウェイは新しい接続のサインインを 60 秒待ちます。それ以上かかった場合はもう一度検索してください。',
   t5: '管理者が許可している間、GAL で非表示のアカウントはサインインのみ可能です（どの検索でも返されません）。サインインには完全なメールアドレスを使います。',
   ad_h: 'Active Directory、Samba AD、UCS',
   ad_sub: '任意：ディレクトリの OU ツリーと人員を、社内ネットワークから 30 分ごとにプッシュ。',
@@ -1085,6 +1100,10 @@ const T = {
   zd_no1: 'Zimbra、AD、Samba AD、UCS のパスワードはゲートウェイに送られません。',
   zd_no2: 'ゲートウェイから社内への接続はありません。Zimbra が開いた接続とメールソフトに応答するだけです。',
   zd_no3: 'ゲートウェイから AD、Samba AD、UCS への接続はなく、エクスポートツールもゲートウェイとは通信しません。',
+  sec9_h: 'Zimbra の証明書を使用',
+  sec9: 'ゲートウェイは Zimbra 自身の SSL 証明書を使い、更新にも追従できます（0.1.2。ゲートウェイが Zimbra のホスト上にある場合の既定）。両側で先に確認し（鍵の一致、有効期間、自己署名でないこと、チェーンの順序、サイズの上限）、拒否された証明書は現在の証明書を置き換えません。秘密鍵は署名付きのプッシュ経路だけで送られ、ログに書かれず、ゲートウェイ専用のユーザーが 0600 で保存します。別ホストのゲートウェイでは、秘密鍵（多くはワイルドカード証明書）がそのホストとともに漏れるおそれがあるため、専用の証明書を使ってください（既定。管理コンソールが警告します）。',
+  zd_f6: '任意：Zimbra の LDAPS 証明書と秘密鍵、変わったときだけ（同じ経路）',
+  zd_n_zm_s4: 'Zimbra の配置済み商用証明書を読む（設定が「Zimbra の証明書」のとき）',
  },
 }
 </script>

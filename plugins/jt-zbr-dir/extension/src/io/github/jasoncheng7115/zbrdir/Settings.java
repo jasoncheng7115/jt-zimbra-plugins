@@ -285,6 +285,26 @@ final class Settings {
         return o.optInt("ldaps_port", LDAPS_PORT);
     }
 
+    /** Which certificate the gateway's LDAPS port uses (0.1.2): "zimbra" (Zimbra's own, pushed with its key) or
+     *  "gateway" (its own key, 0.1.1). */
+    String ldapsCert() {
+        return o.optString("ldaps_cert", "gateway");
+    }
+
+    /** The paired gateway runs on this host (mode B): its address is 127.0.0.1 or ::1. */
+    static boolean localGateway(String url) {
+        try {
+            String h = new URI(url).getHost();
+            return h != null && ("127.0.0.1".equals(h) || "[::1]".equals(h) || "::1".equals(h));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    boolean localGateway() {
+        return localGateway(gatewayUrl());
+    }
+
     /** Mail notices to the person (new password, new network, failed guesses, expiry): on by default. */
     boolean notifyUsers() {
         return o.optBoolean("notify_users", true);
@@ -377,6 +397,17 @@ final class Settings {
         }
         out.put("ldaps_host", host);
         out.put("ldaps_port", bounded(in, "ldaps_port", LDAPS_PORT, 1, 65535));
+        // LDAPS certificate (0.1.2): without a stored choice (a new install, or an upgrade from 0.1.1) Zimbra's own
+        // certificate when the gateway is on this host (mode B), the gateway's own one otherwise (mode A: Zimbra's
+        // private key would be copied to another host).
+        String lc = in.optString("ldaps_cert", "");
+        if (lc.isEmpty()) {
+            lc = localGateway(url) ? "zimbra" : "gateway";
+        }
+        if (!"zimbra".equals(lc) && !"gateway".equals(lc)) {
+            throw new IllegalArgumentException("ldaps_cert");
+        }
+        out.put("ldaps_cert", lc);
         String base = in.optString("base_dn", "ou=people,dc=directory").trim();
         // Each value starts and ends with a non-space character (the gateway refuses empty or all-space values).
         String rdn = "[a-zA-Z]{1,16}=[A-Za-z0-9_.-](?:[A-Za-z0-9 _.-]{0,62}[A-Za-z0-9_.-])?";

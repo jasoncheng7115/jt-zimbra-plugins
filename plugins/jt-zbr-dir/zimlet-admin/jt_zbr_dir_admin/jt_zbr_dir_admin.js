@@ -30,7 +30,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
     /* settings form: section, then [path, kind, ...] (bool: [path, "bool", default]); kinds: url pin host num dn bool select list domains groups fields cos */
     var FORM = [
         ["conn", [["gateway_url", "url"], ["gateway_pin", "pin"], ["push_server", "host"], ["push_interval_min", "num", 5, 1440]]],
-        ["client", [["ldaps_host", "host"], ["ldaps_port", "num", 1, 65535], ["base_dn", "dn"]]],
+        ["client", [["ldaps_host", "host"], ["ldaps_port", "num", 1, 65535], ["ldaps_cert", "select", ["gateway", "zimbra"]], ["base_dn", "dn"]]],
         ["data", [["domains", "domains"], ["extra_mail_domains", "list", "domain", 100], ["visibility_groups", "groups"],
             ["publish_groups", "bool"], ["tree_source", "select", ["none", "company_department", "ad_ou"]],
             ["sources", "select", ["gal", "ad", "both"]], ["import_allow", "list", "cidr", 20]]],
@@ -88,10 +88,11 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         push: ["push_ok", "push_rejected", "push_failed", "push_unauthorized", "push_unauthorized_source", "safety_valve",
             "admin_safety_valve_confirmed", "data_rejected"],
         admin: ["admin_settings_saved", "admin_cred_revoked", "admin_safety_valve_confirmed", "admin_ip_unblocked", "admin_denied",
-            "admin_cert_pushed", "admin_ad_accept_once", "exporter_code_created", "exporter_revoked"],
+            "admin_cert_pushed", "admin_cert_sync", "admin_ad_accept_once", "exporter_code_created", "exporter_revoked"],
         ad: ["ad_import", "ad_import_refused", "ad_safety_valve", "admin_ad_accept_once", "exporter_code_created", "exporter_enrolled",
             "exporter_enroll_failed", "exporter_revoked", "import_refused"],
-        service: ["service_start", "service_stop", "cert_loaded", "cert_updated", "cert_reload_failed", "pairing_changed",
+        service: ["service_start", "service_stop", "cert_loaded", "cert_updated", "cert_reload_failed", "cert_rejected",
+            "cert_zimbra_pushed", "cert_gateway_restored", "cert_push_failed", "admin_cert_sync", "pairing_changed",
             "not_paired", "events_dropped", "store_error"]
     };
 
@@ -888,7 +889,10 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
                 if (!worst || days < worst[1]) { worst = [keys[i], days]; }
             }
             if (!worst) { out.push(["off", "cert", t("li_cert_none")]); }
-            else { out.push([worst[1] < 0 ? "crit" : worst[1] < 21 ? "warn" : "ok", "cert", tf(worst[1] < 0 ? "li_cert_expired" : "li_cert_days", [t("cert_" + worst[0]), worst[1]])]); }
+            else {
+                var lbl = worst[0] === "ldaps_not_after" && h.ldaps_source === "zimbra" ? t("cert_ldaps_zimbra") : t("cert_" + worst[0]);
+                out.push([worst[1] < 0 ? "crit" : worst[1] < 21 ? "warn" : "ok", "cert", tf(worst[1] < 0 ? "li_cert_expired" : "li_cert_days", [lbl, worst[1]])]);
+            }
         }
         return out;
     }
@@ -1049,6 +1053,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
                 sec.appendChild(this.fieldRow(f, getPath(d.values, f[0])));
             }
             if (FORM[s][0] === "fields") { sec.appendChild(this.previewBlock()); }
+            if (FORM[s][0] === "client") { this.certWarnHook(); }
             if (FORM[s][0] === "conn") { sec.appendChild(this.pairingBlock()); }
             pane.appendChild(sec);
         }
@@ -1058,6 +1063,27 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         pane.appendChild(el("div", { cls: "jtdir-actions jtdir-sticky" }, [
             btn(t("save"), function () { self.save(); }, "jtdir-primary"), this.reloadBtn, this.saveMsg
         ]));
+    };
+
+    /* the gateway runs on this host (mode B): its address is 127.0.0.1 or ::1 (Settings.localGateway) */
+    function localGateway(url) {
+        return /^https:\/\/(127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?\/?$/i.test(String(url || "").replace(/^\s+|\s+$/g, ""));
+    }
+
+    /* Zimbra's certificate for a gateway on another host (mode A): a clear warning under the choice, kept up to date */
+    Page.prototype.certWarnHook = function () {
+        var self = this, sel = this.inputs.ldaps_cert, url = this.inputs.gateway_url, row = this.rows.ldaps_cert, box;
+        if (!sel || !row) { return; }
+        box = el("div", { cls: "jtdir-msg jtdir-warn", role: "note" });
+        row.appendChild(box);
+        function upd() {
+            var remote = sel.value === "zimbra" && !localGateway(url ? url.value : self.data.values.gateway_url);
+            box.textContent = remote ? t("warn_ldaps_cert_remote") : "";
+            box.style.display = remote ? "" : "none";
+        }
+        sel.addEventListener("change", upd);
+        if (url) { url.addEventListener("input", upd); url.addEventListener("change", upd); }
+        upd();
     };
 
     Page.prototype.fieldRow = function (f, v) {
@@ -1193,6 +1219,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         if (String(c.values.gateway_url || "") !== String(old.gateway_url || "") || String(c.values.gateway_pin || "") !== String(old.gateway_pin || "")) { risky.push(t("risky_gateway")); }
         if (String(c.values.import_allow || "") !== String(old.import_allow || "")) { risky.push(t("risky_import")); }
         if (String(c.values.push_server || "") !== String(old.push_server || "")) { risky.push(t("risky_push_server")); }
+        if (c.values.ldaps_cert === "zimbra" && !localGateway(c.values.gateway_url) &&
+                (old.ldaps_cert !== "zimbra" || localGateway(old.gateway_url)) && !window.confirm(t("warn_ldaps_cert_remote"))) { return; }
         if (risky.length && !window.confirm(tf("risky_confirm", [risky.join(", ")]))) { return; }
         setMsg(this.saveMsg, t("saving"));
         call({ action: "save", values: c.values, rev: num(this.data.values.rev) }, function (st, r) { self.saved(st, r); });
@@ -2131,7 +2159,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             [t("hl_entries"), tf("hl_entries_v", [fmtNum(num(h.entries)), fmtNum(num(h.ous)), fmtNum(num(h.creds))])],
             [t("hl_disk"), typeof h.disk_free_pct === "number" ? tf("hl_disk_v", [Math.round(h.disk_free_pct * 10) / 10]) : "-"],
             [t("hl_mem"), typeof h.mem_bytes === "number" ? tf("hl_mem_v", [fmtNum(Math.round(h.mem_bytes / 104857.6) / 10)]) : "-"],
-            [t("cert_ldaps_not_after"), certText(num(h.ldaps_not_after), sec)],
+            [h.ldaps_source === "zimbra" ? t("cert_ldaps_zimbra") : t("cert_ldaps_not_after"), certText(num(h.ldaps_not_after), sec)],
             [t("cert_push_not_after"), certText(num(h.push_not_after), sec)],
             [t("hl_emergency"), h.emergency ? t("yes") : t("no")],
             [t("hl_last_push"), lpText.length ? lpText.join(", ") : "-"],
@@ -2140,7 +2168,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         ], trs = [];
         for (i = 0; i < rows.length; i++) { trs.push({ cells: rows[i] }); }
         out.appendChild(table([{ text: t("hl_item") }, { text: t("hl_value") }], trs, "jtdir-compact jtdir-kv"));
-        out.appendChild(this.certBlock(h, sec));
+        out.appendChild(this.certBlock(h, sec, r));
         out.appendChild(el("h3", { text: t("bl_title") }));
         this.blockMsg = msgBox();
         out.appendChild(this.blockMsg);
@@ -2154,10 +2182,39 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             : el("div", { cls: "jtdir-muted", text: t("bl_none") }));
     };
 
-    /* LDAPS certificate: current expiry, the gateway's request (CSR) to copy, and upload of the signed certificate */
-    Page.prototype.certBlock = function (h, sec) {
-        var self = this, box = el("div", { cls: "jtdir-pairing" }, [el("h3", { text: t("cert_title") }),
-            el("p", { text: tf("cert_now", [certText(num(h.ldaps_not_after), sec)]) })]);
+    /*
+     * LDAPS certificate: the one in use (Zimbra's or the gateway's own, names, issuer, expiry, trusted or not), Zimbra's
+     * certificate as found and "push now" (0.1.2); the gateway's request (CSR) to copy and the upload of the signed
+     * certificate for the gateway's own key.
+     */
+    Page.prototype.certBlock = function (h, sec, r) {
+        var self = this, z = r && r.zcert && typeof r.zcert === "object" ? r.zcert : {}, mode = r && r.ldaps_cert === "zimbra" ? "zimbra" : "gateway";
+        var src = h.ldaps_source === "zimbra" ? "zimbra" : h.ldaps_source === "gateway" ? "gateway" : "";
+        var box = el("div", { cls: "jtdir-pairing" }, [el("h3", { text: t("cert_title") })]);
+        var sans = isArr(h.ldaps_sans) ? h.ldaps_sans.slice(0, 50).join(", ") : "", rows = [], trs = [], i;
+        rows.push([t("cert_in_use"), src ? t("cert_src_" + src) : t("cert_src_unknown")]);
+        if (src) {
+            rows.push([t("cert_subject"), String(h.ldaps_subject || "-")]);
+            rows.push([t("cert_sans"), sans || "-"]);
+            rows.push([t("cert_issuer"), h.ldaps_self_signed === true ? t("cert_self_signed") : String(h.ldaps_issuer || "-")]);
+            rows.push([t("cert_expiry"), certText(num(h.ldaps_not_after), sec)]);
+            rows.push([t("cert_trusted"), h.ldaps_trusted === true ? t("cert_trusted_yes") : t("cert_trusted_no")]);
+            if (typeof h.ldaps_sha256 === "string") { rows.push([t("cert_fp"), h.ldaps_sha256]); }
+        } else {
+            rows.push([t("cert_expiry"), certText(num(h.ldaps_not_after), sec)]);
+        }
+        rows.push([t("cert_choice"), t("o_ldaps_cert_" + mode)]);
+        for (i = 0; i < rows.length; i++) { trs.push({ cells: rows[i] }); }
+        box.appendChild(table([{ text: t("hl_item") }, { text: t("hl_value") }], trs, "jtdir-compact jtdir-kv"));
+        if (!src) { box.appendChild(el("div", { cls: "jtdir-msg jtdir-warn", text: t("cert_gw_old") })); }
+        if (mode === "zimbra") {
+            if (r && r.gateway_local === false) { box.appendChild(el("div", { cls: "jtdir-msg jtdir-warn", text: t("warn_ldaps_cert_remote") })); }
+            box.appendChild(this.zimbraCertBlock(z, h, r, sec));
+        }
+        if (src === "zimbra") {
+            box.appendChild(hint(t("cert_own_kept")));
+            return box;
+        }
         if (typeof h.csr === "string" && /^-----BEGIN CERTIFICATE REQUEST-----/.test(h.csr)) {
             var csr = el("textarea", { id: "jtdir-csr", rows: "8", readonly: "readonly", spellcheck: "false", cls: "jtdir-pem" }), cm = el("span", { cls: "jtdir-copied" });
             csr.value = h.csr;
@@ -2173,6 +2230,47 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         box.appendChild(ta);
         box.appendChild(el("div", { cls: "jtdir-actions" }, [btn(t("cert_send"), function () { self.pushCert(ta, msg); }, "jtdir-primary"), msg]));
         return box;
+    };
+
+    /* Zimbra's certificate as the extension found it, the last push, and "push now" */
+    Page.prototype.zimbraCertBlock = function (z, h, r, sec) {
+        var self = this, out = el("div", { cls: "jtdir-zcert" }), st = String(z.status || ""), msg = msgBox(), rows = [], trs = [], i;
+        out.appendChild(el("h4", { text: t("zc_title") }));
+        if (st === "ok") {
+            rows.push([t("zc_status"), t("zc_ok")]);
+            rows.push([t("cert_subject"), String(z.subject || "-")]);
+            rows.push([t("cert_sans"), isArr(z.sans) ? z.sans.slice(0, 50).join(", ") : "-"]);
+            rows.push([t("cert_issuer"), String(z.issuer || "-")]);
+            rows.push([t("cert_expiry"), certText(num(z.not_after), sec)]);
+            rows.push([t("zc_chain"), tf(z.chain_complete === true ? "zc_chain_v" : "zc_chain_incomplete", [num(z.chain_length)])]);
+        } else if (st === "self_signed") {
+            rows.push([t("zc_status"), t("zc_self_signed")]);
+        } else {
+            rows.push([t("zc_status"), tf("zc_error", [tc("zce_", String(z.error || "invalid"))])]);
+        }
+        var p = String(r && r.zcert_push || "");
+        if (p) { rows.push([t("zc_push"), tc("zcp_", p)]); }
+        if (r && r.zcert_try && typeof r.zcert_try === "object" && r.zcert_try.local === true) {
+            /* a check that needs the key failed here (nothing was sent) */
+            rows.push([t("zc_key_check"), tf("zc_error", [tc("zce_", String(r.zcert_try.error || "invalid"))])]);
+        } else if (r && r.zcert_try && typeof r.zcert_try === "object") {
+            rows.push([t("zc_failed"), tf("zc_failed_v", [tc("gwerr_", String(r.zcert_try.error || "")), stamp(num(r.zcert_try.at))]) +
+                (h.ldaps_zimbra_error ? " (" + tc("zce_", String(h.ldaps_zimbra_error)) + ")" : "")]);
+        }
+        for (i = 0; i < rows.length; i++) { trs.push({ cells: rows[i] }); }
+        out.appendChild(table([{ text: t("hl_item") }, { text: t("hl_value") }], trs, "jtdir-compact jtdir-kv"));
+        if (st === "self_signed") { out.appendChild(hint(t("zc_self_signed_hint"))); }
+        out.appendChild(hint(t("zc_hint")));
+        out.appendChild(el("div", { cls: "jtdir-actions" }, [btn(t("zc_push_now"), function () {
+            setMsg(msg, t("working"));
+            call({ action: "cert_sync" }, function (cs, cr) {
+                if (cs === 200 && cr && typeof cr === "object") {
+                    setMsg(msg, tc("zcp_", String(cr.cert_result || "")), cr.cert_result === "ok" ? "ok" : "warn");
+                    setTimeout(function () { self.loadHealth(); }, 1500);
+                } else { setMsg(msg, errText(cs, cr), "err"); }
+            });
+        }), msg]));
+        return out;
     };
 
     Page.prototype.pushCert = function (ta, msg) {

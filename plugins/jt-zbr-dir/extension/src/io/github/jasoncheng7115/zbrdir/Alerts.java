@@ -99,10 +99,11 @@ final class Alerts {
             if (blocks != null && blocks.length() >= 20) {
                 add(a, "warning", "many_blocks", 0, String.valueOf(blocks.length()));
             }
-            if (h.optString("csr", "").length() > 0) {
-                add(a, "warning", "cert_pending", 0, null);
+            if (h.optString("csr", "").length() > 0 && !"zimbra".equals(h.optString("ldaps_source"))) {
+                add(a, "warning", "cert_pending", 0, null); // (not while Zimbra's certificate is in use)
             }
         }
+        certAlerts(a, st, s);
         if (Audit.storePaused()) {
             add(a, "warning", "event_store_paused", 0, null);
         }
@@ -122,6 +123,35 @@ final class Alerts {
             add(a, "crit", "alert_data_unreadable", 0, "events");
         }
         return a;
+    }
+
+    /** LDAPS certificate (0.1.2): Zimbra's certificate chosen but not usable, a refused push, an older gateway. */
+    private static void certAlerts(JSONArray a, Settings st, JSONObject s) throws Exception {
+        JSONObject tried = s.optJSONObject("zcert_try");
+        if (tried != null && tried.optBoolean("local")) {
+            // a check that needs the key failed on the Zimbra side (nothing was sent)
+            add(a, "warning", "zimbra_cert_unusable", tried.optLong("at"), tried.optString("error"));
+        } else if (tried != null) {
+            JSONObject h = s.optJSONObject("health");
+            String why = h == null ? "" : h.optString("ldaps_zimbra_error", "");
+            add(a, "crit", "cert_push_failed", tried.optLong("at"), tried.optString("error") + (why.isEmpty() ? "" : " (" + why + ")"));
+        }
+        JSONObject rep = s.optJSONObject("zcert_repeat");
+        if (rep != null && rep.optInt("n") > Sync.CERT_REPEAT_ALERT && rep.optLong("day") == System.currentTimeMillis() / 86_400_000L) {
+            add(a, "warning", "cert_push_repeated", 0, String.valueOf(rep.optInt("n")));
+        }
+        if (!"zimbra".equals(st.ldapsCert())) {
+            return;
+        }
+        String p = s.optString("zcert_push", "");
+        JSONObject z = s.optJSONObject("zcert");
+        if ("zimbra_unusable".equals(p) && z != null && tried == null) {
+            add(a, "warning", "zimbra_cert_unusable", 0, z.optString("error"));
+        } else if ("name_mismatch".equals(p)) {
+            add(a, "warning", "zimbra_cert_name", 0, st.ldapsHost());
+        } else if ("gateway_too_old".equals(p)) {
+            add(a, "warning", "cert_unsupported", 0, Sync.gatewayVersion());
+        }
     }
 
     private static void adAlerts(JSONArray a, Settings st, long now) throws Exception {

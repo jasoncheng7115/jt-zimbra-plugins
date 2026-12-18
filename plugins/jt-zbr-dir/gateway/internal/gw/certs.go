@@ -163,6 +163,12 @@ func (h *CertHolder) Load(certPath, keyPath string) (*x509.Certificate, error) {
 	return leaf, nil
 }
 
+// Set swaps in a certificate that was checked already (the Zimbra certificate push, PROTOCOL 3.4). Handshakes from
+// now on use it; connections already open keep theirs.
+func (h *CertHolder) Set(c *tls.Certificate) {
+	h.p.Store(c)
+}
+
 // Get implements tls.Config.GetCertificate.
 func (h *CertHolder) Get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	c := h.p.Load()
@@ -213,25 +219,8 @@ func CheckChain(chainPEM []byte, key crypto.Signer, now time.Time) (*x509.Certif
 	if !ok || !pub.Equal(leaf.PublicKey) {
 		return nil, errors.New("certificate does not match the gateway key")
 	}
-	if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
-		return nil, errors.New("certificate not currently valid")
-	}
-	if leaf.IsCA {
-		return nil, errors.New("leaf is a CA certificate")
-	}
-	if len(leaf.ExtKeyUsage) > 0 {
-		ok := false
-		for _, u := range leaf.ExtKeyUsage {
-			if u == x509.ExtKeyUsageServerAuth || u == x509.ExtKeyUsageAny {
-				ok = true
-			}
-		}
-		if !ok {
-			return nil, errors.New("certificate is not for server authentication")
-		}
-	}
-	if leaf.KeyUsage != 0 && leaf.KeyUsage&(x509.KeyUsageDigitalSignature|x509.KeyUsageKeyEncipherment) == 0 {
-		return nil, errors.New("certificate key usage does not allow TLS")
+	if err := checkLeaf(leaf, now); err != nil {
+		return nil, err
 	}
 	return leaf, nil
 }

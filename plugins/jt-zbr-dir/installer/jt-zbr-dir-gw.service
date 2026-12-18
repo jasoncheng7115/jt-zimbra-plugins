@@ -59,6 +59,8 @@ InaccessiblePaths=-/opt/zimbra
 MemoryMax=2G
 TasksMax=4096
 LimitNOFILE=16384
+# No core dumps: the process holds private keys (its own and, with Zimbra's certificate, Zimbra's).
+LimitCORE=0
 CPUQuota=200%
 
 [Install]

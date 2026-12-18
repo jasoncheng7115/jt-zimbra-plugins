@@ -2,6 +2,45 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.1.2
+
+- **Upgrade note: with the gateway on the Zimbra host (mode B), the LDAPS port switches to Zimbra's own SSL
+  certificate** as soon as Zimbra has a commercial certificate deployed with `zmcertmgr`. This is the default of the new
+  "LDAPS certificate" setting in mode B, also on an upgraded system. Mail programs then see Zimbra's certificate (no
+  security exception when the computers trust it); the LDAPS host name the users entered must be one of its names. To
+  keep the gateway's own certificate, choose "The gateway's own certificate" (Administration Console > jt-zbr-dir >
+  Settings > Shown to users > LDAPS certificate). A gateway on another host (mode A) keeps its own certificate. Upgrade
+  the gateway as well: a gateway older than 0.1.2 cannot take Zimbra's certificate (the Overview warns).
+- **The gateway's LDAPS certificate can be Zimbra's certificate** and follows it when it is renewed or replaced, so
+  there is one certificate to manage. The Zimbra extension reads the deployed commercial certificate
+  (`/opt/zimbra/ssl/zimbra/commercial/`), checks it (unencrypted RSA 2048 to 8192 bits or ECDSA key that matches the
+  certificate, a currently valid server certificate that is not self-signed and that Zimbra's services use, the chain
+  put in order, size limits) and sends it with its key over the existing signed push channel when it differs from the
+  gateway's (checked every minute; "Check and push now" in the Health tab). The gateway checks it again, keeps it in
+  its data directory (`zimbra.pem`, 0600, its own user) and swaps it in without a restart; open connections keep the
+  certificate they started with. A refused certificate leaves the current one in place and raises an alert. With only
+  Zimbra's self-signed certificate, or after choosing the gateway's own certificate again, the gateway goes back to its
+  own certificate and removes its copy of Zimbra's key. The gateway still cannot read `/opt/zimbra`.
+- **Key copy warning for a gateway on another host** (mode A): choosing Zimbra's certificate there copies the private
+  key of Zimbra's certificate (often a wildcard certificate) to that host, where a compromise would leak it. The
+  setting shows a warning and asks again before saving; a dedicated certificate stays the default and recommendation.
+- **Health tab**: the certificate in use (Zimbra's or the gateway's own, subject, names, issuer, expiry, trusted by
+  mail programs or not, fingerprint), Zimbra's certificate as found, the last push and its result. The certificate
+  request and upload are shown while the gateway's own certificate is in use. Existing expiry alerts apply; new alerts
+  for a failed push, an unusable Zimbra certificate and a gateway that is too old. New events `cert_zimbra_pushed`,
+  `cert_gateway_restored`, `cert_push_failed`, `cert_rejected` (gateway), `cert_zimbra_unusable`, `cert_push_repeated`,
+  `admin_cert_sync`. Zimbra's certificate is used only when it names the LDAPS host name users are given (otherwise an
+  alert). The key is read only to push it and only to the gateway address and pin the settings had when it was read;
+  it is not written to any log; buffers that hold it are zeroed after use (best effort); the gateway service runs
+  without core dumps (`LimitCORE=0`) and removes leftover temporary files and, while its own certificate is chosen, any
+  copy of Zimbra's key at start. Before re-pairing or retiring a gateway, choose its own certificate (or uninstall it).
+  "On the Zimbra host" is decided by the gateway address (`127.0.0.1` or `::1`): a tunnel to a remote gateway looks
+  local, so choose the gateway's own certificate there by hand.
+- **User zimlet Setup tab**: when the gateway uses a certificate that mail programs trust (a public CA, valid, covering
+  the LDAPS host name), the steps leave out the "security exception" and "trust the self-signed certificate first"
+  hints (Thunderbird, Apple Mail, KMail).
+- Documentation: the Thunderbird setup screenshots show port 50636.
+
 ## 0.1.1
 
 - **Upgrade note: whole address book downloads are turned ON by default, also on an upgraded system.** A signed-in

@@ -39,6 +39,7 @@ import com.zimbra.cs.servlet.util.CsrfUtil;
  *   stats   {"range": "24h"|"7d"|"30d"|"13m"} → series for the charts
  *   test                        → one pull from the gateway now
  *   push_cert {"cert_pem"}      → send the CA-signed LDAPS certificate (for the gateway's CSR in status.health.csr)
+ *   cert_sync                   → read Zimbra's certificate again and push it now if the gateway has another (0.1.2)
  *   exporter_code / exporters / exporter_revoke {"id"} / ad_accept_once   → AD export tools (SPEC 3.1.1)
  *
  * Every change is written to audit.log (cmd=JtZbrDir; action=admin_*) with the administrator and source IP (SPEC 8.1.2).
@@ -47,7 +48,7 @@ public class AdminHandler extends ExtensionHttpHandler {
 
     private static final int MAX_BODY = 65536;
     private static final java.util.Set<String> WRITES = new java.util.HashSet<>(Arrays.asList("save", "confirm", "revoke", "unblock",
-        "test", "exporter_code", "exporter_revoke", "ad_accept_once", "preview", "push_cert",
+        "test", "exporter_code", "exporter_revoke", "ad_accept_once", "preview", "push_cert", "cert_sync",
         "browse")); // (preview and browse read the push server's keys and AD data: push server only too)
 
     /** Enrolled AD export tools (no keys), plus a pending enrolment code's expiry and an AD safety-valve hold. */
@@ -253,6 +254,15 @@ public class AdminHandler extends ExtensionHttpHandler {
                     Audit.local("admin_cert_pushed", "notice", "admin", admin, "ip", ip, "result", cr.ok() ? "ok" : cr.error());
                     Util.send(resp, cr.ok() ? 200 : 502, cr.ok() ? new JSONObject().put("ok", true) : Util.err(cr.error()));
                     return;
+                case "cert_sync":
+                    String res = Sync.certNow();
+                    Audit.local("admin_cert_sync", "notice", "admin", admin, "ip", ip, "result", res);
+                    if ("busy".equals(res)) {
+                        Util.send(resp, 409, Util.err("busy"));
+                        return;
+                    }
+                    Util.send(resp, 200, status().put("cert_result", res));
+                    return;
                 case "ad_accept_once":
                     if (!ImportHandler.acceptHold(admin, ip, body.optString("key", ""), body.optLong("at", -1))) {
                         Util.send(resp, 409, Util.err("no_such_hold"));
@@ -375,7 +385,7 @@ public class AdminHandler extends ExtensionHttpHandler {
         out.put("push_server", Sync.isPushServer());
         for (String k : Arrays.asList("health", "push_ok_at", "push_error", "push_fail_since", "pull_ok_at", "pull_error",
             "pull_fail_since", "pull_lag_ms", "skew_sec", "hold", "snap_count", "snap_built", "snap_at", "gateway_version",
-            "push_last_config", "push_last_snapshot", "push_last_credentials")) {
+            "push_last_config", "push_last_snapshot", "push_last_credentials", "push_last_cert", "zcert_push", "zcert_try", "zcert_ok", "zcert_repeat")) {
             if (s.has(k)) {
                 out.put(k, s.get(k));
             }
@@ -385,6 +395,11 @@ public class AdminHandler extends ExtensionHttpHandler {
         } catch (RuntimeException e) {
             out.put("creds", new JSONObject()); // unreadable now: the alerts below say so (never a 500)
         }
+        // LDAPS certificate (0.1.2): the choice, whether the gateway is on this host, and Zimbra's certificate as found
+        Settings st = Settings.get();
+        out.put("ldaps_cert", st.ldapsCert()).put("gateway_local", st.localGateway());
+        // (Zimbra's certificate files are not read at all while the gateway's own certificate is chosen)
+        out.put("zcert", "zimbra".equals(st.ldapsCert()) ? ZimbraCert.status(false).json() : new JSONObject().put("status", "not_used"));
         out.put("alerts", Alerts.current(s));
         return out;
     }

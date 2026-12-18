@@ -1,4 +1,4 @@
-# jt-zbr-dir v0.1.1
+# jt-zbr-dir v0.1.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -50,8 +50,13 @@ offline use (Thunderbird's "Download Now") a few times a day, logged; the admini
     administrator, to check what users see;
   - **AD export tools**: enrolment codes, enrolled tools, last import, revoke, release a held import;
   - **Logs and health**: gateway and Zimbra events with filters, gateway version, connections, disk, memory, blocked
-    addresses (unblock), and the **LDAPS certificate** (certificate request from the gateway, upload of the signed
-    certificate).
+    addresses (unblock), and the **LDAPS certificate**: the one in use (Zimbra's or the gateway's own, names, issuer,
+    expiry, trusted or not), Zimbra's certificate with "Check and push now", or the gateway's certificate request and
+    the upload of the signed certificate.
+- **LDAPS certificate from Zimbra** (0.1.2): the gateway can use Zimbra's own SSL certificate (the commercial
+  certificate deployed with `zmcertmgr`) and follows it when it is renewed or replaced, so there is one certificate
+  to manage. Default when the gateway runs on the Zimbra host (mode B); for a gateway on another host (mode A) a
+  dedicated certificate is the default and recommended (see [Security](#ldaps-certificate-and-zimbras-private-key)).
 - **Directory sources**: Zimbra accounts (GAL) of the domains you publish, and optionally **Active Directory** through
   an export tool that pushes the OU tree and the people from inside the network:
   - **Windows Server AD**: PowerShell exporter, run as a group managed service account (gMSA), no stored password;
@@ -179,9 +184,10 @@ to the gateway; the other mailbox servers forward the zimlet requests to it.
 - **Gateway host** (mode A): Linux x86_64 with systemd, bash and python3 (for the installer). The gateway is one static
   program with no other dependencies. Memory: up to 100,000 entries; the service is capped at 2 GB, so plan at least
   3 GB of memory and 2 CPUs for large directories. Mode B uses the Zimbra host (tested on Ubuntu 22.04).
-- **A certificate for the LDAPS host name** that the users' computers trust (public CA or your company CA). The
-  gateway creates its own key and a certificate request; the signed certificate is uploaded in the Administration
-  Console.
+- **A certificate for the LDAPS host name** that the users' computers trust (public CA or your company CA): Zimbra's
+  own commercial certificate when its names cover the LDAPS host name (mode B default), or a certificate for the
+  gateway's own key (it creates the key and a certificate request; the signed certificate is uploaded in the
+  Administration Console).
 - **Mail programs**: LDAP over SSL with simple bind. Tested with Thunderbird 153 ESR (Linux). Documented in the zimlet's
   Setup tab but not tested yet: Outlook (classic desktop app for Windows; it uses the same standard LDAPS simple bind),
   Apple Mail (macOS Contacts), GNOME Evolution, KDE KMail and KAddressBook. Not supported: Becky! Internet Mail (its LDAP
@@ -208,7 +214,7 @@ The release has one installer for every part. It downloads the package of the sa
 then runs the installer inside the package with the options you give. Run it as **root**.
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.1.1/jt-zbr-dir-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.1.2/jt-zbr-dir-install.sh
 ```
 
 ### 1. Zimbra side (on every mailbox server)
@@ -262,10 +268,17 @@ and restarts on failure. The installer prints suggested firewall rules but does 
 
 ### 3. LDAPS certificate
 
-The gateway starts with a temporary self-signed certificate. In the Administration Console, the LDAPS certificate
-section shows the gateway's certificate request (CSR); have it signed by your CA and paste the signed certificate
-(with the intermediate certificates). The private key stays on the gateway. Do not use a wildcard certificate of your
-other servers for the gateway.
+The gateway starts with a temporary self-signed certificate. Then either:
+
+- **Zimbra's certificate** (Settings > Shown to users > LDAPS certificate; the default in mode B): when Zimbra has a
+  commercial certificate deployed with `zmcertmgr deploycrt comm`, the Zimbra extension sends it with its key to the
+  gateway within a minute, and again after every renewal. Use an LDAPS host name that the certificate covers (for
+  example `mail.example.com`, or a name under a wildcard certificate). With only Zimbra's self-signed certificate the
+  gateway keeps its own; the Health tab says so.
+- **The gateway's own certificate**: in the Administration Console, the LDAPS certificate section (Health tab) shows
+  the gateway's certificate request (CSR); have it signed by your CA and paste the signed certificate (with the
+  intermediate certificates). The private key stays on the gateway. Recommended for a gateway on another host
+  (mode A): do not copy the wildcard certificate of your other servers there.
 
 ### 4. Settings and users
 
@@ -313,6 +326,13 @@ bash jt-zbr-dir-install.sh --adexport          # Linux AD export tool
   only, untick it under Administration Console > jt-zbr-dir > Settings > Whole address book downloads (before or right
   after the upgrade). A gateway older than 0.1.1 keeps refusing downloads; the Overview then shows a warning until the
   gateway is upgraded.
+- **Upgrading to 0.1.2 with the gateway on the Zimbra host (mode B) switches the LDAPS port to Zimbra's own
+  certificate** when Zimbra has a commercial certificate (the setting did not exist before, and its default in mode B
+  is Zimbra's certificate). Mail programs then see Zimbra's certificate instead of the gateway's; a certificate the
+  computers trust needs no security exception, but the LDAPS host name the users entered must be one of its names.
+  To keep the gateway's own certificate, choose "The gateway's own certificate" under Settings > Shown to users > LDAPS
+  certificate. A gateway on another host (mode A) keeps its own certificate. Upgrade the gateway too: a gateway older
+  than 0.1.2 cannot take Zimbra's certificate (the Overview warns).
 - Windows AD export tool: verify and sign the new script as in the first installation and replace the old one.
 
 ## Uninstall
@@ -374,6 +394,7 @@ on the page and again on the server. Main defaults:
 | Shortest own password | 12 characters |
 | Safety valve | hold a push when the directory shrinks by more than 20 %, or grows by more than 20 entries or 5 % (the larger) |
 | Changes pushed | within a minute; full comparison every 15 minutes |
+| LDAPS certificate | Zimbra's certificate when the gateway runs on the Zimbra host (mode B), the gateway's own one otherwise (mode A); Zimbra's is used only while a commercial certificate is deployed |
 
 The values users enter in Outlook (Setup tab of the zimlet):
 
@@ -526,11 +547,39 @@ tab. This is expected.
 ```
  Directory (AD, Samba AD, UCS) ──read-only──> export tool ──signed snapshot, HTTPS──> Zimbra push server   [inside]
  Zimbra push server ──published entries, password hashes, settings (TLS 1.3, pinned, signed)──> gateway
+ Zimbra push server ──optional: Zimbra's LDAPS certificate and its key, when it changed (same channel)──> gateway
  Zimbra push server <──events, statistics, health (Zimbra fetches every minute)── gateway
  gateway <──LDAPS sign-in (email + LDAP address book password), search── mail programs
  gateway ──published fields only──> mail programs
  Not flowing: Zimbra/AD passwords to the gateway; any connection from the gateway inward or to AD, Samba AD, UCS.
 ```
+
+### LDAPS certificate and Zimbra's private key
+
+With "Zimbra's certificate" (0.1.2) the private key of Zimbra's certificate is copied to the gateway, over the same
+pinned, signed push channel, and stored in the gateway's data directory (`zimbra.pem`, mode 0600, the gateway's own
+user). This is the trade-off:
+
+- **Mode B** (gateway on the Zimbra host, the default for this setting): the key does not leave the host. The gateway
+  still cannot read `/opt/zimbra`; it gets only the deployed certificate and key from the extension.
+- **Mode A** (gateway on another host): the key, often a wildcard certificate for the whole domain, then also lives on
+  the gateway host. If that host is compromised, the key leaks and others can pose as your mail and web servers until
+  the certificate is revoked. Use a dedicated certificate for the gateway there (the default); the Administration
+  Console warns when Zimbra's certificate is chosen for a remote gateway.
+
+Both sides check the certificate before it is used: an unencrypted RSA (2048 to 8192 bits) or ECDSA key that matches
+the certificate, a currently valid server certificate that is not self-signed, the chain in order, size limits. A
+refused certificate leaves the current one in place and raises an alert. The certificate must also name the LDAPS
+host name users are given; otherwise it is not used (alert). The key is not written to any log; the extension reads it
+only to send it and zeroes its buffers afterwards (best effort: copies inside the Java and Go libraries cannot be
+cleared), and the gateway runs without core dumps. Choosing "The gateway's own certificate" again removes the gateway's
+copy. The gateway swaps certificates without a restart; open connections keep the one they started with.
+
+- **Which mode counts as "on the Zimbra host"**: the default follows the gateway address in the settings: `127.0.0.1`
+  or `::1` is taken as mode B. A gateway on another host reached through a local tunnel (for example an SSH port
+  forward to `127.0.0.1`) also looks local; choose "The gateway's own certificate" there by hand.
+- **Before re-pairing a gateway or taking it out of service**, choose "The gateway's own certificate" first (the gateway
+  then deletes its copy of Zimbra's key), or remove the gateway with `--uninstall-gateway` (data and keys included).
 
 ### Details
 
@@ -625,7 +674,8 @@ or with `!`), repeat for every COS, and have users reload the web client.
   daily limits shown on the zimlet's Setup tab. When downloads are off, "Download Now" fails on purpose ("Replication
   failed"). A refused download appears on the user's Recent use tab with the reason.
 - With a self-signed or otherwise untrusted gateway certificate, the first search asks for the password and then shows
-  **Add Security Exception**; confirm the certificate and search again. A certificate that the computers trust avoids
+  **Add Security Exception** (the zimlet's Setup tab leaves this step out when the gateway uses a certificate that mail
+  programs trust, for example Zimbra's commercial certificate); confirm the certificate and search again. A certificate that the computers trust avoids
   this.
 - The gateway keeps a new connection open for 60 seconds while it waits for the sign-in. If entering the password and
   confirming the certificate takes longer, simply search again.
