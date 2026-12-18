@@ -1,0 +1,85 @@
+#!/bin/bash
+# jt-zbr-dir installer @VERSION@ - https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-dir
+#
+# LDAPS address book gateway for Zimbra (Outlook, Thunderbird). Downloads the jt-zbr-dir @VERSION@ release package,
+# checks its SHA-256, unpacks it into a private directory and runs the package's own installer with the same options.
+# Run as root. One script for every part:
+#
+#   bash jt-zbr-dir-install.sh [--cos NAME ... | --all-cos] [--no-modern] [--yes | --no-restart]
+#                                    Zimbra side, on every mailbox server (extension, keys, zimlets, console page)
+#   bash jt-zbr-dir-install.sh --gateway --cn ldap.example.com --push-listen ADDR:PORT --push-allow IP [--ldaps-port N]
+#                                    gateway on a separate host (mode A, recommended)
+#   bash jt-zbr-dir-install.sh --gateway --local --cn mail.example.com [--ldaps-port N]
+#                                    gateway on the Zimbra host (mode B); then --pair-local
+#   bash jt-zbr-dir-install.sh --pairing-info | --pair-local | --set-push-server NAME | --uninstall-gateway
+#   bash jt-zbr-dir-install.sh --adexport      Linux AD export tool (Windows Server AD, Samba AD, UCS)
+#
+# Options of this script:  --package FILE   use the release package (.tar.gz) downloaded before instead of downloading it
+#                          -h, --help       this text
+# Documentation: https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-dir/README.md
+set -euo pipefail
+umask 077
+
+VERSION="@VERSION@"
+PKG_SHA256="@SHA256@"
+PKG_URL="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v${VERSION}/jt-zbr-dir-${VERSION}.tar.gz"
+
+say()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
+die()  { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+PACKAGE=""
+ARGS=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --package) [ $# -ge 2 ] || die "--package needs a file"; PACKAGE=$2; shift 2 ;;
+        -h|--help) usage 0 ;;
+        *) ARGS+=("$1"); shift ;;
+    esac
+done
+
+[ "$(id -u)" -eq 0 ] || die "run as root"
+command -v sha256sum >/dev/null || die "sha256sum is required"
+command -v tar >/dev/null || die "tar is required"
+
+# The package installer accepts only a package directory that root owns and nobody else can write (all the way up):
+# a private directory under /var/tmp (sticky, root's) fulfils that.
+WORK=$(mktemp -d /var/tmp/jt-zbr-dir-install.XXXXXXXX)
+trap 'rm -rf "$WORK"' EXIT
+TGZ="$WORK/jt-zbr-dir-$VERSION.tar.gz"
+
+if [ -n "$PACKAGE" ]; then
+    [ -f "$PACKAGE" ] || die "no such file: $PACKAGE"
+    cp -- "$PACKAGE" "$TGZ"
+else
+    command -v curl >/dev/null || die "curl is required (or download the package and use --package FILE)"
+    say "Downloading jt-zbr-dir $VERSION"
+    curl -fsSL --proto '=https' --tlsv1.2 -o "$TGZ" "$PKG_URL" || die "download failed: $PKG_URL"
+fi
+got=$(sha256sum "$TGZ" | cut -d' ' -f1)
+[ "$got" = "$PKG_SHA256" ] || die "SHA-256 of the package does not match ($got): not the jt-zbr-dir $VERSION release package"
+say "Package SHA-256 checked"
+
+mkdir "$WORK/pkg"
+tar -xzf "$TGZ" -C "$WORK/pkg" --no-same-owner --no-same-permissions
+DIR="$WORK/pkg/jt-zbr-dir-$VERSION"
+[ -f "$DIR/jt-zbr-dir-install.sh" ] || die "the package has no jt-zbr-dir-install.sh"
+
+# Run as "curl ... | bash": stdin is this script, so the installer's restart question would read the rest of it.
+# Answer from the terminal instead; without one, --yes or --no-restart must say what to do.
+if [ ! -t 0 ]; then
+    if { : </dev/tty; } 2>/dev/null; then
+        exec </dev/tty
+    else
+        case " ${ARGS[*]-} " in
+            # only the Zimbra-side install asks (restart mailboxd?); the other modes never read stdin
+            *" --yes "*|*" --no-restart "*|*" --gateway "*|*" --adexport "*|*" --pair-local "*|*" --pairing-info "*|\
+            *" --uninstall-gateway "*|*" --set-push-server "*) exec </dev/null ;;
+            *) die "no terminal to ask on: add --yes (restart mailboxd when needed) or --no-restart" ;;
+        esac
+    fi
+fi
+
+rc=0
+bash "$DIR/jt-zbr-dir-install.sh" ${ARGS[@]+"${ARGS[@]}"} || rc=$?
+exit "$rc"

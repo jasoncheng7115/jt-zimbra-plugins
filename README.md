@@ -15,6 +15,7 @@ with other systems. Every plugin has its own folder, documentation, changelog an
 | [jt-zbr-ai](plugins/jt-zbr-ai/README.md) | AI assistant: is this mail phishing (fixed checks plus your own AI server), thread summary, translation, reply draft — not sent automatically | Classic, Modern | 1.0.5 |
 | [jt-zbr-kanban](plugins/jt-zbr-kanban/README.md) | Kanban board, Gantt chart and Tags view for Zimbra Tasks: task lists as columns, drag a card to move or complete a task, shared lists, progress log, export — zimlet only, no server extension | Classic, Modern | 1.2.2 |
 | [jt-zbr-doc](plugins/jt-zbr-doc/README.md) | Online documents: view and edit Word, Excel, PowerPoint and OpenDocument files from the Briefcase and mail attachments on your own WOPI document server (OxOffice Online); every save is a new Briefcase revision | Classic, Modern | 0.9.10 |
+| [jt-zbr-dir](plugins/jt-zbr-dir/README.md) | LDAPS address book gateway: Outlook and Thunderbird search the company address book outside the office network through a read-only gateway that Zimbra pushes to, with separate LDAP address book passwords and anti-harvest limits; optional Active Directory, Samba AD and UCS export | Classic, Modern | 0.1.0 |
 
 ## Compatibility
 
@@ -23,6 +24,7 @@ with other systems. Every plugin has its own folder, documentation, changelog an
 | jt-zbr-pmg | 10.1 (tested: OSE 10.1.21; NE 10.1.21 and 10.1.22) | Proxmox Mail Gateway 9.x (tested 9.1.4 and 9.1.9) |
 | jt-zbr-ai | 10.1 (tested: OSE 10.1.21; NE 10.1.22) | an OpenAI-compatible AI server (tested: Ollama with gemma4:26b) |
 | jt-zbr-kanban | 10.1 (tested: OSE 10.1.21; NE 10.1.22) | none |
+| jt-zbr-dir | 10.1 (tested: OSE 10.1.21; NE 10.1.23 with Modern UI 5.0.0) | LDAPS mail programs (tested Thunderbird 153 ESR; Outlook not tested yet); optional Windows Server AD, Samba AD DC, UCS (tested Windows Server 2016, Samba 4, UCS 5.2) |
 
 ## Repository layout
 

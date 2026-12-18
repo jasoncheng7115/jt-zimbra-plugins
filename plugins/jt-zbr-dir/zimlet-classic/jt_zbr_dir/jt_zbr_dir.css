@@ -1,0 +1,180 @@
+/* jt-zbr-dir - styles of the shared UI (Classic dialog and Modern page); .JtZbrDir-dark = dark colours */
+
+/* Classic UI prefixes image names with "Img" (AjxImg.getClassForImage), so both names. The Modern build turns the
+   url() into a data: URI (zimlet-modern/build.py). */
+.JtZbrDir-icon, .ImgJtZbrDir-icon {
+	width: 16px;
+	height: 16px;
+	background: no-repeat center/16px 16px url("img/dir.svg");
+}
+
+.JtZbrDir {
+	--jzd-bg: #ffffff;
+	--jzd-fg: #1f2933;
+	--jzd-muted: #5f6b7a;
+	--jzd-border: #d5dbe2;
+	--jzd-head: #f3f5f8;
+	--jzd-accent: #0b63b6;
+	--jzd-accent-fg: #ffffff;
+	--jzd-ok: #1e6b34;
+	--jzd-ok-bg: #e6f4ea;
+	--jzd-bad: #a8201a;
+	--jzd-bad-bg: #fdecea;
+	--jzd-warn: #7a4a00;
+	--jzd-warn-bg: #fff4e0;
+	--jzd-info: #24527a;
+	--jzd-info-bg: #eaf2fb;
+	--jzd-input: #ffffff;
+	--jzd-secret: #f6f8fa;
+	box-sizing: border-box;
+	background: var(--jzd-bg);
+	color: var(--jzd-fg);
+	font-size: 13px;
+	line-height: 1.5;
+	text-align: left;
+}
+.JtZbrDir.JtZbrDir-dark {
+	--jzd-bg: #1e1f22;
+	--jzd-fg: #dfe2e6;
+	--jzd-muted: #a1a9b3;
+	--jzd-border: #3a3d42;
+	--jzd-head: #26282c;
+	--jzd-accent: #5aa2f0;
+	--jzd-accent-fg: #0d1117;
+	--jzd-ok: #8fd19e;
+	--jzd-ok-bg: #17321f;
+	--jzd-bad: #f3a29b;
+	--jzd-bad-bg: #3d1614;
+	--jzd-warn: #f0c06a;
+	--jzd-warn-bg: #3a2a0c;
+	--jzd-info: #9cc7f2;
+	--jzd-info-bg: #18293b;
+	--jzd-input: #2a2c30;
+	--jzd-secret: #26282c;
+}
+.JtZbrDir *, .JtZbrDir *::before, .JtZbrDir *::after { box-sizing: border-box; }
+
+/* Classic dialog: a fixed width that fits a 1024 px screen; the body scrolls */
+.JtZbrDir-dlgview { width: 760px; max-width: calc(100vw - 60px); }
+/* one height for every view: the dialog is centred once when it opens and should not grow past the screen */
+.JtZbrDir-dlgview .JtZbrDir-body { height: 520px; max-height: calc(100vh - 230px); overflow: auto; }
+
+.JtZbrDir-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--jzd-border); margin-bottom: 10px; }
+.JtZbrDir-tab {
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: none;
+	color: var(--jzd-muted);
+	font: inherit;
+	padding: 6px 12px;
+	cursor: pointer;
+}
+.JtZbrDir-tab:hover { color: var(--jzd-fg); }
+.JtZbrDir-tab-on { color: var(--jzd-accent); border-bottom-color: var(--jzd-accent); font-weight: bold; }
+.JtZbrDir-tab:disabled { opacity: .45; cursor: default; }
+.JtZbrDir-body { padding: 2px 2px 6px; }
+.JtZbrDir-foot { margin-top: 8px; color: var(--jzd-muted); font-size: 11px; text-align: right; }
+
+.JtZbrDir-intro { margin: 0 0 10px; }
+.JtZbrDir-empty { margin: 14px 0; color: var(--jzd-muted); }
+.JtZbrDir-note, .JtZbrDir-help { margin: 4px 0; color: var(--jzd-muted); font-size: 12px; }
+.JtZbrDir-muted { color: var(--jzd-muted); }
+.JtZbrDir-loading { padding: 20px 0; color: var(--jzd-muted); }
+.JtZbrDir-h { margin: 4px 0 10px; font-size: 15px; }
+.JtZbrDir-step { margin: 14px 0 6px; font-size: 13px; }
+.JtZbrDir-nowrap { white-space: nowrap; }
+.JtZbrDir-ip { display: block; font-size: 12px; font-variant-numeric: tabular-nums; }
+.JtZbrDir-num { font-variant-numeric: tabular-nums; }
+.JtZbrDir-device { overflow-wrap: anywhere; }
+.JtZbrDir-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.JtZbrDir-msg { margin: 8px 0; padding: 8px 10px; border-radius: 6px; border: 1px solid transparent; }
+.JtZbrDir-msg-ok { background: var(--jzd-ok-bg); color: var(--jzd-ok); }
+.JtZbrDir-msg-bad { background: var(--jzd-bad-bg); color: var(--jzd-bad); }
+.JtZbrDir-msg-warn { background: var(--jzd-warn-bg); color: var(--jzd-warn); }
+.JtZbrDir-msg-info { background: var(--jzd-info-bg); color: var(--jzd-info); }
+
+.JtZbrDir-btn {
+	display: inline-block;
+	border: 1px solid var(--jzd-border);
+	background: var(--jzd-bg);
+	color: var(--jzd-fg);
+	border-radius: 5px;
+	padding: 4px 12px;
+	font: inherit;
+	cursor: pointer;
+}
+.JtZbrDir-btn:hover:not(:disabled) { border-color: var(--jzd-accent); }
+.JtZbrDir-btn:disabled { opacity: .5; cursor: default; }
+.JtZbrDir-btn:focus-visible, .JtZbrDir-tab:focus-visible, .JtZbrDir-input:focus-visible { outline: 2px solid var(--jzd-accent); outline-offset: 1px; }
+.JtZbrDir-primary { background: var(--jzd-accent); border-color: var(--jzd-accent); color: var(--jzd-accent-fg); }
+.JtZbrDir-danger { background: var(--jzd-bad); border-color: var(--jzd-bad); color: var(--jzd-bg); }
+.JtZbrDir-small { padding: 1px 8px; font-size: 12px; }
+.JtZbrDir-link { border-color: transparent; background: none; color: var(--jzd-accent); }
+.JtZbrDir-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 4px; }
+
+.JtZbrDir-tablewrap { overflow-x: auto; }
+.JtZbrDir-table { width: 100%; border-collapse: collapse; }
+.JtZbrDir-table th, .JtZbrDir-table td { padding: 6px 8px; border-bottom: 1px solid var(--jzd-border); vertical-align: top; text-align: left; }
+.JtZbrDir-table th { background: var(--jzd-head); font-weight: bold; font-size: 12px; white-space: nowrap; }
+.JtZbrDir-expired td { color: var(--jzd-muted); }
+.JtZbrDir-actions { text-align: right; white-space: nowrap; }
+.JtZbrDir-confirm { background: var(--jzd-warn-bg); color: var(--jzd-warn); }
+.JtZbrDir-confirm .JtZbrDir-btn { margin-left: 8px; }
+.JtZbrDir-tag { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 9px; font-size: 11px; line-height: 18px; }
+.JtZbrDir-tag:first-child { margin-left: 0; }
+.JtZbrDir-tag-ok { background: var(--jzd-ok-bg); color: var(--jzd-ok); }
+.JtZbrDir-tag-bad { background: var(--jzd-bad-bg); color: var(--jzd-bad); }
+.JtZbrDir-tag-warn { background: var(--jzd-warn-bg); color: var(--jzd-warn); }
+.JtZbrDir-tag-info { background: var(--jzd-info-bg); color: var(--jzd-info); }
+
+.JtZbrDir-form { max-width: 560px; }
+.JtZbrDir-field { margin: 6px 0 10px; }
+.JtZbrDir-label { display: block; margin-bottom: 3px; font-weight: bold; }
+.JtZbrDir-input {
+	width: 100%;
+	max-width: 360px;
+	padding: 5px 8px;
+	border: 1px solid var(--jzd-border);
+	border-radius: 5px;
+	background: var(--jzd-input);
+	color: var(--jzd-fg);
+	font: inherit;
+}
+.JtZbrDir-methods { border: 0; margin: 6px 0 10px; padding: 0; }
+.JtZbrDir-radio { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+.JtZbrDir-radio input { margin: 0; }
+.JtZbrDir-custom { margin: 4px 0 6px; padding: 8px 12px; border-left: 3px solid var(--jzd-border); }
+.JtZbrDir-rules { list-style: none; margin: 4px 0; padding: 0; }
+.JtZbrDir-rule { margin: 2px 0; color: var(--jzd-muted); }
+.JtZbrDir-rule-ok { color: var(--jzd-ok); }
+.JtZbrDir-rule-bad { color: var(--jzd-bad); }
+.JtZbrDir-mark { display: inline-block; width: 18px; font-weight: bold; }
+.JtZbrDir-formerr { min-height: 1.5em; margin: 6px 0; color: var(--jzd-bad); font-weight: bold; }
+
+.JtZbrDir-secret {
+	display: inline-block;
+	margin: 6px 0 4px;
+	padding: 10px 14px;
+	border: 1px dashed var(--jzd-border);
+	border-radius: 6px;
+	background: var(--jzd-secret);
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+	font-size: 18px;
+	letter-spacing: 1px;
+	user-select: all;
+	-webkit-user-select: all;
+}
+.JtZbrDir-grp { margin-right: 10px; }
+.JtZbrDir-grp:last-child { margin-right: 0; }
+
+.JtZbrDir-values { border-collapse: collapse; margin: 6px 0 10px; }
+.JtZbrDir-values th, .JtZbrDir-values td { padding: 4px 10px 4px 0; text-align: left; vertical-align: top; }
+.JtZbrDir-values th { color: var(--jzd-muted); font-weight: normal; white-space: nowrap; }
+.JtZbrDir-values .JtZbrDir-btn { margin-left: 8px; }
+.JtZbrDir-values .JtZbrDir-muted { margin-left: 6px; font-size: 12px; }
+.JtZbrDir-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; overflow-wrap: anywhere; }
+.JtZbrDir-section { margin-top: 16px; }
+.JtZbrDir-steps { margin: 0 0 6px; padding-left: 22px; }
+.JtZbrDir-steps li { margin: 4px 0; }
+

@@ -124,6 +124,17 @@
         <a class="btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases?q=jt-zbr-doc" data-t="releases"></a>
       </div>
     </article>
+    <article class="pcard" style="--c:#7c3aed">
+      <div class="phead"><img src="jt-zbr-dir/icon.svg" alt=""><div><h3>jt-zbr-dir <span class="pver">v0.1.0</span></h3></div></div>
+      <a href="jt-zbr-dir/" data-page="jt-zbr-dir/"><img class="pshot" src="jt-zbr-dir/shots/en/passwords.webp" alt="" loading="lazy"></a>
+      <p data-t="zbrdir_desc"></p>
+      <div class="tags"><span class="tag">LDAPS gateway</span><span class="tag">Classic UI</span><span class="tag">Modern UI</span><span class="tag">Java extension</span></div>
+      <div class="plinks">
+        <a class="btn primary" href="jt-zbr-dir/" data-page="jt-zbr-dir/" data-t="open_page"></a>
+        <a class="btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-dir/README.md" data-doc="plugins/jt-zbr-dir/README">README</a>
+        <a class="btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases?q=jt-zbr-dir" data-t="releases"></a>
+      </div>
+    </article>
     <article class="pcard soon">
       <h3 data-t="soon_h"></h3>
       <p data-t="soon_p"></p>
@@ -141,6 +152,7 @@
       <tr><td><a href="jt-zbr-ai/" data-page="jt-zbr-ai/"><b>jt-zbr-ai</b></a></td><td>1.0.5</td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span><small>10.1.21</small></td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span><small>10.1.22</small></td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span></td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span><small data-t="co_ne_only"></small></td><td class="m-other"><span data-t="co_zbrai_other"></span><small data-t="co_zbrai_other_t"></small></td></tr>
       <tr><td><a href="jt-zbr-kanban/" data-page="jt-zbr-kanban/"><b>jt-zbr-kanban</b></a></td><td>1.2.2</td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span><small>10.1.21</small></td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span><small>10.1.22</small></td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span></td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span><small data-t="co_ne_only"></small></td><td class="m-other"><span data-t="co_zbrkanban_other"></span></td></tr>
       <tr><td><a href="jt-zbr-doc/" data-page="jt-zbr-doc/"><b>jt-zbr-doc</b></a></td><td>0.9.10</td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span><small>10.1.21</small></td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span><small>10.1.22</small></td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span></td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span><small data-t="co_ne_only"></small></td><td class="m-other"><span data-t="co_zbrdoc_other"></span><small data-t="co_zbrdoc_other_t"></small></td></tr>
+      <tr><td><a href="jt-zbr-dir/" data-page="jt-zbr-dir/"><b>jt-zbr-dir</b></a></td><td>0.1.0</td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span><small>10.1.21</small></td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span><small>10.1.23</small></td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span></td><td class="m-ok"><span class="m-y" aria-label="yes">✓</span><small>Modern UI 5.0.0</small></td><td class="m-other"><span data-t="co_zbrdir_other"></span><small data-t="co_zbrdir_other_t"></small></td></tr>
     </tbody>
   </table></div>
   <p class="m-note" data-t="co_note"></p>
@@ -174,6 +186,8 @@
 <script>
 const T = {
  en: {
+  zbrdir_desc: 'The company address book in Outlook and Thunderbird outside the office network, over LDAPS: a read-only gateway that Zimbra pushes to, separate LDAP address book passwords created in the Classic or Modern web client, anti-harvest limits, optional Active Directory, Samba AD and UCS export.',
+  co_zbrdir_other: 'LDAPS mail programs (Thunderbird, Outlook); optional Windows Server AD, Samba AD, UCS', co_zbrdir_other_t: 'tested Thunderbird 153 ESR · Windows Server 2016 · Samba 4 · UCS 5.2; Outlook not tested yet',
   zbrdoc_desc: 'Online documents in Zimbra, Classic and Modern web client: view and edit Word, Excel, PowerPoint and OpenDocument files from the Briefcase and mail attachments on your own WOPI document server (OxOffice Online). Every save is a new Briefcase revision.',
   zbrai_desc: 'AI assistant in the Zimbra web client, Classic and Modern: is this mail phishing (fixed checks plus your own AI), a summary of a long thread, translation and a reply draft — on the user\'s click, not sent automatically.',
   car_ai_verdict: 'jt-zbr-ai: AI check of a phishing message',
@@ -208,6 +222,8 @@ const T = {
   copy: 'Copy', copied: 'Copied',
  },
  'zh-TW': {
+  zbrdir_desc: '在公司網路外，讓 Outlook 與 Thunderbird 透過 LDAPS 查詢公司通訊錄：由 Zimbra 推送資料的唯讀閘道、在 Classic 或 Modern 網頁版建立的 LDAP 通訊錄連接密碼、防止整份抓取的限制，並可選用 Active Directory、Samba AD 與 UCS 匯出。',
+  co_zbrdir_other: 'LDAPS 郵件軟體 (Thunderbird、Outlook)；選用 Windows Server AD、Samba AD、UCS', co_zbrdir_other_t: '已測試 Thunderbird 153 ESR · Windows Server 2016 · Samba 4 · UCS 5.2；Outlook 尚未測試',
   zbrdoc_desc: 'Zimbra 網頁版 (Classic 與 Modern) 的線上文件：在你自己的 WOPI 文件伺服器 (OxOffice Online) 上，檢視、編輯公事包與郵件附件裡的 Word、Excel、PowerPoint 與 OpenDocument 檔案。每次存檔都是公事包的新版本。',
   zbrai_desc: 'Zimbra 網頁版 (Classic 與 Modern) 的 AI 助理：判讀是否為釣魚信 (固定規則加上你自己的 AI)、摘要長郵件串、翻譯、產生回信草稿。由使用者按下才執行，不會自動寄出。',
   car_ai_verdict: 'jt-zbr-ai：釣魚信的 AI 判讀',
@@ -242,6 +258,8 @@ const T = {
   copy: '複製', copied: '已複製',
  },
  ja: {
+  zbrdir_desc: '社外からも Outlook と Thunderbird で会社のアドレス帳を LDAPS で検索：Zimbra からプッシュされる読み取り専用ゲートウェイ、Classic・Modern Web クライアントで作成する LDAP アドレス帳接続パスワード、一括取得を防ぐ制限、Active Directory・Samba AD・UCS からのエクスポート（任意）。',
+  co_zbrdir_other: 'LDAPS 対応メールソフト（Thunderbird、Outlook）、任意で Windows Server AD、Samba AD、UCS', co_zbrdir_other_t: 'Thunderbird 153 ESR · Windows Server 2016 · Samba 4 · UCS 5.2 で検証、Outlook は未検証',
   zbrdoc_desc: 'Classic と Modern の Web クライアントで使う Zimbra のオンライン文書：ブリーフケースとメールの添付ファイルの Word、Excel、PowerPoint、OpenDocument を、自社の WOPI 文書サーバー（OxOffice Online）で表示・編集。保存するたびにブリーフケースの新しいバージョンになります。',
   zbrai_desc: 'Zimbra Web クライアント（Classic と Modern）の AI アシスタント：フィッシング判定（固定ルールとご自身の AI）、長いスレッドの要約、翻訳、返信の下書き。ユーザーのクリックで動き、自動では送信しません。',
   car_ai_verdict: 'jt-zbr-ai：フィッシングメールの AI 判定',

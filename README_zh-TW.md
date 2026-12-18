@@ -14,6 +14,7 @@
 | [jt-zbr-ai](plugins/jt-zbr-ai/README_zh-TW.md) | AI 助理：判讀是否為釣魚信 (固定規則加上你自己的 AI 伺服器)、郵件串摘要、翻譯、回信草稿；不會自動寄出 | Classic、Modern | 1.0.5 |
 | [jt-zbr-kanban](plugins/jt-zbr-kanban/README_zh-TW.md) | Zimbra 工作的看板、甘特圖與標記檢視：工作清單就是欄，拖曳卡片即可搬移或完成工作，支援共用清單、進度記錄與匯出；只有 zimlet，沒有伺服器擴充程式 | Classic、Modern | 1.2.2 |
 | [jt-zbr-doc](plugins/jt-zbr-doc/README_zh-TW.md) | 線上文件：在自己的 WOPI 文件伺服器 (OxOffice Online) 上，檢視、編輯公事包與郵件附件中的 Word、Excel、PowerPoint 與 OpenDocument 檔案；每次存檔都是公事包的新版本 | Classic、Modern | 0.9.10 |
+| [jt-zbr-dir](plugins/jt-zbr-dir/README_zh-TW.md) | LDAPS 通訊錄閘道：在公司網路外，Outlook 與 Thunderbird 也能經由 Zimbra 推送資料的唯讀閘道查詢公司通訊錄，使用另外的 LDAP 通訊錄連接密碼，並有防止整份抓取的限制；可選用 Active Directory、Samba AD 與 UCS 匯出 | Classic、Modern | 0.1.0 |
 
 ## 相容性
 
@@ -22,6 +23,7 @@
 | jt-zbr-pmg | 10.1 (已測試：OSE 10.1.21；NE 10.1.21、10.1.22) | Proxmox Mail Gateway 9.x (已在 9.1.4、9.1.9 測試) |
 | jt-zbr-ai | 10.1 (已測試：OSE 10.1.21；NE 10.1.22) | OpenAI 相容的 AI 伺服器 (已測試：Ollama 與 gemma4:26b) |
 | jt-zbr-kanban | 10.1 (已測試：OSE 10.1.21；NE 10.1.22) | 無 |
+| jt-zbr-dir | 10.1 (已測試：OSE 10.1.21；NE 10.1.23，Modern UI 5.0.0) | LDAPS 郵件軟體 (已測試 Thunderbird 153 ESR；Outlook 尚未測試)；選用 Windows Server AD、Samba AD DC、UCS (已測試 Windows Server 2016、Samba 4、UCS 5.2) |
 
 ## Repo 結構
 

@@ -1,0 +1,7 @@
+/* jt-zbr-dir - Modern UI only: the entry under Integrations and the page around the shared UI (jt_zbr_dir.css) */
+.jtzbrdir-tabicon { display: inline-block; width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; flex: none;
+  background: no-repeat center/16px 16px url("__ICON_dir__"); }
+.jtzbrdir-page { box-sizing: border-box; height: 100%; overflow: auto; padding: 16px 24px 24px; }
+.jtzbrdir-title { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+.jtzbrdir-host { max-width: 900px; }
+.jtzbrdir-host .JtZbrDir { background: transparent; }

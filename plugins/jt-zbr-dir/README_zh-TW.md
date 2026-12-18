@@ -1,0 +1,539 @@
+# jt-zbr-dir v0.1.0
+
+[English](README.md) | **繁體中文** | [日本語](README_ja.md)
+
+[jt-zimbra-plugins](../../README_zh-TW.md) 的一部分。
+
+**網站：** [https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-dir/](https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-dir/zh-TW.html)：功能介紹、畫面截圖與安裝指令。
+
+**在公司網路外，讓 Outlook 與 Thunderbird 透過 LDAPS 查詢公司通訊錄。** 許多 Zimbra 伺服器對外只開放 IMAP、POP3 與 SMTP：
+Outlook、Thunderbird 能收發信，卻查不到同事的地址。jt-zbr-dir 加上一個小型、唯讀的 **LDAPS 通訊錄閘道** (`jt-zbr-dir-gw`)。
+由 Zimbra 把要發布的項目**推送**給閘道；閘道不會連線到 Zimbra 或 Active Directory (AD)，也沒有任何 Zimbra 或 AD 的密碼。
+使用者以自己在 Zimbra 建立的 **LDAP 通訊錄連接密碼**登入閘道，這組密碼和信箱密碼是分開的。閘道只回應搜尋：不會交出整份清單，
+也限制每個人、每個來源位址每天能讀取的筆數。
+
+## 功能
+
+- **給郵件軟體用的 LDAPS 通訊錄**：Outlook (Windows 傳統版桌面應用程式) 與 Thunderbird 可以用姓名或地址搜尋公司通訊錄；
+  Thunderbird 寫信時也會自動帶出地址。只提供 LDAPS (連線一開始就是 TLS)：不開放未加密的 LDAP 389 連接埠，也不提供 StartTLS。
+- **LDAP 通訊錄連接密碼** (Classic 與 Modern 網頁版的 zimlet)：
+  - 每位使用者最多建立 3 組，每台裝置一組 (例如「公司筆電 Outlook」)，也可以隨時撤銷；
+  - 由伺服器產生 24 字元的高強度密碼 (只顯示一次，附複製按鈕)，或在管理員允許時自設密碼：至少 12 個字元、3 類字元、
+    不含帳號名稱與姓名、不是常見密碼、不能和信箱密碼相同 (使用 Zimbra 密碼的帳號會實際比對)；
+  - 建立密碼前要再輸入一次 Zimbra 密碼；輸錯 5 次後，建立密碼的功能鎖住 15 分鐘 (信箱本身不受影響)；
+  - 密碼預設有效 365 天 (0 表示不限)；
+  - **設定方式**分頁：Outlook 與 Thunderbird 的設定值與步驟，內容依管理員的設定帶入；
+  - **使用記錄**分頁：最近 30 天的登入時間、IP 位址與結果。
+- **寄給使用者本人的通知信** (可以關閉)：建立了新密碼、某組密碼第一次從新的 IP 位址使用、一小時內大量登入失敗、
+  密碼將在 14 天內到期。
+- **管理主控台頁面** (首頁 > 設定 > jt-zbr-dir，只限全域管理員)，分頁：
+  - **總覽**：數字卡片、狀態燈號 (閘道、推送、AD 匯入、記錄取回、憑證)、未解除的告警，以及被安全閥保留的推送的確認；
+  - **圖表**：登入、失敗原因、搜尋次數、被拒的搜尋、封鎖的 IP 位址、回應時間、通訊錄人數、推送與匯入結果、密碼數量；
+    可選 24 小時到 13 個月，有表格檢視與 CSV；
+  - **設定**：與閘道的連線、顯示給使用者的值、發布的網域與欄位 (附「會發布哪些資料」的預覽)、排除、限制、安全、
+    密碼規則、安全閥、通知信與告警收件人；
+  - **使用者與密碼**：搜尋使用者，查看並撤銷他的密碼 (全部撤銷要輸入確認文字)；
+  - **瀏覽通訊錄**：以管理員身分瀏覽已發布的通訊錄 (項目與組織樹)，確認使用者看到的內容；
+  - **AD 匯出工具**：登記碼、已登記的工具、最後匯入時間、撤銷、放行被保留的匯入；
+  - **記錄與健康狀態**：可篩選的閘道與 Zimbra 端事件、閘道版本、連線數、磁碟、記憶體、被封鎖的位址 (可解除)，以及
+    **LDAPS 憑證** (閘道產生的憑證簽署要求、上傳簽好的憑證)。
+- **通訊錄來源**：要發布的網域裡的 Zimbra 帳號 (GAL)；也可以加上 **Active Directory**，由內部網路裡的匯出工具推送 OU 樹與人員：
+  - **Windows Server AD**：PowerShell 版匯出工具，以群組受管理服務帳戶 (gMSA) 執行，不存放任何密碼；
+  - **Samba AD DC** 與 **Univention Corporate Server (UCS)**：Linux 版匯出工具 (也可以用在 Windows Server AD)。
+  - 兩種來源並用時，同一個地址以 AD 的資料為準，GAL 補上其他項目 (例如郵寄群組)。
+- **組織樹**：不分層 (一份清單)、依帳號欄位組成「公司 > 部門」，或使用 Active Directory 的 OU。Outlook 與 Thunderbird
+  不會畫出樹狀結構；路徑會出現在項目的 DN，搜尋也可以限定在某個 OU。
+- **多個網域**：使用者預設只查得到自己網域的人；以「可見群組」讓指定的網域互相查得到。
+- **記錄寫進 Zimbra**：閘道的登入事件寫入 `audit.log`，格式和 Zimbra 其他登入記錄相同 (`protocol=jt-zbr-dir`)，
+  既有的記錄分析工具與規則可以直接使用。
+- 閘道有兩種部署方式：裝在另一台主機，例如放在 DMZ (**A 模式**，建議)，或和 Zimbra 裝在同一台 (**B 模式**)。
+- 三種語言：English、繁體中文 (台灣)、日本語。
+
+## 畫面
+
+> 截圖取自使用虛構資料的測試環境。
+
+### Classic 網頁版
+
+**LDAP 通訊錄連接密碼：每台裝置一組，顯示到期日與最後使用時間**
+
+![LDAP 通訊錄連接密碼：每台裝置一組，顯示到期日與最後使用時間](docs/screenshots/passwords-zh_TW.png)
+
+**建立密碼：再輸入一次 Zimbra 密碼；系統產生的密碼只顯示一次**
+
+![建立密碼：再輸入一次 Zimbra 密碼；系統產生的密碼只顯示一次](docs/screenshots/create-zh_TW.png)
+
+**設定方式分頁：Outlook 與 Thunderbird 的設定值與步驟**
+
+![設定方式分頁：Outlook 與 Thunderbird 的設定值與步驟](docs/screenshots/setup-zh_TW.png)
+
+**使用記錄：最近 30 天的登入**
+
+![使用記錄：最近 30 天的登入](docs/screenshots/usage-zh_TW.png)
+
+### Modern 網頁版
+
+**「整合」底下的 LDAP 通訊錄連接密碼頁面**
+
+![「整合」底下的 LDAP 通訊錄連接密碼頁面](docs/screenshots/modern-zh_TW.png)
+
+### 管理主控台
+
+**總覽：數字卡片、狀態燈號與未解除的告警**
+
+![總覽：數字卡片、狀態燈號與未解除的告警](docs/screenshots/admin-overview-zh_TW.png)
+
+**圖表：登入、搜尋與被拒的搜尋**
+
+![圖表：登入、搜尋與被拒的搜尋](docs/screenshots/admin-charts-zh_TW.png)
+
+**設定：發布的欄位，附「會發布哪些資料」的預覽**
+
+![設定：發布的欄位，附「會發布哪些資料」的預覽](docs/screenshots/admin-fields-zh_TW.png)
+
+**瀏覽通訊錄：已發布的項目與組織樹**
+
+![瀏覽通訊錄：已發布的項目與組織樹](docs/screenshots/admin-browse-zh_TW.png)
+
+**AD 匯出工具：登記碼與已登記的工具**
+
+![AD 匯出工具：登記碼與已登記的工具](docs/screenshots/admin-adexport-zh_TW.png)
+
+### 郵件軟體
+
+**Thunderbird：寫信時從公司通訊錄帶出地址**
+
+![Thunderbird：寫信時從公司通訊錄帶出地址](docs/screenshots/thunderbird-zh_TW.png)
+
+## 運作方式
+
+```
+ 內部網路                                               DMZ (A 模式) 或 Zimbra 主機 (B 模式)          網際網路
+ ┌──────────────────────────────┐   只推送 (HTTPS、     ┌──────────────────────┐   LDAPS 636     ┌─────────────┐
+ │ Zimbra 信箱伺服器            │   雙向憑證、簽章)     │ jt-zbr-dir-gw        │ <────────────── │ Outlook     │
+ │  擴充元件  ──────────────────┼─────────────────────> │  唯讀 LDAPS          │   只能搜尋      │ Thunderbird │
+ │  zimlet、管理主控台頁面      │ <── 事件 (回應) ───── │  沒有管理介面        │                 └─────────────┘
+ └──────────────▲───────────────┘                       └──────────────────────┘
+                │ 簽章的匯入 (HTTPS)
+ ┌──────────────┴───────────────┐
+ │ AD 匯出工具 (選用)           │ <── 唯讀讀取 Windows Server AD、Samba AD 或 UCS
+ └──────────────────────────────┘
+```
+
+1. **Zimbra 擴充元件**讀取要發布的網域裡的帳號 (有使用時再加上匯入的 AD 資料)，只保留管理員勾選的欄位，去除控制字元與
+   看不見的字元，再把整份快照推送給閘道。有變動時一分鐘內推送；預設每 15 分鐘做一次完整比對。
+2. 使用者建立 LDAP 通訊錄連接密碼時，推送給閘道的只有雜湊 (系統產生的密碼用加鹽的 SHA-256，自設密碼用 Argon2id)。
+   撤銷密碼，或帳號被關閉、鎖定、不再發布時，這組密碼立即失效，已連線的連線也會中斷。在 GAL 隱藏的帳號仍可登入 (任何搜尋都找不到)，
+   除非管理員關閉這個功能。
+3. **閘道**檢查每一次推送 (簽章、序號、時間、格式、大小)，全部通過才換上新資料。閘道回應郵件軟體的 LDAPS 登入與搜尋。
+4. 擴充元件每分鐘經由同一條通道，向閘道取回事件與統計，寫入 Zimbra 的記錄。連線一律由 Zimbra 連到閘道，不會反向。
+5. 選用的 **AD 匯出工具**在內部網路每 30 分鐘執行一次，唯讀讀取指定的 OU，把簽章過的完整快照送給 Zimbra 擴充元件。
+   匯出工具不會連到閘道。
+
+有多台信箱伺服器時，其中一台是**推送伺服器**：金鑰、密碼與設定都放在這台，也由它和閘道通訊；其他信箱伺服器把 zimlet 的
+請求轉送給它。
+
+## 需求
+
+- **Zimbra 10.1**。已測試：Zimbra Open Source Edition (OSE) 10.1.21 (Ubuntu 22.04)；Zimbra Network Edition (NE) 10.1.23
+  (Ubuntu 22.04，Modern UI 5.0.0)，含 Classic 與 Modern zimlet。Modern 網頁版的 zimlet 只用於 NE (安裝程式只在有 Modern
+  網頁版的伺服器上安裝它)，宣告相容 Modern UI 4.0.0 以上 (4.x 與 5.x)。10.1.23 請見下方「疑難排解」。
+- **閘道主機** (A 模式)：Linux x86_64，需要 systemd、bash 與 python3 (安裝程式使用)。閘道是單一靜態執行檔，沒有其他相依套件。
+  記憶體：通訊錄最多 10 萬筆；服務的記憶體上限是 2 GB，大型通訊錄請準備至少 3 GB 記憶體與 2 顆 CPU。B 模式使用 Zimbra 主機
+  (已在 Ubuntu 22.04 測試)。
+- **LDAPS 主機名稱的憑證**，要被使用者的電腦信任 (公開 CA 或公司內部 CA)。閘道自己產生金鑰與憑證簽署要求，簽好的憑證在
+  管理主控台上傳。
+- **郵件軟體**：支援 LDAP over SSL 與簡單登入 (simple bind) 的軟體。已測試 Thunderbird 153 ESR (Linux)。Outlook (Windows
+  傳統版桌面應用程式) 使用相同的標準 LDAPS 簡單登入，預期可以使用，但還沒有測試。新版 Outlook (Windows) 與 Outlook for Mac
+  不在範圍內。
+- **AD 匯出工具** (選用)：Windows Server 2016 到 2025，Windows PowerShell 5.1 (已在 Windows Server 2016 測試)；或是在有
+  systemd 的 Linux 主機上執行 Linux 版 (已在 Samba 4 AD DC 與 UCS 5.2 測試)。
+
+網路連線：
+
+| 來源 | 目的 | 連接埠 | 用途 |
+|---|---|---|---|
+| 郵件軟體 (網際網路) | 閘道 | 636/tcp (LDAPS，可以修改) | 搜尋通訊錄 |
+| Zimbra 推送伺服器 | 閘道 (A 模式) | 8636/tcp (可以修改) | 推送與取回事件；B 模式只在 127.0.0.1 |
+| 其他信箱伺服器 | 推送伺服器 | 7071/tcp | 轉送 zimlet 的請求 (只在有多台信箱伺服器時) |
+| AD 匯出工具 | Zimbra 推送伺服器 | mailboxd 的 HTTPS，例如 8443/tcp | 簽章的匯入，直接連線 (不經過代理) |
+| Linux 版 AD 匯出工具 | 網域控制站 | 636/tcp (LDAPS) | 讀取目錄 |
+| Windows 版 AD 匯出工具 | 網域控制站 | 389/tcp (Kerberos，簽署加密) | 讀取目錄 |
+
+閘道不需要任何連到內部網路的連線；對外只需要 DNS 與 NTP。
+
+## 安裝
+
+每個發行版本只有一支安裝程式，所有元件都用它。它會下載同一版本的安裝包、核對 SHA-256，再以你指定的選項執行安裝包裡的
+安裝程式。請以 **root** 執行。
+
+```
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.1.0/jt-zbr-dir-install.sh
+```
+
+### 1. Zimbra 端 (每一台信箱伺服器)
+
+```
+bash jt-zbr-dir-install.sh --cos default        # 擴充元件、金鑰、zimlet；對 COS「default」開放 zimlet
+```
+
+- 安裝伺服器擴充元件、建立推送用的金鑰 (在 `/opt/zimbra/conf/jt-zbr-dir/keys/`)，部署 Classic zimlet `jt_zbr_dir`、
+  Modern zimlet `jt_zbr_dir_modern` (只在有 Modern 網頁版的伺服器) 與管理主控台頁面 `jt_zbr_dir_admin`，並重新啟動 mailboxd
+  (會先詢問；`--yes` 不詢問，`--no-restart` 由你稍後自行重新啟動)。重新啟動 mailboxd 時，網頁信箱、IMAP 與 ActiveSync
+  會中斷一到兩分鐘。
+- `--cos <名稱>` (可以重複) 或 `--all-cos`：哪些 COS 可以使用 zimlet。沒有指定時，第一次安裝不對任何 COS 開放；升級時維持
+  原本的 COS。`--no-modern`：只裝 Classic 網頁版。
+- **多台信箱伺服器**：每一台都要安裝。推送伺服器以外的每一台，再執行
+  `bash jt-zbr-dir-install.sh --set-push-server <推送伺服器名稱>`。
+
+### 2. 閘道
+
+**A 模式，另一台主機 (建議)**，在閘道主機上執行：
+
+```
+bash jt-zbr-dir-install.sh --gateway --cn ldap.example.com --push-listen 198.51.100.10:8636 --push-allow 198.51.100.20
+```
+
+- `--cn`：郵件軟體使用的主機名稱 (LDAPS 憑證依這個名稱建立)。
+- `--push-listen`：推送通道監聽的內部位址與連接埠 (單一位址，不能是所有位址)。
+- `--push-allow`：Zimbra 推送伺服器的 IP 位址；只有它能連到推送連接埠。
+- `--ldaps-port`：不使用 636 時指定其他連接埠。
+
+接著配對兩端：在 Zimbra 推送伺服器上執行 `bash jt-zbr-dir-install.sh --pairing-info`，把它印出的指令拿到閘道主機上執行。
+再到管理主控台 (設定 > 與閘道的連線)，填入閘道位址 (例如 `https://198.51.100.10:8636`) 與閘道安裝程式印出的指紋 (pin)。
+
+**B 模式，和 Zimbra 同一台**：
+
+```
+bash jt-zbr-dir-install.sh --gateway --local --cn mail.example.com
+bash jt-zbr-dir-install.sh --pair-local
+```
+
+推送通道只監聽 127.0.0.1。636 已被占用時，以 `--ldaps-port` 改用其他連接埠，例如 `--ldaps-port 6636`。Zimbra 本身的 LDAP 伺服器
+(slapd) 監聽 636 的主機就是這種情況，例如測試過的 Network Edition 10.1.23 主機；使用者要在郵件軟體裡填這個連接埠。B 模式下閘道一旦被攻破，
+攻擊者就在 Zimbra 主機上；安裝程式會提示這一點，建議使用 A 模式。
+
+閘道以 systemd 服務 `jt-zbr-dir-gw` 執行，使用專用帳號 `jtzbrdir` (不是 `zimbra`)，開機自動啟動，異常時自動重新啟動。
+安裝程式會列出建議的防火牆規則，但不會修改防火牆。
+
+### 3. LDAPS 憑證
+
+閘道一開始使用暫用的自簽憑證。管理主控台的 LDAPS 憑證區會顯示閘道產生的憑證簽署要求 (CSR)；交給你的 CA 簽署後，把簽好的
+憑證 (含中繼憑證) 貼上即可。私鑰不會離開閘道。請不要把其他伺服器的萬用憑證用在閘道上。
+
+### 4. 設定與開放給使用者
+
+1. 管理主控台 > 首頁 > 設定 > jt-zbr-dir > **設定**：顯示給使用者的值 (LDAPS 主機名稱、連接埠、Base DN)；在**發布的資料**
+   勾選要發布的網域 (預設都不發布) 與發布的欄位 (手機預設不發布)。預覽會列出將發布的資料。
+2. 開放 zimlet 給使用者：上面的 `--cos`，或針對單一帳號：
+   `su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr_dir"` (Modern 網頁版再加上
+   `+jt_zbr_dir_modern`)。
+3. 使用者要能建立 LDAP 通訊錄連接密碼，需要**同時**符合：他的 COS 或帳號已開放這個 zimlet，而且他的網域已發布。使用者必須
+   自己登入網頁版：從管理主控台以「檢視郵件」開啟的信箱不能建立 LDAP 通訊錄連接密碼 (刻意的設計)。
+4. 使用者重新載入網頁版後，就能找到 zimlet：
+   - Classic：左側 Zimlet 面板裡的 **LDAP 通訊錄連接密碼**；
+   - Modern：**整合 > LDAP 通訊錄連接密碼**。
+
+在 Outlook 與 Thunderbird 裡，使用者以**電子郵件地址**與 **LDAP 通訊錄連接密碼**登入 (zimlet 的「設定方式」分頁列出所有設定值)。
+
+### 5. AD 匯出工具 (選用)
+
+見下方「Active Directory、Samba AD 與 UCS」一節。
+
+## 升級
+
+依序升級：先升級閘道，再升級 Zimbra 端，最後升級 AD 匯出工具 (閘道接受目前與前一個版本的通訊協定)。以相同的模式執行新版本的
+安裝程式：
+
+```
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<新版本>/jt-zbr-dir-install.sh
+bash jt-zbr-dir-install.sh --gateway --cn ldap.example.com --push-listen 198.51.100.10:8636 --push-allow 198.51.100.20   # 閘道主機 (A 模式)
+bash jt-zbr-dir-install.sh --gateway --local --cn mail.example.com   # 和 Zimbra 同一台的閘道 (B 模式)
+bash jt-zbr-dir-install.sh                     # 每一台信箱伺服器：維持原本的 COS
+bash jt-zbr-dir-install.sh --adexport          # Linux 版 AD 匯出工具
+```
+
+- 閘道保留設定 (`/etc/jt-zbr-dir-gw/gw.json`)、金鑰、配對與資料。新的程式要先接受既有的設定，才會停止執行中的閘道；不接受時
+  什麼都不變更。
+- Zimbra 端的金鑰、密碼、設定與記錄保留在 `/opt/zimbra/conf/jt-zbr-dir/`。只有擴充元件有變更時才重新啟動 mailboxd。升級後
+  使用者要重新載入網頁版。
+- LDAP 通訊錄連接密碼繼續有效，使用者不需要修改 Outlook 或 Thunderbird 的設定。
+- Windows 版 AD 匯出工具：比照第一次安裝，核對並簽章新版腳本，再取代舊的腳本。
+
+## 移除
+
+**閘道** (在閘道主機上)：刪除程式、資料、金鑰、服務與專用帳號：
+
+```
+bash jt-zbr-dir-install.sh --uninstall-gateway
+```
+
+LDAPS 連接埠的 DNS 記錄與防火牆規則請自行移除。
+
+**Zimbra 端** (每一台信箱伺服器；這一版的安裝程式沒有提供這個選項)：
+
+```
+su - zimbra -c "zmzimletctl undeploy jt_zbr_dir"
+su - zimbra -c "zmzimletctl undeploy jt_zbr_dir_modern"     # 只在有部署的伺服器
+su - zimbra -c "zmzimletctl undeploy jt_zbr_dir_admin"
+rm -rf /opt/zimbra/lib/ext/jt-zbr-dir
+su - zimbra -c "zmmailboxdctl restart"
+```
+
+`/opt/zimbra/conf/jt-zbr-dir/` (金鑰、LDAP 通訊錄連接密碼的雜湊、設定、記錄) 會保留；確定不再安裝時再刪除。
+
+**Linux 版 AD 匯出工具**：
+
+```
+systemctl disable --now jt-zbr-dir-adexport.timer
+rm -f /etc/systemd/system/jt-zbr-dir-adexport.service /etc/systemd/system/jt-zbr-dir-adexport.timer
+systemctl daemon-reload
+rm -rf /opt/jt-zbr-dir-adexport /etc/jt-zbr-dir-adexport /var/lib/jt-zbr-dir-adexport
+userdel jtzbrdirad
+```
+
+**Windows 版 AD 匯出工具**：刪除排程工作 `jt-zbr-dir-adexport` 與 `C:\ProgramData\jt-zbr-dir-adexport`。
+並在管理主控台的「AD 匯出工具」撤銷這個匯出工具。
+
+## 設定
+
+所有設定都在管理主控台頁面完成；閘道沒有自己的設定畫面，設定隨推送送到閘道。設定存在推送伺服器的
+`/opt/zimbra/conf/jt-zbr-dir/config.json`，在頁面上與伺服器端各檢查一次。主要的預設值：
+
+| 設定 | 預設值 |
+|---|---|
+| 發布的網域 | 無 |
+| 發布的欄位 | 顯示名稱、姓、名、email (必選)；電話、職稱、部門、公司、辦公室可以勾選；手機預設不發布 |
+| 郵寄群組 | 可以發布成項目 (只有名稱與地址，沒有成員清單) |
+| 可見範圍 | 每個網域只看得到自己；以可見群組連結網域 |
+| 每次搜尋的筆數上限 | 50 (1 到 500) |
+| 每天回傳的筆數 | 每個帳號 500 筆，每個 IP 位址 1,000 筆 |
+| 最少搜尋字數 | 英數字 2 個，或中日韓文字 1 個 |
+| 封鎖 IP 位址前允許的登入失敗次數 | 10 分鐘內 10 次；封鎖 30 分鐘，再犯時加倍，最長 24 小時 |
+| 每位使用者的密碼數 | 3 |
+| 在 GAL 中隱藏的帳號也可以建立密碼並登入 | 開啟：只能登入，任何搜尋 (包括本人) 都查不到他們；登入時要使用完整的電子郵件地址。關閉：他們的密碼在下一次推送後失效 |
+| 密碼效期 | 365 天 (0 表示不限) |
+| 自設密碼的最短長度 | 12 個字元 |
+| 安全閥 | 通訊錄減少超過 20 %，或增加超過 20 筆或 5 % (取較大者) 時，保留這次推送 |
+| 推送變動 | 一分鐘內；每 15 分鐘完整比對一次 |
+
+使用者在 Outlook 裡填的值 (zimlet 的「設定方式」分頁)：
+
+| Outlook、Thunderbird | 值 |
+|---|---|
+| 伺服器 | LDAPS 主機名稱，例如 `ldap.example.com` |
+| 連接埠 | 636 (或以 `--ldaps-port` 指定的連接埠)，使用 SSL |
+| Base DN (搜尋基準) | 設定裡的 Base DN，例如 `ou=people,dc=directory` |
+| 使用者名稱 (Bind DN) | 使用者的電子郵件地址 |
+| 密碼 | LDAP 通訊錄連接密碼 |
+
+## Active Directory、Samba AD 與 UCS
+
+匯出工具唯讀讀取指定根 OU 底下的 OU 樹與人員，略過停用、過期、沒有電子郵件地址與排除 OU 裡的帳號，以自己的金鑰簽章完整快照，
+每 30 分鐘送到 Zimbra 推送伺服器。它只讀允許清單裡的欄位 (姓名、email、電話、手機、職稱、部門、公司、辦公室)，不讀任何
+密碼或金鑰類的屬性。
+
+| 目錄服務 | 匯出工具 | `directory` | 已測試 |
+|---|---|---|---|
+| Windows Server AD | Windows 版 (PowerShell)，或 Linux 版 | `ad` | Windows 版：Windows Server 2016 |
+| Samba AD DC | Linux 版 | `ad` | Samba 4 AD DC |
+| Univention Corporate Server | Linux 版 | `ucs` (UCS 的 OpenLDAP)；安裝了 Samba AD 元件時也可以用 `ad` | UCS 5.2-8 |
+
+**開始之前** (管理主控台)：在「設定 > 發布的資料」把通訊錄來源設為 Active Directory 或兩者，並把匯出工具的 IP 位址加入
+**匯出工具的位址** (空白表示匯入端點關閉)。在 **AD 匯出工具**分頁產生登記碼：15 分鐘內有效、只能用一次、只顯示一次。
+
+### Windows Server AD (PowerShell)
+
+- 由排程工作以**群組受管理服務帳戶 (gMSA)** 執行；用排程工作本身的 Kerberos 身分讀 AD (簽署加密)，不存放任何密碼，也不需要
+  連 DC 的 LDAPS。
+- 簽章金鑰 (ECDSA P-256) 建立在 gMSA 的金鑰存放區，標成不可匯出。
+- 需要 Windows PowerShell 5.1 (`powershell.exe`；不支援 PowerShell 7)；不需要 RSAT 或 ActiveDirectory 模組。
+
+步驟 (每個指令的詳細說明：[adexport/windows/README_zh-TW.md](adexport/windows/README_zh-TW.md))：
+
+1. 在網域控制站建立 gMSA (`New-ADServiceAccount`，第一次需要 KDS 根金鑰)。
+2. 在匯出主機上：以 `SHA256SUMS` 核對腳本，再用公司內部 CA 的程式碼簽章憑證**自行簽章** (排程工作以
+   `-ExecutionPolicy AllSigned` 執行；發布的腳本目前還沒有發行者簽章)。
+3. 建立 `C:\ProgramData\jt-zbr-dir-adexport`，只讓 SYSTEM 與 Administrators 能寫入，把腳本與 `adexport.json` 複製進去；gMSA
+   只能讀取，只有 `data` 子目錄可以寫入；再登記事件來源：
+
+   ```json
+   {
+     "name": "dc1-adexport",
+     "dc": "",
+     "base_ous": ["OU=Staff,DC=example,DC=com"],
+     "exclude_ous": ["OU=Disabled,OU=Staff,DC=example,DC=com"],
+     "zimbra_url": "https://mail.example.com:8443",
+     "zimbra_pin": "",
+     "data_dir": "C:\\ProgramData\\jt-zbr-dir-adexport\\data"
+   }
+   ```
+
+   `zimbra_pin`：Zimbra 使用自簽或內部 CA 憑證時，填 Zimbra 憑證的 SHA-256 指紋。
+4. 建立排程工作 (每 30 分鐘)，以 gMSA 執行
+   `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy AllSigned -File C:\ProgramData\jt-zbr-dir-adexport\jt-zbr-dir-adexport.ps1`。
+5. 以 gMSA 身分登記一次 (例如暫時在排程工作的參數加上 `-Enroll <登記碼>` 執行一次)。匯出工具被撤銷後，以
+   `-Enroll <登記碼> -NewKey` 重新登記。
+6. 結果寫在 Windows 事件檢視器 (應用程式，來源 `jt-zbr-dir-adexport`)：1000、1001 開始與結束，1002 權限不安全，1100 讀取 AD
+   失敗，1200 已送出並被接受，1201 被 Zimbra 拒絕，1300、1301 登記結果，1900 其他錯誤。
+
+### 以 Linux 版匯出工具讀取 Samba AD、UCS (以及 Windows Server AD)
+
+詳細說明：[adexport/linux/README_zh-TW.md](adexport/linux/README_zh-TW.md)。
+
+1. 在內部網路的 Linux 主機上安裝：
+
+   ```
+   bash jt-zbr-dir-install.sh --adexport
+   ```
+
+   安裝程式會建立專用帳號 `jtzbrdirad`、程式 `/opt/jt-zbr-dir-adexport`、設定範本 `/etc/jt-zbr-dir-adexport/adexport.json`
+   與空白的密碼檔 `bind.pw` (權限 600)。
+2. 在目錄服務建立唯讀帳號，把密碼寫進 `bind.pw`：
+   - Windows Server AD：一般的網域使用者；DC 需要有 LDAPS 憑證。
+   - Samba AD DC：`samba-tool user create svc-jtzbrdir --random-password`，再設定一組密碼。Samba 預設提供 LDAPS (636)，
+     自動產生的憑證是自簽的：填 `ldap_ca_file` (它的 `ca.pem`) 或 `ldap_pin`。
+   - UCS：建立一個專用的一般使用者 (例如放在 `cn=users`)。沒有安裝 Samba AD 元件時，UCS 的 OpenLDAP 在 636 與 7636；
+     安裝了 Samba AD 元件時，636 是 Samba AD，UCS 的 OpenLDAP 在 7636。`ldap_ca_file` 使用 UCS 的 CA 憑證
+     (`/etc/univention/ssl/ucsCA/CAcert.pem`)。UCS 的對應：`mailPrimaryAddress` (沒有時用 `mail`)、`departmentNumber`、
+     `o`、`roomNumber`、`entryUUID`；停用或過期的帳號 (`sambaAcctFlags`、`krb5KDCFlags`、`shadowExpire`) 不會送出，
+     讀不到 `sambaAcctFlags` 時整次匯出停止。
+3. 編輯 `adexport.json`：
+
+   ```json
+   {
+     "name": "ucs-adexport",
+     "directory": "ucs",
+     "ldap_url": "ldaps://ucs-primary.example.com:636",
+     "ldap_ca_file": "/etc/jt-zbr-dir-adexport/ucs-ca.pem",
+     "ldap_pin": "",
+     "bind_dn": "uid=jtdir-bind,cn=users,dc=example,dc=com",
+     "password_file": "/etc/jt-zbr-dir-adexport/bind.pw",
+     "base_ous": ["ou=Staff,dc=example,dc=com", "cn=users,dc=example,dc=com"],
+     "exclude_ous": ["ou=Former,ou=Staff,dc=example,dc=com"],
+     "zimbra_url": "https://mail.example.com:8443",
+     "zimbra_ca_file": "",
+     "zimbra_pin": "",
+     "data_dir": "/var/lib/jt-zbr-dir-adexport"
+   }
+   ```
+
+   Windows Server AD 或 Samba AD 使用 `"directory": "ad"`，登入名稱例如 `svc-jtzbrdir@example.com`。`base_ous` 的根節點
+   可以是 OU，也可以是容器 (`CN=Users`、`cn=users`)，它就是樹的最上層。
+4. 檢查、登記、啟動排程：
+
+   ```
+   runuser -u jtzbrdirad -- /opt/jt-zbr-dir-adexport/bin/jt-zbr-dir-adexport check -c /etc/jt-zbr-dir-adexport/adexport.json
+   runuser -u jtzbrdirad -- /opt/jt-zbr-dir-adexport/bin/jt-zbr-dir-adexport enroll -c /etc/jt-zbr-dir-adexport/adexport.json
+   systemctl enable --now jt-zbr-dir-adexport.timer
+   ```
+
+   `check` 只讀目錄、不送出，顯示人數與略過的原因。`enroll` 從終端機讀取登記碼。匯出工具被撤銷後，以 `enroll --new-key`
+   重新登記。記錄：`journalctl -u jt-zbr-dir-adexport`。
+
+第一次匯入或人數大幅變動時，安全閥會保留這次匯入，等管理員在「總覽」分頁確認。這是正常的保護。
+
+## 資安
+
+- **只推送**：由 Zimbra 端連到閘道；閘道不會連到 Zimbra、AD 或內部網路的任何主機，也沒有任何 Zimbra 或 AD 的帳號密碼。閘道
+  被攻破時，攻擊者拿到的是已發布的欄位與密碼雜湊，而不是進入內部網路的途徑。推送通道使用 TLS 1.3，兩端都以固定指紋驗證憑證；
+  每個請求都有 Ed25519 簽章、遞增序號與時間檢查；閘道只接受列出的推送來源位址。
+- **分開的密碼**：LDAP 通訊錄連接密碼不是 Zimbra 或 AD 的密碼，猜密碼不會鎖住 Zimbra 或 AD 帳號。Zimbra 端只存雜湊，放在
+  外掛自己的檔案 (不寫進 Zimbra LDAP)；閘道也只收到雜湊。系統產生的密碼只在瀏覽器出現一次，不寫入記錄。
+- **只允許 LDAPS**：連線一開始就是 TLS 1.2 以上；沒有 389、沒有 StartTLS，也沒有任何設定能開啟未加密的 LDAP。未加密的連線在
+  TLS 交握階段就失敗，不會讀到任何帳號或密碼。
+- **登入規則**：拒絕匿名登入、空白密碼的登入與 SASL。不論名稱是否存在，所有失敗都在做完相同工作量後回應同一個錯誤
+  (約 1.5 到 3 秒)。登入失敗會暫時封鎖該 IP 位址 (IPv6 以 /64 計算，另有 /24 與 /48 的上限)，並延遲該帳號的回應，但不會鎖住
+  帳號。緊急模式會拒絕所有新的登入。
+- **防止整份抓取**：只能搜尋；拒絕「列出全部」的條件 (例如 `(objectClass=*)`、`(mail=*)`)、NOT、近似比對、擴充比對與過於
+  複雜的條件；有最少搜尋字數；每次最多 50 筆；每個帳號與每個 IP 位址都有每日上限；不能翻到第一頁以後。沒有發布的欄位也不能
+  拿來當搜尋條件。
+- **資料最少化**：只有管理員勾選的網域與欄位會離開 Zimbra。除非以可見群組連結，不同網域的使用者看不到彼此。不屬於發布網域的
+  地址會被拒絕，相似的名稱會標示給管理員確認。
+- **安全閥**：一次刪除或新增太多項目的推送或 AD 匯入，會保留到管理員確認，來源出問題時通訊錄不會被清空或灌入大量假資料。
+- **AD 匯出工具**：唯讀、只讀允許清單內的欄位；每份快照都以自己的金鑰簽章 (以一次性登記碼登記)；匯入端點只接受列出的
+  IP 位址，並拒絕經過代理的請求。
+- **閘道主機的強化**：專用帳號、只保留 `CAP_NET_BIND_SERVICE`、`ProtectSystem=strict`、`NoNewPrivileges`、系統呼叫篩選、
+  記憶體與 CPU 上限、看不到 `/opt/zimbra`；資料目錄權限 700，SQLite 檔案權限 600；沒有管理介面。
+- **安裝程式**：核對安裝包的 SHA-256，拒絕 root 以外的帳號可寫入的安裝包目錄，並以 `zimbra` 帳號寫入 `/opt/zimbra/conf`。
+- **管理員的操作** (設定、撤銷、確認、登記、憑證、緊急模式) 寫入 `audit.log` (`cmd=JtZbrDirAdmin`)，包含變更前後的值，但不含
+  任何秘密。
+
+每個版本發布前都經過獨立的資安審查，並在 Zimbra 伺服器上安裝驗證。發現問題請依 [SECURITY](../../SECURITY_zh-TW.md) 回報。
+
+## 記錄
+
+| 位置 | 內容 |
+|---|---|
+| `/opt/zimbra/log/audit.log` | 閘道登入：`cmd=Auth; account=...; protocol=jt-zbr-dir; device=...; ip=...;`，失敗時加上 `error=...` (郵件軟體收到的錯誤一律相同)；管理員操作 `cmd=JtZbrDirAdmin`；使用者操作 `cmd=JtZbrDir` |
+| `/opt/zimbra/log/mailbox.log` | 每個事件、推送、匯入與告警各一行摘要 |
+| 管理主控台 > 記錄與健康狀態 | 可篩選的閘道與 Zimbra 端事件；統計在「圖表」 |
+| 閘道主機 | `journalctl -u jt-zbr-dir-gw` (每個事件一行 `key=value`) |
+| Linux 版 AD 匯出工具 | `journalctl -u jt-zbr-dir-adexport` |
+| Windows 版 AD 匯出工具 | 事件檢視器，應用程式記錄，來源 `jt-zbr-dir-adexport` |
+
+事件大約一分鐘內寫入 Zimbra；Zimbra 連不到閘道時，閘道最多保留 7 天的事件。來自外部的值 (登入名稱、裝置名稱) 寫入記錄前
+會去除控制字元並限制長度。
+
+## 疑難排解
+
+### Modern 網頁版：Zimbra 10.1.23 上所有 Modern zimlet 都無法啟動
+
+Zimbra 10.1.23 把 Modern 網頁版升級為 Modern UI 5.0.0。Zimbra 自己的一些舊版 Modern zimlet (`zimbra-zimlet-nextcloud`、
+`zm-x-zimlet-undosend`、`zimbra-zimlet-webex`、`zimbra-zimlet-eml-export`、`zimbra-zimlet-anyframe`) 在這一版無法啟動。
+伺服器會把所有 Modern zimlet 合成一包載入，所以這時**所有** Modern zimlet 都不會啟動：jt-zbr-dir 的不會，Zimbra 自己的 5.x
+zimlet 也不會。Classic 網頁版不受影響。
+
+解決方式：在 Zimbra 推出 Modern UI 5.x 版本之前，先把這些 zimlet 從 COS (以及有自己 zimlet 清單的帳號) 移除，例如：
+
+```
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud -zimbraZimletAvailableZimlets +zm-x-zimlet-undosend"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-webex -zimbraZimletAvailableZimlets +zimbra-zimlet-eml-export"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-anyframe"
+su - zimbra -c "zmprov fc zimlet"
+```
+
+請先以 `zmprov gc default zimbraZimletAvailableZimlets` 確認清單 (值也可能沒有 `+` 或是以 `!` 開頭)，每個 COS 都要處理，
+再請使用者重新載入網頁版。
+
+### Thunderbird
+
+- 通訊錄是用搜尋的，不能下載：在通訊錄或寫信時輸入姓名。「離線」分頁的「立即下載」無法使用 (刻意的設計)。
+- 閘道使用自簽或其他不受信任的憑證時，第一次搜尋會先詢問密碼，再顯示**新增安全例外**；確認憑證後再搜尋一次。使用電腦
+  信任的憑證就不會出現。
+- 新的連線建立後，閘道等待登入的時間是 60 秒。輸入密碼與確認憑證超過這個時間時，再搜尋一次即可。
+
+### 使用者無法建立 LDAP 通訊錄連接密碼
+
+- 使用者的 COS 或帳號必須已開放這個 zimlet (`jt_zbr_dir`；Modern 網頁版另需 `jt_zbr_dir_modern`)，而且他的網域已發布
+  (設定 > 發布的資料)。
+- 使用者必須自己登入網頁版；從管理主控台以「檢視郵件」開啟的信箱不能建立密碼。
+- 在 GAL 中隱藏的帳號，只有在開啟「在 GAL 中隱藏的帳號也可以建立密碼並登入」時才能建立密碼 (設定 > 通訊錄密碼)；
+  登入時要使用完整的電子郵件地址。
+
+## 限制
+
+- 郵件軟體只能搜尋：Outlook 不能瀏覽整份通訊錄，Thunderbird 的「下載供離線使用」也無法使用。這是刻意的設計 (防止整份抓取)。
+- Outlook 與 Thunderbird 不會顯示 OU 樹；OU 路徑是每個項目 DN 的一部分。
+- Outlook 打字時的自動完成使用它自己的快取，不查 LDAP；LDAP 用在通訊錄搜尋與「檢查名稱」。
+- 沒有國家 (GeoIP) 判斷。
+- Zimbra 以外部目錄 (AD) 驗證時，無法比對自設密碼是否和信箱密碼相同，zimlet 會改為提醒使用者。這類帳號建立密碼前的再驗證，
+  會經過 Zimbra 的一般登入。
+
+## 從原始碼建置
+
+只有開發時需要。`build.sh` 建置 `dist/pkg/` (以 Go 建置靜態的閘道與 Linux 版匯出工具；以 JDK 17 與從 Zimbra 伺服器複製到
+`extension/lib-compile/` 的 jar 建置擴充元件；以 Python 3 打包 zimlet) 與它的 `SHA256SUMS`；`release.sh` 再由它產生
+`dist/release/` 裡的發行檔案 (安裝包、安裝程式、Windows 版匯出工具腳本、SHA256SUMS)。
+
+`extension/lib-compile/` 需要的 jar (從 Zimbra 10.1 伺服器的 `/opt/zimbra/lib/jars/` 複製；在 Zimbra 伺服器上，
+`extension/build.sh` 會直接使用那個目錄)：`zimbrastore.jar`, `zimbracommon.jar`, `zimbraclient.jar`, `zimbrasoap.jar`, `json.jar`, `bcprov-jdk15on-1.64.jar`, `mail-1.4.7.jar`, `javax.servlet-api-3.1.0.jar`, `guava-28.1-jre.jar`, `commons-lang-2.6.jar`, `log4j-api-2.17.1.jar`, `log4j-core-2.17.1.jar`。
+
+## 授權
+
+[GNU Affero General Public License v3.0](../../LICENSE) (AGPL-3.0-only)。
+
+## 免責聲明
+
+本專案與 Synacor, Inc. (Zimbra)、Microsoft、Samba 專案、Univention GmbH 及 Mozilla 無關，也未經其認可。所有名稱是其各自
+所有者的商標。使用風險自負，請先在非正式環境測試。

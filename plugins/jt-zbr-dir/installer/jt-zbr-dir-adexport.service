@@ -1,0 +1,47 @@
+# jt-zbr-dir-adexport: reads the AD OU tree and people (read-only) and sends a signed snapshot to Zimbra.
+# Started by jt-zbr-dir-adexport.timer. Installed by jt-zbr-dir-install.sh --adexport.
+[Unit]
+Description=jt-zbr-dir AD export (one run)
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=jtzbrdirad
+Group=jtzbrdirad
+ExecStart=/opt/jt-zbr-dir-adexport/bin/jt-zbr-dir-adexport run -c /etc/jt-zbr-dir-adexport/adexport.json
+TimeoutStartSec=15min
+StateDirectory=jt-zbr-dir-adexport
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Never needs Zimbra's files, even when installed on a Zimbra host.
+InaccessiblePaths=-/opt/zimbra
+ProtectProc=invisible
+ProcSubset=pid
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount @debug @cpu-emulation @obsolete @raw-io @reboot @swap @module
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+MemoryMax=1G
+TasksMax=256
+LimitNOFILE=1024
+CPUQuota=100%
