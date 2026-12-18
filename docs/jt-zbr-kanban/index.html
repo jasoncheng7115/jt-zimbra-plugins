@@ -52,7 +52,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-kanban <span class="ver">v1.2.2</span></h1>
+    <h1>jt-zbr-kanban <span class="ver">v1.2.3</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -139,7 +139,7 @@
   <h2 data-t="q_h"></h2><p class="sub" data-t="q_sub"></p>
   <div class="req-stack">
     <div class="card"><h3><span class="ic">✓</span><span data-t="q1_h"></span></h3>
-      <ul class="ticks"><li data-t="q1a"></li><li data-t="q1b"></li><li data-t="q1c"></li></ul></div>
+      <ul class="ticks"><li data-t="q1a"></li><li data-t="q1b"></li><li data-t="q1c"></li><li data-th="q1m5"></li></ul></div>
     <div class="card"><h3><span class="ic">!</span><span data-t="q2_h"></span></h3>
       <ul class="ticks"><li data-t="q2a"></li><li data-t="q2c"></li><li data-t="q2d"></li></ul></div>
   </div>
@@ -308,7 +308,8 @@ const T = {
   q_h: 'Requirements',
   q_sub: 'Nothing besides Zimbra.',
   q1_h: 'Software',
-  q1a: 'Zimbra 10.1, Open Source or Network Edition (tested: OSE 10.1.21 and NE 10.1.22).',
+  q1a: 'Zimbra 10.1, Open Source or Network Edition (tested: OSE 10.1.21, NE 10.1.22 and 10.1.23).',
+  q1m5: 'Modern web client on Zimbra NE 10.1.23 (Modern UI 5.0.0): tested. If no Modern zimlet starts there, remove Zimbra\'s own older Modern zimlets (<code>zimbra-zimlet-nextcloud</code>, <code>zm-x-zimlet-undosend</code>, <code>zimbra-zimlet-webex</code>, <code>zimbra-zimlet-eml-export</code>, <code>zimbra-zimlet-anyframe</code>) from the COS and account zimlet lists until Zimbra ships updated versions: while any of them is enabled, no Modern zimlet starts. The Classic web client is not affected; details in the README.',
   q1b: 'Classic web client on both editions; Modern web client on Network Edition (the Open Source Edition has no Modern web client). The Classic version is for desktop browsers; on phones use the Modern web client.',
   q1c: 'No server extension, no database, no outside service.',
   q2_h: 'Limitations',
@@ -473,7 +474,8 @@ const T = {
   q_h: '需求',
   q_sub: 'Zimbra 以外不需要其他東西。',
   q1_h: '軟體',
-  q1a: 'Zimbra 10.1，Open Source 或 Network Edition (已測試：OSE 10.1.21 與 NE 10.1.22)。',
+  q1a: 'Zimbra 10.1，Open Source 或 Network Edition (已測試：OSE 10.1.21、NE 10.1.22、10.1.23)。',
+  q1m5: 'Zimbra NE 10.1.23 (Modern UI 5.0.0) 的 Modern 網頁版：已測試。若所有 Modern zimlet 都沒有啟動，請在 Zimbra 推出新版之前，把 Zimbra 自己的舊版 Modern zimlet (<code>zimbra-zimlet-nextcloud</code>、<code>zm-x-zimlet-undosend</code>、<code>zimbra-zimlet-webex</code>、<code>zimbra-zimlet-eml-export</code>、<code>zimbra-zimlet-anyframe</code>) 從 COS 與帳號的 zimlet 清單移除：只要其中一個還啟用，所有 Modern zimlet 都不會啟動。Classic 網頁版不受影響，詳見 README。',
   q1b: 'Classic 網頁版兩種版本都可用；Modern 網頁版只有 Network Edition 有 (Open Source Edition 沒有 Modern 網頁版)。Classic 版適用於桌機瀏覽器，手機請使用 Modern 網頁版。',
   q1c: '沒有伺服器擴充程式、沒有資料庫、沒有外部服務。',
   q2_h: '限制',
@@ -638,7 +640,8 @@ const T = {
   q_h: '動作環境',
   q_sub: 'Zimbra 以外には何も要りません。',
   q1_h: 'ソフトウェア',
-  q1a: 'Zimbra 10.1（Open Source Edition または Network Edition。テスト済み：OSE 10.1.21 と NE 10.1.22）。',
+  q1a: 'Zimbra 10.1（Open Source Edition または Network Edition。テスト済み：OSE 10.1.21、NE 10.1.22・10.1.23）。',
+  q1m5: 'Zimbra NE 10.1.23（Modern UI 5.0.0）の Modern Web クライアント：テスト済み。Modern zimlet がどれも起動しない場合は、Zimbra が更新版を出すまで、Zimbra 自身の古い Modern zimlet（<code>zimbra-zimlet-nextcloud</code>、<code>zm-x-zimlet-undosend</code>、<code>zimbra-zimlet-webex</code>、<code>zimbra-zimlet-eml-export</code>、<code>zimbra-zimlet-anyframe</code>）を COS とアカウントの zimlet リストから外してください。どれか 1 つでも有効だと、Modern zimlet はどれも起動しません。Classic Web クライアントには影響ありません。詳しくは README を参照してください。',
   q1b: 'Classic Web クライアントは両方のエディションで、Modern Web クライアントは Network Edition で使えます（Open Source Edition には Modern Web クライアントがありません）。Classic 版はデスクトップのブラウザー向けで、スマートフォンでは Modern Web クライアントを使ってください。',
   q1c: 'サーバー拡張、データベース、外部サービスは不要です。',
   q2_h: '制限事項',

@@ -11,8 +11,10 @@ open only IMAP, POP3 and SMTP to the internet: Outlook and Thunderbird can send 
 colleagues. jt-zbr-dir adds a small, read-only **LDAPS address-book gateway** (`jt-zbr-dir-gw`). Zimbra **pushes** the
 published entries to it; the gateway does not connect to Zimbra or to Active Directory, and holds no Zimbra or AD
 password. Users sign in to it with an **LDAP address book password** they create in Zimbra, separate from their mailbox
-password. The gateway answers searches only: it does not hand out the whole list, and limits how much one person or one
-address can read per day.
+password. These passwords are independent of Zimbra, Active Directory and any other LDAP authentication server: the
+gateway checks them itself and does not pass a sign-in on to those servers, so guessing on the gateway cannot lock out or
+reveal a Zimbra or AD password. The gateway answers searches only: it does not hand out the whole list, and limits how
+much one person or one address can read per day.
 
 ## Features
 
@@ -111,6 +113,20 @@ address can read per day.
 ![AD export tools: enrolment code and enrolled tools](docs/screenshots/admin-adexport-en.png)
 
 ### Mail programs
+
+Mail programs search the company address book on the gateway; they do not download it as a whole (on purpose).
+
+**Thunderbird: searching the company address book by surname; the details show title, department, company, phone and email**
+
+![Thunderbird: searching the company address book by surname; the details show title, department, company, phone and email](docs/screenshots/tb-search-en.png)
+
+**Thunderbird: searching by given name; title and department tell people with the same name apart**
+
+![Thunderbird: searching by given name; title and department tell people with the same name apart](docs/screenshots/tb-search-name-en.png)
+
+**Thunderbird: the LDAP address book settings (hostname, port 636 with SSL, Base DN, Bind DN)**
+
+![Thunderbird: the LDAP address book settings (hostname, port 636 with SSL, Base DN, Bind DN)](docs/screenshots/tb-setup-en.png)
 
 **Thunderbird: addresses completed from the company address book while writing**
 
@@ -477,8 +493,9 @@ tab. This is expected.
   the password hashes, not a way into the network. The push channel uses TLS 1.3 with pinned certificates on both
   sides, an Ed25519 signature over every request, increasing sequence numbers and a time check; the gateway accepts it
   only from the listed push address.
-- **Separate passwords**: LDAP address book passwords are not the Zimbra or AD password, so guessing them does not lock
-  Zimbra or AD accounts. Zimbra stores only hashes, in its own files (not in Zimbra LDAP); the gateway receives only
+- **Separate passwords**: LDAP address book passwords are not the Zimbra or AD password and are independent of Zimbra,
+  AD and any other LDAP authentication server. The gateway checks them against its own hashes and does not pass a
+  sign-in on to those servers, so guessing on the gateway cannot lock out or reveal a Zimbra or AD password. Zimbra stores only hashes, in its own files (not in Zimbra LDAP); the gateway receives only
   hashes. A generated password appears once in the browser and is not logged.
 - **LDAPS only**: TLS 1.2 or newer from the first byte; no port 389, no StartTLS, and no setting to turn on plain LDAP.
   A plain connection fails in the TLS handshake before any user name or password is read.

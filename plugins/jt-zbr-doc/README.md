@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.10
+# jt-zbr-doc v0.9.11
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -161,7 +161,8 @@ these screenshots runs the Open Source Edition.
 ## Requirements
 
 - **Zimbra 10.1**, Open Source or Network Edition. Tested on **OSE 10.1.21** (Classic web client and Administration
-  Console, full test run) and **NE 10.1.22** (Classic web client, opening a Briefcase document). The Modern web client
+  Console, full test run), **NE 10.1.22** (Classic web client, opening a Briefcase document) and **NE 10.1.23** (Modern
+  web client with Modern UI 5.0.0). The Modern web client
   part is installed only where the Modern web client exists (Network Edition); see [Limitations](#limitations).
 - **A WOPI document server**: **OxOffice Online (OxOOL)**, tested with OxOffice Online Community 5.0.1, or **Collabora
   Online (COOL)**, tested with Collabora Online Development Edition (CODE) 26.04. It must offer proof keys in its discovery
@@ -185,7 +186,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.10/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.11/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -494,6 +495,29 @@ use it only when that is what you want.
 
 Users reload the web client afterwards.
 
+### Modern web client: no Modern zimlet starts on Zimbra 10.1.23
+
+Zimbra 10.1.23 moves the Modern web client to Modern UI 5.0.0. Some of Zimbra's own older Modern zimlets
+(`zimbra-zimlet-nextcloud`, `zm-x-zimlet-undosend`, `zimbra-zimlet-webex`, `zimbra-zimlet-eml-export`,
+`zimbra-zimlet-anyframe`) fail to start there. Because the server loads all Modern zimlets as one bundle, then **no**
+Modern zimlet starts: not jt-zbr-doc's and not Zimbra's own 5.x zimlets either. The Classic web client is not
+affected.
+
+Fix: take those zimlets out of the COS (and of accounts that have their own zimlet list) until Zimbra ships builds for
+Modern UI 5.x, for example:
+
+```
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud -zimbraZimletAvailableZimlets +zm-x-zimlet-undosend"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-webex -zimbraZimletAvailableZimlets +zimbra-zimlet-eml-export"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-anyframe"
+su - zimbra -c "zmprov fc zimlet"
+```
+
+Check the list first with `zmprov gc default zimbraZimletAvailableZimlets` (the value may also be written without `+`
+or with `!`) and repeat for every COS. Accounts that have their own zimlet list (the `zmprov sa` search above) need the
+same with `zmprov ma`, for example `su - zimbra -c "zmprov ma user@example.com -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud"`.
+Run `zmprov fc zimlet` after the last change and have users reload the web client.
+
 ### Printing
 
 Printing works when the document is open in a browser tab of its own. Inside a Zimbra tab the editor runs in a
@@ -656,9 +680,9 @@ permissions are checked again, as the user, on every call.
   Edition 10.1.22 server (Briefcase buttons, opening a document in a new tab); not every Modern screen has been tried
   yet. Use `--no-modern` to install the Classic web client part only. The Modern web client always opens documents in a
   new browser tab.
-- Zimbra NE 10.1.23 moves the Modern web client to Modern UI 5.0.0 (stricter Content Security Policy, new zimlet tools).
-  Compatibility of the Modern part with 10.1.23 is being tested; the Classic web client is not affected. Until it is
-  confirmed, keep the Modern UI packages at 10.1.22 (Zimbra's three-step patch path) or use the Classic web client.
+- Zimbra NE 10.1.23 moves the Modern web client to Modern UI 5.0.0. The Modern part is tested on NE 10.1.23 with
+  Modern UI 5.0.0, and Modern UI 4.x (10.1.22) keeps working; the Classic web client is not affected. On 10.1.23 some of
+  Zimbra's own older Modern zimlets stop every Modern zimlet from starting: see [Modern web client: no Modern zimlet starts on Zimbra 10.1.23](#modern-web-client-no-modern-zimlet-starts-on-zimbra-10123).
 - Several mailbox servers: forwarding is built in and tested for its checks, but not yet on an installation with more
   than one mailbox server.
 - With several document servers, open documents are counted on each mailbox server separately (set the limits with some

@@ -2,6 +2,20 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.3
+
+- Classic web client: the text in the task's side panel (progress log, description) can be selected and copied again,
+  with the mouse or with the browser's right-click menu. Zimbra's Classic web client blocks text selection outside
+  input fields; the side panel now keeps its own mouse events. Cards on the board can still be dragged as before.
+- Modern web client: the Modern zimlet now loads on Zimbra 10.1.23 and later (Modern UI 5.0.0). It declared
+  compatibility with Modern UI 4.x only, so the Modern UI 5.0.0 server left it out and it did not appear at all; it now
+  declares 4.0.0 and newer. Tested on Zimbra Network Edition 10.1.23. The Classic web client is not affected.
+- On 10.1.23, some of Zimbra's own older Modern zimlets (zimbra-zimlet-nextcloud, zm-x-zimlet-undosend,
+  zimbra-zimlet-webex, zimbra-zimlet-eml-export, zimbra-zimlet-anyframe) fail to start, and because all Modern zimlets
+  are loaded together, no Modern zimlet starts while they are enabled. Remove them from the class of service or account
+  zimlet list until Zimbra provides updated versions.
+- Only the zimlets are updated; mailboxd does not need a restart.
+
 ## 1.2.2
 
 - The details card that appears when the pointer rests on a card or a Gantt item now stands apart from the board

@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.5
+# jt-zbr-ai v1.0.6
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -159,12 +159,11 @@
 
 ## 動作環境
 
-- **Zimbra 10.1**（Open Source Edition または Network Edition。テスト済み：OSE 10.1.21、NE 10.1.22）。Modern Web クライアント用の
+- **Zimbra 10.1**（Open Source Edition または Network Edition。テスト済み：OSE 10.1.21、NE 10.1.22・10.1.23）。Modern Web クライアント用の
   部分は、Modern Web クライアントがあるサーバー（Network Edition）にのみインストールされます。
-  - Zimbra NE 10.1.23 では Modern Web クライアントが Modern UI 5.0.0 に移行します（より厳格な Content Security Policy、
-    新しい zimlet ツール）。Modern 用部分の 10.1.23 との互換性は検証中です。Classic Web クライアントには影響ありません。
-    確認が取れるまでは、Modern UI のパッケージを 10.1.22 のままにする（Zimbra の 3 段階のパッチ手順）か、Classic Web
-    クライアントを使用してください。
+  - Modern 用部分は NE 10.1.23（Modern UI 5.0.0）でテスト済みで、10.1.22 の Modern UI 4.x でも引き続き動作します。
+    Classic Web クライアントには影響ありません。10.1.23 では Zimbra 自身の古い Modern zimlet の一部が原因で Modern zimlet が
+    どれも起動しません。[Modern Web クライアント：Zimbra 10.1.23 で Modern zimlet がどれも動かない](#modern-web-クライアントzimbra-10123-で-modern-zimlet-がどれも動かない)を参照してください。
 - **OpenAI 互換 API の AI サーバー**（`/v1/chat/completions`、`/v1/models`）：オンプレミスの Ollama、vLLM、llama.cpp server、LM Studio、
   またはクラウドサービス。**Ollama** と **gemma4:26b** でテスト済み。
 - **ネットワーク**：すべてのメールボックスサーバーから AI サーバーに接続できること（Ollama は TCP 11434）。ユーザーのブラウザからは不要です。
@@ -174,7 +173,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.5/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.6/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、zimlet
@@ -214,6 +213,28 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 **代わりにアカウントのリストをリセットする場合**（このプラグインには不要）：`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` でアカウント自身のリストが削除され、アカウントは再び COS のリストに従います。このアカウント個別の zimlet 設定は、意図的に無効にした zimlet（`-名前`）も含めて**すべて**消え、アカウントは COS のすべての zimlet を使えるようになります。先に `zmprov ga` でリストを確認し、それが目的の場合だけ使ってください。
 
 ユーザーが Web クライアントを再読み込みすると反映されます。
+
+### Modern Web クライアント：Zimbra 10.1.23 で Modern zimlet がどれも動かない
+
+Zimbra 10.1.23 では Modern Web クライアントが Modern UI 5.0.0 になります。Zimbra 自身の古い Modern zimlet の一部
+（`zimbra-zimlet-nextcloud`、`zm-x-zimlet-undosend`、`zimbra-zimlet-webex`、`zimbra-zimlet-eml-export`、
+`zimbra-zimlet-anyframe`）はこのバージョンで起動に失敗します。サーバーはすべての Modern zimlet を 1 つのバンドルとして
+読み込むため、そのとき Modern zimlet は**どれも**起動しません（jt-zbr-ai も、Zimbra 自身の 5.x 用 zimlet も）。
+Classic Web クライアントには影響しません。
+
+対処：Zimbra が Modern UI 5.x 用のビルドを出すまで、これらの zimlet を COS（と独自の zimlet リストを持つアカウント）から
+外します。例：
+
+```
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud -zimbraZimletAvailableZimlets +zm-x-zimlet-undosend"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-webex -zimbraZimletAvailableZimlets +zimbra-zimlet-eml-export"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-anyframe"
+su - zimbra -c "zmprov fc zimlet"
+```
+
+先に `zmprov gc default zimbraZimletAvailableZimlets` で一覧を確認し（値は `+` なしや `!` 付きのこともあります）、すべての COS で
+行います。独自の zimlet リストを持つアカウント（上の `zmprov sa` の検索結果）も `zmprov ma` で同じように外します。例：
+`su - zimbra -c "zmprov ma user@example.com -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud"`。最後の変更の後に `zmprov fc zimlet` を実行し、ユーザーに Web クライアントを再読み込みしてもらいます。
 
 ## 設定
 

@@ -2,6 +2,18 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 1.2.3
+
+- Classic 網頁版：任務側邊面板裡的文字 (進度記錄、內文) 可以用滑鼠選取並複製，也可以用瀏覽器的右鍵選單。
+  Zimbra Classic 網頁版會封鎖輸入框以外的文字選取，現在側邊面板會自己處理滑鼠事件。看板上的卡片仍和原本一樣可以拖曳。
+- Modern 網頁版：Modern zimlet 可以在 Zimbra 10.1.23 以後的版本 (Modern UI 5.0.0) 載入。原本只宣告相容 Modern UI 4.x，
+  Modern UI 5.0.0 的伺服器會把它排除，畫面上完全不會出現；現在改為宣告相容 4.0.0 以後的版本。已在 Zimbra Network Edition
+  10.1.23 實測。Classic 網頁版不受影響。
+- 在 10.1.23 上，Zimbra 本身的幾個舊版 Modern zimlet (zimbra-zimlet-nextcloud、zm-x-zimlet-undosend、zimbra-zimlet-webex、
+  zimbra-zimlet-eml-export、zimbra-zimlet-anyframe) 會啟動失敗；所有 Modern zimlet 是一起載入的，只要它們還開著，所有
+  Modern zimlet 都不會啟動。在 Zimbra 提供新版之前，請從服務類別 (COS) 或帳號的 zimlet 清單移除它們。
+- 只更新 zimlet，不需要重啟 mailboxd。
+
 ## 1.2.2
 
 - 滑鼠停在卡片或甘特圖項目上時出現的詳細資訊卡，改為與看板明顯區分，不再像是多出一張卡片：

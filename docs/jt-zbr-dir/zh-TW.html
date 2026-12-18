@@ -115,7 +115,11 @@
     <figure><a class="shotlink" href="shots/en/admin-adexport.webp" data-shot="admin-adexport" data-cap="sa_adexport"><img src="shots/en/admin-adexport.webp" alt="" loading="lazy"></a><figcaption data-t="sa_adexport"></figcaption></figure>
   </div>
   <h3 class="shots-h" data-t="s_clients_h"></h3>
+  <p class="shots-note" style="color: var(--muted); margin: -4px 0 14px; font-size: 15px;" data-t="s_clients_note"></p>
   <div class="shots">
+    <figure><a class="shotlink" href="shots/en/tb-search.webp" data-shot="tb-search" data-cap="s_tb_search"><img src="shots/en/tb-search.webp" alt="" loading="lazy"></a><figcaption data-t="s_tb_search"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/tb-search-name.webp" data-shot="tb-search-name" data-cap="s_tb_search_name"><img src="shots/en/tb-search-name.webp" alt="" loading="lazy"></a><figcaption data-t="s_tb_search_name"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/tb-setup.webp" data-shot="tb-setup" data-cap="s_tb_setup"><img src="shots/en/tb-setup.webp" alt="" loading="lazy"></a><figcaption data-t="s_tb_setup"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/thunderbird.webp" data-shot="thunderbird" data-cap="s_thunderbird"><img src="shots/en/thunderbird.webp" alt="" loading="lazy"></a><figcaption data-t="s_thunderbird"></figcaption></figure>
   </div>
 </div></section>
@@ -274,7 +278,7 @@ const T = {
   nav_install: 'Install',
   nav_ad: 'AD export',
   nav_security: 'Security',
-  lead: 'Outlook and Thunderbird search the company address book outside the office network, over LDAPS, through a small read-only gateway that Zimbra pushes to. Users sign in with an LDAP address book password they create in Zimbra, separate from their mailbox password.',
+  lead: 'Outlook and Thunderbird search the company address book outside the office network, over LDAPS, through a small read-only gateway that Zimbra pushes to. Users sign in with an LDAP address book password they create in Zimbra, separate from their mailbox password and independent of Zimbra, Active Directory and other LDAP authentication servers.',
   get_started: 'Install',
   releases: 'Releases',
   changelog: 'Changelog',
@@ -321,6 +325,10 @@ const T = {
   sa_browse: 'Browse address book: the published entries and organisation tree',
   sa_adexport: 'AD export tools: enrolment code and enrolled tools',
   s_thunderbird: 'Thunderbird: addresses completed from the company address book while writing',
+  s_tb_search: 'Thunderbird: searching the company address book by surname; the details show title, department, company, phone and email',
+  s_tb_search_name: 'Thunderbird: searching by given name; title and department tell people with the same name apart',
+  s_tb_setup: 'Thunderbird: the LDAP address book settings (hostname, port 636 with SSL, Base DN, Bind DN)',
+  s_clients_note: 'Mail programs search the company address book on the gateway and show only the matches; the whole list cannot be downloaded (on purpose).',
   h_h: 'How it works',
   h_sub: 'Connections go from the inside out: Zimbra to the gateway, mail programs to the gateway. Nothing connects from the gateway into the network.',
   d_cl_h: 'Mail programs',
@@ -436,7 +444,7 @@ const T = {
   sec1_h: 'Push only',
   sec1: 'Zimbra connects to the gateway over TLS 1.3 with pinned certificates on both sides; every request is signed (Ed25519), numbered and time-checked, and accepted only from the listed push address.',
   sec2_h: 'Separate passwords',
-  sec2: 'LDAP address book passwords are not the Zimbra or AD password: guessing them does not lock any account. Only hashes are stored (Argon2id or salted SHA-256), not in Zimbra LDAP.',
+  sec2: 'LDAP address book passwords are not the Zimbra or AD password and are independent of Zimbra, AD and any other LDAP authentication server: the gateway checks them itself and does not pass a sign-in on to those servers, so guessing on the gateway cannot lock out or reveal a Zimbra or AD password. Only hashes are stored (Argon2id or salted SHA-256), not in Zimbra LDAP.',
   sec3_h: 'LDAPS only',
   sec3: 'TLS 1.2 or newer from the first byte; no port 389, no StartTLS, no setting for plain LDAP. A plain connection fails before any name or password is read.',
   sec4_h: 'Sign-in rules',
@@ -478,7 +486,7 @@ const T = {
   nav_install: '安裝',
   nav_ad: 'AD 匯出',
   nav_security: '資安',
-  lead: '在公司網路外，Outlook 與 Thunderbird 也能透過 LDAPS 查詢公司通訊錄，經由一個由 Zimbra 推送資料的小型唯讀閘道。使用者以自己在 Zimbra 建立的 LDAP 通訊錄連接密碼登入，和信箱密碼分開。',
+  lead: '在公司網路外，Outlook 與 Thunderbird 也能透過 LDAPS 查詢公司通訊錄，經由一個由 Zimbra 推送資料的小型唯讀閘道。使用者以自己在 Zimbra 建立的 LDAP 通訊錄連接密碼登入，和信箱密碼分開，也和 Zimbra、Active Directory 及其他 LDAP 驗證伺服器完全獨立。',
   get_started: '安裝',
   releases: '發行版本',
   changelog: '變更記錄',
@@ -525,6 +533,10 @@ const T = {
   sa_browse: '瀏覽通訊錄：已發布的項目與組織樹',
   sa_adexport: 'AD 匯出工具：登記碼與已登記的工具',
   s_thunderbird: 'Thunderbird：寫信時從公司通訊錄帶出地址',
+  s_tb_search: 'Thunderbird：用姓氏搜尋公司通訊錄，詳細資料顯示職稱、部門、公司、電話與電子郵件',
+  s_tb_search_name: 'Thunderbird：用名字搜尋；同名的人可以從職稱與部門分辨',
+  s_tb_setup: 'Thunderbird：LDAP 通訊錄設定 (主機名稱、埠 636 並打開 SSL、Base DN、Bind DN)',
+  s_clients_note: '郵件軟體是到閘道上搜尋公司通訊錄，只顯示符合的項目；整份清單無法下載 (刻意的設計)。',
   h_h: '運作方式',
   h_sub: '連線都由內往外：Zimbra 連到閘道，郵件軟體連到閘道。閘道不會連進內部網路。',
   d_cl_h: '郵件軟體',
@@ -640,7 +652,7 @@ const T = {
   sec1_h: '只推送',
   sec1: 'Zimbra 以 TLS 1.3 連到閘道，兩端都以固定指紋驗證憑證；每個請求都有 Ed25519 簽章、序號與時間檢查，而且只接受列出的推送來源位址。',
   sec2_h: '分開的密碼',
-  sec2: 'LDAP 通訊錄連接密碼不是 Zimbra 或 AD 的密碼：被猜也不會鎖住任何帳號。只存雜湊 (Argon2id 或加鹽的 SHA-256)，不寫進 Zimbra LDAP。',
+  sec2: 'LDAP 通訊錄連接密碼不是 Zimbra 或 AD 的密碼，和 Zimbra、AD 及其他 LDAP 驗證伺服器完全獨立：由閘道自行驗證，不會把登入轉送給這些伺服器，所以在閘道上猜密碼不會鎖住 Zimbra 或 AD 帳號，也不會洩漏它們的密碼。只存雜湊 (Argon2id 或加鹽的 SHA-256)，不寫進 Zimbra LDAP。',
   sec3_h: '只允許 LDAPS',
   sec3: '連線一開始就是 TLS 1.2 以上；沒有 389、沒有 StartTLS，也沒有開啟未加密 LDAP 的設定。未加密的連線在讀到任何名稱或密碼前就失敗。',
   sec4_h: '登入規則',
@@ -682,7 +694,7 @@ const T = {
   nav_install: 'インストール',
   nav_ad: 'AD エクスポート',
   nav_security: 'セキュリティ',
-  lead: '社外からも Outlook と Thunderbird で会社のアドレス帳を LDAPS で検索できます。Zimbra からプッシュされる小さな読み取り専用ゲートウェイを経由します。ユーザーは Zimbra で作成する LDAP アドレス帳接続パスワードでサインインし、メールボックスのパスワードとは別です。',
+  lead: '社外からも Outlook と Thunderbird で会社のアドレス帳を LDAPS で検索できます。Zimbra からプッシュされる小さな読み取り専用ゲートウェイを経由します。ユーザーは Zimbra で作成する LDAP アドレス帳接続パスワードでサインインし、メールボックスのパスワードとは別です。Zimbra、Active Directory、その他の LDAP 認証サーバーからも完全に独立しています。',
   get_started: 'インストール',
   releases: 'リリース',
   changelog: '変更履歴',
@@ -729,6 +741,10 @@ const T = {
   sa_browse: 'アドレス帳の閲覧：公開中の項目と組織ツリー',
   sa_adexport: 'AD エクスポートツール：登録コードと登録済みのツール',
   s_thunderbird: 'Thunderbird：メール作成中に会社のアドレス帳から補完',
+  s_tb_search: 'Thunderbird：姓で会社のアドレス帳を検索。詳細には役職、部署、会社、電話番号、メールアドレスを表示',
+  s_tb_search_name: 'Thunderbird：名で検索。同じ名前の人も役職と部署で見分けられます',
+  s_tb_setup: 'Thunderbird：LDAP アドレス帳の設定（ホスト名、ポート 636 と SSL、ベース識別名、バインド識別名）',
+  s_clients_note: 'メールソフトはゲートウェイ上の会社のアドレス帳を検索し、一致した項目だけを表示します。一覧全体のダウンロードはできません（意図した動作）。',
   h_h: '仕組み',
   h_sub: '接続は内側から外側へ：Zimbra からゲートウェイへ、メールソフトからゲートウェイへ。ゲートウェイから社内へは接続しません。',
   d_cl_h: 'メールソフト',
@@ -844,7 +860,7 @@ const T = {
   sec1_h: 'プッシュのみ',
   sec1: 'Zimbra は TLS 1.3 でゲートウェイに接続し、両側の証明書をピン留め。各リクエストは Ed25519 で署名され、番号と時刻を確認し、指定したプッシュ元のアドレスからだけ受け付けます。',
   sec2_h: '別のパスワード',
-  sec2: 'LDAP アドレス帳接続パスワードは Zimbra や AD のパスワードではないので、推測されてもアカウントはロックされません。保存するのはハッシュ（Argon2id またはソルト付き SHA-256）だけで、Zimbra LDAP には書きません。',
+  sec2: 'LDAP アドレス帳接続パスワードは Zimbra や AD のパスワードではなく、Zimbra、AD、その他の LDAP 認証サーバーから完全に独立しています。ゲートウェイが自分で確認し、サインインをそれらのサーバーへ転送しないため、ゲートウェイで推測されても Zimbra や AD のアカウントはロックされず、そのパスワードも漏れません。保存するのはハッシュ（Argon2id またはソルト付き SHA-256）だけで、Zimbra LDAP には書きません。',
   sec3_h: 'LDAPS のみ',
   sec3: '最初から TLS 1.2 以上。389 番も StartTLS もなく、平文の LDAP を有効にする設定もありません。平文の接続は名前やパスワードを読む前に失敗します。',
   sec4_h: 'サインインのルール',

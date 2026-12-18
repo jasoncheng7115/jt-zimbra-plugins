@@ -2,6 +2,17 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.11
+
+- Modern web client: the Modern zimlet now loads on Zimbra 10.1.23 and later (Modern UI 5.0.0). It declared
+  compatibility with Modern UI 4.x only, so the Modern UI 5.0.0 server left it out and it did not appear at all; it now
+  declares 4.0.0 and newer. Tested on Zimbra Network Edition 10.1.23. The Classic web client is not affected.
+- On 10.1.23, some of Zimbra's own older Modern zimlets (zimbra-zimlet-nextcloud, zm-x-zimlet-undosend,
+  zimbra-zimlet-webex, zimbra-zimlet-eml-export, zimbra-zimlet-anyframe) fail to start, and because all Modern zimlets
+  are loaded together, no Modern zimlet starts while they are enabled. Remove them from the class of service or account
+  zimlet list until Zimbra provides updated versions.
+- The extension itself is unchanged, but its version number is new, so the installer restarts mailboxd (it asks first; `--yes` restarts without asking).
+
 ## 0.9.10
 
 - Security fix: the document server's source address allow list could be bypassed. Zimbra's web server lets a client

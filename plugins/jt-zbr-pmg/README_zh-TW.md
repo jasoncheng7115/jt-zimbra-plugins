@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.1.2
+# jt-zbr-pmg v1.1.3
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -87,7 +87,7 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 | 元件 | 版本 |
 |---|---|
-| Zimbra Collaboration | 10.1 (Classic 網頁版；Network Edition 另有 Modern 網頁版)。已在 Open Source Edition (OSE) 10.1.21 與 Network Edition (NE) 10.1.21、10.1.22 測試。 |
+| Zimbra Collaboration | 10.1 (Classic 網頁版；Network Edition 另有 Modern 網頁版)。已在 Open Source Edition (OSE) 10.1.21 與 Network Edition (NE) 10.1.21、10.1.22、10.1.23 (Modern UI 5.0.0) 測試。 |
 | Proxmox Mail Gateway | 9.x。已在 9.1.4、9.1.9 測試。 |
 
 - Zimbra 可以自行驗證使用者，也可以接外部的 **Active Directory/LDAP**；PMG 的 LDAP 設定檔可有可無。各種組合的差異見[認證組合](#認證組合)。
@@ -104,6 +104,20 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 | 瀏覽器 | PMG | 8007/tcp | 一次性 SSO 轉址 |
 | 瀏覽器 | PMG | 8006/tcp | PMG 隔離區頁面 |
 
+#### Zimbra 10.1.23 的 Modern 網頁版：Content Security Policy
+
+Zimbra 10.1.23 的 Modern 網頁版會送出 Content Security Policy (全域設定 `zimbraReverseProxyModernCSP` = `enforce`，政策內容在 `zimbraReverseProxyModernCSPPolicy`)。預設的 `frame-src 'self'` 會封鎖 **Proxmox MG** 頁籤內的 PMG 隔離區頁面；頁籤本身與閱讀窗格的判定資訊列仍可正常使用。Classic 網頁版不受影響。
+
+請把頁籤用到的**兩個** PMG 位址都加到 `frame-src`：連接埠 8007 的一次性登入轉址 (`sso.baseUrl`) 與連接埠 8006 的隔離區頁面 (PMG 的 `redirect_url`)，政策的其他部分維持不變。以 zimbra 使用者 (`su - zimbra`) 執行：
+
+```
+zmprov gcf zimbraReverseProxyModernCSPPolicy               # 讀取目前的政策
+zmprov mcf zimbraReverseProxyModernCSPPolicy "<政策>"      # 設定修改 frame-src 後的完整政策
+zmproxyctl restart                                         # 每台 proxy 伺服器都要執行
+```
+
+政策中只改 `frame-src` 的部分，例如 `frame-src 'self'` 改成 `frame-src 'self' https://pmg.example.com:8007 https://pmg.example.com:8006`，其他部分原樣保留。這個政策也可以依網域設定 (讀取：`zmprov gd example.com zimbraReverseProxyModernCSPPolicy`，設定：`zmprov md example.com zimbraReverseProxyModernCSPPolicy "<政策>"`)；有自己政策的網域也要做同樣的修改。之後請使用者重新載入網頁版。
+
 ## 安裝
 
 每台主機兩行指令：下載安裝程式、執行。安裝程式會自動判斷是在 PMG 還是 Zimbra 上執行，下載同版本的預先建置安裝包，並在安裝前核對 SHA-256。
@@ -111,14 +125,14 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.2/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.3/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.2/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.3/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記 (連同這台伺服器的郵件網域)、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。
@@ -192,6 +206,26 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 **改為重設帳號的清單** (這個外掛不需要)：`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` 會移除帳號自己的清單，讓帳號重新使用 COS 的清單。這會移除這個帳號**所有**個別的 zimlet 設定，包括刻意停用的 zimlet (`-名稱`)，之後帳號會取得 COS 的全部 zimlet。請先用 `zmprov ga` 查看清單，確定要這樣做才使用。
 
 使用者重新載入網頁版後生效。
+
+### Modern 網頁版：Zimbra 10.1.23 上所有 Modern zimlet 都無法啟動
+
+Zimbra 10.1.23 把 Modern 網頁版升級為 Modern UI 5.0.0。Zimbra 自己的一些舊版 Modern zimlet (`zimbra-zimlet-nextcloud`、
+`zm-x-zimlet-undosend`、`zimbra-zimlet-webex`、`zimbra-zimlet-eml-export`、`zimbra-zimlet-anyframe`) 在這一版無法啟動。
+伺服器會把所有 Modern zimlet 合成一包載入，所以這時**所有** Modern zimlet 都不會啟動：jt-zbr-pmg 的不會，Zimbra 自己的 5.x
+zimlet 也不會。Classic 網頁版不受影響。
+
+解決方式：在 Zimbra 推出 Modern UI 5.x 版本之前，先把這些 zimlet 從 COS (以及有自己 zimlet 清單的帳號) 移除，例如：
+
+```
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud -zimbraZimletAvailableZimlets +zm-x-zimlet-undosend"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-webex -zimbraZimletAvailableZimlets +zimbra-zimlet-eml-export"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-anyframe"
+su - zimbra -c "zmprov fc zimlet"
+```
+
+請先以 `zmprov gc default zimbraZimletAvailableZimlets` 確認清單 (值也可能沒有 `+` 或是以 `!` 開頭)，每個 COS 都要處理。
+有自己 zimlet 清單的帳號 (上面 `zmprov sa` 搜尋到的帳號) 也要用 `zmprov ma` 同樣移除，例如 `su - zimbra -c "zmprov ma user@example.com -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud"`。
+最後一次修改後執行 `zmprov fc zimlet`，再請使用者重新載入網頁版。
 
 ## 認證組合
 
@@ -395,7 +429,7 @@ systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
 ## 限制
 
 - Modern 網頁版是 Zimbra Network Edition 的功能；Open Source Edition 只使用 Classic 網頁版。
-- Zimbra NE 10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0 (Content Security Policy 更嚴格、zimlet 工具更新)。Modern 部分與 10.1.23 的相容性仍在測試中；Classic 網頁版不受影響。確認之前，請將 Modern UI 套件維持在 10.1.22 (依 Zimbra 的三步驟修補方式) 或改用 Classic 網頁版。
+- Zimbra NE 10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0。Modern 部分已在 NE 10.1.23 (Modern UI 5.0.0) 測試，10.1.22 的 Modern UI 4.x 也照常可用；Classic 網頁版不受影響。在 10.1.23 上有兩件事需要管理員處理：Zimbra 的 Content Security Policy 會封鎖 Proxmox MG 頁籤內的 PMG 隔離區頁面，要把兩個 PMG 位址都加進去才會顯示 (見[Zimbra 10.1.23 的 Modern 網頁版：Content Security Policy](#zimbra-10123-的-modern-網頁版content-security-policy))；Zimbra 自己的一些舊版 Modern zimlet 會讓所有 Modern zimlet 都無法啟動 (見[Modern 網頁版：Zimbra 10.1.23 上所有 Modern zimlet 都無法啟動](#modern-網頁版zimbra-10123-上所有-modern-zimlet-都無法啟動))。
 - Modern 網頁版沒有 Zimlet 面板，所以「把郵件拖曳到 Proxmox MG」只有 Classic 網頁版有。
 
 ## 從原始碼建置

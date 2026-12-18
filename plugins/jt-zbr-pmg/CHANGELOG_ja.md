@@ -2,6 +2,23 @@
 
 [English](CHANGELOG.md) | [繁體中文](CHANGELOG_zh-TW.md) | **日本語**
 
+## 1.1.3
+
+- Modern Web クライアント：Modern zimlet が Zimbra 10.1.23 以降（Modern UI 5.0.0）で読み込まれるようになりました。これまでは
+  Modern UI 4.x とのみ互換と宣言していたため、Modern UI 5.0.0 のサーバーに除外され、画面にまったく表示されませんでした。
+  4.0.0 以降と互換と宣言するように変更しました。Zimbra Network Edition 10.1.23 で検証済みです。Classic Web クライアントには
+  影響ありません。
+- 10.1.23 では、Zimbra 自身の古い Modern zimlet（zimbra-zimlet-nextcloud、zm-x-zimlet-undosend、zimbra-zimlet-webex、
+  zimbra-zimlet-eml-export、zimbra-zimlet-anyframe）が起動に失敗します。Modern zimlet はまとめて読み込まれるため、これらが
+  有効なままだとすべての Modern zimlet が起動しません。Zimbra が更新版を提供するまで、サービスクラス（COS）またはアカウントの
+  zimlet 一覧から外してください。
+- 10.1.23 では、Zimbra が Modern Web クライアントに設定する Content Security Policy（`zimbraReverseProxyModernCSPPolicy`、
+  既定は `frame-src 'self'`）が Proxmox MG タブ内の PMG 隔離エリア画面をブロックします（タブと判定バーは動作します）。タブが使う
+  PMG の 2 つのアドレスを `frame-src` に追加し（例：`frame-src 'self' https://pmg.example.com:8007 https://pmg.example.com:8006`）、
+  ポリシーのほかの部分は変えずに、プロキシを再起動してください（`zmproxyctl restart`）。詳しくは README（動作要件、ネットワーク）を
+  参照してください。Classic Web クライアントには影響ありません。
+- Zimbra 側は zimlet のみの更新で、mailboxd の再起動は不要です。PMG 側の変更はありません。
+
 ## 1.1.2
 
 - 「Proxmox MG」タブが PMG へのサインインをバックグラウンドで維持するようになりました。コンピューターのスリープ、

@@ -155,6 +155,23 @@ JtKb.closest = function(e, cls, stop) {
 	return null;
 };
 
+/* Zimbra Classic blocks text selection outside input fields: the zimlet's view cancels mousedown, the page cancels
+   selectstart and the browser's context menu. Inside el these events stop here, so its text can be selected and
+   copied (mouse or right-click menu). Listeners on the way down (capture) still run. */
+JtKb.allowSelect = function(el) {
+	var keep = function(ev) {
+		ev = ev || window.event;
+		if (ev.stopPropagation) {
+			ev.stopPropagation();
+		} else {
+			ev.cancelBubble = true;
+		}
+	};
+	el.addEventListener("mousedown", keep, false);
+	el.addEventListener("selectstart", keep, false);
+	el.addEventListener("contextmenu", keep, false);
+};
+
 JtKb.indexOf = function(arr, v) {
 	for (var i = 0; arr && i < arr.length; i++) {
 		if (arr[i] === v) {
@@ -1047,6 +1064,7 @@ JtKb.prototype._render = function() {
 	this._tagsEl = JtKb.add(this._main, JtKb.el("div", "JtKb-board JtKb-tagsView"));
 	this._panelEl = JtKb.add(root, JtKb.el("div", "JtKb-panel"));
 	this._panelEl.setAttribute("role", "dialog");
+	JtKb.allowSelect(this._panelEl);   // progress log and description can be copied
 	this._toastEl = JtKb.add(root, JtKb.el("div", "JtKb-toast"));
 	this._toastEl.setAttribute("role", "status");
 	this._toastEl.setAttribute("aria-live", "polite");

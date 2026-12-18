@@ -421,6 +421,8 @@
 	visibility: hidden;
 }
 .JtKb-panel.JtKb-open { transform: none; visibility: visible; }
+/* the panel text (progress log, description) can be selected and copied, see JtKb.allowSelect */
+.JtKb-panel { -webkit-user-select: text; user-select: text; }
 /* title bar: a tinted header, set apart from the panel body by its colour and a hairline */
 .JtKb-pHead {
 	flex: none; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 46px; padding: 8px 8px 8px 14px;

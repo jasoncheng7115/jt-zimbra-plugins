@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.1.2
+# jt-zbr-pmg v1.1.3
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -105,7 +105,7 @@ registered (see [Domains of each Zimbra server](#domains-of-each-zimbra-server))
 
 | Component | Version |
 |---|---|
-| Zimbra Collaboration | 10.1 (Classic web client; Modern web client on Network Edition). Tested with Open Source Edition (OSE) 10.1.21 and Network Edition (NE) 10.1.21 and 10.1.22. |
+| Zimbra Collaboration | 10.1 (Classic web client; Modern web client on Network Edition). Tested with Open Source Edition (OSE) 10.1.21 and Network Edition (NE) 10.1.21, 10.1.22 and 10.1.23 (Modern UI 5.0.0). |
 | Proxmox Mail Gateway | 9.x. Tested with 9.1.4 and 9.1.9. |
 
 - Zimbra may authenticate users itself or against an external **Active Directory / LDAP** server; an LDAP profile in
@@ -127,6 +127,29 @@ registered (see [Domains of each Zimbra server](#domains-of-each-zimbra-server))
 | Browsers | PMG | 8007/tcp | one-time SSO redirect |
 | Browsers | PMG | 8006/tcp | PMG quarantine page |
 
+#### Modern web client on Zimbra 10.1.23: Content Security Policy
+
+Zimbra 10.1.23 sends a Content Security Policy with the Modern web client (global setting `zimbraReverseProxyModernCSP`
+= `enforce`, the policy itself in `zimbraReverseProxyModernCSPPolicy`). Its default `frame-src 'self'` blocks the PMG
+quarantine page inside the **Proxmox MG** tab; the tab itself and the verdict bar in the reading pane still work. The
+Classic web client is not affected.
+
+Add **both** PMG addresses the tab uses to `frame-src`: the one-time sign-in redirect on port 8007 (`sso.baseUrl`) and
+the quarantine page on port 8006 (PMG's `redirect_url`). Keep the rest of the policy unchanged. As the zimbra user
+(`su - zimbra`):
+
+```
+zmprov gcf zimbraReverseProxyModernCSPPolicy               # read the current policy
+zmprov mcf zimbraReverseProxyModernCSPPolicy "<policy>"    # set the whole policy with the edited frame-src
+zmproxyctl restart                                         # on every proxy server
+```
+
+In the policy only the `frame-src` part changes, for example `frame-src 'self'` becomes
+`frame-src 'self' https://pmg.example.com:8007 https://pmg.example.com:8006`; copy every other part as it is. The
+policy can also be set per domain (read it with `zmprov gd example.com zimbraReverseProxyModernCSPPolicy`, set it with
+`zmprov md example.com zimbraReverseProxyModernCSPPolicy "<policy>"`); a domain that has its own policy needs the same
+change. Users reload the web client afterwards.
+
 ## Installation
 
 Two commands per host — download the installer, run it. The installer detects whether it runs on PMG or on Zimbra,
@@ -135,7 +158,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.2/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.3/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -143,7 +166,7 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.2/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.3/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <fingerprint> --all-cos
 ```
 It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key stays
@@ -263,6 +286,29 @@ for it on purpose (`-name`), so the account then gets every zimlet of its COS. C
 use it only when that is what you want.
 
 Users see the change after reloading the web client.
+
+### Modern web client: no Modern zimlet starts on Zimbra 10.1.23
+
+Zimbra 10.1.23 moves the Modern web client to Modern UI 5.0.0. Some of Zimbra's own older Modern zimlets
+(`zimbra-zimlet-nextcloud`, `zm-x-zimlet-undosend`, `zimbra-zimlet-webex`, `zimbra-zimlet-eml-export`,
+`zimbra-zimlet-anyframe`) fail to start there. Because the server loads all Modern zimlets as one bundle, then **no**
+Modern zimlet starts: not jt-zbr-pmg's and not Zimbra's own 5.x zimlets either. The Classic web client is not
+affected.
+
+Fix: take those zimlets out of the COS (and of accounts that have their own zimlet list) until Zimbra ships builds for
+Modern UI 5.x, for example:
+
+```
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud -zimbraZimletAvailableZimlets +zm-x-zimlet-undosend"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-webex -zimbraZimletAvailableZimlets +zimbra-zimlet-eml-export"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-anyframe"
+su - zimbra -c "zmprov fc zimlet"
+```
+
+Check the list first with `zmprov gc default zimbraZimletAvailableZimlets` (the value may also be written without `+`
+or with `!`) and repeat for every COS. Accounts that have their own zimlet list (the `zmprov sa` search above) need the
+same with `zmprov ma`, for example `su - zimbra -c "zmprov ma user@example.com -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud"`.
+Run `zmprov fc zimlet` after the last change and have users reload the web client.
 
 ## Authentication combinations
 
@@ -544,9 +590,11 @@ and then `sso.baseUrl` and `pmg.api.url` on every Zimbra server.
 ## Limitations
 
 - The Modern web client is part of Zimbra Network Edition; on Open Source Edition only the Classic web client is used.
-- Zimbra NE 10.1.23 moves the Modern web client to Modern UI 5.0.0 (stricter Content Security Policy, new zimlet
-  tools). Compatibility of the Modern part with 10.1.23 is being tested; the Classic web client is not affected. Until it
-  is confirmed, keep the Modern UI packages at 10.1.22 (Zimbra's three-step patch path) or use the Classic web client.
+- Zimbra NE 10.1.23 moves the Modern web client to Modern UI 5.0.0. The Modern part is tested on NE 10.1.23 with
+  Modern UI 5.0.0, and Modern UI 4.x (10.1.22) keeps working; the Classic web client is not affected. On 10.1.23 two
+  things need an administrator: Zimbra's Content Security Policy blocks the PMG quarantine page inside the Proxmox MG
+  tab until both PMG addresses are added to it (see [Modern web client on Zimbra 10.1.23: Content Security Policy](#modern-web-client-on-zimbra-10123-content-security-policy)), and some of Zimbra's own older Modern zimlets stop every
+  Modern zimlet from starting (see [Modern web client: no Modern zimlet starts on Zimbra 10.1.23](#modern-web-client-no-modern-zimlet-starts-on-zimbra-10123)).
 - The Modern web client has no Zimlets panel, so dragging mail onto "Proxmox MG" is a Classic feature.
 
 ## Building from source

@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.5
+# jt-zbr-ai v1.0.6
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -168,12 +168,11 @@ sent or deleted by the AI.
 
 ## Requirements
 
-- **Zimbra 10.1**, Open Source or Network Edition (tested: OSE 10.1.21, NE 10.1.22). The Modern web client part is
-  installed only where it exists (Network Edition).
-  - Zimbra NE 10.1.23 moves the Modern web client to Modern UI 5.0.0 (stricter Content Security Policy, new zimlet
-    tools). Compatibility of the Modern part with 10.1.23 is being tested; the Classic web client is not affected. Until
-    it is confirmed, keep the Modern UI packages at 10.1.22 (Zimbra's three-step patch path) or use the Classic web
-    client.
+- **Zimbra 10.1**, Open Source or Network Edition (tested: OSE 10.1.21, NE 10.1.22 and 10.1.23). The Modern web client
+  part is installed only where it exists (Network Edition).
+  - The Modern part is tested on NE 10.1.23 with Modern UI 5.0.0, and Modern UI 4.x (10.1.22) keeps working; the
+    Classic web client is not affected. On 10.1.23 some of Zimbra's own older Modern zimlets stop every Modern zimlet
+    from starting: see [Modern web client: no Modern zimlet starts on Zimbra 10.1.23](#modern-web-client-no-modern-zimlet-starts-on-zimbra-10123).
 - **An AI server with an OpenAI-compatible API** (`/v1/chat/completions`, `/v1/models`): on-premises Ollama, vLLM, llama.cpp
   server, LM Studio, or a cloud service. Tested with **Ollama** and **gemma4:26b**.
 - **Network**: every mailbox server must reach the AI server (for Ollama TCP 11434). Users' browsers do not.
@@ -183,7 +182,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.5/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.6/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration
@@ -234,6 +233,29 @@ for it on purpose (`-name`), so the account then gets every zimlet of its COS. C
 use it only when that is what you want.
 
 Users see the change after reloading the web client.
+
+### Modern web client: no Modern zimlet starts on Zimbra 10.1.23
+
+Zimbra 10.1.23 moves the Modern web client to Modern UI 5.0.0. Some of Zimbra's own older Modern zimlets
+(`zimbra-zimlet-nextcloud`, `zm-x-zimlet-undosend`, `zimbra-zimlet-webex`, `zimbra-zimlet-eml-export`,
+`zimbra-zimlet-anyframe`) fail to start there. Because the server loads all Modern zimlets as one bundle, then **no**
+Modern zimlet starts: not jt-zbr-ai's and not Zimbra's own 5.x zimlets either. The Classic web client is not
+affected.
+
+Fix: take those zimlets out of the COS (and of accounts that have their own zimlet list) until Zimbra ships builds for
+Modern UI 5.x, for example:
+
+```
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud -zimbraZimletAvailableZimlets +zm-x-zimlet-undosend"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-webex -zimbraZimletAvailableZimlets +zimbra-zimlet-eml-export"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-anyframe"
+su - zimbra -c "zmprov fc zimlet"
+```
+
+Check the list first with `zmprov gc default zimbraZimletAvailableZimlets` (the value may also be written without `+`
+or with `!`) and repeat for every COS. Accounts that have their own zimlet list (the `zmprov sa` search above) need the
+same with `zmprov ma`, for example `su - zimbra -c "zmprov ma user@example.com -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud"`.
+Run `zmprov fc zimlet` after the last change and have users reload the web client.
 
 ## Configuration
 

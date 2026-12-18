@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-doc <span class="ver">v0.9.10</span></h1>
+    <h1>jt-zbr-doc <span class="ver">v0.9.11</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -147,7 +147,7 @@
   <h2 data-t="q_h"></h2><p class="sub" data-t="q_sub"></p>
   <div class="req-stack">
     <div class="card"><h3><span class="ic">✓</span><span data-t="q1_h"></span></h3>
-      <ul class="ticks"><li data-t="q1a"></li><li data-t="q1b"></li><li data-t="q1c"></li></ul></div>
+      <ul class="ticks"><li data-t="q1a"></li><li data-t="q1b"></li><li data-t="q1c"></li><li data-th="q1m5"></li></ul></div>
     <div class="card"><h3><span class="ic">⇆</span><span data-t="q2_h"></span></h3>
       <div class="tbl-wrap" style="box-shadow:none"><table class="tbl">
         <thead><tr><th data-t="q_from"></th><th data-t="q_to"></th><th data-t="q_port"></th><th data-t="q_purpose"></th></tr></thead>
@@ -314,7 +314,8 @@ const T = {
   h_note: 'Settings are stored in Zimbra LDAP and shared by all mailbox servers. The keys are derived from Zimbra\'s own server key; no secret is stored in the settings.',
   q_h: 'Requirements', q_sub: 'Zimbra 10.1 and a WOPI document server.',
   q1_h: 'Software',
-  q1a: 'Zimbra 10.1, Open Source or Network Edition. Tested: OSE 10.1.21 (full test run) and NE 10.1.22 (Classic web client, opening a Briefcase document). The Modern part is installed only on Network Edition.',
+  q1a: 'Zimbra 10.1, Open Source or Network Edition. Tested: OSE 10.1.21 (full test run), NE 10.1.22 (Classic web client, opening a Briefcase document) and NE 10.1.23 (Modern web client, Modern UI 5.0.0). The Modern part is installed only on Network Edition.',
+  q1m5: 'Modern web client on Zimbra NE 10.1.23 (Modern UI 5.0.0): tested. If no Modern zimlet starts there, remove Zimbra\'s own older Modern zimlets (<code>zimbra-zimlet-nextcloud</code>, <code>zm-x-zimlet-undosend</code>, <code>zimbra-zimlet-webex</code>, <code>zimbra-zimlet-eml-export</code>, <code>zimbra-zimlet-anyframe</code>) from the COS and account zimlet lists until Zimbra ships updated versions: while any of them is enabled, no Modern zimlet starts. The Classic web client is not affected; details in the README.',
   q1b: 'OxOffice Online (OxOOL), tested with OxOffice Online Community 5.0.1, or Collabora Online (COOL), tested with CODE 26.04, or Nextcloud Office Document Server (NCODS, Euro-Office DocumentServer), tested with v9.3.8 with WOPI turned on; NCODS saves to the Briefcase when the editor is closed. Its discovery must offer proof keys (the default). Several servers can be set up, with a switching strategy.',
   q1c: 'The document server must trust Zimbra\'s HTTPS certificate, and its WOPI host allow list must contain the Zimbra external URL.',
   q2_h: 'Network', q_from: 'From', q_to: 'To', q_port: 'Port', q_purpose: 'Purpose',
@@ -452,7 +453,8 @@ const T = {
   h_note: '設定存在 Zimbra LDAP，所有信箱伺服器共用。金鑰由 Zimbra 自己的伺服器金鑰衍生而來，設定裡不存任何機密。',
   q_h: '需求', q_sub: 'Zimbra 10.1 與一台 WOPI 文件伺服器。',
   q1_h: '軟體',
-  q1a: 'Zimbra 10.1，Open Source 或 Network Edition。已測試：OSE 10.1.21 (完整測試) 與 NE 10.1.22 (Classic 網頁版，開啟公事包文件)。Modern 的部分只裝在 Network Edition。',
+  q1a: 'Zimbra 10.1，Open Source 或 Network Edition。已測試：OSE 10.1.21 (完整測試) 、NE 10.1.22 (Classic 網頁版，開啟公事包文件) 與 NE 10.1.23 (Modern 網頁版，Modern UI 5.0.0)。Modern 的部分只裝在 Network Edition。',
+  q1m5: 'Zimbra NE 10.1.23 (Modern UI 5.0.0) 的 Modern 網頁版：已測試。若所有 Modern zimlet 都沒有啟動，請在 Zimbra 推出新版之前，把 Zimbra 自己的舊版 Modern zimlet (<code>zimbra-zimlet-nextcloud</code>、<code>zm-x-zimlet-undosend</code>、<code>zimbra-zimlet-webex</code>、<code>zimbra-zimlet-eml-export</code>、<code>zimbra-zimlet-anyframe</code>) 從 COS 與帳號的 zimlet 清單移除：只要其中一個還啟用，所有 Modern zimlet 都不會啟動。Classic 網頁版不受影響，詳見 README。',
   q1b: 'OxOffice Online (OxOOL)，已用 OxOffice Online Community 5.0.1 測試；或 Collabora Online (COOL)，已用 CODE 26.04 測試；或 Nextcloud Office Document Server (NCODS，Euro-Office DocumentServer)，已用 v9.3.8 測試，需要開啟 WOPI；NCODS 在關閉編輯器後才存回公事包。它的 discovery 必須提供 proof key (預設會提供)。可以設定多台，並選擇切換策略。',
   q1c: '文件伺服器必須信任 Zimbra 的 HTTPS 憑證，WOPI 主機允許清單裡必須有 Zimbra 對外網址。',
   q2_h: '網路', q_from: '來源', q_to: '目的', q_port: '連接埠', q_purpose: '用途',
@@ -590,7 +592,8 @@ const T = {
   h_note: '設定は Zimbra の LDAP に保存され、すべてのメールボックスサーバーで共有されます。キーは Zimbra 自身のサーバーキーから導き出すため、設定には秘密の情報を保存しません。',
   q_h: '必要なもの', q_sub: 'Zimbra 10.1 と WOPI 文書サーバー。',
   q1_h: 'ソフトウェア',
-  q1a: 'Zimbra 10.1、Open Source Edition または Network Edition。確認済み：OSE 10.1.21（全テスト）と NE 10.1.22（Classic Web クライアントでブリーフケースの文書を開く）。Modern の部分は Network Edition にだけインストールされます。',
+  q1a: 'Zimbra 10.1、Open Source Edition または Network Edition。確認済み：OSE 10.1.21（全テスト）、NE 10.1.22（Classic Web クライアントでブリーフケースの文書を開く）、NE 10.1.23（Modern Web クライアント、Modern UI 5.0.0）。Modern の部分は Network Edition にだけインストールされます。',
+  q1m5: 'Zimbra NE 10.1.23（Modern UI 5.0.0）の Modern Web クライアント：テスト済み。Modern zimlet がどれも起動しない場合は、Zimbra が更新版を出すまで、Zimbra 自身の古い Modern zimlet（<code>zimbra-zimlet-nextcloud</code>、<code>zm-x-zimlet-undosend</code>、<code>zimbra-zimlet-webex</code>、<code>zimbra-zimlet-eml-export</code>、<code>zimbra-zimlet-anyframe</code>）を COS とアカウントの zimlet リストから外してください。どれか 1 つでも有効だと、Modern zimlet はどれも起動しません。Classic Web クライアントには影響ありません。詳しくは README を参照してください。',
   q1b: 'OxOffice Online（OxOOL。OxOffice Online Community 5.0.1 でテスト）または Collabora Online（COOL。CODE 26.04 でテスト）、Nextcloud Office Document Server（NCODS。Euro-Office DocumentServer。v9.3.8 でテスト、WOPI の有効化が必要。エディターを閉じたときにブリーフケースへ保存）。discovery に proof key が必要です（既定で提供）。複数のサーバーを設定し、切り替え方式を選べます。',
   q1c: '文書サーバーが Zimbra の HTTPS 証明書を信頼し、WOPI ホストの許可リストに Zimbra の外部 URL が入っている必要があります。',
   q2_h: 'ネットワーク', q_from: '送信元', q_to: '宛先', q_port: 'ポート', q_purpose: '用途',

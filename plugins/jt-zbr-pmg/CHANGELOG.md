@@ -2,6 +2,22 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.3
+
+- Modern web client: the Modern zimlet now loads on Zimbra 10.1.23 and later (Modern UI 5.0.0). It declared
+  compatibility with Modern UI 4.x only, so the Modern UI 5.0.0 server left it out and it did not appear at all; it now
+  declares 4.0.0 and newer. Tested on Zimbra Network Edition 10.1.23. The Classic web client is not affected.
+- On 10.1.23, some of Zimbra's own older Modern zimlets (zimbra-zimlet-nextcloud, zm-x-zimlet-undosend,
+  zimbra-zimlet-webex, zimbra-zimlet-eml-export, zimbra-zimlet-anyframe) fail to start, and because all Modern zimlets
+  are loaded together, no Modern zimlet starts while they are enabled. Remove them from the class of service or account
+  zimlet list until Zimbra provides updated versions.
+- On 10.1.23 Zimbra's Content Security Policy for the Modern web client (`zimbraReverseProxyModernCSPPolicy`, default
+  `frame-src 'self'`) blocks the PMG quarantine page inside the Proxmox MG tab (the tab and the verdict bar still work).
+  Add both PMG addresses the tab uses to `frame-src`, for example
+  `frame-src 'self' https://pmg.example.com:8007 https://pmg.example.com:8006`, keep the rest of the policy and restart
+  the proxy (`zmproxyctl restart`); see the README (Requirements, Network). The Classic web client is not affected.
+- On Zimbra only the zimlets are updated; mailboxd does not need a restart. The PMG side is unchanged.
+
 ## 1.1.2
 
 - The "Proxmox MG" tab now keeps the PMG sign-in valid in the background. After the computer slept, the browser froze

@@ -1,4 +1,4 @@
-# jt-zbr-doc v0.9.10
+# jt-zbr-doc v0.9.11
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -137,7 +137,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 ## 需求
 
 - **Zimbra 10.1**，Open Source 或 Network Edition。已測試 **OSE 10.1.21** (Classic 網頁版與管理主控台，完整測試) 與
-  **NE 10.1.22** (Classic 網頁版，開啟公事包文件)。Modern 網頁版的部分只裝在有 Modern 網頁版的伺服器上 (Network Edition)；
+  **NE 10.1.22** (Classic 網頁版，開啟公事包文件)、**NE 10.1.23** (Modern 網頁版，Modern UI 5.0.0)。Modern 網頁版的部分只裝在有 Modern 網頁版的伺服器上 (Network Edition)；
   見[限制](#限制)。
 - **WOPI 文件伺服器**：**OxOffice Online (OxOOL)**，已用 OxOffice Online Community 5.0.1 測試；或 **Collabora Online (COOL)**，
   已用 Collabora Online Development Edition (CODE) 26.04 測試。文件伺服器的 discovery 必須提供 proof key (兩者預設都會提供)。
@@ -159,7 +159,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.10/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v0.9.11/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁、命令列工具與 zimlet (Modern 只裝在
@@ -414,6 +414,26 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 
 之後使用者重新整理網頁版。
 
+### Modern 網頁版：Zimbra 10.1.23 上所有 Modern zimlet 都無法啟動
+
+Zimbra 10.1.23 把 Modern 網頁版升級為 Modern UI 5.0.0。Zimbra 自己的一些舊版 Modern zimlet (`zimbra-zimlet-nextcloud`、
+`zm-x-zimlet-undosend`、`zimbra-zimlet-webex`、`zimbra-zimlet-eml-export`、`zimbra-zimlet-anyframe`) 在這一版無法啟動。
+伺服器會把所有 Modern zimlet 合成一包載入，所以這時**所有** Modern zimlet 都不會啟動：jt-zbr-doc 的不會，Zimbra 自己的 5.x
+zimlet 也不會。Classic 網頁版不受影響。
+
+解決方式：在 Zimbra 推出 Modern UI 5.x 版本之前，先把這些 zimlet 從 COS (以及有自己 zimlet 清單的帳號) 移除，例如：
+
+```
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud -zimbraZimletAvailableZimlets +zm-x-zimlet-undosend"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-webex -zimbraZimletAvailableZimlets +zimbra-zimlet-eml-export"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-anyframe"
+su - zimbra -c "zmprov fc zimlet"
+```
+
+請先以 `zmprov gc default zimbraZimletAvailableZimlets` 確認清單 (值也可能沒有 `+` 或是以 `!` 開頭)，每個 COS 都要處理。
+有自己 zimlet 清單的帳號 (上面 `zmprov sa` 搜尋到的帳號) 也要用 `zmprov ma` 同樣移除，例如 `su - zimbra -c "zmprov ma user@example.com -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud"`。
+最後一次修改後執行 `zmprov fc zimlet`，再請使用者重新載入網頁版。
+
 ### 列印
 
 文件開在獨立的瀏覽器分頁時可以列印。在 Zimbra 分頁裡，編輯器在沙箱 (sandbox) 框架中執行，瀏覽器會封鎖列印；
@@ -547,9 +567,9 @@ systemctl restart oxool
 - 郵件附件只能檢視；要編輯請先存到公事包。
 - Modern 網頁版的部分是這一版新加入的：已通過離線測試，也在執行中的 Network Edition 10.1.22 伺服器上檢查過 (公事包的按鈕、
   在新分頁開啟文件)，但還沒有試過 Modern 的每一個畫面。只要裝 Classic 網頁版的部分，請加上 `--no-modern`。Modern 網頁版一律在新的瀏覽器分頁開啟文件。
-- Zimbra NE 10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0 (Content Security Policy 更嚴格、zimlet 工具更新)。
-  Modern 部分與 10.1.23 的相容性仍在測試中；Classic 網頁版不受影響。確認之前，請將 Modern UI 套件維持在 10.1.22
-  (依 Zimbra 的三步驟修補方式) 或改用 Classic 網頁版。
+- Zimbra NE 10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0。Modern 部分已在 NE 10.1.23 (Modern UI 5.0.0) 測試，10.1.22 的
+  Modern UI 4.x 也照常可用；Classic 網頁版不受影響。在 10.1.23 上，Zimbra 自己的一些舊版 Modern zimlet 會讓所有
+  Modern zimlet 都無法啟動，請見[Modern 網頁版：Zimbra 10.1.23 上所有 Modern zimlet 都無法啟動](#modern-網頁版zimbra-10123-上所有-modern-zimlet-都無法啟動)。
 - 多台信箱伺服器：轉送功能已內建，轉送的檢查也已測試，但還沒有在多台信箱伺服器的環境實際測試。
 - 有多台文件伺服器時，開啟中的文件數由每台信箱伺服器各自計算 (有多台信箱伺服器時，上限請保留餘裕)，只閱讀的文件
   載入 5 分鐘後就不再計算。已經開在某台的文件，那台停機時要等它恢復才能開啟。

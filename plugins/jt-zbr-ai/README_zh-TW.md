@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.5
+# jt-zbr-ai v1.0.6
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -148,11 +148,10 @@ AI 不會寄出或刪除郵件。
 
 ## 需求
 
-- **Zimbra 10.1**，Open Source 或 Network Edition (已測試：OSE 10.1.21、NE 10.1.22)。Modern 網頁版的部分只裝在有
+- **Zimbra 10.1**，Open Source 或 Network Edition (已測試：OSE 10.1.21、NE 10.1.22、NE 10.1.23)。Modern 網頁版的部分只裝在有
   Modern 網頁版的伺服器上 (Network Edition)。
-  - Zimbra NE 10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0 (Content Security Policy 更嚴格、zimlet 工具更新)。
-    Modern 部分與 10.1.23 的相容性仍在測試中；Classic 網頁版不受影響。確認之前，請將 Modern UI 套件維持在 10.1.22
-    (依 Zimbra 的三步驟修補方式) 或改用 Classic 網頁版。
+  - Modern 部分已在 NE 10.1.23 (Modern UI 5.0.0) 測試，10.1.22 的 Modern UI 4.x 也照常可用；Classic 網頁版不受影響。
+    在 10.1.23 上，Zimbra 自己的一些舊版 Modern zimlet 會讓所有 Modern zimlet 都無法啟動，請見[Modern 網頁版：Zimbra 10.1.23 上所有 Modern zimlet 都無法啟動](#modern-網頁版zimbra-10123-上所有-modern-zimlet-都無法啟動)。
 - **提供 OpenAI 相容 API 的 AI 伺服器** (`/v1/chat/completions`、`/v1/models`)：地端 Ollama、vLLM、llama.cpp server、
   LM Studio 或雲端服務。已用 **Ollama** 與 **gemma4:26b** 測試。
 - **網路**：每台信箱伺服器都要連得到 AI 伺服器 (Ollama 為 TCP 11434)。使用者的瀏覽器不需要。
@@ -162,7 +161,7 @@ AI 不會寄出或刪除郵件。
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.5/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.6/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁與 zimlet (Modern 只裝在 Network Edition)，
@@ -200,6 +199,26 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
 **改為重設帳號的清單** (這個外掛不需要)：`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` 會移除帳號自己的清單，讓帳號重新使用 COS 的清單。這會移除這個帳號**所有**個別的 zimlet 設定，包括刻意停用的 zimlet (`-名稱`)，之後帳號會取得 COS 的全部 zimlet。請先用 `zmprov ga` 查看清單，確定要這樣做才使用。
 
 使用者重新載入網頁版後生效。
+
+### Modern 網頁版：Zimbra 10.1.23 上所有 Modern zimlet 都無法啟動
+
+Zimbra 10.1.23 把 Modern 網頁版升級為 Modern UI 5.0.0。Zimbra 自己的一些舊版 Modern zimlet (`zimbra-zimlet-nextcloud`、
+`zm-x-zimlet-undosend`、`zimbra-zimlet-webex`、`zimbra-zimlet-eml-export`、`zimbra-zimlet-anyframe`) 在這一版無法啟動。
+伺服器會把所有 Modern zimlet 合成一包載入，所以這時**所有** Modern zimlet 都不會啟動：jt-zbr-ai 的不會，Zimbra 自己的 5.x
+zimlet 也不會。Classic 網頁版不受影響。
+
+解決方式：在 Zimbra 推出 Modern UI 5.x 版本之前，先把這些 zimlet 從 COS (以及有自己 zimlet 清單的帳號) 移除，例如：
+
+```
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud -zimbraZimletAvailableZimlets +zm-x-zimlet-undosend"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-webex -zimbraZimletAvailableZimlets +zimbra-zimlet-eml-export"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-anyframe"
+su - zimbra -c "zmprov fc zimlet"
+```
+
+請先以 `zmprov gc default zimbraZimletAvailableZimlets` 確認清單 (值也可能沒有 `+` 或是以 `!` 開頭)，每個 COS 都要處理。
+有自己 zimlet 清單的帳號 (上面 `zmprov sa` 搜尋到的帳號) 也要用 `zmprov ma` 同樣移除，例如 `su - zimbra -c "zmprov ma user@example.com -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud"`。
+最後一次修改後執行 `zmprov fc zimlet`，再請使用者重新載入網頁版。
 
 ## 設定
 

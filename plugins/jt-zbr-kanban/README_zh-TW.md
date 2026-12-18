@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.2.2
+# jt-zbr-kanban v1.2.3
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -141,19 +141,18 @@ CalDAV 用戶端看到的是同一份資料，修改是雙向同步：在看板�
 
 ## 需求
 
-- **Zimbra 10.1**，Open Source 或 Network Edition (已測試：OSE 10.1.21 與 NE 10.1.22)。
+- **Zimbra 10.1**，Open Source 或 Network Edition (已測試：OSE 10.1.21、NE 10.1.22、NE 10.1.23)。
 - **Classic 網頁版**兩種版本都可用；**Modern 網頁版**只有 Network Edition 有 (Zimbra 的 Open Source Edition 沒有 Modern
   網頁版)。安裝程式只在能用的地方安裝 Modern zimlet。
-- Zimbra NE 10.1.23 會把 Modern 網頁版換成 Modern UI 5.0.0 (更嚴格的 Content Security Policy、新的 zimlet 工具)。
-  Modern 部分在 10.1.23 上的相容性正在測試中，Classic 網頁版不受影響。確認之前，請讓 Modern UI 套件維持在 10.1.22
-  (Zimbra 的三步驟修補程序)，或改用 Classic 網頁版。
+- Modern 部分已在 Zimbra NE 10.1.23 (Modern UI 5.0.0) 測試，10.1.22 的 Modern UI 4.x 也照常可用；Classic 網頁版不受影響。
+  在 10.1.23 上，Zimbra 自己的一些舊版 Modern zimlet 會讓所有 Modern zimlet 都無法啟動，請見[Modern 網頁版：Zimbra 10.1.23 上所有 Modern zimlet 都無法啟動](#modern-網頁版zimbra-10123-上所有-modern-zimlet-都無法啟動)。
 - 不需要其他東西：沒有伺服器擴充程式、資料庫或外部服務。
 
 ## 安裝
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.2/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.3/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # 先用一個帳號試用
 bash jt-zbr-kanban-install.sh --cos default                  # 再對 COS 開放
 ```
@@ -194,6 +193,26 @@ bash jt-zbr-kanban-install.sh --account user@example.com
 **改為重設帳號的清單** (這個外掛不需要)：`su - zimbra -c "zmprov ma user@example.com zimbraZimletAvailableZimlets ''"` 會移除帳號自己的清單，讓帳號重新使用 COS 的清單。這會移除這個帳號**所有**個別的 zimlet 設定，包括刻意停用的 zimlet (`-名稱`)，之後帳號會取得 COS 的全部 zimlet。請先用 `zmprov ga` 查看清單，確定要這樣做才使用。
 
 使用者重新載入網頁版後生效。
+
+### Modern 網頁版：Zimbra 10.1.23 上所有 Modern zimlet 都無法啟動
+
+Zimbra 10.1.23 把 Modern 網頁版升級為 Modern UI 5.0.0。Zimbra 自己的一些舊版 Modern zimlet (`zimbra-zimlet-nextcloud`、
+`zm-x-zimlet-undosend`、`zimbra-zimlet-webex`、`zimbra-zimlet-eml-export`、`zimbra-zimlet-anyframe`) 在這一版無法啟動。
+伺服器會把所有 Modern zimlet 合成一包載入，所以這時**所有** Modern zimlet 都不會啟動：jt-zbr-kanban 的不會，Zimbra 自己的 5.x
+zimlet 也不會。Classic 網頁版不受影響。
+
+解決方式：在 Zimbra 推出 Modern UI 5.x 版本之前，先把這些 zimlet 從 COS (以及有自己 zimlet 清單的帳號) 移除，例如：
+
+```
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud -zimbraZimletAvailableZimlets +zm-x-zimlet-undosend"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-webex -zimbraZimletAvailableZimlets +zimbra-zimlet-eml-export"
+su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-anyframe"
+su - zimbra -c "zmprov fc zimlet"
+```
+
+請先以 `zmprov gc default zimbraZimletAvailableZimlets` 確認清單 (值也可能沒有 `+` 或是以 `!` 開頭)，每個 COS 都要處理。
+有自己 zimlet 清單的帳號 (上面 `zmprov sa` 搜尋到的帳號) 也要用 `zmprov ma` 同樣移除，例如 `su - zimbra -c "zmprov ma user@example.com -zimbraZimletAvailableZimlets +zimbra-zimlet-nextcloud"`。
+最後一次修改後執行 `zmprov fc zimlet`，再請使用者重新載入網頁版。
 
 ## 升級
 

@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 0.9.11
+
+- Modern 網頁版：Modern zimlet 可以在 Zimbra 10.1.23 以後的版本 (Modern UI 5.0.0) 載入。原本只宣告相容 Modern UI 4.x，
+  Modern UI 5.0.0 的伺服器會把它排除，畫面上完全不會出現；現在改為宣告相容 4.0.0 以後的版本。已在 Zimbra Network Edition
+  10.1.23 實測。Classic 網頁版不受影響。
+- 在 10.1.23 上，Zimbra 本身的幾個舊版 Modern zimlet (zimbra-zimlet-nextcloud、zm-x-zimlet-undosend、zimbra-zimlet-webex、
+  zimbra-zimlet-eml-export、zimbra-zimlet-anyframe) 會啟動失敗；所有 Modern zimlet 是一起載入的，只要它們還開著，所有
+  Modern zimlet 都不會啟動。在 Zimbra 提供新版之前，請從服務類別 (COS) 或帳號的 zimlet 清單移除它們。
+- 擴充元件本身沒有變更，但版本號更新了，所以安裝程式會重新啟動 mailboxd (會先詢問；加上 `--yes` 則直接重新啟動)。
+
 ## 0.9.10
 
 - 資安修正：文件伺服器的來源位址允許清單可以被繞過。Zimbra 的網頁伺服器允許用戶端以請求標頭設定請求的來源位址，

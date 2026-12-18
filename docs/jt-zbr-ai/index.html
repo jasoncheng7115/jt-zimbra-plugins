@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-ai <span class="ver">v1.0.5</span></h1>
+    <h1>jt-zbr-ai <span class="ver">v1.0.6</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -151,7 +151,7 @@
   <h2 data-t="q_h"></h2><p class="sub" data-t="q_sub"></p>
   <div class="req-stack">
     <div class="card"><h3><span class="ic">✓</span><span data-t="q1_h"></span></h3>
-      <ul class="ticks"><li data-t="q1a"></li><li data-th="q1b"></li><li data-t="q1c"></li><li data-th="q1d"></li></ul></div>
+      <ul class="ticks"><li data-t="q1a"></li><li data-th="q1b"></li><li data-t="q1c"></li><li data-th="q1d"></li><li data-th="q1m5"></li></ul></div>
     <div class="card"><h3><span class="ic">⇆</span><span data-t="q2_h"></span></h3>
       <div class="tbl-wrap" style="box-shadow:none"><table class="tbl">
         <thead><tr><th data-t="q_from"></th><th data-t="q_to"></th><th data-t="q_port"></th><th data-t="q_purpose"></th></tr></thead>
@@ -349,7 +349,8 @@ const T = {
   q_h: 'Requirements',
   q_sub: 'Tested on Zimbra 10.1 OSE and NE.',
   q1_h: 'Software',
-  q1a: 'Zimbra 10.1, Open Source or Network Edition (tested: OSE 10.1.21, NE 10.1.22). The Modern part is installed only on Network Edition.',
+  q1a: 'Zimbra 10.1, Open Source or Network Edition (tested: OSE 10.1.21, NE 10.1.22 and 10.1.23). The Modern part is installed only on Network Edition.',
+  q1m5: 'Modern web client on Zimbra NE 10.1.23 (Modern UI 5.0.0): tested. If no Modern zimlet starts there, remove Zimbra\'s own older Modern zimlets (<code>zimbra-zimlet-nextcloud</code>, <code>zm-x-zimlet-undosend</code>, <code>zimbra-zimlet-webex</code>, <code>zimbra-zimlet-eml-export</code>, <code>zimbra-zimlet-anyframe</code>) from the COS and account zimlet lists until Zimbra ships updated versions: while any of them is enabled, no Modern zimlet starts. The Classic web client is not affected; details in the README.',
   q1b: 'An AI server with an OpenAI-compatible API (<code>/v1/chat/completions</code>, <code>/v1/models</code>): on-premises Ollama, vLLM, llama.cpp, LM Studio or a cloud service.',
   q1c: 'Tested with Ollama and gemma4:26b.',
   q1d: 'Structured answers (<code>response_format</code> json_schema) when the server supports them, otherwise plain JSON.',
@@ -534,7 +535,8 @@ const T = {
   q_h: '需求',
   q_sub: '已在 Zimbra 10.1 OSE 與 NE 測試。',
   q1_h: '軟體',
-  q1a: 'Zimbra 10.1，Open Source 或 Network Edition (已測試：OSE 10.1.21、NE 10.1.22)。Modern 的部分只裝在 Network Edition。',
+  q1a: 'Zimbra 10.1，Open Source 或 Network Edition (已測試：OSE 10.1.21、NE 10.1.22、10.1.23)。Modern 的部分只裝在 Network Edition。',
+  q1m5: 'Zimbra NE 10.1.23 (Modern UI 5.0.0) 的 Modern 網頁版：已測試。若所有 Modern zimlet 都沒有啟動，請在 Zimbra 推出新版之前，把 Zimbra 自己的舊版 Modern zimlet (<code>zimbra-zimlet-nextcloud</code>、<code>zm-x-zimlet-undosend</code>、<code>zimbra-zimlet-webex</code>、<code>zimbra-zimlet-eml-export</code>、<code>zimbra-zimlet-anyframe</code>) 從 COS 與帳號的 zimlet 清單移除：只要其中一個還啟用，所有 Modern zimlet 都不會啟動。Classic 網頁版不受影響，詳見 README。',
   q1b: '提供 OpenAI 相容 API 的 AI 伺服器 (<code>/v1/chat/completions</code>、<code>/v1/models</code>)：地端 Ollama、vLLM、llama.cpp、LM Studio 或雲端服務。',
   q1c: '已用 Ollama 與 gemma4:26b 測試。',
   q1d: '伺服器支援時使用結構化回答 (<code>response_format</code> json_schema)，不支援時改用一般 JSON。',
@@ -719,7 +721,8 @@ const T = {
   q_h: '動作環境',
   q_sub: 'Zimbra 10.1 OSE と NE でテスト済み。',
   q1_h: 'ソフトウェア',
-  q1a: 'Zimbra 10.1（Open Source Edition または Network Edition。テスト済み：OSE 10.1.21、NE 10.1.22）。Modern 用の部分は Network Edition のみ。',
+  q1a: 'Zimbra 10.1（Open Source Edition または Network Edition。テスト済み：OSE 10.1.21、NE 10.1.22・10.1.23）。Modern 用の部分は Network Edition のみ。',
+  q1m5: 'Zimbra NE 10.1.23（Modern UI 5.0.0）の Modern Web クライアント：テスト済み。Modern zimlet がどれも起動しない場合は、Zimbra が更新版を出すまで、Zimbra 自身の古い Modern zimlet（<code>zimbra-zimlet-nextcloud</code>、<code>zm-x-zimlet-undosend</code>、<code>zimbra-zimlet-webex</code>、<code>zimbra-zimlet-eml-export</code>、<code>zimbra-zimlet-anyframe</code>）を COS とアカウントの zimlet リストから外してください。どれか 1 つでも有効だと、Modern zimlet はどれも起動しません。Classic Web クライアントには影響ありません。詳しくは README を参照してください。',
   q1b: 'OpenAI 互換 API の AI サーバー（<code>/v1/chat/completions</code>、<code>/v1/models</code>）：オンプレミスの Ollama、vLLM、llama.cpp、LM Studio、またはクラウド。',
   q1c: 'Ollama と gemma4:26b でテスト済み。',
   q1d: 'サーバーが対応していれば構造化回答（<code>response_format</code> json_schema）、なければ通常の JSON。',

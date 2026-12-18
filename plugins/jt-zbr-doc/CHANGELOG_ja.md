@@ -2,6 +2,18 @@
 
 [English](CHANGELOG.md) | [繁體中文](CHANGELOG_zh-TW.md) | **日本語**
 
+## 0.9.11
+
+- Modern Web クライアント：Modern zimlet が Zimbra 10.1.23 以降（Modern UI 5.0.0）で読み込まれるようになりました。これまでは
+  Modern UI 4.x とのみ互換と宣言していたため、Modern UI 5.0.0 のサーバーに除外され、画面にまったく表示されませんでした。
+  4.0.0 以降と互換と宣言するように変更しました。Zimbra Network Edition 10.1.23 で検証済みです。Classic Web クライアントには
+  影響ありません。
+- 10.1.23 では、Zimbra 自身の古い Modern zimlet（zimbra-zimlet-nextcloud、zm-x-zimlet-undosend、zimbra-zimlet-webex、
+  zimbra-zimlet-eml-export、zimbra-zimlet-anyframe）が起動に失敗します。Modern zimlet はまとめて読み込まれるため、これらが
+  有効なままだとすべての Modern zimlet が起動しません。Zimbra が更新版を提供するまで、サービスクラス（COS）またはアカウントの
+  zimlet 一覧から外してください。
+- 拡張機能そのものに変更はありませんが、バージョン番号が新しくなるため、インストーラーが mailboxd を再起動します（事前に確認します。`--yes` を付けると確認なしで再起動します）。
+
 ## 0.9.10
 
 - セキュリティ修正：文書サーバーの送信元アドレスの許可リストを回避できる場合がありました。Zimbra の Web サーバーでは、

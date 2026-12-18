@@ -2,6 +2,20 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 1.1.3
+
+- Modern 網頁版：Modern zimlet 可以在 Zimbra 10.1.23 以後的版本 (Modern UI 5.0.0) 載入。原本只宣告相容 Modern UI 4.x，
+  Modern UI 5.0.0 的伺服器會把它排除，畫面上完全不會出現；現在改為宣告相容 4.0.0 以後的版本。已在 Zimbra Network Edition
+  10.1.23 實測。Classic 網頁版不受影響。
+- 在 10.1.23 上，Zimbra 本身的幾個舊版 Modern zimlet (zimbra-zimlet-nextcloud、zm-x-zimlet-undosend、zimbra-zimlet-webex、
+  zimbra-zimlet-eml-export、zimbra-zimlet-anyframe) 會啟動失敗；所有 Modern zimlet 是一起載入的，只要它們還開著，所有
+  Modern zimlet 都不會啟動。在 Zimbra 提供新版之前，請從服務類別 (COS) 或帳號的 zimlet 清單移除它們。
+- 在 10.1.23 上，Zimbra 為 Modern 網頁版設定的 Content Security Policy (`zimbraReverseProxyModernCSPPolicy`，預設
+  `frame-src 'self'`) 會封鎖 Proxmox MG 頁籤內的 PMG 隔離區頁面 (頁籤與判定資訊列仍可使用)。請把頁籤用到的兩個 PMG 位址
+  都加到 `frame-src`，例如 `frame-src 'self' https://pmg.example.com:8007 https://pmg.example.com:8006`，政策的其他部分
+  維持不變，再重新啟動 proxy (`zmproxyctl restart`)；詳見 README (系統需求、網路)。Classic 網頁版不受影響。
+- Zimbra 端只更新 zimlet，不需要重啟 mailboxd。PMG 端沒有變更。
+
 ## 1.1.2
 
 - 「Proxmox MG」分頁會在背景自動保持 PMG 的登入。PMG 的登入在電腦睡眠、瀏覽器凍結分頁或網路中斷後可能過期，

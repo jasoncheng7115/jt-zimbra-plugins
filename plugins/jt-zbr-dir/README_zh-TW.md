@@ -9,8 +9,9 @@
 **在公司網路外，讓 Outlook 與 Thunderbird 透過 LDAPS 查詢公司通訊錄。** 許多 Zimbra 伺服器對外只開放 IMAP、POP3 與 SMTP：
 Outlook、Thunderbird 能收發信，卻查不到同事的地址。jt-zbr-dir 加上一個小型、唯讀的 **LDAPS 通訊錄閘道** (`jt-zbr-dir-gw`)。
 由 Zimbra 把要發布的項目**推送**給閘道；閘道不會連線到 Zimbra 或 Active Directory (AD)，也沒有任何 Zimbra 或 AD 的密碼。
-使用者以自己在 Zimbra 建立的 **LDAP 通訊錄連接密碼**登入閘道，這組密碼和信箱密碼是分開的。閘道只回應搜尋：不會交出整份清單，
-也限制每個人、每個來源位址每天能讀取的筆數。
+使用者以自己在 Zimbra 建立的 **LDAP 通訊錄連接密碼**登入閘道，這組密碼和信箱密碼是分開的。這組密碼和 Zimbra、Active Directory
+以及其他 LDAP 驗證伺服器完全獨立：由閘道自行驗證，不會把登入轉送給這些伺服器，所以在閘道上猜密碼不會鎖住 Zimbra 或 AD 帳號，
+也不會洩漏 Zimbra 或 AD 的密碼。閘道只回應搜尋：不會交出整份清單，也限制每個人、每個來源位址每天能讀取的筆數。
 
 ## 功能
 
@@ -100,6 +101,20 @@ Outlook、Thunderbird 能收發信，卻查不到同事的地址。jt-zbr-dir �
 ![AD 匯出工具：登記碼與已登記的工具](docs/screenshots/admin-adexport-zh_TW.png)
 
 ### 郵件軟體
+
+郵件軟體是到閘道上搜尋公司通訊錄，不會整份下載 (刻意的設計)。
+
+**Thunderbird：用姓氏搜尋公司通訊錄，詳細資料顯示職稱、部門、公司、電話與電子郵件**
+
+![Thunderbird：用姓氏搜尋公司通訊錄，詳細資料顯示職稱、部門、公司、電話與電子郵件](docs/screenshots/tb-search-zh_TW.png)
+
+**Thunderbird：用名字搜尋；同名的人可以從職稱與部門分辨**
+
+![Thunderbird：用名字搜尋；同名的人可以從職稱與部門分辨](docs/screenshots/tb-search-name-zh_TW.png)
+
+**Thunderbird：LDAP 通訊錄設定 (主機名稱、埠 636 並打開 SSL、Base DN、Bind DN)**
+
+![Thunderbird：LDAP 通訊錄設定 (主機名稱、埠 636 並打開 SSL、Base DN、Bind DN)](docs/screenshots/tb-setup-zh_TW.png)
 
 **Thunderbird：寫信時從公司通訊錄帶出地址**
 
@@ -438,7 +453,8 @@ userdel jtzbrdirad
 - **只推送**：由 Zimbra 端連到閘道；閘道不會連到 Zimbra、AD 或內部網路的任何主機，也沒有任何 Zimbra 或 AD 的帳號密碼。閘道
   被攻破時，攻擊者拿到的是已發布的欄位與密碼雜湊，而不是進入內部網路的途徑。推送通道使用 TLS 1.3，兩端都以固定指紋驗證憑證；
   每個請求都有 Ed25519 簽章、遞增序號與時間檢查；閘道只接受列出的推送來源位址。
-- **分開的密碼**：LDAP 通訊錄連接密碼不是 Zimbra 或 AD 的密碼，猜密碼不會鎖住 Zimbra 或 AD 帳號。Zimbra 端只存雜湊，放在
+- **分開的密碼**：LDAP 通訊錄連接密碼不是 Zimbra 或 AD 的密碼，和 Zimbra、AD 以及其他 LDAP 驗證伺服器完全獨立。閘道以自己的
+  雜湊驗證，不會把登入轉送給這些伺服器，所以在閘道上猜密碼不會鎖住 Zimbra 或 AD 帳號，也不會洩漏它們的密碼。Zimbra 端只存雜湊，放在
   外掛自己的檔案 (不寫進 Zimbra LDAP)；閘道也只收到雜湊。系統產生的密碼只在瀏覽器出現一次，不寫入記錄。
 - **只允許 LDAPS**：連線一開始就是 TLS 1.2 以上；沒有 389、沒有 StartTLS，也沒有任何設定能開啟未加密的 LDAP。未加密的連線在
   TLS 交握階段就失敗，不會讀到任何帳號或密碼。
