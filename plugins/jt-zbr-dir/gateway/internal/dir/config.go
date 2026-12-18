@@ -47,6 +47,15 @@ type Config struct {
 
 	FailRateAlertPerMin int `json:"fail_rate_alert_per_min"`
 	Net48AlertPerHour   int `json:"net48_alert_per_hour"`
+
+	// Whole address book downloads (0.1.1, PROTOCOL 3.1): a "list all" search by a signed-in person, for mail
+	// programs that keep an offline copy (Thunderbird: Offline > Download Now). A config without the key (an older
+	// extension) leaves downloads off. The 0.1.1 extension sends true by default, also after an upgrade (the
+	// administrator turns it off in the console).
+	AllowDownload       bool `json:"allow_download"`
+	DownloadPerAccount  int  `json:"download_per_account"`  // downloads per person and day
+	DownloadPerNet      int  `json:"download_per_net"`      // downloads per /24 (IPv4) or /48 (IPv6) and day
+	DownloadIntervalMin int  `json:"download_interval_min"` // minutes between two downloads of one person
 }
 
 // Fields that may be published. mail and the name fields are always on.
@@ -147,6 +156,9 @@ func (c *Config) Normalize() error {
 	c.MaxSearchPerSec = clamp(c.MaxSearchPerSec, 5, 1, 100)
 	c.FailRateAlertPerMin = clamp(c.FailRateAlertPerMin, 60, 1, 100000)
 	c.Net48AlertPerHour = clamp(c.Net48AlertPerHour, 50, 1, 100000)
+	c.DownloadPerAccount = clamp(c.DownloadPerAccount, 4, 1, 100)
+	c.DownloadPerNet = clamp(c.DownloadPerNet, 100, 1, 10000)
+	c.DownloadIntervalMin = clamp(c.DownloadIntervalMin, 5, 1, 1440)
 	return nil
 }
 

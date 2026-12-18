@@ -20,6 +20,9 @@ import org.json.JSONObject;
 final class Settings {
 
     static final Path PATH = Util.DIR.resolve("config.json");
+    /** Default LDAPS port of the gateway shown to users (0.1.1: was 636; an installed system keeps its stored port, the
+     * installer writes 636 into a 0.1.0 config.json that has none). */
+    static final int LDAPS_PORT = 50636;
 
     // Labels of 1 to 63 letters, digits or inner hyphens, at least two labels, at most 253 characters. A plain loop,
     // not a regex: Java's regex engine recurses once per repetition of a group (stack overflow on a long input), and
@@ -252,12 +255,34 @@ final class Settings {
         return o.optJSONObject("safety");
     }
 
+    private JSONObject download() {
+        JSONObject d = o.optJSONObject("download");
+        return d == null ? new JSONObject() : d;
+    }
+
+    /** Signed-in mail programs may download the whole address book they may see (PROTOCOL 3.1 allow_download). */
+    boolean allowDownload() {
+        return download().optBoolean("allow", true);
+    }
+
+    int downloadPerAccount() {
+        return download().optInt("per_account", 4);
+    }
+
+    int downloadPerNet() {
+        return download().optInt("per_net", 100);
+    }
+
+    int downloadIntervalMin() {
+        return download().optInt("interval_min", 5);
+    }
+
     String ldapsHost() {
         return o.optString("ldaps_host", "");
     }
 
     int ldapsPort() {
-        return o.optInt("ldaps_port", 636);
+        return o.optInt("ldaps_port", LDAPS_PORT);
     }
 
     /** Mail notices to the person (new password, new network, failed guesses, expiry): on by default. */
@@ -351,7 +376,7 @@ final class Settings {
             throw new IllegalArgumentException("ldaps_host");
         }
         out.put("ldaps_host", host);
-        out.put("ldaps_port", bounded(in, "ldaps_port", 636, 1, 65535));
+        out.put("ldaps_port", bounded(in, "ldaps_port", LDAPS_PORT, 1, 65535));
         String base = in.optString("base_dn", "ou=people,dc=directory").trim();
         // Each value starts and ends with a non-space character (the gateway refuses empty or all-space values).
         String rdn = "[a-zA-Z]{1,16}=[A-Za-z0-9_.-](?:[A-Za-z0-9 _.-]{0,62}[A-Za-z0-9_.-])?";
@@ -469,6 +494,19 @@ final class Settings {
         l.put("min_cjk", bounded(lim, "min_cjk", 1, 1, 10));
         out.put("limits", l);
 
+        // Whole address book downloads by mail programs (Thunderbird: Offline > Download Now), on by default (user
+        // decision 2026-12-18, 0.1.1; also after an upgrade). Searching keeps the limits above; a download has its own.
+        JSONObject dl = in.optJSONObject("download");
+        if (dl == null) {
+            dl = new JSONObject();
+        }
+        JSONObject d = new JSONObject();
+        d.put("allow", dl.optBoolean("allow", true));
+        d.put("per_account", bounded(dl, "per_account", 4, 1, 100));
+        d.put("per_net", bounded(dl, "per_net", 100, 1, 10000));
+        d.put("interval_min", bounded(dl, "interval_min", 5, 1, 1440));
+        out.put("download", d);
+
         JSONObject sec = in.optJSONObject("security");
         if (sec == null) {
             sec = new JSONObject();
@@ -569,8 +607,17 @@ final class Settings {
         c.put("emergency", s.getBoolean("emergency"));
         c.put("multi_location_suspend", s.getBoolean("multi_location_suspend"));
         c.put("snapshot_drop_pct", o.getJSONObject("safety").getInt("drop_pct"));
+        c.put("allow_download", allowDownload());
+        c.put("download_per_account", downloadPerAccount());
+        c.put("download_per_net", downloadPerNet());
+        c.put("download_interval_min", downloadIntervalMin());
         return c;
     }
+
+    /** The download keys of {@link #gatewayConfig}: a gateway before 0.1.1 refuses them (strict JSON), Sync then pushes
+     *  the policy without them (downloads stay off there, as before). */
+    static final List<String> DOWNLOAD_KEYS = Arrays.asList("allow_download", "download_per_account", "download_per_net",
+        "download_interval_min");
 
     /** The address is one the mail library will send to (strict syntax), not only our own pattern. */
     static boolean mailOk(String a) {

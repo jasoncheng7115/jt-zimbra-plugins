@@ -579,8 +579,12 @@ final class Sync {
             try {
                 JSONObject cfg = st.gatewayConfig();
                 String ch = hash(cfg.toString() + "|" + st.gatewayUrl()); // a new gateway address pushes the policy again
+                // A gateway that took the policy without the download keys is asked again when its version changes.
+                if (downloadUnsupported() && legacyChanged()) {
+                    State.remove("cfg_hash");
+                }
                 if (full || !ch.equals(State.getString("cfg_hash", ""))) {
-                    if (push("config", cfg, null)) {
+                    if (pushConfig(cfg)) {
                         State.put("cfg_hash", ch);
                     } else {
                         cfgOk = false;
@@ -855,6 +859,70 @@ final class Sync {
 
     private static boolean push(String kind, JSONObject body, String count) {
         return pushResult(kind, body, count).ok();
+    }
+
+    /** The gateway's version: from its health (pulled every minute, so an upgraded gateway is noticed without a push),
+     *  else from the last push answer. */
+    static String gatewayVersion() {
+        JSONObject h = State.getObject("health");
+        String v = h == null ? "" : h.optString("version", "");
+        return v.isEmpty() ? State.getString("gateway_version", "") : v;
+    }
+
+    /** The older gateway that took the policy without downloads may have been replaced: another version, or a restart
+     *  (its uptime went down). */
+    private static boolean legacyChanged() {
+        if (!gatewayVersion().equals(State.getString("dl_unsupported_ver", ""))) {
+            return true;
+        }
+        long up = State.getLong("dl_unsupported_up", -1);
+        JSONObject h = State.getObject("health");
+        return up < 0 || h != null && h.has("uptime_sec") && h.optLong("uptime_sec") < up;
+    }
+
+    /** True when the gateway is older than 0.1.1 and took the policy without whole address book downloads. */
+    static boolean downloadUnsupported() {
+        return State.getLong("dl_unsupported", 0) == 1; // (cheap: no copy of the state; asked on every zimlet info call)
+    }
+
+    /**
+     * Pushes the policy. A gateway before 0.1.1 refuses unknown keys (bad_payload): the policy then goes again without
+     * the download keys, so an upgraded Zimbra with an older gateway keeps working (downloads stay off there, and the
+     * user zimlet says so). Once the gateway reports another version or has restarted (an upgrade, also to a build with the
+     * same version), the full policy is tried again.
+     */
+    private static boolean pushConfig(JSONObject cfg) throws org.json.JSONException {
+        JSONObject legacy = new JSONObject(cfg.toString());
+        for (String k : Settings.DOWNLOAD_KEYS) {
+            legacy.remove(k);
+        }
+        if (downloadUnsupported() && !legacyChanged()) {
+            // the same older gateway: no refused push every time (the gateway logs each one as push_rejected, an alert)
+            return push("config", legacy, null);
+        }
+        Gateway.Result r = pushResult("config", cfg, null);
+        if (r.ok()) {
+            if (downloadUnsupported()) {
+                State.remove("dl_unsupported");
+                State.remove("dl_unsupported_ver");
+                State.remove("dl_unsupported_up");
+            }
+            return true;
+        }
+        if (!"bad_payload".equals(r.error())) {
+            return false;
+        }
+        if (!push("config", legacy, null)) {
+            return false;
+        }
+        if (!downloadUnsupported()) {
+            Audit.local("gateway_no_download", "warning", "version", State.getString("gateway_version", ""));
+        }
+        State.put("dl_unsupported", 1L);
+        State.put("dl_unsupported_ver", gatewayVersion());
+        JSONObject h = State.getObject("health");
+        State.put("dl_unsupported_up", h == null ? 0L : h.optLong("uptime_sec", 0));
+        return true;
     }
 
     private static Gateway.Result pushResult(String kind, JSONObject body, String count) {

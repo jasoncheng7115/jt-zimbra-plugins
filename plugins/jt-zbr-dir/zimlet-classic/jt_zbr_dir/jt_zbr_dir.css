@@ -59,7 +59,7 @@
 /* one height for every view: the dialog is centred once when it opens and should not grow past the screen */
 .JtZbrDir-dlgview .JtZbrDir-body { height: 520px; max-height: calc(100vh - 230px); overflow: auto; }
 
-.JtZbrDir-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--jzd-border); margin-bottom: 10px; }
+.JtZbrDir-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--jzd-border); margin-bottom: 0; padding: 0 4px; }
 .JtZbrDir-tab {
 	border: 0;
 	border-bottom: 2px solid transparent;
@@ -72,8 +72,10 @@
 .JtZbrDir-tab:hover { color: var(--jzd-fg); }
 .JtZbrDir-tab-on { color: var(--jzd-accent); border-bottom-color: var(--jzd-accent); font-weight: bold; }
 .JtZbrDir-tab:disabled { opacity: .45; cursor: default; }
-.JtZbrDir-body { padding: 2px 2px 6px; }
-.JtZbrDir-foot { margin-top: 8px; color: var(--jzd-muted); font-size: 11px; text-align: right; }
+/* inner space around every tab's content (Classic dialog and Modern page): the text keeps clear of the edges and lines up
+   with the tab labels (4 px strip inset + 12 px tab padding) */
+.JtZbrDir-body { padding: 14px 16px 10px; }
+.JtZbrDir-foot { margin-top: 8px; padding: 0 16px; color: var(--jzd-muted); font-size: 11px; text-align: right; }
 
 .JtZbrDir-intro { margin: 0 0 10px; }
 .JtZbrDir-empty { margin: 14px 0; color: var(--jzd-muted); }
@@ -173,8 +175,19 @@
 .JtZbrDir-values th { color: var(--jzd-muted); font-weight: normal; white-space: nowrap; }
 .JtZbrDir-values .JtZbrDir-btn { margin-left: 8px; }
 .JtZbrDir-values .JtZbrDir-muted { margin-left: 6px; font-size: 12px; }
+.JtZbrDir-vhint { margin-top: 1px; color: var(--jzd-muted); font-size: 12px; }
 .JtZbrDir-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; overflow-wrap: anywhere; }
 .JtZbrDir-section { margin-top: 16px; }
 .JtZbrDir-steps { margin: 0 0 6px; padding-left: 22px; }
+/* collapsible set-up steps: the heading is a button with an arrow (right = closed, down = open) */
+.JtZbrDir-foldsec { margin-top: 10px; border-top: 1px solid var(--jzd-border); }
+.JtZbrDir-foldsec .JtZbrDir-h { margin: 0; }
+.JtZbrDir-fold { display: block; width: 100%; border: 0; background: none; color: var(--jzd-fg); font: inherit; font-weight: bold; font-size: 15px;
+	text-align: left; padding: 8px 4px; cursor: pointer; }
+.JtZbrDir-fold::before { content: "\25B8"; display: inline-block; width: 18px; color: var(--jzd-muted); }
+.JtZbrDir-fold[aria-expanded="true"]::before { content: "\25BE"; }
+.JtZbrDir-fold:hover { color: var(--jzd-accent); }
+.JtZbrDir-fold:focus-visible { outline: 2px solid var(--jzd-accent); outline-offset: -2px; }
+.JtZbrDir-foldbody { padding: 0 4px 6px 22px; }
 .JtZbrDir-steps li { margin: 4px 0; }
 

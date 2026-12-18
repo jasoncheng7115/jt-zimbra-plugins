@@ -38,6 +38,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         ["exclude", [["exclude_cos", "cos"], ["exclude_accounts", "list", "account", 5000]]],
         ["limits", [["limits.max_results", "num", 1, 500], ["limits.daily_quota_account", "num", 1, 1000000],
             ["limits.daily_quota_ip", "num", 1, 1000000], ["limits.min_alnum", "num", 1, 10], ["limits.min_cjk", "num", 1, 10]]],
+        ["download", [["download.allow", "bool", true], ["download.per_account", "num", 1, 100], ["download.per_net", "num", 1, 10000],
+            ["download.interval_min", "num", 1, 1440]]],
         ["security", [["security.ip_fail_limit", "num", 3, 1000], ["security.ip_block_sec", "num", 60, 86400],
             ["security.emergency", "bool"], ["security.multi_location_suspend", "bool"]]],
         ["password", [["password.min_length", "num", 12, 64], ["password.expiry_days", "num", 0, 3650],
@@ -65,6 +67,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
             ["unsupported_filter", ["search_rejected_unsupported_filter"]], ["too_complex", ["search_rejected_too_complex"]],
             ["malformed_filter", ["search_rejected_malformed_filter"]], ["rate", ["search_rejected_rate"]],
             ["other", ["*search_rejected_"]]]],
+        ["downloads", "stack", [["done", ["download"]], ["refused", ["download_refused"]]]],
         ["blocked", "line", [["blocked", ["ip_blocked"]]]],
         ["latency", "line", [["p50", ["#p50"]], ["p95", ["#p95"]]], "ms"],
         ["push", "stack", [["ok", ["z_push_ok"]], ["fail", ["z_push_fail"]], ["held", ["z_safety_valve"]]]],
@@ -77,6 +80,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
     var EVENT_SETS = {
         signin: ["auth_ok", "auth_fail", "auth_busy", "cred_new_ip", "cred_multi_location"],
         search: ["search", "search_rejected", "quota_80", "quota_reached", "quota_exceeded"],
+        download: ["directory_downloaded", "directory_download_refused", "download_limit_reached", "directory_downloaded_aggregated",
+            "directory_download_refused_aggregated"],
         block: ["ip_blocked", "ip_unblocked", "admin_ip_unblocked", "fail_rate_high", "conn_blocked"],
         cred: ["cred_created", "cred_revoked", "cred_complexity_failed", "reauth_failed", "reauth_locked", "conn_revoked",
             "admin_cred_revoked"],
@@ -806,6 +811,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         var n;
         if (!this.panes.hasOwnProperty(k)) { k = k === "logs_health" ? "logs" : "overview"; }   /* unknown or older tab name */
         this.tab = k;
+        /* the browse tab has three columns (tree, list, details): it may use more of a wide screen */
+        this.root.className = this.root.className.replace(/\s*jtdir-wide\b/g, "") + (k === "browse" ? " jtdir-wide" : "");
         for (n in this.panes) {
             if (!this.panes.hasOwnProperty(n)) { continue; }
             this.panes[n].style.display = n === k ? "" : "none";
@@ -1345,27 +1352,33 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
 
     /* what is left out of the directory and why: excluded counts, refused addresses, look-alike names (preview, browse) */
     function leftOut(out, r) {
-        var i, k, ex = r.excluded && typeof r.excluded === "object" ? r.excluded : {}, exRows = [];
+        var i, k, ex = r.excluded && typeof r.excluded === "object" ? r.excluded : {}, exRows = [], part;
         for (k in ex) { if (ex.hasOwnProperty(k)) { exRows.push({ cells: [tc("ex_", k), fmtNum(num(ex[k]))] }); } }
-        out.appendChild(el("h4", { text: t("pv_excluded") }));
-        out.appendChild(exRows.length ? table([{ text: t("pv_reason") }, { text: t("pv_number"), num: true }], exRows, "jtdir-compact")
+        part = el("div", { cls: "jtdir-left-part" });
+        part.appendChild(el("h4", { text: t("pv_excluded") }));
+        part.appendChild(exRows.length ? table([{ text: t("pv_reason") }, { text: t("pv_number"), num: true }], exRows, "jtdir-compact")
             : el("div", { cls: "jtdir-muted", text: t("pv_none") }));
+        out.appendChild(part);
         var rej = isArr(r.rejected) ? r.rejected : [], rejRows = [];
         for (i = 0; i < rej.length && i < 200; i++) {
             var m = /^(.*): ([a-z_]+)$/.exec(String(rej[i]));
             rejRows.push({ cells: m ? [m[1], tc("rj_", m[2])] : [String(rej[i]), ""] });
         }
-        out.appendChild(el("h4", { text: t("pv_rejected") }));
-        out.appendChild(rejRows.length ? table([{ text: t("pv_address") }, { text: t("pv_reason") }], rejRows, "jtdir-compact")
+        part = el("div", { cls: "jtdir-left-part" });
+        part.appendChild(el("h4", { text: t("pv_rejected") }));
+        part.appendChild(rejRows.length ? table([{ text: t("pv_address") }, { text: t("pv_reason") }], rejRows, "jtdir-compact")
             : el("div", { cls: "jtdir-muted", text: t("pv_none") }));
+        out.appendChild(part);
         var lk = isArr(r.lookalikes) ? r.lookalikes : [], lkRows = [];
         for (i = 0; i < lk.length && i < 100; i++) {
             if (isArr(lk[i])) { lkRows.push({ cells: [String(lk[i][0] || ""), String(lk[i][1] || "")] }); }
         }
-        out.appendChild(el("h4", { text: t("pv_lookalikes") }));
-        out.appendChild(hint(t("pv_lookalikes_hint")));
-        out.appendChild(lkRows.length ? table([{ text: t("pv_existing") }, { text: t("pv_new") }], lkRows, "jtdir-compact")
+        part = el("div", { cls: "jtdir-left-part" });
+        part.appendChild(el("h4", { text: t("pv_lookalikes") }));
+        part.appendChild(hint(t("pv_lookalikes_hint")));
+        part.appendChild(lkRows.length ? table([{ text: t("pv_existing") }, { text: t("pv_new") }], lkRows, "jtdir-compact")
             : el("div", { cls: "jtdir-muted", text: t("pv_none") }));
+        out.appendChild(part);
     }
 
     /* ------------------------------------------------------------ users and passwords */
@@ -1488,7 +1501,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
     Page.prototype.loadBrowse = function (fresh) {
         var self = this;
         if (!this.bwBox) { this.buildBrowse(); }
-        this.bwBox.className = "jtdir-stale";
+        this.bwBox.className = "jtdir-bw-box jtdir-stale";
         setMsg(this.bwMsg, t("loading"));
         call({ action: "browse", tree: true, fresh: fresh === true, node: this.bw.node, q: this.bw.q, page: this.bw.page },
             function (st, r) { self.renderBrowse(st, r); });
@@ -1506,20 +1519,29 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         this.bwInfo = el("div", { cls: "jtdir-bw-info" });
         this.bwTree = el("div", { cls: "jtdir-bw-tree" });
         this.bwList = el("div", { cls: "jtdir-bw-list" });
-        this.bwDetail = el("div", { cls: "jtdir-bw-detail" });
-        this.bwLeft = el("div", { cls: "jtdir-bw-left" });
-        this.bwBox = el("div", {}, [
+        /* the details column (wide screens) stays in view beside the list; on narrow screens the stylesheet hides it and
+           the details open as a row right under the clicked name (bwInline) */
+        this.bwDetail = el("div", { cls: "jtdir-bw-detail", id: "jtdir-bw-detail", role: "region", "aria-label": t("bw_d_region") });
+        this.bwInline = null;
+        this.bwOpen = -1;
+        /* what is left out: one collapsed section under the summary lines, its counts in the heading */
+        this.bwLeftSum = el("summary", { cls: "jtdir-bw-leftsum", text: t("bw_left") });
+        this.bwLeftBody = el("div", { cls: "jtdir-bw-leftbody" });
+        this.bwLeft = el("details", { cls: "jtdir-bw-left" }, [this.bwLeftSum, this.bwLeftBody]);
+        this.bwBox = el("div", { cls: "jtdir-bw-box" }, [
             el("div", { cls: "jtdir-filter jtdir-wrapf" }, [btn(t("refresh"), function () { self.loadBrowse(true); }), this.bwQ,
                 btn(t("search"), function () { self.browseSearch(); }), btn(t("bw_clear"), function () { self.browseClear(); })]),
-            this.bwMsg, hint(t("bw_intro")), this.bwInfo,
+            this.bwMsg, hint(t("bw_intro")), this.bwInfo, this.bwLeft,
             el("div", { cls: "jtdir-bw-cols" }, [el("div", { cls: "jtdir-bw-side" }, [el("h3", { text: t("bw_tree") }), this.bwTree]),
-                el("div", { cls: "jtdir-bw-main" }, [this.bwList, this.bwDetail])]),
-            this.bwLeft]);
+                el("div", { cls: "jtdir-bw-main" }, [this.bwList]), this.bwDetail])]);
+        this.detailPick();
+        /* Escape closes the open details (one listener on the box, which is replaced together with the pane) */
+        this.bwBox.addEventListener("keydown", function (e) { if (e.keyCode === 27 && self.bwOpen >= 0) { self.closeDetail(); } });
         pane.appendChild(this.bwBox);
     };
 
     Page.prototype.renderBrowse = function (st, r) {
-        this.bwBox.className = "";
+        this.bwBox.className = "jtdir-bw-box";
         if (st !== 200) {
             setMsg(this.bwMsg, st === 409 && r.error === "not_push_server" ? t("bw_not_push") : errText(st, r), "err");
             return;
@@ -1527,10 +1549,19 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         setMsg(this.bwMsg, "");
         this.renderBwInfo(r);
         this.renderTree(isArr(r.nodes) ? r.nodes : [], r.nodes_cut === true);
-        this.bwLeft.textContent = "";
-        this.bwLeft.appendChild(el("h2", { text: t("bw_left") }));
-        leftOut(this.bwLeft, r);
+        this.renderLeft(r);
         this.renderList(r.list && typeof r.list === "object" ? r.list : {});
+    };
+
+    /* the left-out section: the heading counts excluded entries, refused addresses and look-alike names; the
+       <details> element is built once, so it stays open or closed across refreshes */
+    Page.prototype.renderLeft = function (r) {
+        var ex = r.excluded && typeof r.excluded === "object" ? r.excluded : {}, k, n = 0;
+        for (k in ex) { if (ex.hasOwnProperty(k)) { n += num(ex[k]); } }
+        this.bwLeftSum.textContent = tf("bw_left_sum", [fmtNum(n), fmtNum(isArr(r.rejected) ? r.rejected.length : 0),
+            fmtNum(isArr(r.lookalikes) ? r.lookalikes.length : 0)]);
+        this.bwLeftBody.textContent = "";
+        leftOut(this.bwLeftBody, r);
     };
 
     /* where the data comes from, so the administrator sees why export data is or is not there */
@@ -1567,9 +1598,11 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         }
     };
 
-    /* the tree: one pass over the flat list (each parent comes before its children), domains open, deeper levels closed */
+    /* the tree: one pass over the flat list (each parent comes before its children). Every level starts open; a tree the
+       server had to cut (more than it sends) starts with only the domains open, as the upper levels are all it shows. */
     Page.prototype.renderTree = function (nodes, cut) {
         var box = this.bwTree, i, n, p, depth, item, kids, top = el("ul", { cls: "jtdir-bw-ul", role: "tree" });
+        var openAll = !cut && nodes.length <= BW_MAX_NODES;
         box.textContent = "";
         this.bwNodes = [];
         this.bw.sel = -1;
@@ -1593,7 +1626,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
                 kids.ul = el("ul", { cls: "jtdir-bw-ul", role: "group" });
                 kids.li.appendChild(kids.ul);
                 kids.tog.style.visibility = "";
-                this.setOpen(kids, kids.depth === 0);
+                this.setOpen(kids, openAll || kids.depth === 0);
             }
             kids.ul.appendChild(item.li);
         }
@@ -1706,22 +1739,34 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
     /* one page of entries; the name opens every published value of that entry */
     Page.prototype.renderList = function (l) {
         var out = this.bwList, items = isArr(l.items) ? l.items : [], total = num(l.total), size = num(l.page_size) || 100;
-        var page = num(l.page), cap = num(l.max_offset) || 10000, i, e, rows = [], head;
+        var page = num(l.page), cap = num(l.max_offset) || 10000, i, e, b, rows = [], head, tbl, body;
         out.textContent = "";
-        this.bwDetail.textContent = "";
         this.bwItems = [];
+        this.bwBtns = [];
+        this.bwTrs = [];
+        this.bwInline = null;
+        this.bwOpen = -1;
+        this.detailPick();
         if (this.bw.q) { head = tf("bw_found", [this.bw.q, fmtNum(total)]); }
         else if (this.bw.node && this.bw.node.length) { head = tf("bw_in_node", [this.bw.node.join(" > "), fmtNum(total)]); }
         else { head = tf("bw_all", [fmtNum(total)]); }
         out.appendChild(el("h3", { text: head }));
-        for (i = 0; i < items.length && i < size; i++) {
+        for (i = 0; i < items.length && i < size && i < 1000; i++) {
             e = items[i] && typeof items[i] === "object" ? items[i] : {};
             this.bwItems.push(e);
-            rows.push({ cells: [btn(entryName(e), this.detailFn(i), "jtdir-small jtdir-bw-name"), String(e.mail || ""),
-                this.srcText(e, false), isArr(e.path) ? e.path.join(" > ") : ""] });
+            b = btn(entryName(e), this.detailFn(i), "jtdir-small jtdir-bw-name");
+            b.setAttribute("aria-expanded", "false");
+            this.bwBtns.push(b);
+            rows.push({ cells: [b, String(e.mail || ""), this.srcText(e, false), isArr(e.path) ? e.path.join(" > ") : ""] });
         }
-        out.appendChild(rows.length ? el("div", { cls: "jtdir-scroll" }, [table([{ text: t("bw_name") }, { text: t("fd_mail") },
-            { text: t("bw_src") }, { text: t("bw_path") }], rows, "jtdir-compact jtdir-bw-table")]) : el("div", { cls: "jtdir-muted", text: t("bw_none") }));
+        if (rows.length) {
+            tbl = table([{ text: t("bw_name") }, { text: t("fd_mail") }, { text: t("bw_src") }, { text: t("bw_path") }], rows, "jtdir-compact jtdir-bw-table");
+            body = tbl.childNodes[tbl.childNodes.length - 1];   /* table(): thead, then tbody with one row per entry */
+            for (i = 0; i < rows.length; i++) { this.bwTrs.push(body.childNodes[i]); }
+            out.appendChild(el("div", { cls: "jtdir-scroll" }, [tbl]));
+        } else {
+            out.appendChild(el("div", { cls: "jtdir-muted", text: t("bw_none") }));
+        }
         if (total > rows.length) {
             var from = page * size + 1, to = page * size + rows.length;
             var prev = btn(t("bw_prev"), this.pageFn(page - 1), "jtdir-small"), next = btn(t("bw_next"), this.pageFn(page + 1), "jtdir-small");
@@ -1742,13 +1787,73 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
 
     Page.prototype.detailFn = function (i) {
         var self = this;
-        return function () { self.renderDetail(self.bwItems[i] || {}); };
+        return function () { self.showDetail(i); };
     };
 
-    Page.prototype.renderDetail = function (e) {
-        var out = this.bwDetail, a = e.attrs && typeof e.attrs === "object" ? e.attrs : {}, rows = [], keys = ALWAYS.concat(OPTIONAL), k, i;
+    /* the details column with nothing chosen yet */
+    Page.prototype.detailPick = function () {
+        this.bwDetail.textContent = "";
+        this.bwDetail.className = "jtdir-bw-detail jtdir-bw-detail-none";
+        this.bwDetail.appendChild(el("p", { cls: "jtdir-muted", text: t("bw_d_pick") }));
+    };
+
+    /* true when the stylesheet shows the details column (wide enough); otherwise the details open under the row */
+    Page.prototype.detailSide = function () {
+        var d;
+        try { d = window.getComputedStyle(this.bwDetail, null).display; } catch (x) { d = ""; }
+        return d !== "none";
+    };
+
+    /* shows entry i of the page: beside the list (wide) or as a row right under it (narrow); clicking an open entry
+       again closes it. Only one inline row exists at a time, so nothing piles up. */
+    Page.prototype.showDetail = function (i) {
+        var e = this.bwItems[i], tr = this.bwTrs[i], k, box, side = this.detailSide();
+        if (!e || !tr) { return; }
+        if (this.bwInline && this.bwInline.parentNode) { this.bwInline.parentNode.removeChild(this.bwInline); }
+        this.bwInline = null;
+        var again = this.bwOpen === i;
+        for (k = 0; k < this.bwTrs.length; k++) {
+            this.bwTrs[k].className = "";
+            this.bwBtns[k].setAttribute("aria-expanded", "false");
+            this.bwBtns[k].removeAttribute("aria-controls");
+        }
+        if (again && !side) { this.bwOpen = -1; this.detailPick(); return; }
+        this.bwOpen = i;
+        tr.className = "jtdir-bw-sel";
+        this.bwBtns[i].setAttribute("aria-expanded", "true");
+        if (side) {
+            box = this.bwDetail;
+            box.className = "jtdir-bw-detail";
+            this.bwBtns[i].setAttribute("aria-controls", "jtdir-bw-detail");
+        } else {
+            this.detailPick();
+            box = el("div", { cls: "jtdir-bw-detail-in", id: "jtdir-bw-inline", role: "region", "aria-label": t("bw_d_region") });
+            this.bwInline = el("tr", { cls: "jtdir-bw-xrow" }, [el("td", { colspan: "4" }, [box])]);
+            if (tr.nextSibling) { tr.parentNode.insertBefore(this.bwInline, tr.nextSibling); } else { tr.parentNode.appendChild(this.bwInline); }
+            this.bwBtns[i].setAttribute("aria-controls", "jtdir-bw-inline");
+        }
+        this.renderDetail(box, e, i);
+    };
+
+    /* closes the details and gives the focus back to the entry's name */
+    Page.prototype.closeDetail = function () {
+        var i = this.bwOpen, k;
+        if (this.bwInline && this.bwInline.parentNode) { this.bwInline.parentNode.removeChild(this.bwInline); }
+        this.bwInline = null;
+        this.bwOpen = -1;
+        for (k = 0; k < this.bwTrs.length; k++) {
+            this.bwTrs[k].className = "";
+            this.bwBtns[k].setAttribute("aria-expanded", "false");
+            this.bwBtns[k].removeAttribute("aria-controls");
+        }
+        this.detailPick();
+        if (i >= 0 && this.bwBtns[i]) { try { this.bwBtns[i].focus(); } catch (x) { /* (not focusable any more) */ } }
+    };
+
+    Page.prototype.renderDetail = function (out, e, n) {
+        var self = this, a = e.attrs && typeof e.attrs === "object" ? e.attrs : {}, rows = [], keys = ALWAYS.concat(OPTIONAL), k, i;
         out.textContent = "";
-        for (k in a) { if (a.hasOwnProperty(k) && keys.indexOf(k) < 0) { keys.push(k); } }
+        for (k in a) { if (a.hasOwnProperty(k) && keys.indexOf(k) < 0 && keys.length < 200) { keys.push(k); } }
         rows.push({ cells: [t("bw_d_src"), this.srcText(e, true)] });
         rows.push({ cells: [t("bw_d_type"), tc("bw_type_", String(e.type || ""))] });
         rows.push({ cells: [t("fd_mail"), String(e.mail || "")] });
@@ -1761,9 +1866,11 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         rows.push({ cells: [t("bw_path"), isArr(e.path) && e.path.length ? e.path.join(" > ") : "-"] });
         rows.push({ cells: [t("bw_d_dn"), String(e.dn || "")] });
         rows.push({ cells: [t("bw_d_id"), String(e.id || "")] });
-        out.appendChild(el("h3", { text: tf("bw_detail", [entryName(e)]) }));
+        var close = btn(t("bw_d_close"), function () { self.closeDetail(); }, "jtdir-small jtdir-bw-close");
+        out.appendChild(el("div", { cls: "jtdir-bw-dhead" }, [el("h3", { text: tf("bw_detail", [entryName(e)]) }), close]));
         out.appendChild(table([{ text: t("hl_item") }, { text: t("hl_value") }], rows, "jtdir-compact jtdir-kv jtdir-bw-kv"));
         out.appendChild(hint(t("bw_d_hint")));
+        out.setAttribute("data-entry", String(n));
     };
 
     /* ------------------------------------------------------------ directory export tools (SPEC 3.1.1) */

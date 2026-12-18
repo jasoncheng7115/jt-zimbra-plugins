@@ -95,7 +95,11 @@ JtZbrDir.prototype._close = function() {
 
 JtZbrDir._hostKey = function(ev) {
 	ev = ev || window.event;
-	if (ev && (ev.keyCode === 9 || ev.key === "Tab")) {
+	var t = ev && (ev.target || ev.srcElement);
+	// Tab, and Enter / Space on one of our buttons (the set-up headings, Copy, tabs): handled by the browser, not by
+	// Zimbra's keyboard manager, which would take Enter for the dialog and keep the button from being pressed
+	if (ev && (ev.keyCode === 9 || ev.key === "Tab"
+		|| ((ev.keyCode === 13 || ev.keyCode === 32) && t && t.tagName === "BUTTON"))) {
 		if (ev.stopPropagation) {
 			ev.stopPropagation();
 		}

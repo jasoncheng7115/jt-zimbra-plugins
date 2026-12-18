@@ -6,7 +6,7 @@
 #                                                  none on a first install: the feature is off until enabled)
 #   bash jt-zbr-dir-install.sh --gateway --cn NAME Gateway on a separate host (mode A, recommended)
 #        [--push-listen ADDR:PORT] --push-allow IP   the internal address it listens on and the Zimbra push server IP
-#        [--ldaps-port 636]
+#        [--ldaps-port 50636]                      LDAPS port for the mail programs (default 50636)
 #   bash jt-zbr-dir-install.sh --gateway --local --cn NAME
 #                                                  Gateway on this Zimbra host (mode B): push channel on 127.0.0.1 only
 #   bash jt-zbr-dir-install.sh --pair-local        Mode B: pair the local gateway with this Zimbra host's keys and
@@ -46,7 +46,8 @@ LOCAL=0
 CN=""
 PUSH_LISTEN=""
 PUSH_ALLOW=""
-LDAPS_PORT=636
+LDAPS_PORT=50636   # 0.1.1: was 636. 50636 does not clash with an LDAPS port 636 of Zimbra's own LDAP server and
+                   # needs no CAP_NET_BIND_SERVICE (dropped below for ports >= 1024). An existing gw.json keeps its port.
 RESTART=ask
 COS_LIST=()
 ALL_COS=0
@@ -137,8 +138,41 @@ sys.exit(0 if (getattr(a, "ipv4_mapped", None) or a).is_unspecified else 1)' "$l
     local aip=${PUSH_ALLOW%/*}
     if [ "$aip" != "$PUSH_ALLOW" ] && ! [[ "${PUSH_ALLOW#*/}" =~ ^[0-9]{1,3}$ ]]; then die "bad --push-allow"; fi
     valid_ip "$aip" || die "bad --push-allow (an IP address, optionally /prefix)"
+    # An existing gateway keeps its port: read it before the port check (that is the port the gateway will use). A
+    # gw.json without ldaps_listen (written by hand) listened on 636 before 0.1.1: that port is written in explicitly,
+    # so the new default (50636) does not move it silently.
+    if [ -f "$GW_ETC/gw.json" ]; then
+        local gp
+        gp=$(python3 -I - "$GW_ETC/gw.json" <<'PY'
+import json, os, sys
+p = sys.argv[1]
+try:
+    c = json.load(open(p))
+except (OSError, ValueError) as e:
+    sys.stderr.write("cannot read %s: %s\n" % (p, e))
+    sys.exit(2)
+l = c.get("ldaps_listen") if isinstance(c, dict) else None
+if not l:
+    c["ldaps_listen"] = [":636"]
+    tmp = p + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o640)
+    with os.fdopen(fd, "w") as f:
+        json.dump(c, f, indent=2)
+        f.write("\n")
+    st = os.stat(p)
+    os.chown(tmp, st.st_uid, st.st_gid)
+    os.replace(tmp, p)
+    sys.stderr.write("NOTE: %s had no ldaps_listen; the port it used so far (636) is now written in\n" % p)
+    l = [":636"]
+print(min(int(str(x).rsplit(":", 1)[1]) for x in l))
+PY
+) || die "$GW_ETC/gw.json cannot be read (see above): fix or remove it, nothing was changed"
+        [[ "$gp" =~ ^[0-9]{1,5}$ ]] || die "cannot tell the LDAPS port of $GW_ETC/gw.json"
+        [ "$gp" = "$LDAPS_PORT" ] || say "Existing gateway configuration: LDAPS port $gp kept (--ldaps-port applies to new installations only)"
+        LDAPS_PORT=$gp
+    fi
     if ss -ltn "( sport = :$LDAPS_PORT )" 2>/dev/null | grep -q LISTEN && ! systemctl is-active -q jt-zbr-dir-gw; then
-        die "port $LDAPS_PORT is in use (Zimbra LDAP over ldaps uses 636). Use --ldaps-port 6360 or another free port."
+        die "port $LDAPS_PORT is in use: choose another free port with --ldaps-port (for example 50637)."
     fi
 
     say "Gateway user and directories"
@@ -171,7 +205,7 @@ EOF
         warn "$GW_ETC/gw.json exists: kept as it is"
         # the port that file really uses decides the capability setting below (not --ldaps-port)
         p=$(python3 -I -c 'import json,sys
-l=json.load(open(sys.argv[1])).get("ldaps_listen") or [":636"]
+l=json.load(open(sys.argv[1])).get("ldaps_listen") or [":50636"]
 print(min(int(str(x).rsplit(":",1)[1]) for x in l))' "$GW_ETC/gw.json" 2>/dev/null) && [[ "$p" =~ ^[0-9]{1,5}$ ]] && LDAPS_PORT=$p
     fi
     chown root:"$GW_USER" "$GW_ETC/gw.json"
@@ -252,11 +286,40 @@ pairing_values() {  # prints: <sign key base64> <client pin hex>
     printf '%s %s\n' "$pub" "$pin"
 }
 
+# 0.1.1 changed the default LDAPS port from 636 to 50636. On an upgrade from 0.1.0 whose config.json has no port
+# (it was never saved), the old default is written in, so the values users see in the zimlet keep matching the
+# gateway, which keeps its own gw.json. New installations (and later upgrades) use the stored value or the new default.
+keep_ldaps_port() {
+    local cfg=$ZCONF/config.json old=""
+    nolink "$ZCONF" "$cfg"
+    [ -f "$ZCONF/VERSION" ] && old=$(tr -d ' \n' < "$ZCONF/VERSION")
+    [ "$old" = "0.1.0" ] && [ -f "$cfg" ] || return 0
+    asz python3 -I - "$cfg" <<'PY' || die "$cfg cannot be read (see above): fix it or restore config.json.good, nothing was changed"
+import json, os, sys
+p = sys.argv[1]
+try:
+    c = json.load(open(p))
+except (OSError, ValueError) as e:
+    sys.stderr.write("cannot read %s: %s\n" % (p, e))
+    sys.exit(2)
+if isinstance(c, dict) and "ldaps_port" not in c:
+    c["ldaps_port"] = 636
+    c["rev"] = int(c.get("rev", 0)) + 1
+    tmp = p + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(c, f)
+    os.replace(tmp, p)
+    print("==> LDAPS port 636 kept in the settings (the default of new installations is now 50636)")
+PY
+}
+
 install_zimbra() {
     [ -d "$ZB" ] || die "Zimbra not found in $ZB (for the gateway on another host use --gateway)"
     [ -f "$HERE/jt-zbr-dir.jar" ] || die "jt-zbr-dir.jar missing next to the installer"
     zimbra_keys
     nolink "$ZCONF/VERSION"
+    keep_ldaps_port   # (reads the VERSION of the installed copy: before it is replaced below)
     # shellcheck disable=SC2016
     printf '%s\n' "$VERSION" | asz sh -c 'umask 022; cat > "$1.tmp" && mv -f "$1.tmp" "$1"' sh "$ZCONF/VERSION"
     local changed=0
@@ -369,16 +432,23 @@ pair_local() {
     trap - EXIT
     gpin=$(asgw "$GW_HOME/bin/jt-zbr-dir-gw" pin -c "$GW_ETC/gw.json" | awk '{print $NF}')
     [[ "$gpin" =~ ^[0-9a-f]{64}$ ]] || die "could not read the gateway pin"
-    local cfg=$ZCONF/config.json
+    local cfg=$ZCONF/config.json gport
     nolink "$ZCONF" "$cfg"
-    asz python3 -I - "$cfg" "$gpin" <<'PY'
+    # the local gateway's LDAPS port (the lowest one it listens on) for the settings, when they have none yet
+    gport=$(python3 -I -c 'import json,sys
+l=json.load(open(sys.argv[1])).get("ldaps_listen") or [":50636"]
+print(min(int(str(x).rsplit(":",1)[1]) for x in l))' "$GW_ETC/gw.json" 2>/dev/null) || gport=""
+    [[ "$gport" =~ ^[0-9]{1,5}$ ]] || gport=0
+    asz python3 -I - "$cfg" "$gpin" "$gport" <<'PY'
 import json, os, sys
-p, pin = sys.argv[1], sys.argv[2]
+p, pin, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
 c = {}
 if os.path.isfile(p) and not os.path.islink(p):
     c = json.load(open(p))
 c["gateway_url"] = "https://127.0.0.1:8636"
 c["gateway_pin"] = pin
+if "ldaps_port" not in c and 1 <= port <= 65535:
+    c["ldaps_port"] = port
 c["rev"] = int(c.get("rev", 0)) + 1  # an admin page opened before cannot save the old values back
 tmp = p + ".tmp"
 fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)

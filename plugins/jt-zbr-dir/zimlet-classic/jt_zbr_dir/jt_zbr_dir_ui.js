@@ -57,6 +57,10 @@ JtZbrDirUI.REASONS = {
 	bad_name: "reason_bad_name", ip_blocked: "reason_ip_blocked", anonymous: "reason_anonymous", sasl: "reason_sasl",
 	ldapv2: "reason_ldapv2"
 };
+/* reasons of a refused whole address book download (event directory_download_refused) */
+JtZbrDirUI.DL_REASONS = {
+	account_limit: "dlReason_account_limit", net_limit: "dlReason_net_limit", interval: "dlReason_interval"
+};
 JtZbrDirUI._n = 0;
 
 /* ---- small helpers (top level: short scope chains) ------------------------------------------------------------ */
@@ -184,6 +188,7 @@ JtZbrDirUI.prototype.mount = function(parent) {
 	root.appendChild(foot);
 	parent.appendChild(root);
 	this._view = "passwords";
+	this._fold = {};   // set-up steps (Outlook, Thunderbird): collapsed until opened
 	this._mode = "list";
 	this._flash = [];
 	this._usage = null;
@@ -330,10 +335,13 @@ JtZbrDirUI.prototype._cleanInfo = function(d) {
 		},
 		setup: {
 			host: JtZbrDirUI.str(s.host, 253),
-			port: JtZbrDirUI.num(s.port) || 636,
+			port: JtZbrDirUI.num(s.port) || 50636,
 			baseDn: JtZbrDirUI.str(s.base_dn, 512),
 			login: JtZbrDirUI.str(s.login, 320) || JtZbrDirUI.str(d.account, 320),
-			ssl: s.ssl !== false
+			ssl: s.ssl !== false,
+			download: s.download === true,
+			downloadPerDay: JtZbrDirUI.num(s.download_per_day),
+			downloadInterval: JtZbrDirUI.num(s.download_interval_min)
 		},
 		creds: []
 	};
@@ -371,7 +379,7 @@ JtZbrDirUI.prototype._onUsage = function(status, data) {
 			var x = data.events[i];
 			if (x && typeof x === "object") {
 				list.push({ ts: JtZbrDirUI.ms(x.ts), event: JtZbrDirUI.str(x.event, 40), ip: JtZbrDirUI.str(x.ip, 64),
-					device: JtZbrDirUI.str(x.device, 80), reason: JtZbrDirUI.str(x.reason, 40) });
+					device: JtZbrDirUI.str(x.device, 80), reason: JtZbrDirUI.str(x.reason, 40), count: JtZbrDirUI.num(x.count) });
 			}
 		}
 	}
@@ -1166,17 +1174,19 @@ JtZbrDirUI.prototype._renderSetup = function() {
 	b.appendChild(JtZbrDirUI.el("p", "JtZbrDir-intro", this.m("setupIntro")));
 	var t = JtZbrDirUI.el("table", "JtZbrDir-values");
 	var tb = JtZbrDirUI.el("tbody");
-	this._valueRow(tb, "valServer", s.host, true);
+	// labels name the fields as the mail programs do; the hint line under a value names them per program
+	this._valueRow(tb, "valServer", s.host, true, "hintServer");
 	this._valueRow(tb, "valPort", String(s.port), false);
-	this._valueRow(tb, "valSsl", this.m("valSslValue"), false);
-	this._valueRow(tb, "valBaseDn", s.baseDn, true);
-	this._valueRow(tb, "valLogin", s.login, true);
+	this._valueRow(tb, "valSsl", this.m("valSslValue"), false, "hintSsl");
+	this._valueRow(tb, "valBaseDn", s.baseDn, true, "hintBaseDn");
+	this._valueRow(tb, "valLogin", s.login, true, "hintLogin");
 	this._valueRow(tb, "valPassword", this.m("valPasswordValue"), false);
 	t.appendChild(tb);
 	b.appendChild(t);
-	this._banner(b, "info", this.m("searchOnly"));
+	// searching keeps its limits either way; the whole list only when the administrator allows downloads
+	this._banner(b, "info", s.download ? this.m("searchDownload") : this.m("searchOnly"));
 
-	var o = this._section(b, this.m("outlookTitle"));
+	var o = this._foldSection(b, "outlook", this.m("outlookTitle"));
 	this._steps(o, [
 		this.m("outlook1"),
 		this.m("outlook2"),
@@ -1187,17 +1197,46 @@ JtZbrDirUI.prototype._renderSetup = function() {
 	]);
 	o.appendChild(JtZbrDirUI.el("p", "JtZbrDir-help", this.m("outlookNote")));
 
-	var tbd = this._section(b, this.m("tbTitle"));
+	var tbd = this._foldSection(b, "tb", this.m("tbTitle"));
 	this._steps(tbd, [
 		this.m("tb1"),
 		this.m("tb2", [s.host, s.baseDn, s.port, s.login]),
 		this.m("tb3"),
 		this.m("tb4")
 	]);
-	tbd.appendChild(JtZbrDirUI.el("p", "JtZbrDir-help", this.m("tbNote")));
+	if (s.download) {
+		// "Download Now" gives an offline copy that can be browsed; limited per day
+		this._banner(tbd, "info", this.m("tbDownload", [s.downloadPerDay || 4, s.downloadInterval || 5])).setAttribute("role", "note");
+	} else {
+		// a warning, not a footnote: "Download Now" fails on purpose (the whole address book is not handed out)
+		this._banner(tbd, "warn", this.m("tbNote")).setAttribute("role", "note");   // (static text: no alert on every render)
+	}
+	this._renderMoreClients(b, s);
 };
 
-JtZbrDirUI.prototype._valueRow = function(tb, key, value, copy) {
+/* Further mail programs (0.1.1): documented from their manuals and UI texts, not tested with the gateway yet (a note
+   says so); programs without LDAPS address books are listed under "Other mail programs". Collapsed like the others. */
+JtZbrDirUI.prototype._renderMoreClients = function(b, s) {
+	var args = [s.host, s.login, s.port, s.baseDn];
+	var list = [["apple", 5], ["evo", 5], ["kmail", 5]];
+	for (var i = 0; i < list.length; i++) {
+		var sec = this._foldSection(b, list[i][0], this.m(list[i][0] + "Title"));
+		var steps = [];
+		for (var k = 1; k <= list[i][1]; k++) {
+			steps.push(this.m(list[i][0] + k, args));
+		}
+		this._steps(sec, steps);
+		if (list[i][0] === "evo") {
+			sec.appendChild(JtZbrDirUI.el("p", "JtZbrDir-help", this.m("evoNote")));
+		}
+		sec.appendChild(JtZbrDirUI.el("p", "JtZbrDir-help", this.m("untested")));
+	}
+	var other = this._foldSection(b, "other", this.m("otherTitle"));
+	other.appendChild(JtZbrDirUI.el("p", "JtZbrDir-help", this.m("other1")));
+	other.appendChild(JtZbrDirUI.el("p", "JtZbrDir-help", this.m("other2")));
+};
+
+JtZbrDirUI.prototype._valueRow = function(tb, key, value, copy, hintKey) {
 	var tr = JtZbrDirUI.el("tr");
 	var th = JtZbrDirUI.el("th", null, this.m(key));
 	th.setAttribute("scope", "row");
@@ -1209,6 +1248,9 @@ JtZbrDirUI.prototype._valueRow = function(tb, key, value, copy) {
 		var b = this._button(td, this.m("copy"), "JtZbrDir-small", this._onCopyValue, { value: value, msg: msg });
 		b.setAttribute("aria-label", this.m("copy") + ": " + this.m(key));
 		td.appendChild(msg);
+	}
+	if (hintKey) {
+		td.appendChild(JtZbrDirUI.el("div", "JtZbrDir-vhint", this.m(hintKey)));
 	}
 	tr.appendChild(td);
 	tb.appendChild(tr);
@@ -1223,6 +1265,42 @@ JtZbrDirUI.prototype._section = function(parent, title) {
 	s.appendChild(JtZbrDirUI.el("h3", "JtZbrDir-h", title));
 	parent.appendChild(s);
 	return s;
+};
+
+/* A section whose heading is a button: collapsed at first, a click (or Enter / Space) opens or closes it. The state
+   is kept per section (this._fold) while the UI is mounted, so a re-render does not close what the user opened. */
+JtZbrDirUI.prototype._foldSection = function(parent, key, title) {
+	var s = JtZbrDirUI.el("div", "JtZbrDir-section JtZbrDir-foldsec");
+	var h = JtZbrDirUI.el("h3", "JtZbrDir-h");
+	var id = "JtZbrDir-fold-" + key + "-" + this._gen;
+	var b = JtZbrDirUI.el("button", "JtZbrDir-fold", title);
+	var body = JtZbrDirUI.el("div", "JtZbrDir-foldbody");
+	var open = !!(this._fold && this._fold[key]);
+	b.type = "button";
+	b.setAttribute("aria-controls", id);
+	b.setAttribute("data-fold", key);
+	body.id = id;
+	h.appendChild(b);
+	s.appendChild(h);
+	s.appendChild(body);
+	this._setFold(b, body, open);
+	b.onclick = JtZbrDirUI.ev(this, this._onFold, { key: key, b: b, body: body });
+	parent.appendChild(s);
+	return body;
+};
+
+JtZbrDirUI.prototype._setFold = function(b, body, open) {
+	b.setAttribute("aria-expanded", open ? "true" : "false");
+	body.style.display = open ? "" : "none";
+};
+
+JtZbrDirUI.prototype._onFold = function(e, x) {
+	var open = x.b.getAttribute("aria-expanded") !== "true";
+	if (!this._fold) {
+		this._fold = {};
+	}
+	this._fold[x.key] = open;
+	this._setFold(x.b, x.body, open);
 };
 
 JtZbrDirUI.prototype._steps = function(parent, list) {
@@ -1303,12 +1381,25 @@ JtZbrDirUI.prototype._usageRow = function(tb, x) {
 	} else if (x.event === "cred_multi_location") {
 		kind = "warn";
 		key = "evMulti";
+	} else if (x.event === "directory_downloaded") {
+		key = "evDownload";
+	} else if (x.event === "directory_download_refused") {
+		kind = "warn";
+		key = "evDownloadRefused";
 	}
 	res.appendChild(JtZbrDirUI.el("span", "JtZbrDir-tag JtZbrDir-tag-" + kind, this.m(key)));
+	// An unknown code (a newer gateway) gets a generic text, never the raw code.
+	var rk = "";
 	if (x.event === "auth_fail" && x.reason) {
-		// An unknown code (a newer gateway) gets a generic text, never the raw code.
-		var rk = JtZbrDirUI.REASONS.hasOwnProperty(x.reason) ? JtZbrDirUI.REASONS[x.reason] : "reason_other";
+		rk = JtZbrDirUI.REASONS.hasOwnProperty(x.reason) ? JtZbrDirUI.REASONS[x.reason] : "reason_other";
+	} else if (x.event === "directory_download_refused") {
+		rk = JtZbrDirUI.DL_REASONS.hasOwnProperty(x.reason) ? JtZbrDirUI.DL_REASONS[x.reason] : "dlReason_other";
+	}
+	if (rk) {
 		res.appendChild(JtZbrDirUI.el("span", "JtZbrDir-muted", " " + this.m(rk)));
+	}
+	if (x.event === "directory_downloaded") {
+		res.appendChild(JtZbrDirUI.el("span", "JtZbrDir-muted", " " + this.m(x.reason ? "dlPartial" : "dlCount", [x.count])));
 	}
 	tr.appendChild(res);
 	tb.appendChild(tr);

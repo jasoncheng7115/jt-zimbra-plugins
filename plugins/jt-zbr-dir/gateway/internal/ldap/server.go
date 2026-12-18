@@ -66,6 +66,13 @@ const (
 	BindsPerKeyPerMin   = 60                     // hashed bind attempts per account name and network per minute (any outcome)
 	EventsPerCredMin    = 60                     // search and quota lines per credential per minute
 	WideConnFactor      = 4                      // connections per /24 or /48 = MaxConnsPerIP * this
+	// Whole address book downloads (Config.AllowDownload): a few at a time in the whole gateway, each one ended after
+	// DownloadMaxTime however slowly its client reads, written in batches of about DownloadFlush bytes.
+	DownloadSlots     = 4
+	DownloadMaxTime   = 10 * time.Minute
+	DownloadFlush     = 32 * 1024
+	DownloadCheckEach = 256    // entries between two checks of the connection, the time limit and the directory
+	MaxDownloadStamps = 250000 // remembered last-download times (one per person; people are at most dir.MaxEntries)
 )
 
 // Quota is the daily counter store.
@@ -125,6 +132,9 @@ type Server struct {
 	tenants     *tenantInfo         // domain -> tenant of the current configuration
 	knownNewDay int64
 	searchSem   chan struct{}
+	dlSem       chan struct{}    // download slots (DownloadSlots)
+	dlLast      map[string]int64 // person -> start of their last download (unix seconds), for download_interval_min
+	dlActive    map[string]bool  // "o:"+person and "w:"+/24 or /48 with a download in progress (at most 2 * DownloadSlots)
 	floor       time.Duration
 	byCred      map[string]map[*conn]struct{}
 	suspended   map[string]bool
@@ -198,6 +208,9 @@ func (s *Server) init() {
 		s.acctBy = map[string]string{}
 		s.byOwner = map[string]int{}
 		s.searchSem = make(chan struct{}, max(runtime.NumCPU(), 2))
+		s.dlSem = make(chan struct{}, DownloadSlots)
+		s.dlLast = map[string]int64{}
+		s.dlActive = map[string]bool{}
 		// Every failed bind takes at least as long as the costliest real
 		// check (three credentials at the highest Argon2 cost), measured on
 		// this machine, so timing never tells whether an account exists.
@@ -1669,7 +1682,12 @@ func (s *Server) search(c *conn, m *Message) bool {
 	}
 	f, err := filter.Parse(req.Filter, filter.DefaultLimits, cfg.Published)
 	if err != nil {
-		s.reject(c, filter.Reason(err), req)
+		if r := filter.Reason(err); r == filter.ReasonMalformed || r == filter.ReasonUnsupported {
+			// operators and attribute names only (never values), so an unexpected client filter can be diagnosed
+			s.rejectShape(c, r, filter.Shape(req.Filter))
+		} else {
+			s.reject(c, r, req)
+		}
 		return done(UnwillingToPerform, "filter not allowed")
 	}
 
@@ -1679,7 +1697,18 @@ func (s *Server) search(c *conn, m *Message) bool {
 	// subtree, with every rule of a normal search: Thunderbird's Account Hub
 	// (153) stores LDAP address books without a scope, so its searches come
 	// as base scope on the base DN and would otherwise find nobody.
-	if tgt.Container && req.Scope == 0 && filter.Check(f, cfg.MinLen()) != "" {
+	check := ""
+	if tgt.Entry == nil {
+		check = filter.Check(f, cfg.MinLen())
+	}
+	// While downloads are allowed, a search with the shape of Thunderbird's replication (Offline > Download Now:
+	// one objectClass term, no attribute list, no size limit; download.go) on the base DN or an OU is a download of
+	// everything this person may see (its own limits, not the per-search cap or the daily entry quota). Any other
+	// "list all" filter ((cn=**), (&), (mail=*), ...) gets the answer it had before downloads existed.
+	if cfg.AllowDownload && tgt.Container && check == filter.ReasonListAll && replicationSearch(f, req) {
+		return s.download(c, m, st, tgt, f, visible, done, start)
+	}
+	if tgt.Container && req.Scope == 0 && check != "" {
 		return s.containerEntry(c, m, tgt) && done(Success, "")
 	}
 
@@ -1691,7 +1720,7 @@ func (s *Server) search(c *conn, m *Message) bool {
 		limit = pagedSize
 	}
 	if tgt.Entry == nil {
-		if r := filter.Check(f, cfg.MinLen()); r != "" {
+		if r := check; r != "" {
 			s.reject(c, r, req)
 			if r == filter.ReasonTooShort {
 				// Clients search while the user types; a short prefix gets an
@@ -1793,8 +1822,9 @@ func (s *Server) search(c *conn, m *Message) bool {
 		}
 	}
 	release() // writing to a slow client does not hold a search slot
+	plan := planAttrs(req.Attrs, cfg)
 	for _, e := range hits {
-		if err := s.write(c, SearchEntry(m.ID, e.DN(), s.attrs(e, req.Attrs, cfg), req.TypesOnly)); err != nil {
+		if err := s.write(c, SearchEntry(m.ID, e.DN(), plan.of(e), req.TypesOnly)); err != nil {
 			sent = int64(len(hits)) // entries may have left; count them
 			return false
 		}
@@ -1841,6 +1871,17 @@ func (s *Server) reject(c *conn, reason string, req *SearchRequest) {
 	}
 }
 
+// rejectShape is reject with the filter's shape (filter.Shape: no values) in the event.
+func (s *Server) rejectShape(c *conn, reason, shape string) {
+	s.Stats.Inc("search_rejected", 1)
+	s.Stats.Inc("search_rejected_"+reason, 1)
+	if s.budget(FailLogPerMin, "r:"+c.credID) && s.budget(FailLogAllPerMin, "r:all") {
+		s.Log.Emit(event.Notice, "search_rejected", "account", c.account, "ip", c.ip.String(), "reason", reason, "filter", shape)
+	} else {
+		s.Agg.Add("search_rejected_aggregated", c.account)
+	}
+}
+
 // throttle allows MaxSearchPerSec searches in any one-second window per
 // credential, across all its connections.
 func (s *Server) throttle(c *conn, cfg *dir.Config) bool {
@@ -1869,9 +1910,22 @@ var attrNames = map[string][]string{
 }
 
 func (s *Server) attrs(e *dir.Entry, req []string, cfg *dir.Config) []Attribute {
+	return planAttrs(req, cfg).of(e)
+}
+
+// attrPlan is the attribute selection of one search request: worked out once per request (a download applies it
+// to every entry), never per entry.
+type attrPlan struct {
+	oc bool
+	ws []attrWant
+}
+
+type attrWant struct{ name, field string }
+
+func planAttrs(req []string, cfg *dir.Config) attrPlan {
 	all := len(req) == 0
 	var wantOC bool
-	type want struct{ name, field string }
+	type want = attrWant
 	var ws []want
 	seen := map[string]bool{}
 	for _, r := range req {
@@ -1916,11 +1970,16 @@ func (s *Server) attrs(e *dir.Entry, req []string, cfg *dir.Config) []Attribute 
 			}
 		}
 	}
-	var out []Attribute
-	if wantOC {
+	return attrPlan{oc: wantOC, ws: ws}
+}
+
+// of returns the attributes of e under the plan.
+func (p attrPlan) of(e *dir.Entry) []Attribute {
+	out := make([]Attribute, 0, len(p.ws)+1)
+	if p.oc {
 		out = append(out, Attribute{Name: "objectClass", Values: e.ObjectClasses()})
 	}
-	for _, w := range ws {
+	for _, w := range p.ws {
 		v := e.Values(w.field)
 		if len(v) == 0 {
 			continue
@@ -1979,6 +2038,7 @@ func (s *Server) Sweep() {
 			delete(s.credRate, k)
 		}
 	}
+	s.pruneDownloadsLocked(now)
 	minute := now.Unix() / 60
 	for k, v := range s.failLog {
 		if v[0] != minute {

@@ -138,7 +138,8 @@ final class Stats {
         "^(auth_ok|auth_fail|auth_fail_[a-z_]{1,24}|auth_busy|auth_rate|auth_cred_rate|search|search_entries|search_busy|search_unauth|"
         + "search_rejected|search_rejected_[a-z_]{1,24}|ip_blocked|quota_80|quota_reached|quota_exceeded|conn_blocked|conn_limit|"
         + "conn_emergency_refused|conn_revoked|tls_fail|proto_error|push_ok|push_rejected|push_unauthorized|cred_multi_location|"
-        + "net_wide_alert|op_refused)$");
+        + "net_wide_alert|op_refused|download|download_entries|download_busy|download_refused|download_refused_[a-z_]{1,24}|"
+        + "download_limit_reached)$");
 
     private static void save() throws Exception {
         JSONObject h = db.getJSONObject("hours");

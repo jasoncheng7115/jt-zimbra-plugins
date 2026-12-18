@@ -165,11 +165,26 @@
 .jtdir-table button { white-space: nowrap; }
 .jtdir-adlist td, .jtdir-adlist th { white-space: nowrap; }
 .jtdir-adlist td:nth-child(9) { white-space: normal; min-width: 160px; max-width: 280px; }
-/* browse the published directory */
+/* browse the published directory: tree | list | details. The pane is a size container, so the layout follows the
+   width the console really gives the page (its left panel takes part of the window). The script asks the stylesheet
+   whether the details column is shown (display) and otherwise opens the details as a row under the clicked name. */
+.jtdir-page.jtdir-wide { max-width: 1600px; }
 .jtdir-bw-info p { margin: 4px 0; }
-.jtdir-bw-cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin: 10px 0; }
-.jtdir-bw-side { flex: 0 1 300px; min-width: 220px; max-height: 70vh; overflow: auto; border: 1px solid var(--jtdir-line); border-radius: 6px; padding: 6px 8px; }
-.jtdir-bw-main { flex: 1 1 520px; min-width: 0; }
+.jtdir-bw-box { container-type: inline-size; }
+.jtdir-bw-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 16px; align-items: start; margin: 10px 0; }
+.jtdir-bw-side { min-width: 0; max-height: 60vh; overflow: auto; border: 1px solid var(--jtdir-line); border-radius: 6px; padding: 6px 8px; }
+.jtdir-bw-main { min-width: 0; }
+.jtdir-bw-detail { display: none; }
+@container (min-width: 700px) {
+  .jtdir-bw-cols { grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); }
+  .jtdir-bw-side { position: sticky; top: 8px; max-height: calc(100vh - 140px); }
+}
+@container (min-width: 1000px) {
+  .jtdir-bw-cols { grid-template-columns: minmax(180px, 230px) minmax(0, 1fr) minmax(280px, 340px); }
+  .jtdir-bw-detail { display: block; position: sticky; top: 8px; min-width: 0; max-height: calc(100vh - 140px); overflow: auto;
+    border: 1px solid var(--jtdir-line); border-radius: 6px; padding: 0 12px 8px; background: var(--jtdir-surface); }
+  .jtdir-bw-detail-none { border-style: dashed; }
+}
 .jtdir-bw-ul { list-style: none; margin: 0; padding: 0 0 0 14px; }
 .jtdir-bw-side > div > .jtdir-bw-ul, .jtdir-bw-tree > .jtdir-bw-ul { padding-left: 0; }
 .jtdir-bw-ul li { margin: 1px 0; white-space: nowrap; }
@@ -178,7 +193,28 @@
 .jtdir-page .jtdir-bw-on { border-color: var(--jtdir-accent); background: var(--jtdir-hover); font-weight: bold; }
 .jtdir-page .jtdir-bw-name { text-align: left; margin: 0; }
 .jtdir-bw-pager { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
-.jtdir-bw-detail { margin-top: 12px; }
+.jtdir-bw-sel > td { background: var(--jtdir-hover); }
+.jtdir-bw-sel > td:first-child { box-shadow: inset 3px 0 0 var(--jtdir-accent); }
+.jtdir-page .jtdir-bw-sel .jtdir-bw-name { border-color: var(--jtdir-accent); font-weight: bold; }
+.jtdir-bw-xrow > td { padding: 0 0 8px 0 !important; }
+.jtdir-bw-detail-in { margin: 0 0 0 12px; border-left: 3px solid var(--jtdir-accent); padding: 0 10px 6px; background: var(--jtdir-plane); }
+.jtdir-bw-dhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.jtdir-bw-dhead h3 { overflow-wrap: anywhere; min-width: 0; }
+.jtdir-page .jtdir-bw-close { flex: none; margin: 8px 0 0; }
+.jtdir-bw-detail-none p { margin: 10px 0; }
+.jtdir-bw-kv { width: 100%; }
 .jtdir-bw-kv td { overflow-wrap: anywhere; }
-.jtdir-bw-table td { overflow-wrap: anywhere; }
+.jtdir-bw-kv { table-layout: fixed; }
+.jtdir-bw-kv th:first-child { width: 40%; }
+.jtdir-bw-kv td:first-child { overflow-wrap: anywhere; }
+.jtdir-bw-table td { overflow-wrap: break-word; }
+.jtdir-bw-table td:nth-child(2) { overflow-wrap: anywhere; min-width: 9em; }
 .jtdir-page .jtdir-bw-q { width: 300px; max-width: 100%; }
+/* left out of the directory: collapsed under the summary lines, counts in the heading */
+.jtdir-bw-left { margin: 10px 0; border: 1px solid var(--jtdir-line); border-radius: 6px; background: var(--jtdir-plane); }
+.jtdir-bw-leftsum { cursor: pointer; padding: 6px 12px; font-weight: bold; }
+.jtdir-bw-leftsum:focus-visible { outline: 2px solid var(--jtdir-accent); outline-offset: -2px; }
+.jtdir-bw-left[open] > .jtdir-bw-leftsum { border-bottom: 1px solid var(--jtdir-line); }
+.jtdir-bw-leftbody { padding: 0 12px 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 24px; }
+.jtdir-bw-leftbody > div { min-width: 0; overflow-x: auto; }
+.jtdir-bw-leftbody .jtdir-hint { margin: 2px 0; font-size: 12px; }

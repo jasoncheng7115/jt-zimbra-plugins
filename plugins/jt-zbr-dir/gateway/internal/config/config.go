@@ -19,7 +19,7 @@ const DefaultPath = "/etc/jt-zbr-dir-gw/gw.json"
 
 // Bootstrap is the local configuration.
 type Bootstrap struct {
-	LDAPSListen []string `json:"ldaps_listen"` // e.g. [":636"]
+	LDAPSListen []string `json:"ldaps_listen"` // e.g. [":50636"] (the default)
 	PushListen  string   `json:"push_listen"`  // e.g. "192.0.2.5:8636" or "127.0.0.1:8636"
 	PushAllow   []string `json:"push_allow"`   // source prefixes allowed to reach the push listener
 	DataDir     string   `json:"data_dir"`
@@ -70,7 +70,7 @@ func Parse(b []byte) (*Bootstrap, error) {
 		return nil, fmt.Errorf("config: %w", err)
 	}
 	if len(c.LDAPSListen) == 0 {
-		c.LDAPSListen = []string{":636"}
+		c.LDAPSListen = []string{":50636"} // 0.1.1: was ":636"; above 1024, so no CAP_NET_BIND_SERVICE is needed
 	}
 	if c.PushListen == "" {
 		return nil, errors.New("config: push_listen is required (bind it to the internal side only)")

@@ -37,3 +37,15 @@ func TestPushListenAndRanges(t *testing.T) {
 		}
 	}
 }
+
+// 0.1.1: without ldaps_listen the gateway listens on 50636 (no CAP_NET_BIND_SERVICE needed); a listed port is kept.
+func TestDefaultLDAPSPort(t *testing.T) {
+	c, err := Parse([]byte(`{"push_listen": "192.0.2.5:8636", "push_allow": ["192.0.2.10/32"], "data_dir": "/var/lib/x"}`))
+	if err != nil || len(c.LDAPSListen) != 1 || c.LDAPSListen[0] != ":50636" {
+		t.Fatalf("default ldaps_listen %v %v", c, err)
+	}
+	c, err = Parse([]byte(`{"ldaps_listen": [":636"], "push_listen": "192.0.2.5:8636", "push_allow": ["192.0.2.10/32"], "data_dir": "/var/lib/x"}`))
+	if err != nil || len(c.LDAPSListen) != 1 || c.LDAPSListen[0] != ":636" {
+		t.Fatalf("listed ldaps_listen not kept %v %v", c, err)
+	}
+}

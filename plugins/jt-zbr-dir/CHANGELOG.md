@@ -2,6 +2,48 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.1.1
+
+- **Upgrade note: whole address book downloads are turned ON by default, also on an upgraded system.** A signed-in
+  Thunderbird may download everyone the user may see, up to 4 times per account and 100 times per /24 or /48 network a
+  day, at least 5 minutes apart. To keep search only, untick "Allow mail clients to download the whole address book"
+  (Administration Console > jt-zbr-dir > Settings > Whole address book downloads). Details below.
+- **Default LDAPS port 50636** (was 636): it does not clash with Zimbra's own LDAP server on 636 (as on Network
+  Edition 10.1.23 hosts), and a port above 1024 needs no `CAP_NET_BIND_SERVICE`: the gateway then runs without any
+  capability (hardening). Upgrades keep their port: the installer keeps an existing `gw.json`, and a 0.1.0 setting
+  without a stored port gets 636 written in (so does a hand-written `gw.json` without `ldaps_listen`). `--pair-local` writes the local gateway's port into the settings.
+- **Names in Outlook and Thunderbird**: the published `cn` is now the display name when there is one (Zimbra accounts
+  and directory exports), so mail programs no longer show "Given Surname" or an outdated `cn`. DNs do not change.
+- **Browse the published address book** (Administration Console): every level of the tree is open at first; the
+  details of a person appear in a column beside the list that stays in view (on narrow screens directly under the
+  clicked row); Escape or Close closes them; "Left out of the directory" is a collapsed section under the summary
+  with its counts in the heading.
+- **User zimlet**: inner space around the tab content (Classic dialog and Modern page); the setup values are labelled
+  with the field names of the mail programs (Hostname, Bind DN, "Use secure connection (SSL)"), with Outlook's names
+  in a hint line; the Outlook and Thunderbird steps are collapsed until opened (Enter and Space work on their headings
+  in the Classic dialog). The dialog title is now the zimlet's name, "LDAP address book password", and the texts name
+  mail programs in general (for example Outlook, Thunderbird, Apple Mail) instead of only Outlook and Thunderbird.
+- **More mail programs in the setup tab**: steps for Apple Mail (macOS Contacts), GNOME Evolution and KDE KMail /
+  KAddressBook (documented, not tested with the gateway yet; marked so), and a note on programs that cannot use it
+  (Becky! Internet Mail: no SSL for LDAP; Mailspring: no LDAP address books).
+- **Thunderbird filters**: a substrings filter without parts (`(cn=**)`, sent for an empty search term) and empty
+  `(&)` / `(|)` are no longer refused as malformed; they are answered like other "list everything" filters. A refused
+  malformed or unsupported filter is logged with its shape (operators and attribute names, no values).
+- **Whole address book downloads** (Settings > "Allow mail clients to download the whole address book", **on by
+  default, also after an upgrade**): Thunderbird's "Download Now" (address book Properties, Offline tab) now keeps an
+  offline copy of everyone the user may see (same domains and published fields as a search; accounts that may only
+  sign in are never included), streamed entry by entry in one answer (Thunderbird 153 sends no paging control). Only
+  the search Thunderbird sends for this counts (one objectClass term, no attribute list, no size limit); other "list
+  everything" searches, such as an empty search term, are answered as before and use nothing up. One download at a
+  time per account and per network.
+  Searching keeps the minimum term and the 50-result limit. Downloads have their own limits: 4 per account and 100 per
+  /24 or /48 network a day, 5 minutes apart (adjustable), a few at a time and 10 minutes each. Every download is logged
+  (`directory_downloaded`; refusals `directory_download_refused`; an account or network using up its downloads raises
+  a warning) and appears on the user's Recent use tab; new chart and log filter "Address book downloads". Risk: a
+  leaked LDAP address book password lets someone download the list up to these limits; turn the setting off to allow
+  searching only (then such requests are refused as before). The zimlet's Setup tab says which applies. A gateway
+  older than 0.1.1 keeps refusing downloads (the policy is pushed without the new keys, and the Overview warns).
+
 ## 0.1.0
 
 First public version: the company address book in Outlook and Thunderbird over LDAPS, through a separate read-only

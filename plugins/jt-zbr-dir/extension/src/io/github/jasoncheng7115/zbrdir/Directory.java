@@ -201,6 +201,26 @@ final class Directory {
         return out;
     }
 
+    /**
+     * The name fields of a person entry (SPEC 3.3.1). Outlook and Thunderbird show cn as the name, so cn is the display
+     * name whenever there is one: a source cn is often "Given Surname" (AD, Samba, Zimbra accounts created that way) or
+     * out of date, while displayName is the name as the organisation writes it. Without a displayName the source cn
+     * stays; without either, the fallback (the address part before "@"). displayName is then cn when it is missing.
+     * The values in attrs were cleaned already; only the entry's own values are used (nothing else is read).
+     */
+    static void names(JSONObject attrs, String fallback) throws org.json.JSONException {
+        JSONArray dn = attrs.optJSONArray("displayName");
+        String first = dn == null || dn.length() == 0 ? "" : dn.optString(0, "");
+        if (!first.isEmpty()) {
+            attrs.put("cn", new JSONArray().put(first));
+        } else if (attrs.optJSONArray("cn") == null || attrs.getJSONArray("cn").length() == 0) {
+            attrs.put("cn", new JSONArray().put(fallback));
+        }
+        if (first.isEmpty()) {
+            attrs.put("displayName", attrs.getJSONArray("cn"));
+        }
+    }
+
     static Result build(Settings st, Keys keys) throws Exception {
         return build(st, keys, false);
     }
@@ -331,13 +351,7 @@ final class Directory {
                         attrs.put(f, new JSONArray(v));
                     }
                 }
-                if (!attrs.has("cn")) {
-                    String dn = Util.clean(a.getAttr("displayName", ""), MAX_VALUE);
-                    attrs.put("cn", new JSONArray().put(dn.isEmpty() ? uid : dn));
-                }
-                if (!attrs.has("displayName")) {
-                    attrs.put("displayName", attrs.getJSONArray("cn"));
-                }
+                names(attrs, uid);
                 e.put("attrs", attrs);
                 JSONArray path = treePath(st, a);
                 if (path.length() > 0) {
@@ -491,14 +505,7 @@ final class Directory {
                     }
                 }
                 String local = mail.substring(0, mail.indexOf('@'));
-                if (!attrs.has("cn")) {
-                    JSONArray dn = src == null ? null : src.optJSONArray("displayName");
-                    String first = dn == null || dn.length() == 0 ? "" : Util.clean(dn.optString(0), 256); // cleaned too
-                    attrs.put("cn", new JSONArray().put(first.isEmpty() ? local : first));
-                }
-                if (!attrs.has("displayName")) {
-                    attrs.put("displayName", attrs.getJSONArray("cn"));
-                }
+                names(attrs, local);
                 // Ids are kept apart per exporter: one exporter cannot push out another's people by reusing their GUIDs.
                 String pid = keys.publicId("ad", d.optString("_exporter") + ":" + p.getString("id"));
                 if (!seenIds.add(pid) || groupMails.contains(mail)) {

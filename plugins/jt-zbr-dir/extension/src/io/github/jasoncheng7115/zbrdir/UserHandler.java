@@ -282,8 +282,15 @@ public class UserHandler extends ExtensionHttpHandler {
             JSONObject e = ev.getJSONObject(i);
             JSONObject o = new JSONObject().put("ts", e.optLong("ts")).put("event", e.optString("event"))
                 .put("ip", e.optString("ip")).put("device", e.optString("device"));
-            if ("auth_fail".equals(e.optString("event"))) {
-                o.put("reason", e.optString("reason"));
+            String ev1 = e.optString("event");
+            if ("auth_fail".equals(ev1) || "directory_download_refused".equals(ev1) || "directory_downloaded".equals(ev1)) {
+                String r = e.optString("reason");
+                if (!r.isEmpty()) {
+                    o.put("reason", r);
+                }
+            }
+            if ("directory_downloaded".equals(ev1) && e.has("count")) {
+                o.put("count", e.optLong("count"));
             }
             out.put(o);
         }
@@ -329,6 +336,14 @@ public class UserHandler extends ExtensionHttpHandler {
         boolean published = mayOwn(acct, st);
         JSONObject setup = new JSONObject().put("host", st.ldapsHost()).put("port", st.ldapsPort()).put("base_dn", st.baseDn())
             .put("ssl", true).put("login", acct.getName());
+        // Whole address book downloads (Thunderbird: Offline > Download Now): on when the setting allows them and the
+        // gateway took the setting (an older gateway without downloads keeps refusing them, Sync.pushConfig).
+        if (st.allowDownload() && !Sync.downloadUnsupported()) {
+            setup.put("download", true).put("download_per_day", st.downloadPerAccount())
+                .put("download_interval_min", st.downloadIntervalMin());
+        } else {
+            setup.put("download", false);
+        }
         long locked = lockedUntil(acct.getId());
         return new JSONObject()
             .put("account", acct.getName())

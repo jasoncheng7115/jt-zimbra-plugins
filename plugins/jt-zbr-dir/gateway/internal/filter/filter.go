@@ -202,7 +202,9 @@ func (ps *parser) parse(p *ber.Packet, depth int, allowed func(string) bool) (*N
 	}
 	switch p.Tag {
 	case 0, 1: // and, or
-		if !p.Constructed || len(p.Children) == 0 {
+		// An empty set is valid LDAP (RFC 4526): "(&)" is absolute true (then list_all, not malformed), "(|)" absolute
+		// false (matches nothing).
+		if !p.Constructed {
 			return nil, reject(ReasonMalformed)
 		}
 		n := &Node{Kind: And}
@@ -244,8 +246,13 @@ func (ps *parser) parse(p *ber.Packet, depth int, allowed func(string) bool) (*N
 			return nil, err
 		}
 		subs := p.Children[1]
-		if !subs.Is(ber.ClassUniversal, true, ber.TagSequence) || len(subs.Children) == 0 || len(subs.Children) > 8 {
+		if !subs.Is(ber.ClassUniversal, true, ber.TagSequence) || len(subs.Children) > 8 {
 			return nil, reject(ReasonMalformed)
+		}
+		if len(subs.Children) == 0 {
+			// "(cn=**)": Thunderbird's filter template with an empty search term ("%v1*%v2-*") encodes no parts at all.
+			// RFC 4511 asks for at least one part, but it means "has the attribute": treated as presence (list_all).
+			return &Node{Kind: Present, Attr: canon, RawAttr: raw}, nil
 		}
 		n := &Node{Kind: Substr, Attr: canon, RawAttr: raw}
 		for i, s := range subs.Children {
@@ -579,4 +586,95 @@ func summary(n *Node, b *strings.Builder) {
 		}
 		b.WriteString(n.Final + ")")
 	}
+}
+
+// Shape describes a filter by its operators and attribute names only, never its values, for the log of a rejected
+// filter: "(|(cn=*..*)(mail=*..*)(x-y=?))". Attribute names keep only [A-Za-z0-9;.-] (32 at most), the walk stops at
+// depth 6 and 40 nodes and the result at about 128 bytes (the Zimbra side keeps 128), so a hostile filter cannot make a long or deep log line.
+func Shape(p *ber.Packet) string {
+	var b strings.Builder
+	nodes := 0
+	var walk func(p *ber.Packet, depth int)
+	walk = func(p *ber.Packet, depth int) {
+		nodes++
+		if b.Len() > 120 {
+			return
+		}
+		if p == nil || depth > 6 || nodes > 40 {
+			b.WriteString("(...)")
+			return
+		}
+		if p.Class != ber.ClassContext {
+			b.WriteString("(?class)")
+			return
+		}
+		name := func(q *ber.Packet) string {
+			if q == nil {
+				return "?"
+			}
+			var n strings.Builder
+			for _, r := range string(q.Value) {
+				if n.Len() >= 32 {
+					n.WriteString("..")
+					break
+				}
+				if r == '-' || r == ';' || r == '.' || (r < 128 && (unicode.IsLetter(r) || unicode.IsDigit(r))) {
+					n.WriteRune(r)
+				} else {
+					n.WriteByte('_')
+				}
+			}
+			if n.Len() == 0 {
+				return "?"
+			}
+			return n.String()
+		}
+		child := func(i int) *ber.Packet {
+			if i < len(p.Children) {
+				return p.Children[i]
+			}
+			return nil
+		}
+		switch p.Tag {
+		case 0, 1, 2:
+			b.WriteString([]string{"(&", "(|", "(!"}[p.Tag])
+			for _, c := range p.Children {
+				walk(c, depth+1)
+				if b.Len() > 120 || nodes > 40 {
+					break
+				}
+			}
+			b.WriteByte(')')
+		case 3, 5, 6, 8:
+			b.WriteString("(" + name(child(0)) + []string{"", "", "", "=", "", ">=", "<=", "", "~="}[p.Tag] + "?)")
+		case 4:
+			parts := ""
+			if s := child(1); s != nil {
+				for i, c := range s.Children {
+					if i >= 8 {
+						parts += "+"
+						break
+					}
+					k := 3
+					if c != nil && c.Tag >= 0 && c.Tag <= 2 {
+						k = c.Tag
+					}
+					parts += []string{"i", "a", "f", "?"}[k]
+				}
+			}
+			b.WriteString("(" + name(child(0)) + "=substr:" + parts + ")")
+		case 7:
+			b.WriteString("(" + name(&ber.Packet{Value: p.Value}) + "=*)")
+		case 9:
+			b.WriteString("(extensible)")
+		default:
+			b.WriteString("(?tag)")
+		}
+	}
+	walk(p, 1)
+	out := b.String()
+	if len(out) > 124 {
+		out = out[:124] + "..."
+	}
+	return out
 }

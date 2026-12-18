@@ -56,6 +56,10 @@ final class Alerts {
         if (pullFail > 0 && now - pullFail > 30 * 60_000L || pushFail > 0 && now - pushFail > 30 * 60_000L) {
             add(a, "crit", "gateway_unreachable", Math.max(pushFail, pullFail), s.optString("pull_error", s.optString("push_error")));
         }
+        if (st.allowDownload() && s.optLong("dl_unsupported", 0) == 1) {
+            // the gateway is older than 0.1.1: mail programs cannot download the address book until it is upgraded
+            add(a, "warning", "download_unsupported", 0, s.optString("dl_unsupported_ver", ""));
+        }
         long pushOk = s.optLong("push_ok_at", 0);
         if (pushOk > 0 && now - pushOk > 6 * 3_600_000L) {
             add(a, "warning", "push_stale", pushOk, null);
@@ -149,9 +153,9 @@ final class Alerts {
         // Our own events count only from us: a gateway cannot raise them by sending the same name.
         long day = now - 86_400_000L;
         for (String n : Audit.ALERT_GATEWAY) {
-            long ts = Audit.lastSeen(n, "gateway", !"quota_reached".equals(n));
+            long ts = Audit.lastSeen(n, "gateway", !"quota_reached".equals(n) && !"download_limit_reached".equals(n));
             if (ts > day) {
-                add(a, "quota_reached".equals(n) ? "warning" : "crit", n, ts, null);
+                add(a, "quota_reached".equals(n) || "download_limit_reached".equals(n) ? "warning" : "crit", n, ts, null);
             }
         }
         for (String n : Audit.ALERT_LOCAL) {

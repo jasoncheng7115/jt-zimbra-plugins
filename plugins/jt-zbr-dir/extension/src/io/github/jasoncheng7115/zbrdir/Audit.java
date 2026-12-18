@@ -98,7 +98,7 @@ final class Audit {
 
     /** Gateway events that raise a dashboard alert, and local ones (Alerts). */
     static final List<String> ALERT_GATEWAY = java.util.Arrays.asList("push_unauthorized", "cred_multi_location", "fail_rate_high",
-        "push_rejected", "quota_reached", "net_wide_failures");
+        "push_rejected", "quota_reached", "net_wide_failures", "download_limit_reached");
     static final List<String> ALERT_LOCAL = java.util.Arrays.asList("data_rejected", "exporter_enroll_failed", "import_refused",
         "gateway_out_of_sync", "cred_skipped", "gateway_event_cap", "event_store_paused", "safety_valve", "ad_safety_valve",
         "cred_save_failed", "snapshot_too_large", "mail_dropped", "notify_many_targets",
@@ -161,10 +161,12 @@ final class Audit {
         + "ip_blocked|ip_blocked_aggregated|ip_unblocked|search|search_rejected|search_[a-z]+_?aggregated|search_aggregated|quota_[a-z0-9_]+|conn_[a-z_]+|"
         + "fail_rate_high|net_wide_failures|net_wide_failures_aggregated|tls_fail|proto_error_[a-z_]+|proxy_header_bad|push_ok|push_rejected|push_unauthorized|"
         + "push_unauthorized_source|push_peer_refused|pairing_changed|cert_loaded|cert_updated|cert_reload_failed|suspended_set|service_start|"
-        + "service_stop|not_paired|events_dropped|store_error|accept_error)$");
+        + "service_stop|not_paired|events_dropped|store_error|accept_error|"
+        + "directory_downloaded|directory_downloaded_aggregated|directory_download_refused|directory_download_refused_aggregated|"
+        + "download_limit_reached)$");
     /** Events a user may see about their own account (the "usage" view reads a separate, small file set). */
     static final java.util.Set<String> USER_EVENTS = new java.util.HashSet<>(java.util.Arrays.asList("auth_ok", "auth_fail",
-        "conn_revoked", "cred_new_ip", "cred_multi_location"));
+        "conn_revoked", "cred_new_ip", "cred_multi_location", "directory_downloaded", "directory_download_refused"));
     static final Path USAGE = Util.DIR.resolve("usage");
     /** Gateway events stored per day at most (count, bytes); beyond that only a counter (a hostile gateway cannot fill the disk). */
     private static String capDay = "";
@@ -309,7 +311,10 @@ final class Audit {
             CLASS_OF.put(n, "anonymous");
         }
         for (String n : new String[] { "cred_new_ip", "cred_multi_location", "conn_revoked", "auth_ok_aggregated", "search_aggregated",
-            "search_rejected_aggregated", "quota_exceeded_aggregated", "auth_cred_rate", "quota_reached" }) {
+            "search_rejected_aggregated", "quota_exceeded_aggregated", "auth_cred_rate", "quota_reached",
+            // whole address book downloads: at most a few per person a day (gateway limits), never crowded out by searches
+            "directory_downloaded", "directory_downloaded_aggregated", "directory_download_refused",
+            "directory_download_refused_aggregated", "download_limit_reached" }) {
             CLASS_OF.put(n, "signs");
         }
         for (String n : new String[] { "search", "search_rejected", "quota_80", "quota_exceeded" }) {
@@ -593,13 +598,21 @@ final class Audit {
      */
     private static void storeUsage(String owner, JSONObject ev, JSONObject f) throws Exception {
         Util.ensureDir(USAGE);
-        boolean fail = "auth_fail".equals(ev.optString("event"));
-        String kind = fail ? "f" : CRED_SIGNS.contains(ev.optString("event")) ? "s" : "a";
+        String name = ev.optString("event");
+        // Refused downloads are kept with the failures: repeated refusals cannot push sign-ins out of the view.
+        boolean fail = "auth_fail".equals(name) || "directory_download_refused".equals(name);
+        String kind = fail ? "f" : CRED_SIGNS.contains(name) ? "s" : "a";
         Path up = USAGE.resolve(kind + usageFile(owner).substring(1));
-        JSONObject u = new JSONObject().put("ts", ev.optLong("ts")).put("event", ev.optString("event"))
+        JSONObject u = new JSONObject().put("ts", ev.optLong("ts")).put("event", name)
             .put("ip", Util.logSafe(f.optString("ip"), 64)).put("device", Util.logSafe(f.optString("device"), 64));
-        if (fail) {
-            u.put("reason", Util.logSafe(f.optString("reason"), 32));
+        if (fail || "directory_downloaded".equals(name)) {
+            String r = Util.logSafe(f.optString("reason"), 32);
+            if (!r.isEmpty()) {
+                u.put("reason", r);
+            }
+        }
+        if ("directory_downloaded".equals(name) && f.optString("count").matches("^[0-9]{1,7}$")) {
+            u.put("count", Long.parseLong(f.optString("count")));
         }
         append(up, u);
         if (Files.size(up) > USAGE_MAX) {

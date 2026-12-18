@@ -22,7 +22,8 @@ StateDirectoryMode=0700
 ReadWritePaths=/var/lib/jt-zbr-dir-gw
 UMask=0077
 
-# Bind 636 without root.
+# Bind a port below 1024 (for example 636) without root. The default port 50636 does not need it: for ports of 1024
+# and above the installer adds a drop-in (no-bind-cap.conf) that removes the capability.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 
