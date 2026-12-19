@@ -32,13 +32,13 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         ["conn", [["gateway_url", "url"], ["gateway_pin", "pin"], ["push_server", "host"], ["push_interval_min", "num", 5, 1440]]],
         ["client", [["ldaps_host", "host"], ["ldaps_port", "num", 1, 65535], ["ldaps_cert", "select", ["gateway", "zimbra"]], ["base_dn", "dn"]]],
         ["data", [["domains", "domains"], ["extra_mail_domains", "list", "domain", 100], ["visibility_groups", "groups"],
-            ["publish_groups", "bool"], ["tree_source", "select", ["none", "company_department", "ad_ou"]],
+            ["publish_groups", "bool"], ["cjk_name_order", "bool", true], ["tree_source", "select", ["none", "company_department", "ad_ou"]],
             ["sources", "select", ["gal", "ad", "both"]], ["import_allow", "list", "cidr", 20]]],
         ["fields", [["fields", "fields"]]],
         ["exclude", [["exclude_cos", "cos"], ["exclude_accounts", "list", "account", 5000]]],
         ["limits", [["limits.max_results", "num", 1, 500], ["limits.daily_quota_account", "num", 1, 1000000],
             ["limits.daily_quota_ip", "num", 1, 1000000], ["limits.min_alnum", "num", 1, 10], ["limits.min_cjk", "num", 1, 10]]],
-        ["download", [["download.allow", "bool", true], ["download.per_account", "num", 1, 100], ["download.per_net", "num", 1, 10000],
+        ["download", [["download.allow", "bool", false], ["download.per_account", "num", 1, 100], ["download.per_net", "num", 1, 10000],
             ["download.interval_min", "num", 1, 1440]]],
         ["security", [["security.ip_fail_limit", "num", 3, 1000], ["security.ip_block_sec", "num", 60, 86400],
             ["security.emergency", "bool"], ["security.multi_location_suspend", "bool"]]],
@@ -220,16 +220,27 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         for (i = 0; i < a.length; i++) { if (a[i] && out.indexOf(a[i]) < 0) { out.push(a[i]); } }
         return out;
     }
+    /* settings paths ("limits.max_results"): only own properties are read or written, and the keys that reach an
+       object's prototype are skipped (the paths come from FORM, the values from the server) */
+    function badKey(k) { return k === "__proto__" || k === "constructor" || k === "prototype"; }
+    function ownKey(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
     function getPath(o, p) {
         var a = p.split("."), i;
-        for (i = 0; i < a.length; i++) { o = o && typeof o === "object" ? o[a[i]] : undefined; }
+        for (i = 0; i < a.length; i++) {
+            if (!o || typeof o !== "object" || badKey(a[i]) || !ownKey(o, a[i])) { return undefined; }
+            o = o[a[i]];
+        }
         return o;
     }
     function setPath(o, p, v) {
-        var a = p.split("."), i;
+        var a = p.split("."), i, k;
+        for (i = 0; i < a.length; i++) {
+            if (badKey(a[i])) { return; }
+        }
         for (i = 0; i < a.length - 1; i++) {
-            if (!o[a[i]] || typeof o[a[i]] !== "object") { o[a[i]] = {}; }
-            o = o[a[i]];
+            k = a[i];
+            if (!ownKey(o, k) || !o[k] || typeof o[k] !== "object") { o[k] = {}; }
+            o = o[k];
         }
         o[a[a.length - 1]] = v;
     }
@@ -2387,7 +2398,8 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
     // offline tests (tests/admin/admin_xss_test.js) set this flag before loading the script to reach the page and the checks
     if (window.__jtZbrDirAdminTest) {
         window.__jtZbrDirAdminTest = { Page: Page, Chart: Chart, FORM: FORM, CHARTS: CHARTS, checkField: checkField, checkGroups: checkGroups,
-            niceScale: niceScale, buckets: buckets, leftOut: leftOut, percentile: percentile, seriesValue: seriesValue, csvText: csvText, csvCell: csvCell, lights: lights, isDarkBg: isDarkBg };
+            niceScale: niceScale, buckets: buckets, leftOut: leftOut, percentile: percentile, seriesValue: seriesValue, csvText: csvText, csvCell: csvCell, lights: lights, isDarkBg: isDarkBg,
+            getPath: getPath, setPath: setPath };
     }
 })();
 }

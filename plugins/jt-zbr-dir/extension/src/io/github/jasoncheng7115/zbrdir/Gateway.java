@@ -235,13 +235,22 @@ final class Gateway {
             long ts = System.currentTimeMillis() / 1000;
             byte[] sig = k.signBytes(signingString(path, kind, seq, ts, body).getBytes(StandardCharsets.UTF_8));
 
+            // The URL is the gateway address a global administrator saved (Settings.validate: https only, host and
+            // port checked); path is one of this class's constants. No user value reaches it. The connection is
+            // made only to the certificate pinned at pairing (socketFactory), so a wrong address cannot read the
+            // signed body: the TLS handshake fails before anything is sent. (CodeQL java/ssrf: by design.)
             c = (HttpsURLConnection) new URL(st.gatewayUrl() + path).openConnection(java.net.Proxy.NO_PROXY);
             final HttpsURLConnection conn = c;
             boolean big = "snapshot".equals(kind); // the gateway builds the whole directory before it answers
             watchdog = WATCHDOG.schedule(conn::disconnect, big ? SNAPSHOT_DEADLINE_MS : DEADLINE_MS,
                 java.util.concurrent.TimeUnit.MILLISECONDS);
             c.setSSLSocketFactory(socketFactory(k, st.gatewayPin()));
-            c.setHostnameVerifier((h, s) -> true); // identity is the pinned certificate
+            // Host names are not checked on purpose: the gateway's identity is the SHA-256 pin of its certificate
+            // (pinned at pairing, checked by socketFactory's trust manager on every connection), which is stricter
+            // than a host-name match and also works for a gateway reached by IP address. A certificate other than
+            // the pinned one fails the handshake before the verifier runs. (CodeQL java/unsafe-hostname-verification:
+            // by design.)
+            c.setHostnameVerifier((h, s) -> true);
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
             c.setConnectTimeout(10_000);

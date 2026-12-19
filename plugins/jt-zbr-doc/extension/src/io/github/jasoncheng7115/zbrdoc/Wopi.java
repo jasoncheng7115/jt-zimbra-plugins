@@ -485,7 +485,11 @@ final class Wopi {
                     return;
                 }
                 String old = req.getHeader("X-WOPI-OldLock");
-                r = old != null ? Locks.relock(fid, old, lock, now, serverId) : Locks.lock(fid, lock, now, serverId);
+                if (old != null) {   // UnlockAndRelock
+                    r = Locks.replaceWopiLock(fid, old, lock, now, serverId);
+                } else {
+                    r = Locks.acquireWopiLock(fid, lock, now, serverId);
+                }
                 break;
             }
             case "REFRESH_LOCK":
@@ -498,7 +502,7 @@ final class Wopi {
                     Http.sendStatus(resp, 400);
                     return;
                 }
-                r = Locks.refresh(fid, lock, now);
+                r = Locks.refreshWopiLock(fid, lock, now);
                 break;
             case "UNLOCK":
                 // releasing one's own lock is always allowed (also after the share was revoked)
@@ -506,7 +510,7 @@ final class Wopi {
                     Http.sendStatus(resp, 400);
                     return;
                 }
-                r = Locks.unlock(fid, lock, now);
+                r = Locks.releaseWopiLock(fid, lock, now);
                 break;
             case "PUT_RELATIVE":
             case "RENAME_FILE":

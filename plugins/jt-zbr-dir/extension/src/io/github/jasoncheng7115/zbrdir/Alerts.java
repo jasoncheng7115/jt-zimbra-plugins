@@ -57,7 +57,7 @@ final class Alerts {
             add(a, "crit", "gateway_unreachable", Math.max(pushFail, pullFail), s.optString("pull_error", s.optString("push_error")));
         }
         if (st.allowDownload() && s.optLong("dl_unsupported", 0) == 1) {
-            // the gateway is older than 0.1.1: mail programs cannot download the address book until it is upgraded
+            // the gateway is older than 0.8.0 (no download_policy): mail programs cannot download the address book until it is upgraded
             add(a, "warning", "download_unsupported", 0, s.optString("dl_unsupported_ver", ""));
         }
         long pushOk = s.optLong("push_ok_at", 0);
@@ -191,7 +191,8 @@ final class Alerts {
         for (String n : Audit.ALERT_LOCAL) {
             long ts = Audit.lastSeen(n, "zimbra", "import_refused".equals(n) || "gateway_event_cap".equals(n));
             if (ts > day && !("settings_unreadable".equals(n) && Settings.badSince() > 0)) { // (shown above while it lasts)
-                add(a, Arrays.asList("data_rejected", "gateway_out_of_sync", "cred_skipped", "mail_dropped", "notify_many_targets").contains(n)
+                add(a, Arrays.asList("data_rejected", "gateway_out_of_sync", "cred_skipped", "mail_dropped", "notify_many_targets",
+                    "smtp_tls_name").contains(n)
                     ? "warning" : "crit", n, ts, null);
             }
         }

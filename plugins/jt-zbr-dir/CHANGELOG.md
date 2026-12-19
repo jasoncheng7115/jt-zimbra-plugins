@@ -2,6 +2,66 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.0
+
+- **Upgrade note (from 0.1.x): downloads of the whole address book are now off by default and are turned off on
+  upgrade; turn them on in Settings if you want them.** 0.1.1 and 0.1.2 allowed them by default. The upgrade turns
+  "Allow mail clients to download the whole address book" off once (Administration Console > jt-zbr-dir > Settings >
+  Whole address book downloads), saves the settings with the next revision and logs it as a settings change by
+  `upgrade` (`admin_settings_saved`, key `download`). Turned on again afterwards, it stays on. Thunderbird's "Download
+  Now" fails while it is off; searching is not affected. A gateway without a pushed setting does not allow downloads.
+- **Upgrade note (from 0.1.x): CJK names are published surname first.** When a person's surname (`sn`) and given name (`givenName`)
+  are both Chinese, Japanese or Korean, the published `cn` and `displayName` are now surname + given name without a
+  space (for example `sn` 鄭, `givenName` 大王 and the display name "大王 鄭" written by UCS: "鄭大王"). This is the
+  default of the new setting "Surname first for CJK names" (Administration Console > jt-zbr-dir > Settings > Published
+  data), also on an upgraded system; untick it to keep the names as before. It applies to Zimbra accounts (GAL) and to
+  people exported from Windows Server AD, Samba AD and UCS.
+  - A name part counts as CJK when every character other than spaces is Han (with the compatibility and extension
+    blocks), Hiragana, Katakana (also half-width) or Hangul; "・" or "·" may appear inside a Japanese name.
+  - The name is changed only when there is no display name, or the display name is just the two parts written another
+    way ("given surname", "givensurname", "surname given", after trimming and collapsing spaces, the ideographic space
+    U+3000 included). A display name with anything else, such as a department or an English name, is kept as it is.
+    Western, mixed and single-part names do not change.
+  - It happens before the look-alike check, sorting, the tree and the admin console's browser; DNs do not change, and
+    `sn` and `givenName` are published as they come.
+- **Thunderbird usage tips** (from a real test with Thunderbird 153 on macOS) in the zimlet's Setup tab and the
+  README: the address book's Properties have no password field (the password is asked at the first search); the Bind
+  DN must be the full email address (empty means anonymous, which the gateway refuses); compose autocomplete must be
+  turned on (Settings > Composition > Addressing > "Directory Server"; the Traditional Chinese labels are now the ones
+  Thunderbird shows: 「設定」>「編輯」>「地址」), one LDAP directory per account, reopen the compose window; "typed >> Name
+  <address>" means the address matched; a contact count of 0 is normal for an online LDAP address book; browsing the
+  whole address book through the offline copy (Download Now, then go offline; download again to refresh); removing an
+  old security exception after the gateway switched to a trusted certificate; the shortest search term (taken from
+  the settings).
+- **Alert and notice mail with a name-checked SMTP connection**: the plugin's mail now requires the SMTP server's
+  certificate to name the host when SSL or STARTTLS is used. When it does not (common with STARTTLS to `localhost`, an
+  IP address or an internal name), the mail is sent once more through Zimbra's own mail settings unchanged, the way
+  Zimbra sends its own mail, so notices keep arriving; the Administration Console then shows the warning "SMTP
+  certificate does not name the host" (`smtp_tls_name`, at most one event in 6 hours) with how to fix it.
+- **Gateway downloads off until a 0.8.0 policy arrives**: the gateway takes `allow_download` only from a policy that
+  carries `download_policy` 2 (sent by the 0.8.0 Zimbra side), so a policy stored by 0.1.x keeps downloads off from
+  the moment the upgraded gateway starts. With a Zimbra side older than 0.8.0 the gateway does not allow downloads.
+- **Documentation of the protections**: the README Security section and the web page describe the protection
+  against password guessing in full, with the default numbers (failure answers, IP blocking and how it grows, no
+  account lockout, notices and alerts, signs of a stolen password, emergency mode, slow connections); the web page's
+  feature cards link to the matching security details. Emergency mode is now described as it works: only addresses
+  (IPv6: /64 networks) with a successful sign-in in the last 30 days can connect (the Administration Console texts
+  said it refused every new sign-in).
+- **Screenshots**: the pictures of the Classic web client, the Administration Console and Thunderbird were taken again
+  with 0.8.0, with fictional people, departments, job titles, companies and phone numbers in each language (English
+  names in the English pictures, Japanese names in the Japanese ones), surname first for Chinese and Japanese names.
+- **Security hardening** (findings of GitHub code scanning):
+  - Password rules: the leading and trailing non-letters of a chosen password are now trimmed with a linear loop
+    instead of two regular expressions that took quadratic time on a long run of digits or symbols, and a password
+    longer than 128 characters is refused at once, before any other rule runs. Before, a signed-in user could make
+    one request cost about 0.1 to 0.3 seconds of CPU (low).
+  - Files: every file name that is not a constant (exporter key ids, event days, usage files) is checked and kept
+    inside its directory, and the extension writes only under `/opt/zimbra/conf/jt-zbr-dir`.
+  - Alert and notice mail: when the SMTP connection uses SSL or STARTTLS, the server certificate must name the host.
+  - Administration Console page: settings paths cannot reach an object's prototype.
+  - The gateway address set by the administrator and the certificate pin used instead of host-name checks stay as
+    designed; the code now explains them.
+
 ## 0.1.2
 
 - **Upgrade note: with the gateway on the Zimbra host (mode B), the LDAPS port switches to Zimbra's own SSL

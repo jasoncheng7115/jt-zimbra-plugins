@@ -1005,7 +1005,7 @@ final class Sync {
     }
 
     /** Every name a reader may see for an entry: all cn and displayName values, and "givenName sn". */
-    private static Set<String> nameKeysOf(JSONObject e) {
+    static Set<String> nameKeysOf(JSONObject e) {
         Set<String> out = new HashSet<>();
         JSONObject at = e.optJSONObject("attrs");
         if (at == null) {
@@ -1025,6 +1025,27 @@ final class Sync {
         }
         out.remove("");
         return out;
+    }
+
+    /**
+     * An existing entry counts as renamed only when it has a name key it did not have before (oldJoined: its keys at
+     * the last push, joined with "|"). Losing names, or showing a name already among its keys, is no rename: the CJK
+     * name order (0.8.0) turns "given sn" into "sn given", whose key was there already (nameKeysOf adds both orders of
+     * givenName and sn), so the upgrade does not hold the push as a look-alike.
+     */
+    static boolean renamed(String oldJoined, Set<String> newKeys) {
+        Set<String> old = new HashSet<>();
+        for (String k : oldJoined.split("\\|", -1)) {
+            if (!k.isEmpty()) {
+                old.add(k);
+            }
+        }
+        for (String k : newKeys) {
+            if (!old.contains(k)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** True for a name mixing Latin with Cyrillic or Greek letters (a classic look-alike trick, "Jаson"). */
@@ -1088,15 +1109,16 @@ final class Sync {
         return up < 0 || h != null && h.has("uptime_sec") && h.optLong("uptime_sec") < up;
     }
 
-    /** True when the gateway is older than 0.1.1 and took the policy without whole address book downloads. */
+    /** True when the gateway is older than 0.8.0 (it refuses download_policy; before 0.1.1 every download key) and took
+     *  the policy without whole address book downloads. */
     static boolean downloadUnsupported() {
         return State.getLong("dl_unsupported", 0) == 1; // (cheap: no copy of the state; asked on every zimlet info call)
     }
 
     /**
-     * Pushes the policy. A gateway before 0.1.1 refuses unknown keys (bad_payload): the policy then goes again without
-     * the download keys, so an upgraded Zimbra with an older gateway keeps working (downloads stay off there, and the
-     * user zimlet says so). Once the gateway reports another version or has restarted (an upgrade, also to a build with the
+     * Pushes the policy. A gateway before 0.8.0 refuses unknown keys (bad_payload: download_policy; before 0.1.1 every
+     * download key): the policy then goes again without the download keys, so an upgraded Zimbra with an older
+     * gateway keeps working (downloads stay off there, and the user zimlet says so). Once the gateway reports another version or has restarted (an upgrade, also to a build with the
      * same version), the full policy is tried again.
      */
     private static boolean pushConfig(JSONObject cfg) throws org.json.JSONException {
@@ -1195,7 +1217,7 @@ final class Sync {
             Set<String> keys = nameKeysOf(e);
             String joined = String.join("|", new java.util.TreeSet<>(keys));
             // New entries, and existing ones whose names changed (a rename into someone else's name).
-            boolean renamed = !isNew && idNames != null && !joined.equals(idNames.optString(e.getString("id"), joined));
+            boolean renamed = !isNew && idNames != null && renamed(idNames.optString(e.getString("id"), joined), keys);
             if (keys.isEmpty() || (!isNew && !renamed)) {
                 continue;
             }

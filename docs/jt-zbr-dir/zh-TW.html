@@ -54,7 +54,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-dir <span class="ver">v0.1.2</span></h1>
+    <h1>jt-zbr-dir <span class="ver">v0.8.0</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -81,14 +81,14 @@
 <section id="features"><div class="wrap">
   <h2 data-t="f_h"></h2><p class="sub" data-t="f_sub"></p>
   <div class="grid">
-    <div class="card"><h3><span class="ic">⌕</span><span data-t="f1_h"></span></h3><p data-t="f1"></p></div>
-    <div class="card"><h3><span class="ic">⚿</span><span data-t="f2_h"></span></h3><p data-t="f2"></p></div>
-    <div class="card"><h3><span class="ic">⇢</span><span data-t="f3_h"></span></h3><p data-t="f3"></p></div>
-    <div class="card"><h3><span class="ic">⛨</span><span data-t="f4_h"></span></h3><p data-t="f4"></p></div>
-    <div class="card"><h3><span class="ic">⚙</span><span data-t="f5_h"></span></h3><p data-t="f5"></p></div>
+    <div class="card"><h3><span class="ic">⌕</span><span data-t="f1_h"></span></h3><p data-t="f1"></p><a class="more" href="#sec-ldaps" data-t="more"></a></div>
+    <div class="card"><h3><span class="ic">⚿</span><span data-t="f2_h"></span></h3><p data-t="f2"></p><a class="more" href="#sec-passwords" data-t="more"></a></div>
+    <div class="card"><h3><span class="ic">⇢</span><span data-t="f3_h"></span></h3><p data-t="f3"></p><a class="more" href="#sec-push" data-t="more"></a></div>
+    <div class="card"><h3><span class="ic">⛨</span><span data-t="f4_h"></span></h3><p data-t="f4"></p><a class="more" href="#sec-harvest" data-t="more"></a></div>
+    <div class="card"><h3><span class="ic">⚙</span><span data-t="f5_h"></span></h3><p data-t="f5"></p><a class="more" href="#sec-alerts" data-t="more"></a></div>
     <div class="card"><h3><span class="ic">⌘</span><span data-t="f6_h"></span></h3><p data-t="f6"></p></div>
-    <div class="card"><h3><span class="ic">▤</span><span data-t="f7_h"></span></h3><p data-t="f7"></p></div>
-    <div class="card"><h3><span class="ic">✉</span><span data-t="f8_h"></span></h3><p data-t="f8"></p></div>
+    <div class="card"><h3><span class="ic">▤</span><span data-t="f7_h"></span></h3><p data-t="f7"></p><a class="more" href="#sec-exporters" data-t="more"></a></div>
+    <div class="card"><h3><span class="ic">✉</span><span data-t="f8_h"></span></h3><p data-t="f8"></p><a class="more" href="#sec-signin" data-t="more"></a></div>
     <div class="card"><h3><span class="ic">#</span><span data-t="f9_h"></span></h3><p data-t="f9"></p></div>
   </div>
 </div></section>
@@ -145,6 +145,17 @@
   <p class="note" data-t="h_note"></p>
   <!-- zd: attack path and data flow diagrams (self-contained: own styles, keys zd_*) -->
   <style>
+  .sec-card, #ad { scroll-margin-top: 76px; }
+  .sec-wide { grid-column: 1 / -1; }
+  .sec-list { margin: 6px 0 0; padding-left: 18px; } .sec-list li { margin: 6px 0; line-height: 1.6; } .sec-list b { color: var(--ink); }
+  #features .card { display: flex; flex-direction: column; } #features .card p { flex: 1; }
+  a.more { align-self: flex-start; margin-top: 8px; font-weight: 600; font-size: 14px; text-decoration: none; color: var(--blue-d, #1d4ed8); }
+  a.more:hover, a.more:focus-visible { text-decoration: underline; }
+  .sec-card:focus { outline: none; } .sec-card:focus-visible { outline: 2px solid var(--blue, #2563eb); outline-offset: 2px; }
+  @keyframes secflash { 0% { box-shadow: 0 0 0 4px rgba(37, 99, 235, .55); } 100% { box-shadow: var(--shadow); } }
+  .sec-card.flash { animation: secflash 1.8s ease-out; border-color: var(--blue, #2563eb); }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .sec-card.flash { animation: none; box-shadow: 0 0 0 3px rgba(37, 99, 235, .55); } }
+  .iblock h4.tb-h { margin: 18px 0 2px; font-size: 16px; color: var(--ink); }
   .zd h3 { margin: 34px 0 4px; font-size: 21px; } .zd p.zd-sub { margin: 0 0 16px; color: var(--muted); }
   .zd-ap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, .7fr) minmax(0, 1.3fr) minmax(110px, .8fr) minmax(0, 1fr); align-items: center; gap: 10px; }
   .zd-n { background: #fff; border: 1px solid var(--border); border-top: 3px solid var(--c); border-radius: 12px; padding: 12px 14px; box-shadow: var(--shadow); min-width: 0; }
@@ -243,14 +254,14 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<span class="v-cur">0.1.2</span>/jt-zbr-dir-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<span class="v-cur">0.8.0</span>/jt-zbr-dir-install.sh
 bash jt-zbr-dir-install.sh --cos default</pre></div>
       <ul class="ticks"><li data-t="i1a"></li><li data-th="i1b"></li><li data-th="i1c"></li><li data-t="i1d"></li></ul>
     </div>
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">2</span><div><h3 data-t="i2_h"></h3><p data-t="i2_d"></p></div></div>
       <div class="code"><button type="button" class="copy" data-t="copy"></button><pre><span class="c" data-t="c_modea"></span>
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<span class="v-cur">0.1.2</span>/jt-zbr-dir-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<span class="v-cur">0.8.0</span>/jt-zbr-dir-install.sh
 bash jt-zbr-dir-install.sh --gateway --cn ldap.example.com --push-listen 198.51.100.10:8636 --push-allow 198.51.100.20
 <span class="c" data-t="c_pair"></span>
 bash jt-zbr-dir-install.sh --pairing-info
@@ -265,7 +276,7 @@ bash jt-zbr-dir-install.sh --pair-local</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<span class="v-cur">0.1.2</span>/jt-zbr-dir-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v<span class="v-cur">0.8.0</span>/jt-zbr-dir-install.sh
 bash jt-zbr-dir-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li><li data-t="u2"></li></ul>
     </div>
@@ -283,6 +294,8 @@ su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-w
 su - zimbra -c "zmprov mc default -zimbraZimletAvailableZimlets +zimbra-zimlet-anyframe"
 su - zimbra -c "zmprov fc zimlet"</pre></div>
       <ul class="ticks"><li data-th="t2"></li><li data-t="t3"></li><li data-t="t4"></li><li data-t="t5"></li></ul>
+      <h4 class="tb-h" data-t="t_tb_h"></h4>
+      <ul class="ticks"><li data-t="t6"></li><li data-t="t7"></li><li data-t="t8"></li><li data-t="t9"></li><li data-t="t10"></li></ul>
     </div>
   </div>
   <p class="guide-note" style="margin-top:22px"><span data-t="in_more"></span> <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-dir/README.md" data-doc="plugins/jt-zbr-dir/README" data-t="in_more_link"></a></p>
@@ -312,15 +325,19 @@ systemctl enable --now jt-zbr-dir-adexport.timer</pre></div>
 <section id="security"><div class="wrap">
   <h2 data-t="sec_h"></h2><p class="sub" data-t="sec_sub"></p>
   <div class="grid">
-    <div class="card"><h3><span class="ic">⇢</span><span data-t="sec1_h"></span></h3><p data-t="sec1"></p></div>
-    <div class="card"><h3><span class="ic">⚿</span><span data-t="sec2_h"></span></h3><p data-t="sec2"></p></div>
-    <div class="card"><h3><span class="ic">⛨</span><span data-t="sec3_h"></span></h3><p data-t="sec3"></p></div>
-    <div class="card"><h3><span class="ic">☝</span><span data-t="sec4_h"></span></h3><p data-t="sec4"></p></div>
-    <div class="card"><h3><span class="ic">⌕</span><span data-t="sec5_h"></span></h3><p data-th="sec5"></p></div>
-    <div class="card"><h3><span class="ic">▣</span><span data-t="sec6_h"></span></h3><p data-t="sec6"></p></div>
-    <div class="card"><h3><span class="ic">↺</span><span data-t="sec7_h"></span></h3><p data-t="sec7"></p></div>
-    <div class="card"><h3><span class="ic">⚑</span><span data-t="sec8_h"></span></h3><p data-th="sec8"></p></div>
-    <div class="card" style="grid-column: 1 / -1"><h3><span class="ic">⚷</span><span data-t="sec9_h"></span></h3><p data-t="sec9"></p></div>
+    <div class="card sec-card sec-wide" id="sec-signin" tabindex="-1"><h3><span class="ic">☝</span><span data-t="sec4_h"></span></h3><div data-th="sec4"></div></div>
+    <div class="card sec-card" id="sec-push" tabindex="-1"><h3><span class="ic">⇢</span><span data-t="sec1_h"></span></h3><p data-t="sec1"></p></div>
+    <div class="card sec-card" id="sec-passwords" tabindex="-1"><h3><span class="ic">⚿</span><span data-t="sec2_h"></span></h3><p data-t="sec2"></p></div>
+    <div class="card sec-card" id="sec-pwrules" tabindex="-1"><h3><span class="ic">✱</span><span data-t="sec10_h"></span></h3><p data-t="sec10"></p></div>
+    <div class="card sec-card" id="sec-ldaps" tabindex="-1"><h3><span class="ic">⛨</span><span data-t="sec3_h"></span></h3><p data-t="sec3"></p></div>
+    <div class="card sec-card" id="sec-harvest" tabindex="-1"><h3><span class="ic">⌕</span><span data-t="sec5_h"></span></h3><p data-th="sec5"></p></div>
+    <div class="card sec-card" id="sec-downloads" tabindex="-1"><h3><span class="ic">⇩</span><span data-t="sec12_h"></span></h3><p data-t="sec12"></p></div>
+    <div class="card sec-card" id="sec-minimal" tabindex="-1"><h3><span class="ic">▣</span><span data-t="sec6_h"></span></h3><p data-t="sec6"></p></div>
+    <div class="card sec-card" id="sec-valve" tabindex="-1"><h3><span class="ic">↺</span><span data-t="sec7_h"></span></h3><p data-t="sec7"></p></div>
+    <div class="card sec-card" id="sec-exporters" tabindex="-1"><h3><span class="ic">▤</span><span data-t="sec13_h"></span></h3><p data-t="sec13"></p></div>
+    <div class="card sec-card" id="sec-hardening" tabindex="-1"><h3><span class="ic">⚑</span><span data-t="sec8_h"></span></h3><p data-th="sec8"></p></div>
+    <div class="card sec-card" id="sec-alerts" tabindex="-1"><h3><span class="ic">◉</span><span data-t="sec11_h"></span></h3><p data-th="sec11"></p></div>
+    <div class="card sec-card" id="sec-cert" tabindex="-1"><h3><span class="ic">⚷</span><span data-t="sec9_h"></span></h3><p data-t="sec9"></p></div>
   </div>
   <h3 data-t="ver_h"></h3>
   <ul class="ticks"><li data-t="ver1"></li><li data-t="ver2"></li><li data-t="ver3"></li><li data-t="ver4"></li><li data-t="ver5"></li></ul>
@@ -365,13 +382,13 @@ const T = {
   f_h: 'Features',
   f_sub: 'The company address book where people write mail. Zimbra only needs its mail ports (IMAP, POP3, SMTP) open to the internet: neither its web client, administration console or LDAP, nor Active Directory, Samba AD or UCS have to be reachable from outside; mail programs search through the separate read-only LDAPS gateway.',
   f1_h: 'Search in mail programs',
-  f1: 'Outlook (classic desktop app for Windows) and Thunderbird search the company address book by name or address; Thunderbird also completes addresses while you write.',
+  f1: 'Outlook (classic desktop app for Windows) and Thunderbird search the company address book by name or address; Thunderbird also completes addresses while you write. Chinese, Japanese and Korean names appear surname first (鄭大王, not 大王 鄭).',
   f2_h: 'LDAP address book passwords',
   f2: 'Each user creates up to 3, one per device: generated (24 characters, shown once) or their own under complexity rules. The Zimbra password is asked again first; revoking ends access at once.',
   f3_h: 'Push only',
   f3: 'Zimbra pushes the published entries and password hashes to the gateway. The gateway does not connect to Zimbra or AD and holds no Zimbra or AD password.',
   f4_h: 'Anti-harvest',
-  f4: 'Searches need a minimum search term and return at most 50 results; daily quotas per account and per IP address. The whole list only as a download for offline use, when the administrator allows it (on by default): a few times a day, logged.',
+  f4: 'Searches need a minimum search term and return at most 50 results; daily quotas per account and per IP address. The whole list only as a download for offline use, only when the administrator turns it on (off by default): a few times a day, logged.',
   f5_h: 'Administration Console',
   f5: 'Overview with status lights and alerts, charts, settings with a preview of what is published, users and passwords, browse the published address book, AD export tools, logs and health, LDAPS certificate (Zimbra\'s own or the gateway\'s).',
   f6_h: 'Classic and Modern',
@@ -402,7 +419,7 @@ const T = {
   s_tb_search: 'Thunderbird: searching the company address book by surname; the details show title, department, company, phone and email',
   s_tb_search_name: 'Thunderbird: searching by given name; title and department tell people with the same name apart',
   s_tb_setup: 'Thunderbird: the LDAP address book settings (hostname, port with SSL, Base DN, Bind DN)',
-  s_clients_note: 'Mail programs search the company address book on the gateway and show only the matches. Thunderbird can also keep an offline copy of the whole list while the administrator allows downloads (on by default, a few times a day, can be turned off).',
+  s_clients_note: 'Mail programs search the company address book on the gateway and show only the matches. Thunderbird can also keep an offline copy of the whole list when the administrator allows downloads (off by default; a few times a day, logged).',
   h_h: 'How it works',
   h_sub: 'Connections go from the inside out: Zimbra to the gateway, mail programs to the gateway. Nothing connects from the gateway into the network.',
   d_cl_h: 'Mail programs',
@@ -437,7 +454,7 @@ const T = {
   q1a: 'Zimbra 10.1. Tested: Open Source Edition 10.1.21 and Network Edition 10.1.23 (Ubuntu 22.04, Modern UI 5.0.0) with the Classic and the Modern zimlet. The Modern zimlet declares compatibility with Modern UI 4.0.0 and newer and is installed only where the Modern web client exists.',
   q1b: 'Gateway: Linux x86_64 with systemd, bash and python3 (installer). One static program. Up to 100,000 entries; for large directories at least 3 GB of memory and 2 CPUs.',
   q1c: 'A certificate for the LDAPS host name that the users\' computers trust: Zimbra\'s own commercial certificate when its names cover that host name (the default with the gateway on the Zimbra host, 0.1.2), or a certificate for the gateway\'s own key (the gateway creates its key and a certificate request; the signed certificate is uploaded in the Administration Console).',
-  q1d: 'Mail programs with LDAP over SSL and simple bind. Tested: Thunderbird 153 ESR (Linux). Documented, not tested yet: Outlook (classic desktop app for Windows), Apple Mail (macOS Contacts), GNOME Evolution, KDE KMail. Not supported: Becky! Internet Mail (no SSL for LDAP), Mailspring (no LDAP address books), the new Outlook and Outlook for Mac.',
+  q1d: 'Mail programs with LDAP over SSL and simple bind. Tested: Thunderbird 153 ESR (Linux, macOS). Documented, not tested yet: Outlook (classic desktop app for Windows), Apple Mail (macOS Contacts), GNOME Evolution, KDE KMail. Not supported: Becky! Internet Mail (no SSL for LDAP), Mailspring (no LDAP address books), the new Outlook and Outlook for Mac.',
   q1e: 'Optional AD export tool: Windows Server 2016 to 2025 with Windows PowerShell 5.1, or a Linux host with systemd.',
   q2_h: 'Network',
   q_from: 'From',
@@ -485,7 +502,7 @@ const T = {
   i3d: 'A user can create LDAP address book passwords when the zimlet is enabled for them and their domain is published, after signing in to the web client themselves.',
   i3e: 'In Outlook and Thunderbird users sign in with their <b>email address</b> and an <b>LDAP address book password</b>; the zimlet\'s Setup tab shows every value.',
   u_h: 'Upgrade',
-  u_d: 'Gateway first, then every mailbox server, then the AD export tools. Use the same options as for the install. Upgrading to 0.1.1 turns on whole address book downloads (4 per account and 100 per network a day, 5 minutes apart); to keep search only, untick "Allow mail clients to download the whole address book" in the Settings. Upgrading to 0.1.2 with the gateway on the Zimbra host switches the LDAPS port to Zimbra\'s own commercial certificate (when there is one); to keep the gateway\'s certificate, choose "The gateway\'s own certificate" under Settings > Shown to users.',
+  u_d: 'Gateway first, then every mailbox server, then the AD export tools. Use the same options as for the install. Upgrading to 0.1.1 turns on whole address book downloads (4 per account and 100 per network a day, 5 minutes apart); to keep search only, untick "Allow mail clients to download the whole address book" in the Settings. Upgrading to 0.1.2 with the gateway on the Zimbra host switches the LDAPS port to Zimbra\'s own commercial certificate (when there is one); to keep the gateway\'s certificate, choose "The gateway\'s own certificate" under Settings > Shown to users. Upgrading from 0.1.x to 0.8.0 publishes Chinese, Japanese and Korean names surname first (when surname and given name are both CJK); to keep the names as before, untick "Surname first for CJK names" under Settings > Published data. Upgrading from 0.1.x to 0.8.0 turns whole address book downloads off (the new default); tick "Allow mail clients to download the whole address book" again if you want them.',
   u1: 'Keys, passwords, settings, pairing and data are kept; LDAP address book passwords stay valid.',
   u2: 'The new gateway program must accept the existing configuration before the running gateway is stopped.',
   x_h: 'Uninstall',
@@ -501,6 +518,12 @@ const T = {
   t3: 'Thunderbird searches the address book; "Download Now" (Properties, Offline tab) keeps an offline copy while the administrator allows downloads, within daily limits.',
   t4: 'Thunderbird with a self-signed or otherwise untrusted gateway certificate: the first search asks for the password, then shows Add Security Exception; confirm and search again (with a trusted certificate, such as Zimbra\'s commercial one, the zimlet leaves this step out). The gateway waits 60 seconds for the sign-in of a new connection; if that took longer, search again.',
   t5: 'Accounts hidden in the GAL may only sign in (they are not returned by any search) while the administrator allows it; they sign in with the full email address.',
+  t_tb_h: 'Thunderbird',
+  t6: 'The address book Properties have no password field: Thunderbird asks for the LDAP address book password at the first search. The Bind DN must be the full email address; left empty, Thunderbird connects anonymously and the gateway refuses it.',
+  t7: 'Addresses while writing mail are off until turned on: Settings > Composition > Addressing, check "Directory Server" and choose the address book. Autocomplete uses one LDAP directory per account (this setting applies to all accounts; one account can use a different LDAP server under Account Settings > Composition & Addressing > Addressing). Reopen the compose window afterwards.',
+  t8: 'A search needs at least 2 letters or digits, or 1 Chinese, Japanese or Korean character (adjustable). "typed text >> Name <address>" in the To field means the address matched, not the name, and a contact count of 0 for the online LDAP address book is normal: nothing is stored on the computer.',
+  t9: 'Browse everyone (when the administrator allows downloads, off by default): Properties, Offline tab, "Download Now", then switch Thunderbird to offline (the status icon at the bottom left, or File > Offline) and browse the downloaded copy. Download again to refresh it, within the daily limits.',
+  t10: 'After the gateway switched to a trusted certificate, an old security exception can be removed: Settings > Privacy & Security > Manage Certificates… > Servers.',
   ad_h: 'Active Directory, Samba AD and UCS',
   ad_sub: 'Optional: the OU tree and the people from your directory, pushed from inside the network every 30 minutes.',
   ad_c1: 'Directory',
@@ -513,22 +536,31 @@ const T = {
   ad2_h: 'Linux exporter',
   ad2: 'For Samba AD DC, Univention Corporate Server (<code>"directory": "ucs"</code>) and Windows Server AD. Reads over LDAPS with a read-only account (password file mode 600), runs from a hardened systemd timer.',
   ad_note: 'Only allowed fields are read; disabled and expired accounts, accounts without an address and excluded OUs are skipped. Enrolment uses a one-time code from the Administration Console (15 minutes, once). The first import is held by the safety valve until an administrator confirms it.',
+  sec10_h: 'Password rules',
+  sec10: 'Up to 3 passwords per user, one per device. Generated: 24 random characters (about 140 bits), shown once. Chosen: at least 12 characters of 3 kinds, without the user\'s names, common passwords (also with digit-for-letter swaps), runs such as 1234, or the mailbox password (when Zimbra holds it). The Zimbra password is asked again first (5 wrong tries in 15 minutes pause this); passwords expire after 365 days; revoking ends open connections at once.',
+  sec11_h: 'Monitoring and alerts',
+  sec11: 'Status lights and alerts on the overview, alert mail to the chosen administrators, charts of sign-ins, failures, searches and downloads, logs with filters, and a health tab where blocked addresses can be unblocked. Administrator actions go to <code>audit.log</code> with the values before and after, without secrets.',
+  more: 'Details →',
+  sec12_h: 'Whole address book downloads',
+  sec12: 'Off by default; when the administrator turns it on, Thunderbird may keep an offline copy of everyone the user may see: 4 downloads per account and 100 per /24 or /48 network a day, 5 minutes apart, one at a time, each logged and shown to the user. Risk: a leaked LDAP address book password allows downloads up to these limits; turn downloads off for search only.',
+  sec13_h: 'Directory export tools',
+  sec13: 'The AD, Samba AD and UCS export tools only read the directory and sign every snapshot with their own key, enrolled with a one-time code that is valid for 15 minutes. Zimbra accepts them only from listed IP addresses, refuses requests through a proxy, and an exporter can be revoked in the Administration Console.',
   sec_h: 'Security',
-  sec_sub: 'Built for a gateway that faces the internet.',
+  sec_sub: 'Built for a gateway that faces the internet. These are the protections customers usually ask about; the numbers are the defaults, most of them adjustable in the Administration Console.',
   sec1_h: 'Push only',
   sec1: 'Zimbra connects to the gateway over TLS 1.3 with pinned certificates on both sides; every request is signed (Ed25519), numbered and time-checked, and accepted only from the listed push address.',
   sec2_h: 'Separate passwords',
   sec2: 'LDAP address book passwords are not the Zimbra or AD password and are independent of Zimbra, AD and any other LDAP authentication server: the gateway checks them itself and does not pass a sign-in on to those servers, so guessing on the gateway cannot lock out or reveal a Zimbra or AD password. Only hashes are stored (Argon2id or salted SHA-256), not in Zimbra LDAP.',
   sec3_h: 'LDAPS only',
   sec3: 'TLS 1.2 or newer from the first byte; no port 389, no StartTLS, no setting for plain LDAP. A plain connection fails before any name or password is read.',
-  sec4_h: 'Sign-in rules',
-  sec4: 'Anonymous, empty-password and SASL binds refused. Every failure gets the same error after the same work. Failed sign-ins block the IP address for a while and slow the account, without locking it.',
-  sec5_h: 'Anti-harvest',
-  sec5: 'Searches: no NOT, approximate or extensible matches; minimum search term, 50 results per search, daily quotas, no paging. Unpublished fields cannot be searched. <code>(objectClass=*)</code> and other "list everything" filters are a whole address book download while the administrator allows it (on by default): 4 per account and 100 per network a day, 5 minutes apart, every download logged. Risk: a leaked LDAP address book password lets someone download the list up to these limits; turn downloads off to allow searching only.',
+  sec4_h: 'Protection against password guessing',
+  sec4: '<ul class="sec-list"><li><b>No hints for an attacker:</b> every failed sign-in gets the same error after at least 1.5 seconds (longer on slow hardware) and the same work, whether or not the account exists and however many passwords it has. Anonymous, empty-password and SASL binds are refused.</li><li><b>IP blocking:</b> 10 failures from one address (IPv6: one /64) within 10 minutes block it for 30 minutes; another block within a day lasts twice as long, up to 24 hours. A whole /24 or /48 is blocked after 50 failures from at least 3 of its addresses.</li><li><b>No lockout of users:</b> accounts are not locked, so an attacker cannot lock people out; from the 3rd failure within an hour the account answers more slowly (0.5 s, doubling, at most 5 s).</li><li><b>Separate from Zimbra and AD:</b> guesses are checked against the gateway\'s own hashes and do not reach Zimbra, AD or any other authentication server.</li><li><b>People are told:</b> after 10 failed guesses within an hour the user gets a mail (at most one in 6 hours) and sees every sign-in and failure on the Recent use tab. Administrators get alerts at 60 failures a minute, or 50 an hour from one /24 or /48; sign-ins and failures go to <code>audit.log</code>.</li><li><b>Signs of a stolen password:</b> the first use from a new IP address is mailed to the user; one password used from more than 3 networks within an hour raises an alert and can be suspended automatically (setting).</li><li><b>Emergency mode:</b> only addresses (IPv6: /64) with a successful sign-in in the last 30 days can connect.</li></ul>',
+  sec5_h: 'Search limits',
+  sec5: 'No NOT, approximate or extensible matches; at least 2 letters or digits (or 1 CJK character), at most 50 results per search, 500 entries per account and 1,000 per IP address a day (alert at 80 %), no paging. Unpublished fields cannot be searched; "list everything" filters such as <code>(objectClass=*)</code> are refused unless downloads are allowed.',
   sec6_h: 'Data minimisation',
-  sec6: 'Only ticked domains and fields leave Zimbra. Domains see only themselves unless joined by a visibility group. Foreign addresses are refused, look-alike names flagged.',
+  sec6: 'Only ticked domains and fields leave Zimbra. Domains see only themselves unless joined by a visibility group. Foreign addresses are refused. Accounts hidden in the GAL may sign in, but no search returns them.',
   sec7_h: 'Safety valve',
-  sec7: 'A push or AD import that removes or adds too many entries is held until an administrator confirms it, so a broken source does not empty or flood the address book.',
+  sec7: 'A push that removes more than 20 % of the entries, adds more than 20 (or 5 %, whichever is larger), or brings a new or renamed entry whose name looks like someone else\'s (impersonation, also mixed Latin and Cyrillic letters) is held until an administrator confirms it; so is an AD import that drops too many people. A broken or hostile source cannot empty or flood the address book.',
   sec8_h: 'Hardened host and logs',
   sec8: 'Own user, no capabilities on the default port 50636 (<code>CAP_NET_BIND_SERVICE</code> only for a port below 1024), <code>ProtectSystem=strict</code>, system call filter, memory limits, <code>/opt/zimbra</code> not visible. Sign-ins and administrator actions in <code>audit.log</code>.',
   ver_h: 'Checked for every release',
@@ -620,13 +652,13 @@ const T = {
   f_h: '功能',
   f_sub: '在寫信的地方就能查公司通訊錄。Zimbra 只需要對外開放收發信用的 IMAP、POP3、SMTP，不必開放網頁介面、管理主控台或 LDAP，也不必把 Active Directory、Samba AD 或 UCS 開放到網際網路；郵件軟體是透過另外的唯讀 LDAPS 閘道搜尋。',
   f1_h: '在郵件軟體裡搜尋',
-  f1: 'Outlook (Windows 傳統版桌面應用程式) 與 Thunderbird 可以用姓名或地址搜尋公司通訊錄；Thunderbird 寫信時也會自動帶出地址。',
+  f1: 'Outlook (Windows 傳統版桌面應用程式) 與 Thunderbird 可以用姓名或地址搜尋公司通訊錄；Thunderbird 寫信時也會自動帶出地址。中日韓姓名以「姓 + 名」顯示 (鄭大王，不是大王 鄭)。',
   f2_h: 'LDAP 通訊錄連接密碼',
   f2: '每位使用者最多 3 組，每台裝置一組：由系統產生 (24 字元，只顯示一次)，或在複雜度規則下自設。建立前要再輸入一次 Zimbra 密碼；撤銷立即生效。',
   f3_h: '只推送',
   f3: '由 Zimbra 把發布的項目與密碼雜湊推送給閘道。閘道不會連到 Zimbra 或 AD，也沒有 Zimbra 或 AD 的密碼。',
   f4_h: '防止整份抓取',
-  f4: '搜尋有最少字數，每次最多 50 筆；每個帳號與每個 IP 位址都有每日上限。整份清單只能在管理員允許時 (預設開啟) 下載供離線使用，每天有次數限制並會記錄。',
+  f4: '搜尋有最少字數，每次最多 50 筆；每個帳號與每個 IP 位址都有每日上限。整份清單只能在管理員開啟後 (預設關閉) 下載供離線使用，每天有次數限制並會記錄。',
   f5_h: '管理主控台',
   f5: '總覽 (狀態燈號與告警)、圖表、附發布預覽的設定、使用者與密碼、瀏覽已發布的通訊錄、AD 匯出工具、記錄與健康狀態、LDAPS 憑證 (Zimbra 的或閘道自己的)。',
   f6_h: 'Classic 與 Modern',
@@ -657,7 +689,7 @@ const T = {
   s_tb_search: 'Thunderbird：用姓氏搜尋公司通訊錄，詳細資料顯示職稱、部門、公司、電話與電子郵件',
   s_tb_search_name: 'Thunderbird：用名字搜尋；同名的人可以從職稱與部門分辨',
   s_tb_setup: 'Thunderbird：LDAP 通訊錄設定 (主機名稱、埠並打開 SSL、Base DN、Bind DN)',
-  s_clients_note: '郵件軟體是到閘道上搜尋公司通訊錄，只顯示符合的項目。管理員允許下載時 (預設開啟，每天有次數限制，可以關閉)，Thunderbird 也可以保留整份清單的離線副本。',
+  s_clients_note: '郵件軟體是到閘道上搜尋公司通訊錄，只顯示符合的項目。管理員允許下載時 (預設關閉；每天有次數限制並會記錄)，Thunderbird 也可以保留整份清單的離線副本。',
   h_h: '運作方式',
   h_sub: '連線都由內往外：Zimbra 連到閘道，郵件軟體連到閘道。閘道不會連進內部網路。',
   d_cl_h: '郵件軟體',
@@ -692,7 +724,7 @@ const T = {
   q1a: 'Zimbra 10.1。已測試：Open Source Edition 10.1.21 與 Network Edition 10.1.23 (Ubuntu 22.04，Modern UI 5.0.0)，含 Classic 與 Modern zimlet。Modern zimlet 宣告相容 Modern UI 4.0.0 以上，只裝在有 Modern 網頁版的伺服器。',
   q1b: '閘道：Linux x86_64，需要 systemd、bash 與 python3 (安裝程式使用)。單一靜態執行檔。通訊錄最多 10 萬筆；大型通訊錄請準備至少 3 GB 記憶體與 2 顆 CPU。',
   q1c: 'LDAPS 主機名稱的憑證，要被使用者的電腦信任：名稱涵蓋這個主機名稱的 Zimbra 商用憑證 (閘道在 Zimbra 主機上時的預設，0.1.2)，或是簽給閘道自己金鑰的憑證 (閘道自己產生金鑰與憑證簽署要求，簽好的憑證在管理主控台上傳)。',
-  q1d: '支援 LDAP over SSL 與簡單登入的郵件軟體。已測試：Thunderbird 153 ESR (Linux)。有說明、尚未實測：Outlook (Windows 傳統版桌面應用程式)、Apple Mail (macOS 的「聯絡人」)、GNOME Evolution、KDE KMail。不支援：Becky! Internet Mail (LDAP 沒有 SSL)、Mailspring (不支援 LDAP 通訊錄)、新版 Outlook 與 Outlook for Mac。',
+  q1d: '支援 LDAP over SSL 與簡單登入的郵件軟體。已測試：Thunderbird 153 ESR (Linux, macOS)。有說明、尚未實測：Outlook (Windows 傳統版桌面應用程式)、Apple Mail (macOS 的「聯絡人」)、GNOME Evolution、KDE KMail。不支援：Becky! Internet Mail (LDAP 沒有 SSL)、Mailspring (不支援 LDAP 通訊錄)、新版 Outlook 與 Outlook for Mac。',
   q1e: '選用的 AD 匯出工具：Windows Server 2016 到 2025 加上 Windows PowerShell 5.1，或有 systemd 的 Linux 主機。',
   q2_h: '網路',
   q_from: '來源',
@@ -740,7 +772,7 @@ const T = {
   i3d: '使用者的 zimlet 已開放、他的網域已發布，而且他自己登入網頁版時，就能建立 LDAP 通訊錄連接密碼。',
   i3e: '在 Outlook 與 Thunderbird 裡，使用者以<b>電子郵件地址</b>與 <b>LDAP 通訊錄連接密碼</b>登入；zimlet 的「設定方式」分頁列出所有設定值。',
   u_h: '升級',
-  u_d: '先升級閘道，再升級每一台信箱伺服器，最後升級 AD 匯出工具。使用和安裝時相同的選項。升級到 0.1.1 會開啟「下載整份通訊錄」(每個帳號每天 4 次、每個網段每天 100 次、間隔 5 分鐘)；只想提供搜尋時，在設定取消勾選「允許郵件軟體下載整份通訊錄」。升級到 0.1.2 時，閘道在 Zimbra 主機上的系統，LDAPS 連接埠會改用 Zimbra 本身的商用憑證 (有的話)；想保留閘道的憑證，在設定 > 顯示給使用者選「閘道自己的憑證」。',
+  u_d: '先升級閘道，再升級每一台信箱伺服器，最後升級 AD 匯出工具。使用和安裝時相同的選項。升級到 0.1.1 會開啟「下載整份通訊錄」(每個帳號每天 4 次、每個網段每天 100 次、間隔 5 分鐘)；只想提供搜尋時，在設定取消勾選「允許郵件軟體下載整份通訊錄」。升級到 0.1.2 時，閘道在 Zimbra 主機上的系統，LDAPS 連接埠會改用 Zimbra 本身的商用憑證 (有的話)；想保留閘道的憑證，在設定 > 顯示給使用者選「閘道自己的憑證」。從 0.1.x 升級到 0.8.0 後，姓與名都是中日韓文字的人改以「姓 + 名」發布；想維持原來的名稱，在設定 > 發布的資料取消勾選「中日韓姓名以『姓 + 名』顯示」。從 0.1.x 升級到 0.8.0 時會關閉「下載整份通訊錄」(新的預設)；需要時請再勾選「允許郵件軟體下載整份通訊錄」。',
   u1: '金鑰、密碼、設定、配對與資料都會保留；LDAP 通訊錄連接密碼繼續有效。',
   u2: '新的閘道程式要先接受既有的設定，才會停止執行中的閘道。',
   x_h: '移除',
@@ -756,6 +788,12 @@ const T = {
   t3: 'Thunderbird 是用搜尋的方式查通訊錄；管理員允許下載時，「內容」的「離線模式」分頁按「立刻下載」可以保留離線副本，每天有次數限制。',
   t4: 'Thunderbird 搭配自簽或其他不受信任的閘道憑證：第一次搜尋會先詢問密碼，再顯示「新增安全例外」；確認後再搜尋一次 (使用受信任的憑證時，例如 Zimbra 的商用憑證，zimlet 不會提這個步驟)。閘道等待新連線登入的時間是 60 秒，超過時再搜尋一次即可。',
   t5: '管理員允許時，在 GAL 中隱藏的帳號只能登入 (任何搜尋都查不到他們)；登入時要使用完整的電子郵件地址。',
+  t_tb_h: 'Thunderbird',
+  t6: '通訊錄的「內容」沒有密碼欄位：Thunderbird 第一次搜尋時才會詢問 LDAP 通訊錄連接密碼。Bind DN 要填完整的電子郵件地址；留空時 Thunderbird 以匿名方式連線，閘道會拒絕。',
+  t7: '寫信時自動帶出地址預設沒有開啟：「設定」>「編輯」>「地址」，勾選「目錄伺服器」並選擇這個通訊錄。每個帳號的自動完成只能使用一個 LDAP 通訊錄 (這是所有帳號共用的設定；個別帳號可以在「帳號設定」>「撰寫與定址」>「定址」改用不同的 LDAP 伺服器)。設定後請重新開啟撰寫視窗。',
+  t8: '搜尋至少要輸入 2 個英文字母或數字，或 1 個中日韓文字 (可以調整)。收件者欄位出現「輸入的字 >> 姓名 <email>」表示符合的是地址而不是姓名；線上 LDAP 通訊錄顯示「聯絡人總數：0」也是正常的，聯絡人不會存在電腦上。',
+  t9: '瀏覽所有人 (管理員允許下載時，預設關閉)：「內容」>「離線模式」>「立刻下載」，再把 Thunderbird 切換為離線 (左下角的狀態圖示，或「檔案」>「離線」)，就能瀏覽下載的副本。要更新請再下載一次，每天有次數限制。',
+  t10: '閘道改用受信任的憑證後，舊的安全例外可以刪除：「設定」>「隱私權與安全性」>「管理憑證…」>「伺服器」。',
   ad_h: 'Active Directory、Samba AD 與 UCS',
   ad_sub: '選用：從內部網路每 30 分鐘推送目錄服務裡的 OU 樹與人員。',
   ad_c1: '目錄服務',
@@ -768,22 +806,31 @@ const T = {
   ad2_h: 'Linux 版匯出工具',
   ad2: '用於 Samba AD DC、Univention Corporate Server (<code>"directory": "ucs"</code>) 與 Windows Server AD。以唯讀帳號透過 LDAPS 讀取 (密碼檔權限 600)，由強化過的 systemd 計時器執行。',
   ad_note: '只讀允許的欄位；停用、過期、沒有地址的帳號與排除的 OU 都會略過。登記使用管理主控台產生的一次性登記碼 (15 分鐘、只能用一次)。第一次匯入會由安全閥保留，等管理員確認。',
+  sec10_h: '密碼規則',
+  sec10: '每位使用者最多 3 組，每台裝置一組。系統產生：24 個隨機字元 (約 140 位元)，只顯示一次。自設：至少 12 個字元、包含 3 類字元，不能含使用者的名字、常見密碼 (也檢查以數字替代字母的寫法)、1234 這類連續字元，也不能和信箱密碼相同 (Zimbra 保存密碼時)。建立前要再輸入一次 Zimbra 密碼 (15 分鐘內錯 5 次就暫停這個功能)；密碼 365 天後到期；撤銷時立即中斷已建立的連線。',
+  sec11_h: '監控與告警',
+  sec11: '總覽的狀態燈號與告警、寄給指定管理員的告警信、登入、失敗、搜尋與下載的圖表、可篩選的記錄，以及可以解除 IP 封鎖的健康狀態分頁。管理員的操作寫入 <code>audit.log</code>，包含變更前後的值，不含任何秘密。',
+  more: '詳細 →',
+  sec12_h: '下載整份通訊錄',
+  sec12: '預設關閉；管理員開啟後，Thunderbird 可以保留使用者看得到的所有人的離線副本：每個帳號每天 4 次、每個 /24 或 /48 網段每天 100 次，間隔 5 分鐘，同時只能一個，每次下載都會記錄並讓使用者看到。風險：LDAP 通訊錄連接密碼外洩時，取得密碼的人可以在這些次數內下載；關閉下載就只能搜尋。',
+  sec13_h: '目錄匯出工具',
+  sec13: 'AD、Samba AD 與 UCS 的匯出工具只讀取目錄，每份快照都以自己的金鑰簽章；金鑰以 15 分鐘內有效的一次性登記碼登記。Zimbra 只接受列出的 IP 位址，拒絕經過代理的請求，管理員可以在管理主控台撤銷匯出工具。',
   sec_h: '資安',
-  sec_sub: '為面對網際網路的閘道而設計。',
+  sec_sub: '為面對網際網路的閘道而設計。以下是客戶最常詢問的保護措施；數字是預設值，大多可以在管理主控台調整。',
   sec1_h: '只推送',
   sec1: 'Zimbra 以 TLS 1.3 連到閘道，兩端都以固定指紋驗證憑證；每個請求都有 Ed25519 簽章、序號與時間檢查，而且只接受列出的推送來源位址。',
   sec2_h: '分開的密碼',
   sec2: 'LDAP 通訊錄連接密碼不是 Zimbra 或 AD 的密碼，和 Zimbra、AD 及其他 LDAP 驗證伺服器完全獨立：由閘道自行驗證，不會把登入轉送給這些伺服器，所以在閘道上猜密碼不會鎖住 Zimbra 或 AD 帳號，也不會洩漏它們的密碼。只存雜湊 (Argon2id 或加鹽的 SHA-256)，不寫進 Zimbra LDAP。',
   sec3_h: '只允許 LDAPS',
   sec3: '連線一開始就是 TLS 1.2 以上；沒有 389、沒有 StartTLS，也沒有開啟未加密 LDAP 的設定。未加密的連線在讀到任何名稱或密碼前就失敗。',
-  sec4_h: '登入規則',
-  sec4: '拒絕匿名、空白密碼與 SASL 登入。所有失敗都在相同的工作量後回應同一個錯誤。登入失敗會暫時封鎖 IP 位址並延遲帳號回應，但不鎖帳號。',
-  sec5_h: '防止整份抓取',
-  sec5: '搜尋：拒絕 NOT、近似比對與擴充比對；有最少搜尋字數、每次 50 筆、每日上限，不能翻頁。沒有發布的欄位不能拿來搜尋。<code>(objectClass=*)</code> 這類「列出全部」的條件，只有在管理員允許時 (預設開啟) 才當成下載整份通訊錄：每個帳號每天 4 次、每個網段每天 100 次、間隔 5 分鐘，每次下載都會記錄。風險：LDAP 通訊錄連接密碼外洩時，取得密碼的人可以在這些次數內下載整份清單；關閉下載就只能搜尋。',
+  sec4_h: '防止猜密碼',
+  sec4: '<ul class="sec-list"><li><b>不給攻擊者線索：</b>所有失敗的登入都在至少 1.5 秒後 (較慢的硬體會更久)、做完相同的工作量後回應同一個錯誤，看不出帳號是否存在，也看不出有幾組密碼。拒絕匿名、空白密碼與 SASL 登入。</li><li><b>封鎖 IP：</b>同一個位址 (IPv6 以 /64 計算) 在 10 分鐘內失敗 10 次就封鎖 30 分鐘；一天內再被封鎖時時間加倍，最長 24 小時。同一個 /24 或 /48 中至少 3 個位址合計失敗 50 次時，封鎖整個網段。</li><li><b>不會鎖住使用者：</b>帳號不會被鎖住，攻擊者無法藉此讓使用者無法登入；一小時內第 3 次失敗起，該帳號的回應會變慢 (0.5 秒起加倍，最長 5 秒)。</li><li><b>和 Zimbra、AD 分開：</b>猜測的密碼只和閘道自己的雜湊比對，不會送到 Zimbra、AD 或其他驗證伺服器。</li><li><b>通知相關的人：</b>一小時內被猜錯 10 次以上時寄信通知使用者 (6 小時內最多一封)，使用者也能在「使用記錄」分頁看到每次登入與失敗。每分鐘 60 次失敗，或同一個 /24 或 /48 每小時 50 次失敗時告警管理員；登入與失敗都寫入 <code>audit.log</code>。</li><li><b>密碼可能被盜用的跡象：</b>某組密碼第一次從新的 IP 位址使用時寄信通知使用者；同一組密碼在一小時內從超過 3 個網段使用時發出告警，也可以設定為自動暫停。</li><li><b>緊急模式：</b>只有過去 30 天內曾成功登入的位址 (IPv6 以 /64 計算) 可以連線。</li></ul>',
+  sec5_h: '搜尋限制',
+  sec5: '拒絕 NOT、近似比對與擴充比對；至少要 2 個英數字 (或 1 個中日韓文字)，每次最多 50 筆，每個帳號每天 500 筆、每個 IP 位址每天 1,000 筆 (用到 80 % 時告警)，不能翻頁。沒有發布的欄位不能拿來搜尋；<code>(objectClass=*)</code> 這類「列出全部」的條件，除非允許下載，否則會被拒絕。',
   sec6_h: '資料最少化',
-  sec6: '只有勾選的網域與欄位會離開 Zimbra。除非以可見群組連結，各網域只看得到自己。外部網域的地址會被拒絕，相似的名稱會被標示。',
+  sec6: '只有勾選的網域與欄位會離開 Zimbra。除非以可見群組連結，各網域只看得到自己。外部網域的地址會被拒絕。在 GAL 中隱藏的帳號可以登入，但任何搜尋都查不到他們。',
   sec7_h: '安全閥',
-  sec7: '一次刪除或新增太多項目的推送或 AD 匯入，會保留到管理員確認，來源出問題時通訊錄不會被清空或灌入大量假資料。',
+  sec7: '推送時刪除超過 20 % 的項目、新增超過 20 筆 (或 5 %，取較大者)，或有新增或改名的項目名稱和別人相似 (冒充，也包括混用拉丁與西里爾字母)，都會保留到管理員確認；刪除太多人的 AD 匯入也一樣。來源故障或遭到冒用時，通訊錄不會被清空或灌入大量假資料。',
   sec8_h: '強化的主機與記錄',
   sec8: '專用帳號、預設連接埠 50636 不需要任何 capability (1024 以下的連接埠才保留 <code>CAP_NET_BIND_SERVICE</code>)、<code>ProtectSystem=strict</code>、系統呼叫篩選、記憶體上限，看不到 <code>/opt/zimbra</code>。登入與管理員操作寫入 <code>audit.log</code>。',
   ver_h: '每一版都會檢查',
@@ -875,13 +922,13 @@ const T = {
   f_h: '機能',
   f_sub: 'メールを書く場所で会社のアドレス帳を。Zimbra がインターネットに開くのはメール用のポート（IMAP、POP3、SMTP）だけで十分です。Web クライアント、管理コンソール、LDAP も、Active Directory、Samba AD、UCS も外部に公開する必要はなく、メールソフトは別の読み取り専用 LDAPS ゲートウェイを通して検索します。',
   f1_h: 'メールソフトで検索',
-  f1: 'Outlook（Windows のクラシック デスクトップ版）と Thunderbird で、名前やアドレスから会社のアドレス帳を検索。Thunderbird ではメール作成中の補完にも使えます。',
+  f1: 'Outlook（Windows のクラシック デスクトップ版）と Thunderbird で、名前やアドレスから会社のアドレス帳を検索。Thunderbird ではメール作成中の補完にも使えます。中国語・日本語・韓国語の名前は姓 + 名の順で表示されます（「大王 鄭」ではなく「鄭大王」）。',
   f2_h: 'LDAP アドレス帳接続パスワード',
   f2: 'ユーザーごとに最大 3 つ、デバイスごとに 1 つ：生成（24 文字、表示は 1 回だけ）または複雑さのルールに沿って自分で設定。作成前に Zimbra のパスワードを再入力し、取り消しはすぐに反映。',
   f3_h: 'プッシュのみ',
   f3: '公開する項目とパスワードのハッシュは Zimbra からゲートウェイへプッシュされます。ゲートウェイは Zimbra や AD に接続せず、それらのパスワードも持ちません。',
   f4_h: '一括取得の防止',
-  f4: '検索には最小文字数があり、1 回最大 50 件。アカウントごと・IP アドレスごとの 1 日の上限。一覧全体は、管理者が許可した場合（既定でオン）にオフライン用のダウンロードとしてだけ取得でき、1 日の回数制限と記録があります。',
+  f4: '検索には最小文字数があり、1 回最大 50 件。アカウントごと・IP アドレスごとの 1 日の上限。一覧全体は、管理者がオンにした場合（既定はオフ）だけオフライン用のダウンロードとしてだけ取得でき、1 日の回数制限と記録があります。',
   f5_h: '管理コンソール',
   f5: '概要（状態ランプとアラート）、グラフ、公開内容のプレビュー付きの設定、ユーザーとパスワード、公開中のアドレス帳の閲覧、AD エクスポートツール、ログと稼働状態、LDAPS 証明書（Zimbra のものかゲートウェイ自身のもの）。',
   f6_h: 'Classic と Modern',
@@ -912,7 +959,7 @@ const T = {
   s_tb_search: 'Thunderbird：姓で会社のアドレス帳を検索。詳細には役職、部署、会社、電話番号、メールアドレスを表示',
   s_tb_search_name: 'Thunderbird：名で検索。同じ名前の人も役職と部署で見分けられます',
   s_tb_setup: 'Thunderbird：LDAP アドレス帳の設定（ホスト名、ポートと SSL、ベース識別名、バインド識別名）',
-  s_clients_note: 'メールソフトはゲートウェイ上の会社のアドレス帳を検索し、一致した項目だけを表示します。管理者がダウンロードを許可している場合（既定でオン、1 日の回数制限あり、オフにできます）、Thunderbird は一覧全体のオフライン用コピーも保持できます。',
+  s_clients_note: 'メールソフトはゲートウェイ上の会社のアドレス帳を検索し、一致した項目だけを表示します。管理者がダウンロードを許可している場合（既定はオフ。1 日の回数制限と記録あり）、Thunderbird は一覧全体のオフライン用コピーも保持できます。',
   h_h: '仕組み',
   h_sub: '接続は内側から外側へ：Zimbra からゲートウェイへ、メールソフトからゲートウェイへ。ゲートウェイから社内へは接続しません。',
   d_cl_h: 'メールソフト',
@@ -995,7 +1042,7 @@ const T = {
   i3d: 'zimlet が有効で、ドメインが公開されていて、本人が Web クライアントにサインインしている場合に、LDAP アドレス帳接続パスワードを作成できます。',
   i3e: 'Outlook と Thunderbird では<b>メールアドレス</b>と <b>LDAP アドレス帳接続パスワード</b>でサインインします。zimlet の「設定方法」タブにすべての値が表示されます。',
   u_h: 'アップグレード',
-  u_d: 'ゲートウェイ、各メールボックスサーバー、AD エクスポートツールの順に。インストール時と同じオプションを使います。0.1.1 へのアップグレードで、アドレス帳全体のダウンロードがオンになります（アカウントごとに 1 日 4 回、ネットワークごとに 1 日 100 回、間隔 5 分）。検索だけにする場合は、設定で「メールソフトによるアドレス帳全体のダウンロードを許可する」をオフにします。0.1.2 へのアップグレードでは、ゲートウェイが Zimbra のホスト上にある場合、LDAPS ポートの証明書が Zimbra 自身の商用証明書（ある場合）に切り替わります。ゲートウェイの証明書を使い続ける場合は、設定 > ユーザーに表示する値 で「ゲートウェイ自身の証明書」を選んでください。',
+  u_d: 'ゲートウェイ、各メールボックスサーバー、AD エクスポートツールの順に。インストール時と同じオプションを使います。0.1.1 へのアップグレードで、アドレス帳全体のダウンロードがオンになります（アカウントごとに 1 日 4 回、ネットワークごとに 1 日 100 回、間隔 5 分）。検索だけにする場合は、設定で「メールソフトによるアドレス帳全体のダウンロードを許可する」をオフにします。0.1.2 へのアップグレードでは、ゲートウェイが Zimbra のホスト上にある場合、LDAPS ポートの証明書が Zimbra 自身の商用証明書（ある場合）に切り替わります。ゲートウェイの証明書を使い続ける場合は、設定 > ユーザーに表示する値 で「ゲートウェイ自身の証明書」を選んでください。0.1.x から 0.8.0 へのアップグレード後、姓と名がどちらも中国語・日本語・韓国語の人は「姓 + 名」で公開されます。従来の名前のままにするには、設定 > 公開するデータで「中国語・日本語・韓国語の名前を『姓 + 名』（スペースなし）で表示」のチェックを外します。0.1.x から 0.8.0 へのアップグレードで、アドレス帳全体のダウンロードはオフになります（新しい既定値）。必要なら「メールソフトによるアドレス帳全体のダウンロードを許可する」を再びオンにしてください。',
   u1: '鍵、パスワード、設定、ペアリング、データは保持され、LDAP アドレス帳接続パスワードもそのまま使えます。',
   u2: '新しいゲートウェイのプログラムが既存の設定を受け付けた場合にだけ、動作中のゲートウェイを止めます。',
   x_h: 'アンインストール',
@@ -1011,6 +1058,12 @@ const T = {
   t3: 'Thunderbird ではアドレス帳を検索して使います。管理者がダウンロードを許可している場合、「プロパティ」の「オフライン」タブの「今すぐダウンロード」でオフライン用のコピーを保持できます（1 日の回数制限あり）。',
   t4: '自己署名など信頼されていないゲートウェイ証明書と Thunderbird：最初の検索でパスワードを尋ねた後に「セキュリティ例外の追加」が表示されます。承認してもう一度検索してください（Zimbra の商用証明書など信頼される証明書なら、zimlet はこの手順を省きます）。ゲートウェイは新しい接続のサインインを 60 秒待ちます。それ以上かかった場合はもう一度検索してください。',
   t5: '管理者が許可している間、GAL で非表示のアカウントはサインインのみ可能です（どの検索でも返されません）。サインインには完全なメールアドレスを使います。',
+  t_tb_h: 'Thunderbird',
+  t6: 'アドレス帳の「プロパティ」にはパスワード欄がありません。Thunderbird は最初の検索で LDAP アドレス帳接続パスワードを求めます。バインド識別名（Bind DN）にはメールアドレス全体を入力します。空欄だと匿名で接続し、ゲートウェイに拒否されます。',
+  t7: 'メール作成中のアドレス補完は、オンにするまで使われません：「設定」>「編集」>「アドレス入力」で「ディレクトリサーバー」をオンにし、アドレス帳を選びます。アドレス補完に使える LDAP ディレクトリはアカウントごとに 1 つです（この設定は全アカウント共通。アカウントごとに変えるには「アカウント設定」>「編集とアドレス入力」>「アドレス入力」で別の LDAP サーバーを指定）。設定後、メール作成ウィンドウを開き直してください。',
+  t8: '検索語は英字または数字 2 文字以上、または中国語・日本語・韓国語の文字 1 文字以上が必要です（変更可能）。宛先欄の「入力した文字 >> 名前 <アドレス>」は名前ではなくアドレスが一致したという意味です。オンラインの LDAP アドレス帳で連絡先が 0 件と表示されるのも正常で、連絡先はコンピューターに保存されません。',
+  t9: '全員を閲覧するには（管理者がダウンロードを許可している場合。既定はオフ）：「プロパティ」>「オフライン」>「今すぐダウンロード」の後、Thunderbird をオフラインに切り替えて（左下の状態アイコン、または「ファイル」>「オフライン」）、ダウンロードしたコピーを閲覧します。更新するにはもう一度ダウンロードします（1 日の回数制限あり）。',
+  t10: 'ゲートウェイが信頼された証明書に切り替わった後は、古いセキュリティ例外を削除できます：「設定」>「プライバシーとセキュリティ」>「証明書を管理...」>「サーバー」。',
   ad_h: 'Active Directory、Samba AD、UCS',
   ad_sub: '任意：ディレクトリの OU ツリーと人員を、社内ネットワークから 30 分ごとにプッシュ。',
   ad_c1: 'ディレクトリ',
@@ -1023,22 +1076,31 @@ const T = {
   ad2_h: 'Linux 版エクスポートツール',
   ad2: 'Samba AD DC、Univention Corporate Server（<code>"directory": "ucs"</code>）、Windows Server AD 用。読み取り専用アカウントで LDAPS で読み（パスワードファイルは 600）、強化した systemd タイマーで動きます。',
   ad_note: '読むのは許可された項目だけ。無効・期限切れのアカウント、アドレスのないアカウント、除外した OU は送りません。登録には管理コンソールの使い捨て登録コード（15 分、1 回限り）を使います。初回のインポートは管理者が確認するまで安全弁で保留されます。',
+  sec10_h: 'パスワードのルール',
+  sec10: 'ユーザーごとに最大 3 つ、デバイスごとに 1 つ。生成：24 文字のランダムな文字列（約 140 ビット）、表示は 1 回だけ。自分で設定：12 文字以上で 3 種類の文字を含み、ユーザーの名前、よく使われるパスワード（数字で文字を置き換えた形も確認）、1234 のような連続、メールボックスのパスワード（Zimbra が保持している場合）は使えません。作成前に Zimbra のパスワードを再入力し（15 分以内に 5 回間違えると一時停止）、パスワードは 365 日で期限切れ。取り消すと開いている接続もすぐに切断します。',
+  sec11_h: '監視とアラート',
+  sec11: '概要の状態ランプとアラート、指定した管理者へのアラートメール、サインイン・失敗・検索・ダウンロードのグラフ、フィルター付きのログ、ブロックを解除できる稼働状態タブ。管理者の操作は変更前後の値とともに <code>audit.log</code> に記録され、秘密情報は含みません。',
+  more: '詳細 →',
+  sec12_h: 'アドレス帳全体のダウンロード',
+  sec12: '既定はオフです。管理者がオンにすると、Thunderbird はユーザーが見られる全員のオフライン用コピーを保持できます。アカウントごとに 1 日 4 回、/24 または /48 のネットワークごとに 1 日 100 回、間隔 5 分、同時に 1 つだけで、ダウンロードはすべて記録されユーザーにも表示されます。リスク：LDAP アドレス帳接続パスワードが漏れると、この回数内でダウンロードされます。ダウンロードをオフにすると検索のみになります。',
+  sec13_h: 'ディレクトリのエクスポートツール',
+  sec13: 'AD、Samba AD、UCS のエクスポートツールはディレクトリを読み取るだけで、各スナップショットを自身のキーで署名します。キーは 15 分間有効な 1 回限りの登録コードで登録します。Zimbra は指定した IP アドレスからだけ受け付け、プロキシ経由の要求は拒否し、エクスポートツールは管理コンソールで取り消せます。',
   sec_h: 'セキュリティ',
-  sec_sub: 'インターネットに面したゲートウェイのための設計。',
+  sec_sub: 'インターネットに面したゲートウェイのための設計。お客様からよく質問される保護機能です。数値は既定値で、多くは管理コンソールで変更できます。',
   sec1_h: 'プッシュのみ',
   sec1: 'Zimbra は TLS 1.3 でゲートウェイに接続し、両側の証明書をピン留め。各リクエストは Ed25519 で署名され、番号と時刻を確認し、指定したプッシュ元のアドレスからだけ受け付けます。',
   sec2_h: '別のパスワード',
   sec2: 'LDAP アドレス帳接続パスワードは Zimbra や AD のパスワードではなく、Zimbra、AD、その他の LDAP 認証サーバーから完全に独立しています。ゲートウェイが自分で確認し、サインインをそれらのサーバーへ転送しないため、ゲートウェイで推測されても Zimbra や AD のアカウントはロックされず、そのパスワードも漏れません。保存するのはハッシュ（Argon2id またはソルト付き SHA-256）だけで、Zimbra LDAP には書きません。',
   sec3_h: 'LDAPS のみ',
   sec3: '最初から TLS 1.2 以上。389 番も StartTLS もなく、平文の LDAP を有効にする設定もありません。平文の接続は名前やパスワードを読む前に失敗します。',
-  sec4_h: 'サインインのルール',
-  sec4: '匿名、空のパスワード、SASL のバインドは拒否。失敗はすべて同じ処理量の後に同じエラー。失敗すると IP アドレスを一定時間ブロックし、アカウントの応答を遅らせますが、ロックはしません。',
-  sec5_h: '一括取得の防止',
-  sec5: '検索：NOT、近似一致、拡張一致は拒否。検索語の最小文字数、1 回 50 件、1 日の上限、ページングなし。公開していない項目では検索できません。<code>(objectClass=*)</code> などの「すべてを一覧」する条件は、管理者が許可している場合（既定でオン）だけアドレス帳全体のダウンロードとして扱います。アカウントごとに 1 日 4 回、ネットワークごとに 1 日 100 回、間隔 5 分で、ダウンロードはすべて記録されます。リスク：LDAP アドレス帳接続パスワードが漏れると、この回数内で一覧全体をダウンロードされます。ダウンロードをオフにすると検索のみになります。',
+  sec4_h: 'パスワード推測への対策',
+  sec4: '<ul class="sec-list"><li><b>攻撃者に手がかりを与えない：</b>失敗したサインインには、アカウントの有無やパスワードの数にかかわらず、同じ処理量の後、1.5 秒以上たってから（遅いハードウェアではさらに長く）同じエラーを返します。匿名、空のパスワード、SASL のバインドは拒否します。</li><li><b>IP のブロック：</b>1 つのアドレス（IPv6 は /64 単位）から 10 分以内に 10 回失敗すると 30 分ブロックします。1 日以内に再びブロックされると時間が 2 倍になり、最長 24 時間です。同じ /24 または /48 の 3 つ以上のアドレスから合計 50 回失敗すると、ネットワーク全体をブロックします。</li><li><b>ユーザーをロックしない：</b>アカウントはロックしないため、攻撃者がユーザーを締め出すことはできません。1 時間以内の 3 回目の失敗から、そのアカウントの応答を遅らせます（0.5 秒から倍増、最長 5 秒）。</li><li><b>Zimbra や AD とは別：</b>推測されたパスワードはゲートウェイ自身のハッシュとだけ照合し、Zimbra、AD、その他の認証サーバーには届きません。</li><li><b>関係者への通知：</b>1 時間以内に 10 回以上推測に失敗すると、ユーザーにメールで知らせます（6 時間に最大 1 通）。ユーザーは「利用履歴」タブで各サインインと失敗を確認できます。1 分間に 60 回の失敗、または同じ /24 か /48 から 1 時間に 50 回の失敗で管理者にアラートを送ります。サインインと失敗は <code>audit.log</code> に記録されます。</li><li><b>パスワード盗用の兆候：</b>パスワードが新しい IP アドレスから初めて使われるとユーザーにメールで知らせます。1 つのパスワードが 1 時間以内に 4 つ以上のネットワークから使われるとアラートを出し、設定により自動で停止できます。</li><li><b>緊急モード：</b>過去 30 日以内にサインインに成功したアドレス（IPv6 は /64 単位）だけが接続できます。</li></ul>',
+  sec5_h: '検索の制限',
+  sec5: 'NOT、近似一致、拡張一致は拒否。英数字 2 文字以上（または中国語・日本語・韓国語の文字 1 文字以上）、1 回最大 50 件、1 日にアカウントごと 500 件・IP アドレスごと 1,000 件（80 % でアラート）、ページングなし。公開していない項目では検索できません。<code>(objectClass=*)</code> などの「すべてを一覧」する条件は、ダウンロードを許可していない限り拒否します。',
   sec6_h: 'データの最小化',
-  sec6: '選んだドメインと項目だけが Zimbra から出ます。表示グループでつながない限り、各ドメインは自分だけが見えます。外部ドメインのアドレスは拒否し、紛らわしい名前は警告します。',
+  sec6: '選んだドメインと項目だけが Zimbra から出ます。表示グループでつながない限り、各ドメインは自分だけが見えます。外部ドメインのアドレスは拒否します。GAL で非表示のアカウントはサインインできますが、どの検索でも返されません。',
   sec7_h: '安全弁',
-  sec7: '一度に多くの項目を削除・追加するプッシュや AD インポートは、管理者が確認するまで保留されます。ソースに問題があっても、アドレス帳が空になったり偽の項目であふれたりしません。',
+  sec7: '項目の 20 % を超える削除、20 件（または 5 % の大きい方）を超える追加、または他の人と紛らわしい名前の新規・名前変更の項目（なりすまし。ラテン文字とキリル文字の混在も含む）を含むプッシュは、管理者が確認するまで保留されます。人数が大きく減る AD インポートも同様です。ソースの故障や悪用があっても、アドレス帳が空になったり偽の項目であふれたりしません。',
   sec8_h: 'ホストの強化とログ',
   sec8: '専用ユーザー、既定のポート 50636 では capability なし（1024 未満のポートの場合だけ <code>CAP_NET_BIND_SERVICE</code>）、<code>ProtectSystem=strict</code>、システムコールのフィルター、メモリ上限、<code>/opt/zimbra</code> は見えません。サインインと管理者の操作は <code>audit.log</code> に記録。',
   ver_h: 'リリースごとの確認',
@@ -1109,5 +1171,37 @@ const T = {
 }
 </script>
 <script src="../assets/site.js"></script>
+<script>
+// Feature cards link to the matching security card: smooth scroll (CSS), a short highlight and focus on the card,
+// so keyboard and screen reader users continue reading there. Also for an address opened with #sec-...
+(function () {
+  function flash(id) {
+    const el = id && id.indexOf('sec-') === 0 ? document.getElementById(id) : null
+    if (!el) return
+    el.classList.remove('flash')
+    void el.offsetWidth   // restart the animation on a second click
+    el.classList.add('flash')
+    el.focus({ preventScroll: true })
+    setTimeout(function () { el.classList.remove('flash') }, 2000)
+    // screenshots above it load lazily while the page scrolls and push the card down: put it back in view
+    let tries = 0
+    const fix = setInterval(function () {
+      const top = el.getBoundingClientRect().top
+      if (top < 40 || top > 160) el.scrollIntoView({ behavior: 'instant', block: 'start' })
+      if (++tries >= 6) stop()
+    }, 400)
+    function stop() {   // the reader scrolls on: leave the page where it is
+      clearInterval(fix)
+      for (const t of ['wheel', 'touchstart', 'keydown']) removeEventListener(t, stop)
+    }
+    for (const t of ['wheel', 'touchstart', 'keydown']) addEventListener(t, stop, { passive: true })
+  }
+  for (const a of document.querySelectorAll('a.more[href^="#sec-"]')) {
+    a.addEventListener('click', function () { flash(a.getAttribute('href').slice(1)) })
+  }
+  window.addEventListener('hashchange', function () { flash(location.hash.slice(1)) })
+  if (location.hash) flash(location.hash.slice(1))
+})()
+</script>
 </body>
 </html>

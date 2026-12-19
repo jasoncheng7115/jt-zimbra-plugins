@@ -2,6 +2,19 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.0
+
+- First 1.x release: the version number marks the plugin as stable. There are no breaking changes; settings, links
+  and installed packages carry over from 0.9.x as before.
+- Security hardening: code changes for findings of GitHub code scanning (CodeQL). The address allow list of the document
+  servers now computes its network masks from a fixed table and checks the prefix length's lower bound explicitly as
+  well, and the methods of the WOPI file-lock table were renamed so they are not mistaken for Java thread locks.
+  Behaviour is unchanged; no exploitable issue was found.
+- The WOPI lock table now holds at most 20,000 locks at once (was 100,000), to keep the memory it can use small. When it
+  is full, a new lock is refused until a lock is released or expires (30 minutes); files already locked can still be
+  saved and their locks refreshed.
+- The extension changed, so mailboxd needs a restart (the installer handles it).
+
 ## 0.9.11
 
 - Modern web client: the Modern zimlet now loads on Zimbra 10.1.23 and later (Modern UI 5.0.0). It declared

@@ -343,7 +343,10 @@ JtZbrDirUI.prototype._cleanInfo = function(d) {
 			downloadPerDay: JtZbrDirUI.num(s.download_per_day),
 			downloadInterval: JtZbrDirUI.num(s.download_interval_min),
 			// a certificate mail programs trust without a question (0.1.2): no "security exception" hints
-			trusted: s.trusted === true
+			trusted: s.trusted === true,
+			// shortest search term (0.8.0, Thunderbird tips): letters and digits, Chinese, Japanese or Korean characters
+			minAlnum: JtZbrDirUI.num(s.min_alnum) || 2,
+			minCjk: JtZbrDirUI.num(s.min_cjk) || 1
 		},
 		creds: []
 	};
@@ -1204,15 +1207,23 @@ JtZbrDirUI.prototype._renderSetup = function() {
 		this.m("tb1"),
 		this.m("tb2", [s.host, s.baseDn, s.port, s.login]),
 		this.m(s.trusted ? "tb3t" : "tb3"),
-		this.m("tb4")
+		this.m("tb4"),
+		this.m("tb5")
 	]);
 	if (s.download) {
-		// "Download Now" gives an offline copy that can be browsed; limited per day
+		// "Download Now" gives an offline copy that can be browsed while Thunderbird is offline; limited per day
 		this._banner(tbd, "info", this.m("tbDownload", [s.downloadPerDay || 4, s.downloadInterval || 5])).setAttribute("role", "note");
 	} else {
 		// a warning, not a footnote: "Download Now" fails on purpose (the whole address book is not handed out)
 		this._banner(tbd, "warn", this.m("tbNote")).setAttribute("role", "note");   // (static text: no alert on every render)
 	}
+	// good to know (0.8.0, from a real test with Thunderbird 153): what looks wrong but is normal
+	tbd.appendChild(JtZbrDirUI.el("p", "JtZbrDir-subh", this.m("tbTipsTitle")));
+	var tips = [this.m("tbTipMin", [s.minAlnum, s.minCjk]), this.m("tbTipMatch"), this.m("tbTipCount")];
+	if (s.trusted) {
+		tips.push(this.m("tbTipCert")); // old security exceptions are no longer needed
+	}
+	this._tips(tbd, tips);
 	this._renderMoreClients(b, s);
 };
 
@@ -1307,6 +1318,14 @@ JtZbrDirUI.prototype._onFold = function(e, x) {
 	}
 	this._fold[x.key] = open;
 	this._setFold(x.b, x.body, open);
+};
+
+JtZbrDirUI.prototype._tips = function(parent, list) {
+	var ul = JtZbrDirUI.el("ul", "JtZbrDir-tips");
+	for (var i = 0; i < list.length; i++) {
+		ul.appendChild(JtZbrDirUI.el("li", null, list[i]));
+	}
+	parent.appendChild(ul);
 };
 
 JtZbrDirUI.prototype._steps = function(parent, list) {

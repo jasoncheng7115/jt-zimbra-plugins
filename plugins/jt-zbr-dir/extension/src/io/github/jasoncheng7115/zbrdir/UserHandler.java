@@ -382,7 +382,8 @@ public class UserHandler extends ExtensionHttpHandler {
         String domain = acct.getName().substring(acct.getName().indexOf('@') + 1).toLowerCase(Locale.ROOT);
         boolean published = mayOwn(acct, st);
         JSONObject setup = new JSONObject().put("host", st.ldapsHost()).put("port", st.ldapsPort()).put("base_dn", st.baseDn())
-            .put("ssl", true).put("login", acct.getName());
+            .put("ssl", true).put("login", acct.getName())
+            .put("min_alnum", st.minAlnum()).put("min_cjk", st.minCjk()); // shortest search term (setup tab tip, 0.8.0)
         // Whole address book downloads (Thunderbird: Offline > Download Now): on when the setting allows them and the
         // gateway took the setting (an older gateway without downloads keeps refusing them, Sync.pushConfig).
         if (st.allowDownload() && !Sync.downloadUnsupported()) {

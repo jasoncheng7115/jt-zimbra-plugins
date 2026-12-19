@@ -418,7 +418,7 @@ final class Notifier {
                 }
                 for (int i = m.next; i < to.size(); i++) {
                     try {
-                        deliver(to.get(i), lang.get(i), m.key, m.args, m.accountId == null);
+                        deliverChecked(to.get(i), lang.get(i), m.key, m.args, m.accountId == null);
                         Stats.inc("mail_sent", 1);
                     } catch (VirtualMachineError e) {
                         throw e;
@@ -602,11 +602,87 @@ final class Notifier {
         return l.startsWith("zh") ? "zh_TW" : l.startsWith("ja") ? "ja" : "en";
     }
 
-    private static void deliver(String to, String lang, String key, String[] args, boolean alert) throws Exception {
+    /** After a name-check failure, mail goes straight through Zimbra's own session this long (then checked again). */
+    static final long TLS_NAME_FALLBACK_MS = 3_600_000L;
+    /** At most one smtp_tls_name event (and so one alert start) in this time. */
+    static final long TLS_NAME_EVENT_GAP_MS = 6 * 3_600_000L;
+    private static volatile long tlsNameUntil;
+    private static volatile long tlsNameEventAt;
+
+    /**
+     * Delivers with the server name check (CodeQL java/insecure-smtp-ssl). When the SMTP server's certificate does not
+     * name the host Zimbra connects to (STARTTLS to localhost, an IP address or an internal name is common), the mail
+     * is sent once more through Zimbra's own SMTP session unchanged, the way mailboxd sends its own mail, so notices
+     * keep working; the administrator gets an alert (smtp_tls_name) and a warning event, at most every 6 hours.
+     */
+    private static void deliverChecked(String to, String lang, String key, String[] args, boolean alert) throws Exception {
+        long now = System.currentTimeMillis();
+        if (now < tlsNameUntil) {
+            deliver(to, lang, key, args, alert, true);
+            return;
+        }
+        try {
+            deliver(to, lang, key, args, alert, false);
+        } catch (Exception e) {
+            if (!tlsNameFailure(e)) {
+                throw e;
+            }
+            deliver(to, lang, key, args, alert, true); // a failure here is handled like any other (retry, back-off)
+            tlsNameUntil = System.currentTimeMillis() + TLS_NAME_FALLBACK_MS;
+            if (tlsNameEvent(System.currentTimeMillis())) {
+                String host = "";
+                try {
+                    host = String.valueOf(com.zimbra.cs.util.JMSession.getSmtpSession().getProperty("mail.smtp.host"));
+                } catch (Exception x) {
+                    host = "";
+                }
+                ZimbraLog.extensions.warn("%s: the SMTP server's certificate does not name %s; notices are sent without the name check: %s",
+                    JtZbrDirExtension.NAME, Util.logSafe(host, 256), Util.logSafe(e.toString(), 200));
+                Audit.local("smtp_tls_name", "warning", "host", host, "error", Util.logSafe(e.toString(), 120));
+            }
+        }
+    }
+
+    /** True when an event is due (not more than one in TLS_NAME_EVENT_GAP_MS); records the time. */
+    static synchronized boolean tlsNameEvent(long now) {
+        if (tlsNameEventAt > 0 && now - tlsNameEventAt < TLS_NAME_EVENT_GAP_MS) {
+            return false;
+        }
+        tlsNameEventAt = now;
+        return true;
+    }
+
+    /**
+     * A failure of the TLS layer towards the SMTP server: JavaMail's name check ("Can't verify identity of server"), a
+     * failed STARTTLS ("Could not convert socket to TLS"), or an SSL handshake / certificate error anywhere in the
+     * chain (causes and next exceptions, at most 16 levels). Address refusals and other SMTP replies are not.
+     */
+    static boolean tlsNameFailure(Throwable e) {
+        Throwable t = e;
+        for (int depth = 0; t != null && depth < 16; depth++) {
+            if (t instanceof javax.net.ssl.SSLException || t instanceof java.security.cert.CertificateException) {
+                return true;
+            }
+            String msg = t.getMessage();
+            if (msg != null && (msg.startsWith("Can't verify identity of server") || msg.startsWith("Could not convert socket to TLS"))) {
+                return true;
+            }
+            Throwable next = t instanceof javax.mail.MessagingException && ((javax.mail.MessagingException) t).getNextException() != null
+                ? ((javax.mail.MessagingException) t).getNextException() : t.getCause();
+            if (next == t) {
+                break;
+            }
+            t = next;
+        }
+        return false;
+    }
+
+    private static void deliver(String to, String lang, String key, String[] args, boolean alert, boolean zimbraSession) throws Exception {
         Properties t = texts(lang);
         String subject = fill(t.getProperty("m_" + key + "_subject", key), args);
         String body = fill(t.getProperty("m_" + key + "_body", ""), args) + "\n\n" + t.getProperty("m_footer", "");
-        javax.mail.Session ses = session();
+        // zimbraSession: Zimbra's own SMTP session object, unchanged (the fallback above); else ours with the name check
+        javax.mail.Session ses = zimbraSession ? com.zimbra.cs.util.JMSession.getSmtpSession() : session();
         javax.mail.internet.MimeMessage msg = new javax.mail.internet.MimeMessage(ses);
         msg.setFrom(new javax.mail.internet.InternetAddress(from(to, alert)));
         msg.setRecipient(javax.mail.Message.RecipientType.TO, new javax.mail.internet.InternetAddress(to));
@@ -662,6 +738,9 @@ final class Notifier {
             q.setProperty("mail." + proto + ".connectiontimeout", "10000");
             q.setProperty("mail." + proto + ".timeout", "30000");
         }
+        // When the connection uses SSL or STARTTLS, the server's certificate must name the host connected to.
+        q.setProperty("mail.smtp.ssl.checkserveridentity", "true");
+        q.setProperty("mail.smtps.ssl.checkserveridentity", "true");
         q.put("mail.smtp.socketFactory", new KeptSockets()); // the watchdog closes the socket itself (see deliver)
         return javax.mail.Session.getInstance(q);
     }

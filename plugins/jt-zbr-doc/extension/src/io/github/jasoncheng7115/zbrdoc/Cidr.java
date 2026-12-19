@@ -14,6 +14,8 @@ final class Cidr {
 
     private static final Pattern V4 = Pattern.compile("^[0-9]{1,3}(\\.[0-9]{1,3}){3}$");
     private static final Pattern V6 = Pattern.compile("^[0-9A-Fa-f:.]{2,45}$");
+    /** MASK[k]: a byte with its k leading bits set (k = 0..8). */
+    private static final int[] MASK = { 0x00, 0x80, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC, 0xFE, 0xFF };
 
     private final byte[] net;
     private final int bits;
@@ -47,15 +49,30 @@ final class Cidr {
                 throw new IllegalArgumentException("cidr");
             }
             bits = Integer.parseInt(p);
-            if (bits > max) {
+            if (bits < 0 || bits > max) {
                 throw new IllegalArgumentException("cidr");
             }
         }
         for (int i = 0; i < b.length; i++) {
-            int keep = Math.max(0, Math.min(8, bits - i * 8));
-            b[i] &= (byte) (0xff << (8 - keep));
+            b[i] &= (byte) byteMask(bits, i);
         }
         return new Cidr(b, bits);
+    }
+
+    /**
+     * The mask (0x00..0xFF) of byte i (0..15) of a /bits prefix (0..128): 0xFF when the prefix covers the whole byte,
+     * 0x00 when it ends before the byte, else the prefix's leading bits within the byte. No arithmetic on bits itself:
+     * the byte starts at a multiple of 8, so the number of bits kept in a partly covered byte is bits & 7.
+     */
+    static int byteMask(int bits, int i) {
+        int start = i * 8;   // i is a byte index, never input
+        if (bits >= start + 8) {
+            return MASK[8];
+        }
+        if (bits <= start) {
+            return MASK[0];
+        }
+        return MASK[bits & 7];
     }
 
     /** An IP literal (no zone id, no host name), or null. */
@@ -94,8 +111,7 @@ final class Cidr {
             return false;
         }
         for (int i = 0; i < b.length; i++) {
-            int keep = Math.max(0, Math.min(8, bits - i * 8));
-            int mask = (0xff << (8 - keep)) & 0xff;
+            int mask = byteMask(bits, i);
             if ((b[i] & mask) != (net[i] & 0xff)) {
                 return false;
             }
@@ -109,8 +125,7 @@ final class Cidr {
             return false;
         }
         for (int i = 0; i < net.length; i++) {
-            int keep = Math.max(0, Math.min(8, bits - i * 8));
-            int mask = (0xff << (8 - keep)) & 0xff;
+            int mask = byteMask(bits, i);
             if ((o.net[i] & mask) != (net[i] & 0xff)) {
                 return false;
             }

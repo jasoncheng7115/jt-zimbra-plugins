@@ -29,6 +29,9 @@ final class Complexity {
         "whatever", "access", "flower", "lovely", "pokemon", "killer", "soccer", "hockey", "ranger", "buster", "tigger",
         "chelsea", "liverpool", "arsenal", "google", "facebook", "microsoft", "apple", "samsung", "iphone", "android"));
 
+    /** Longest password accepted (UTF-16 units); a longer one fails with "too_long" before any other rule. */
+    static final int MAX_LENGTH = 128;
+
     private Complexity() {
     }
 
@@ -70,20 +73,41 @@ final class Complexity {
         return false;
     }
 
+    /**
+     * s without its leading and trailing characters outside a-z ("2026password!!" -> "password"). Two index scans,
+     * linear in the length; it replaces the regex pair "^[^a-z]+" / "[^a-z]+$", whose end anchor made the regex engine
+     * retry every start position (quadratic on a long run of digits or symbols).
+     */
+    static String trimNonAlpha(String s) {
+        int b = 0;
+        int e = s.length();
+        while (b < e && !isAsciiLower(s.charAt(b))) {
+            b++;
+        }
+        while (e > b && !isAsciiLower(s.charAt(e - 1))) {
+            e--;
+        }
+        return s.substring(b, e);
+    }
+
+    private static boolean isAsciiLower(char c) {
+        return c >= 'a' && c <= 'z';
+    }
+
     static boolean common(String pw) {
         String s = pw.toLowerCase(Locale.ROOT);
         if (COMMON.contains(s)) {
             return true;
         }
         // strip leading and trailing digits and symbols: "Password2026!" -> "password"
-        String core = s.replaceAll("^[^a-z]+", "").replaceAll("[^a-z]+$", "");
+        String core = trimNonAlpha(s);
         if (core.length() >= 4 && COMMON.contains(core)) {
             return true;
         }
         // leet substitutions
         String deleet = s.replace('@', 'a').replace('0', 'o').replace('1', 'l').replace('3', 'e').replace('$', 's').replace('5', 's')
             .replace('4', 'a').replace('7', 't');
-        String deleetCore = deleet.replaceAll("^[^a-z]+", "").replaceAll("[^a-z]+$", "");
+        String deleetCore = trimNonAlpha(deleet);
         return deleetCore.length() >= 4 && COMMON.contains(deleetCore);
     }
 
@@ -142,11 +166,12 @@ final class Complexity {
     /** As {@link #check(Account, String, int)}; compareMailbox false skips the mailbox-password comparison. */
     static List<String> check(Account a, String pw, int minLength, boolean compareMailbox) {
         List<String> bad = new ArrayList<>();
+        if (pw.length() > MAX_LENGTH) {
+            bad.add("too_long"); // refused at once: no other rule runs on oversized input
+            return bad;
+        }
         if (pw.codePointCount(0, pw.length()) < minLength) {
             bad.add("length");
-        }
-        if (pw.length() > 128) {
-            bad.add("too_long");
         }
         if (Util.hasBadChar(pw)) {
             bad.add("bad_char");

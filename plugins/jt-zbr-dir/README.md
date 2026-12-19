@@ -1,4 +1,4 @@
-# jt-zbr-dir v0.1.2
+# jt-zbr-dir v0.8.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -14,15 +14,15 @@ password. Users sign in to it with an **LDAP address book password** they create
 password. These passwords are independent of Zimbra, Active Directory and any other LDAP authentication server: the
 gateway checks them itself and does not pass a sign-in on to those servers, so guessing on the gateway cannot lock out or
 reveal a Zimbra or AD password. Searches need a few letters and return a limited number of people, and the gateway limits
-how much one person or one address can read per day. A signed-in mail program may also download the whole list for
-offline use (Thunderbird's "Download Now") a few times a day, logged; the administrator can turn this off.
+how much one person or one address can read per day. When the administrator turns it on (off by default), a signed-in
+mail program may also download the whole list for offline use (Thunderbird's "Download Now") a few times a day, logged.
 
 ## Features
 
 - **LDAPS address book for mail programs**: Outlook (classic desktop app for Windows) and Thunderbird search the
   company address book by name or address; Thunderbird also completes addresses while you write. LDAPS only (TLS
   from the first byte): no plain LDAP port 389 and no StartTLS.
-- **Offline copy** (0.1.1, on by default, can be turned off): Thunderbird's "Download Now" (address book Properties,
+- **Offline copy** (off by default, the administrator can turn it on): Thunderbird's "Download Now" (address book Properties,
   Offline tab) downloads the whole address book the user may see, so it can be browsed offline. Limited per account and
   per network a day, with a minimum interval; every download is logged. Searching keeps its limits.
 - **LDAP address book passwords** (zimlet for the Classic and the Modern web client):
@@ -62,6 +62,10 @@ offline use (Thunderbird's "Download Now") a few times a day, logged; the admini
   - **Windows Server AD**: PowerShell exporter, run as a group managed service account (gMSA), no stored password;
   - **Samba AD DC** and **Univention Corporate Server (UCS)**: Linux exporter (also usable for Windows Server AD).
   - With both sources, the AD entry wins for the same address; the GAL adds the rest (for example distribution lists).
+- **CJK name order** (0.8.0, on by default, can be turned off): when the surname and given name are both Chinese,
+  Japanese or Korean, mail programs see surname + given name without a space (for example "大王 鄭" from UCS becomes
+  "鄭大王"). A display name with anything else (a department, an English name) is kept; Western names do not change.
+  Applies to Zimbra accounts and to people exported from AD, Samba AD and UCS.
 - **Organisation tree**: none (one list), "Company > department" from the account fields, or the Active Directory OUs.
   Outlook and Thunderbird do not draw a tree; the path appears in the entry's DN, and a search can be limited to an OU.
 - **Several domains**: by default users find only people of their own domain; "visibility groups" let chosen domains
@@ -124,7 +128,7 @@ offline use (Thunderbird's "Download Now") a few times a day, logged; the admini
 
 ### Mail programs
 
-Mail programs search the company address book on the gateway. Thunderbird can also download the whole list for offline use while the administrator allows it (on by default, a few times a day, logged; it can be turned off).
+Mail programs search the company address book on the gateway. Thunderbird can also download the whole list for offline use when the administrator allows it (off by default; a few times a day, logged).
 
 **Thunderbird: searching the company address book by surname; the details show title, department, company, phone and email**
 
@@ -188,7 +192,7 @@ to the gateway; the other mailbox servers forward the zimlet requests to it.
   own commercial certificate when its names cover the LDAPS host name (mode B default), or a certificate for the
   gateway's own key (it creates the key and a certificate request; the signed certificate is uploaded in the
   Administration Console).
-- **Mail programs**: LDAP over SSL with simple bind. Tested with Thunderbird 153 ESR (Linux). Documented in the zimlet's
+- **Mail programs**: LDAP over SSL with simple bind. Tested with Thunderbird 153 ESR (Linux, macOS). Documented in the zimlet's
   Setup tab but not tested yet: Outlook (classic desktop app for Windows; it uses the same standard LDAPS simple bind),
   Apple Mail (macOS Contacts), GNOME Evolution, KDE KMail and KAddressBook. Not supported: Becky! Internet Mail (its LDAP
   address book has no SSL option), Mailspring (no LDAP address books), the new Outlook for Windows and Outlook for Mac.
@@ -214,7 +218,7 @@ The release has one installer for every part. It downloads the package of the sa
 then runs the installer inside the package with the options you give. Run it as **root**.
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.1.2/jt-zbr-dir-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.0/jt-zbr-dir-install.sh
 ```
 
 ### 1. Zimbra side (on every mailbox server)
@@ -320,7 +324,7 @@ bash jt-zbr-dir-install.sh --adexport          # Linux AD export tool
 - The Zimbra side keeps keys, passwords, settings and logs in `/opt/zimbra/conf/jt-zbr-dir/`. mailboxd is restarted only
   when the extension changed. Users reload the web client afterwards.
 - LDAP address book passwords stay valid; users do not have to change anything in Outlook or Thunderbird.
-- **Upgrading to 0.1.1 turns on whole address book downloads** ("Allow mail clients to download the whole address
+- **Upgrading to 0.1.1 turns on whole address book downloads** (0.8.0 turns them off again, see below; "Allow mail clients to download the whole address
   book", on by default, also for an upgraded system): a signed-in Thunderbird can then download everyone the user may
   see, up to 4 times per account and 100 times per /24 or /48 network a day, at least 5 minutes apart. To keep search
   only, untick it under Administration Console > jt-zbr-dir > Settings > Whole address book downloads (before or right
@@ -333,6 +337,14 @@ bash jt-zbr-dir-install.sh --adexport          # Linux AD export tool
   To keep the gateway's own certificate, choose "The gateway's own certificate" under Settings > Shown to users > LDAPS
   certificate. A gateway on another host (mode A) keeps its own certificate. Upgrade the gateway too: a gateway older
   than 0.1.2 cannot take Zimbra's certificate (the Overview warns).
+- **Upgrading from 0.1.x to 0.8.0 turns whole address book downloads off.** They are off by default now; the
+  upgrade turns them off once (logged as a settings change by "upgrade") and Thunderbird's "Download Now" then fails.
+  To allow them again, tick "Allow mail clients to download the whole address book" under Settings > Whole address book
+  downloads; that choice is kept from then on. Searching is not affected.
+- **Upgrading from 0.1.x to 0.8.0 publishes Chinese, Japanese and Korean names surname first**: when the surname and
+  given name are both CJK, `cn` and `displayName` become surname + given name without a space (for example "大王 鄭"
+  becomes "鄭大王"; a display name with anything else is kept). To keep the names as before, untick "Surname first for
+  CJK names" under Settings > Published data. Nothing changes for users' passwords or mail program settings.
 - Windows AD export tool: verify and sign the new script as in the first installation and replace the old one.
 
 ## Uninstall
@@ -382,11 +394,12 @@ on the page and again on the server. Main defaults:
 | Published domains | none |
 | Published fields | display name, first and last name, email (required); phone, job title, department, company, office can be ticked; mobile off |
 | Distribution lists | can be published as entries (name and address only, no members) |
+| Surname first for CJK names | on: when surname and given name are both Chinese, Japanese or Korean, the name is surname + given name without a space ("大王 鄭" becomes "鄭大王"); a display name with anything else is kept |
 | Visibility | each domain sees only itself; visibility groups join domains |
 | Results per search | 50 (1 to 500) |
 | Returned entries per day | 500 per account, 1,000 per IP address |
 | Shortest search term | 2 letters or digits, or 1 CJK character |
-| Allow mail clients to download the whole address book | on: up to 4 downloads per account and 100 per /24 (IPv4) or /48 (IPv6) network a day, at least 5 minutes apart (all adjustable). Off: search only, "Download Now" fails |
+| Allow mail clients to download the whole address book | off (0.8.0; turned off once on the upgrade from 0.1.x): search only, "Download Now" fails. On: up to 4 downloads per account and 100 per /24 (IPv4) or /48 (IPv6) network a day, at least 5 minutes apart (all adjustable) |
 | Failed sign-ins before an IP address is blocked | 10 within 10 minutes; blocked 30 minutes, doubling on repeat up to 24 hours |
 | Passwords per user | 3 |
 | Accounts hidden in the GAL may create passwords and sign in | on: sign-in only, not returned by any search (their own searches included); they sign in with the full email address. Off: their passwords stop working at the next push |
@@ -523,6 +536,32 @@ tab. This is expected.
 
 ## Security
 
+These are the protections customers usually ask about. The numbers are the defaults; most of them can be changed in the
+Administration Console (Settings > Security, Limits).
+
+### Protection against password guessing
+
+- **No hints for an attacker**: every failed sign-in gets the same error after at least 1.5 seconds (longer on slow
+  hardware, as long as the costliest real check) and after the same work, whether or not the account exists and however
+  many passwords it has. Anonymous binds, binds with an empty password and SASL are refused.
+- **IP blocking**: 10 failures from one address (IPv6: one /64) within 10 minutes block it for 30 minutes; another block
+  within a day lasts twice as long, up to 24 hours. A whole /24 (IPv4) or /48 (IPv6) is blocked after 50 failures from at
+  least 3 of its addresses. Administrators can unblock an address in the Health tab.
+- **No lockout of users**: accounts are not locked, so an attacker cannot lock people out. From the 3rd failure within an
+  hour the account answers more slowly: 0.5 seconds, doubling with each failure, at most 5 seconds.
+- **Separate from Zimbra and AD**: guesses are checked against the gateway's own hashes and do not reach Zimbra, Active
+  Directory or any other authentication server, so they cannot lock or reveal those passwords.
+- **People are told**: after 10 failed guesses within an hour the user gets a summary mail (at most one in 6 hours), and
+  the Recent use tab of the zimlet shows every sign-in and failure. Administrators get alerts at 60 failures a minute, or
+  50 an hour from one /24 or /48; sign-ins and failures are written to `audit.log`.
+- **Signs of a stolen password**: the first use of a password from a new IP address is mailed to the user. One password
+  used from more than 3 networks (IPv4 /24, IPv6 /64) within an hour raises a critical alert and, with "Suspend passwords
+  used from several places" on, is suspended until the user creates a new one.
+- **Emergency mode**: only addresses (IPv6: /64 networks) with a successful sign-in in the last 30 days can connect; every
+  other connection is refused before TLS starts.
+- **Slow connections**: a connection must sign in within 60 seconds and finish the TLS handshake within 5 seconds; at most
+  3 connections that have not signed in per address (IPv6 /64) and 10 per /24 or /48.
+
 ### What an attacker on the internet can reach
 
 ```
@@ -595,16 +634,17 @@ copy. The gateway swaps certificates without a restart; open connections keep th
 - **LDAPS only**: TLS 1.2 or newer from the first byte; no port 389, no StartTLS, and no setting to turn on plain LDAP.
   A plain connection fails in the TLS handshake before any user name or password is read.
 - **Sign-in rules**: anonymous bind, bind with an empty password and SASL are refused. Every failure answers with the
-  same error after the same amount of work (about 1.5 to 3 seconds), whether the name exists or not. Failed sign-ins
+  same error after the same amount of work (at least 1.5 seconds), whether the name exists or not. Failed sign-ins
   block the IP address for a while (IPv6 counted per /64, with wider limits per /24 and /48) and slow down the account,
-  but do not lock it. Emergency mode refuses all new sign-ins.
+  but do not lock it. Emergency mode accepts only addresses with a successful sign-in in the last 30 days. Numbers:
+  see "Protection against password guessing" above.
 - **Anti-harvest**: searches need a minimum search term and return at most 50 results; a daily quota per account and
   per IP address; no paging past the first page; NOT, approximate and extensible matches and overly complex filters are
   refused. Fields that are not published cannot be used in a filter either. "List everything" filters such as
   `(objectClass=*)` or `(mail=*)` are refused, except as a whole address book download while the administrator allows
-  downloads (Settings > Whole address book downloads, on by default).
+  downloads (Settings > Whole address book downloads, off by default).
 - **Whole address book downloads**: a signed-in user's mail program gets everyone that user may see (same domains and
-  published fields as a search; accounts that may only sign in are not included), at most 4 times per account and 10
+  published fields as a search; accounts that may only sign in are not included), at most 4 times per account and 100
   times per /24 or /48 network a day and 5 minutes apart by default, a few at a time on the gateway and 10 minutes
   each. Every download is logged (`directory_downloaded`, refusals `directory_download_refused`), and an account or
   network that uses up its downloads raises a warning. **Risk**: whoever obtains a leaked LDAP address book password
@@ -612,9 +652,11 @@ copy. The gateway swaps certificates without a restart; open connections keep th
   address book"; revoke a password that is used from unexpected places.
 - **Data minimisation**: only the domains and fields the administrator ticks leave Zimbra. Users of one domain do not
   see other domains unless a visibility group joins them. Addresses of domains that are not published are refused, and
-  look-alike names are flagged for the administrator.
-- **Safety valve**: a push or AD import that removes or adds too many entries is held until an administrator confirms
-  it, so a broken source does not empty or flood the address book.
+  look-alike names are flagged for the administrator. Accounts hidden in the GAL may sign in, but no search returns them.
+- **Safety valve**: a push that removes more than 20 % of the entries or adds more than 20 (or 5 %, whichever is
+  larger), or a new or renamed entry whose name looks like someone else's (impersonation, also mixed Latin and Cyrillic
+  letters), is held until an administrator confirms it; so is an AD import that drops too many people. A broken or
+  hostile source does not empty or flood the address book.
 - **AD export tool**: reads only, only the allowed fields; signs every snapshot with its own key (enrolled with a
   one-time code); the import endpoint accepts only the listed IP addresses and refuses proxied requests.
 - **Gateway host hardening**: own user, no capabilities at all on the default port 50636 (`CAP_NET_BIND_SERVICE` only
@@ -669,14 +711,30 @@ or with `!`), repeat for every COS, and have users reload the web client.
 
 ### Thunderbird
 
-- Search by typing a name in the address book or while writing. While the administrator allows downloads (the
-  default), "Download Now" on the Offline tab of the address book's Properties keeps a copy for offline use, within the
-  daily limits shown on the zimlet's Setup tab. When downloads are off, "Download Now" fails on purpose ("Replication
-  failed"). A refused download appears on the user's Recent use tab with the reason.
+- **Setup**: the address book's Properties have no password field; Thunderbird asks for the password (the LDAP address
+  book password) at the first search. The Bind DN must be the full email address: left empty, Thunderbird connects
+  anonymously and the gateway refuses it.
+- **Addresses while writing mail** are off until turned on: Settings > Composition > Addressing, check "Directory
+  Server" and choose this address book in the list next to it. Autocomplete uses one LDAP directory per account: this
+  setting applies to all accounts, and one account can use a different LDAP server under Account Settings >
+  Composition & Addressing > Addressing. Close and reopen the compose window afterwards.
+- A search needs at least 2 letters or digits, or 1 Chinese, Japanese or Korean character (defaults; the administrator
+  can change them). A shorter term finds nothing.
+- "typed text >> Name <address>" in the To field means the address matched what was typed, not the name. This is
+  normal.
+- A contact count of 0 ("Total contacts: 0") for an online LDAP address book is normal: nothing is stored on the
+  computer; Thunderbird asks the server when you search.
+- **Browse the whole address book**: when the administrator allows downloads (off by default), click "Download Now" on the
+  Offline tab of the address book's Properties, then switch Thunderbird to offline (the connection status icon at the
+  bottom left, or File > Offline) to browse everyone in the downloaded copy. The copy is not updated by itself: download
+  it again for current data, within the daily limits shown on the zimlet's Setup tab. When downloads are off, "Download
+  Now" fails on purpose ("Replication failed"). A refused download appears on the user's Recent use tab with the reason.
 - With a self-signed or otherwise untrusted gateway certificate, the first search asks for the password and then shows
   **Add Security Exception** (the zimlet's Setup tab leaves this step out when the gateway uses a certificate that mail
   programs trust, for example Zimbra's commercial certificate); confirm the certificate and search again. A certificate that the computers trust avoids
   this.
+- After the gateway has switched to a trusted certificate, a security exception added earlier can be removed: Settings >
+  Privacy & Security > Manage Certificates… > Servers tab, delete the entry for this host and port.
 - The gateway keeps a new connection open for 60 seconds while it waits for the sign-in. If entering the password and
   confirming the certificate takes longer, simply search again.
 

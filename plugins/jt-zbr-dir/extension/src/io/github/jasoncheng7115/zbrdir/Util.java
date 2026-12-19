@@ -36,17 +36,61 @@ final class Util {
     private static final Set<PosixFilePermission> FILE_600 = PosixFilePermissions.fromString("rw-------");
     private static final Set<PosixFilePermission> DIR_700 = PosixFilePermissions.fromString("rwx------");
 
-    static void ensureDir(Path d) throws IOException {
-        if (!Files.isDirectory(d)) {
-            Files.createDirectories(d);
+    /** Longest file name safeChild accepts. */
+    static final int MAX_NAME = 128;
+
+    /**
+     * A file directly inside base for a name that is not a constant (an exporter key id, a day, a hash). The name may
+     * hold only a-z A-Z 0-9 . _ - (no separator, not "." or "..", no leading dot, at most MAX_NAME characters); the
+     * result is resolved, normalised and checked to be a direct child of the normalised base. Throws otherwise, so no
+     * value from a request can point a read, write or delete elsewhere.
+     */
+    static Path safeChild(Path base, String name) throws IOException {
+        if (name == null || name.isEmpty() || name.length() > MAX_NAME || name.charAt(0) == '.') {
+            throw new IOException("bad file name");
         }
-        Files.setPosixFilePermissions(d, DIR_700);
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-')) {
+                throw new IOException("bad file name");
+            }
+        }
+        Path b = base.toAbsolutePath().normalize();
+        Path p = b.resolve(name).normalize();
+        if (!p.startsWith(b) || !b.equals(p.getParent())) {
+            throw new IOException("bad file name");
+        }
+        return p;
     }
 
-    /** Writes via a temp file in the same directory and an atomic rename; the file is 0600 from the start. */
-    static void writeAtomic(Path p, byte[] data) throws IOException {
-        Path dir = p.toAbsolutePath().getParent();
-        if (dir == null) {
+    /**
+     * p made absolute and normalised, checked to stay under root (the plugin's data directory DIR for every write):
+     * throws otherwise. Package private with a root parameter only so the unit test can check it.
+     */
+    static Path under(Path root, Path p) throws IOException {
+        Path r = root.toAbsolutePath().normalize();
+        Path n = p.toAbsolutePath().normalize();
+        if (!n.startsWith(r)) {
+            throw new IOException("path outside " + r + ": " + logSafe(String.valueOf(p), 200));
+        }
+        return n;
+    }
+
+    /** Creates (if needed) a directory under DIR and sets it to 0700; any other place throws. */
+    static void ensureDir(Path d) throws IOException {
+        Path n = under(DIR, d);
+        if (!Files.isDirectory(n)) {
+            Files.createDirectories(n);
+        }
+        Files.setPosixFilePermissions(n, DIR_700);
+    }
+
+    /** Writes via a temp file in the same directory and an atomic rename; the file is 0600 from the start. Only files
+     *  under DIR can be written (anything else throws). */
+    static void writeAtomic(Path target, byte[] data) throws IOException {
+        Path p = under(DIR, target);
+        Path dir = p.getParent();
+        if (dir == null || dir.equals(p)) {
             throw new IOException("no parent directory: " + p);
         }
         ensureDir(dir);

@@ -190,4 +190,8 @@
 .JtZbrDir-fold:focus-visible { outline: 2px solid var(--jzd-accent); outline-offset: -2px; }
 .JtZbrDir-foldbody { padding: 0 4px 6px 22px; }
 .JtZbrDir-steps li { margin: 4px 0; }
+/* "good to know" list under the Thunderbird steps (0.8.0) */
+.JtZbrDir-subh { margin: 10px 0 2px; font-weight: bold; }
+.JtZbrDir-tips { margin: 0 0 6px; padding-left: 22px; list-style: disc; }
+.JtZbrDir-tips li { margin: 4px 0; }
 

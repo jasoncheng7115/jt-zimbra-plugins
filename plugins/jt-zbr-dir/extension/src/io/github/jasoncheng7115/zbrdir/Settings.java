@@ -98,6 +98,9 @@ final class Settings {
                 if (j == null && java.nio.file.Files.exists(GOOD)) {
                     throw new java.io.IOException("config.json is missing"); // it was there before: not a new install
                 }
+                if (j != null && !j.optBoolean(DL_MIGRATED, false)) {
+                    j = upgrade(j);
+                }
                 JSONObject v = validate(j == null ? new JSONObject() : j);
                 cached = v;
                 cachedMtime = mt;
@@ -110,6 +113,7 @@ final class Settings {
                 if (cached == null) {
                     try {
                         JSONObject g = Util.readJsonStrict(GOOD);
+                        migrateDownload(g); // (an older good copy: downloads off, like the upgrade of config.json)
                         cached = g == null ? defaults() : validate(g);
                         used = g == null ? "defaults are in use" : "the last good copy (config.json.good) is in use";
                     } catch (java.io.IOException | org.json.JSONException | RuntimeException x) {
@@ -129,6 +133,60 @@ final class Settings {
             }
         }
         return new Settings(cached);
+    }
+
+    /**
+     * Upgrade of a 0.1.x config.json (no DL_MIGRATED marker): downloads turned off once, the result saved with the next
+     * revision and logged like an administrator's change (admin "upgrade"), so the logs and the Administration Console
+     * show why downloads stopped. Under the lock the file is read again first: when another thread upgraded it in the
+     * meantime, that result is used (no second save or event). A failed save keeps the migrated settings in memory
+     * (downloads off) without the event; the file itself is upgraded when it is read again after it changes or after a
+     * restart of mailboxd.
+     */
+    private static boolean upgrading; // (guarded by Settings.class) a read of the settings from inside upgrade()
+
+    private static synchronized JSONObject upgrade(JSONObject read) throws Exception {
+        JSONObject j = read;
+        if (!upgrading) {
+            JSONObject now = Util.readJsonStrict(PATH);   // (a race: another thread may have upgraded it already)
+            if (now != null && now.optBoolean(DL_MIGRATED, false)) {
+                return validate(now);
+            }
+            if (now != null) {
+                j = now;
+            }
+        }
+        boolean was = migrateDownload(j);
+        JSONObject v = validate(j);
+        if (upgrading) {
+            return v; // re-entered (the audit event below read the settings): in memory only, no second save or event
+        }
+        v.put("rev", v.optLong("rev", 0) + 1);
+        boolean saved = false;
+        try {
+            save(v);
+            saved = true;
+        } catch (java.io.IOException e) {
+            com.zimbra.common.util.ZimbraLog.extensions.warn("%s: cannot save the upgraded settings: %s", JtZbrDirExtension.NAME,
+                e.toString());
+        }
+        if (was && saved) { // (not saved: no event; see above)
+            upgrading = true;
+            try {
+                logUpgrade(v);
+            } finally {
+                upgrading = false;
+            }
+        }
+        return v;
+    }
+
+    private static void logUpgrade(JSONObject v) throws org.json.JSONException {
+        com.zimbra.common.util.ZimbraLog.extensions.info(
+            "%s: upgrade to 0.8.0: whole address book downloads turned off (the new default); turn them on in Settings if wanted",
+            JtZbrDirExtension.NAME);
+        Audit.local("admin_settings_saved", "notice", "admin", "upgrade", "ip", "", "key", "download", "before",
+            "on", "after", "off (0.8.0 default)", "rev", String.valueOf(v.getLong("rev")));
     }
 
     private static volatile String goodHash = "";
@@ -216,6 +274,22 @@ final class Settings {
         return o.optBoolean("publish_groups", false);
     }
 
+    /** CJK name order (SPEC 3.2): sn and givenName both CJK -> cn and displayName "surname given name", no space. */
+    boolean cjkNameOrder() {
+        return o.optBoolean("cjk_name_order", true);
+    }
+
+    /** Shortest search term the gateway takes: letters and digits (min_alnum), CJK characters (min_cjk). */
+    int minAlnum() {
+        JSONObject l = o.optJSONObject("limits");
+        return l == null ? 2 : l.optInt("min_alnum", 2);
+    }
+
+    int minCjk() {
+        JSONObject l = o.optJSONObject("limits");
+        return l == null ? 1 : l.optInt("min_cjk", 1);
+    }
+
     String treeSource() {
         return o.optString("tree_source", "none");
     }
@@ -260,9 +334,36 @@ final class Settings {
         return d == null ? new JSONObject() : d;
     }
 
-    /** Signed-in mail programs may download the whole address book they may see (PROTOCOL 3.1 allow_download). */
+    /** Signed-in mail programs may download the whole address book they may see (PROTOCOL 3.1 allow_download). Off
+     *  unless the administrator turned it on (0.8.0; 0.1.1 and 0.1.2 had it on by default). */
     boolean allowDownload() {
-        return download().optBoolean("allow", true);
+        return download().optBoolean("allow", false);
+    }
+
+    /**
+     * Marker of the 0.8.0 settings: validate() writes it into every settings object. A config.json without it comes
+     * from 0.1.x, where downloads were on by default (and written as on): migrateDownload turns them off once. An
+     * administrator who turns them on again afterwards keeps them on (the saved file carries the marker).
+     */
+    static final String DL_MIGRATED = "download_off_080";
+
+    /**
+     * One-time upgrade step for a settings object read from disk: without the marker, downloads are turned off.
+     * Returns true when downloads were on and are now off (worth an event), else false. Pure: the unit test calls it.
+     */
+    static boolean migrateDownload(JSONObject j) throws org.json.JSONException {
+        if (j == null || j.optBoolean(DL_MIGRATED, false)) {
+            return false;
+        }
+        JSONObject d = j.optJSONObject("download");
+        boolean was = d != null && d.optBoolean("allow", false);
+        if (d == null) {
+            d = new JSONObject();
+            j.put("download", d);
+        }
+        d.put("allow", false);
+        j.put(DL_MIGRATED, true);
+        return was;
     }
 
     int downloadPerAccount() {
@@ -435,6 +536,7 @@ final class Settings {
         }
         out.put("visibility_groups", groups);
         out.put("publish_groups", in.optBoolean("publish_groups", false));
+        out.put("cjk_name_order", in.optBoolean("cjk_name_order", true)); // 0.8.0, on by default (also after an upgrade)
         JSONArray fields = new JSONArray();
         JSONArray fin = in.optJSONArray("fields");
         Set<String> seen = new HashSet<>();
@@ -525,18 +627,20 @@ final class Settings {
         l.put("min_cjk", bounded(lim, "min_cjk", 1, 1, 10));
         out.put("limits", l);
 
-        // Whole address book downloads by mail programs (Thunderbird: Offline > Download Now), on by default (user
-        // decision 2026-12-18, 0.1.1; also after an upgrade). Searching keeps the limits above; a download has its own.
+        // Whole address book downloads by mail programs (Thunderbird: Offline > Download Now): off by default (user
+        // decision 2026-12-19, 0.8.0; 0.1.1 and 0.1.2 had them on; an upgrade turns them off once, see migrateDownload).
+        // Searching keeps the limits above; a download has its own.
         JSONObject dl = in.optJSONObject("download");
         if (dl == null) {
             dl = new JSONObject();
         }
         JSONObject d = new JSONObject();
-        d.put("allow", dl.optBoolean("allow", true));
+        d.put("allow", dl.optBoolean("allow", false));
         d.put("per_account", bounded(dl, "per_account", 4, 1, 100));
         d.put("per_net", bounded(dl, "per_net", 100, 1, 10000));
         d.put("interval_min", bounded(dl, "interval_min", 5, 1, 1440));
         out.put("download", d);
+        out.put(DL_MIGRATED, true); // every validated settings object is a 0.8.0 one (migrateDownload)
 
         JSONObject sec = in.optJSONObject("security");
         if (sec == null) {
@@ -639,6 +743,9 @@ final class Settings {
         c.put("multi_location_suspend", s.getBoolean("multi_location_suspend"));
         c.put("snapshot_drop_pct", o.getJSONObject("safety").getInt("drop_pct"));
         c.put("allow_download", allowDownload());
+        // 0.8.0: marks allow_download as the administrator's choice. A gateway honours allow_download only with this
+        // marker, so a stored 0.1.x policy (on by default then) keeps downloads off until a 0.8.0 push.
+        c.put("download_policy", DOWNLOAD_POLICY);
         c.put("download_per_account", downloadPerAccount());
         c.put("download_per_net", downloadPerNet());
         c.put("download_interval_min", downloadIntervalMin());
@@ -648,7 +755,10 @@ final class Settings {
     /** The download keys of {@link #gatewayConfig}: a gateway before 0.1.1 refuses them (strict JSON), Sync then pushes
      *  the policy without them (downloads stay off there, as before). */
     static final List<String> DOWNLOAD_KEYS = Arrays.asList("allow_download", "download_per_account", "download_per_net",
-        "download_interval_min");
+        "download_interval_min", "download_policy");
+
+    /** Version of the download policy pushed with the settings (PROTOCOL 3.1 download_policy): 2 since 0.8.0. */
+    static final int DOWNLOAD_POLICY = 2;
 
     /** The address is one the mail library will send to (strict syntax), not only our own pattern. */
     static boolean mailOk(String a) {

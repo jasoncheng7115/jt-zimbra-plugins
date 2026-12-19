@@ -202,15 +202,41 @@ final class Directory {
     }
 
     /**
-     * The name fields of a person entry (SPEC 3.3.1). Outlook and Thunderbird show cn as the name, so cn is the display
+     * The name fields of a person entry (SPEC 3.2). Outlook and Thunderbird show cn as the name, so cn is the display
      * name whenever there is one: a source cn is often "Given Surname" (AD, Samba, Zimbra accounts created that way) or
      * out of date, while displayName is the name as the organisation writes it. Without a displayName the source cn
      * stays; without either, the fallback (the address part before "@"). displayName is then cn when it is missing.
      * The values in attrs were cleaned already; only the entry's own values are used (nothing else is read).
      */
     static void names(JSONObject attrs, String fallback) throws org.json.JSONException {
+        names(attrs, fallback, false);
+    }
+
+    /**
+     * As names(attrs, fallback); with cjkOrder (SPEC 3.2, setting cjk_name_order, on by default) a person whose sn and givenName
+     * are both CJK is published as surname + given name without a space (cn and displayName, see cjkName), before the
+     * look-alike check, sorting, the tree and the browser see the entry. The DN does not depend on names.
+     */
+    static void names(JSONObject attrs, String fallback, boolean cjkOrder) throws org.json.JSONException {
         JSONArray dn = attrs.optJSONArray("displayName");
         String first = dn == null || dn.length() == 0 ? "" : dn.optString(0, "");
+        if (cjkOrder) {
+            JSONArray sn = attrs.optJSONArray("sn");
+            JSONArray gn = attrs.optJSONArray("givenName");
+            String c = cjkName(sn == null || sn.length() == 0 ? "" : sn.optString(0, ""),
+                gn == null || gn.length() == 0 ? "" : gn.optString(0, ""), first);
+            if (c != null && !c.equals(first)) {
+                JSONArray nd = new JSONArray().put(c);
+                for (int i = 1; dn != null && i < dn.length(); i++) { // further values (rare) stay after it
+                    String v = dn.optString(i, "");
+                    if (!v.isEmpty() && !v.equals(c)) {
+                        nd.put(v);
+                    }
+                }
+                attrs.put("displayName", nd);
+                first = c;
+            }
+        }
         if (!first.isEmpty()) {
             attrs.put("cn", new JSONArray().put(first));
         } else if (attrs.optJSONArray("cn") == null || attrs.getJSONArray("cn").length() == 0) {
@@ -219,6 +245,111 @@ final class Directory {
         if (first.isEmpty()) {
             attrs.put("displayName", attrs.getJSONArray("cn"));
         }
+    }
+
+    /** Largest name part looked at by cjkName (characters); longer parts are left as they are. */
+    static final int MAX_NAME_PART = MAX_VALUE;
+
+    /** Han (with the compatibility and extension blocks), Hiragana, Katakana (with half-width forms) and Hangul letters,
+     *  plus the marks Japanese names use inside kana (prolonged sound mark, voiced sound marks, iteration marks). */
+    static boolean cjkLetter(int cp) {
+        if (cp == 0x30FC || cp == 0xFF70 || cp == 0xFF9E || cp == 0xFF9F || (cp >= 0x3099 && cp <= 0x309E) || cp == 0x30FD
+            || cp == 0x30FE || cp == 0x3005 || cp == 0x3006 || cp == 0x303B) {
+            return true; // ー ｰ, voiced marks (also half-width ﾞ ﾟ), kana iteration marks, 々 〆 〻 (COMMON or INHERITED)
+        }
+        Character.UnicodeScript sc;
+        try {
+            sc = Character.UnicodeScript.of(cp);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        return sc == Character.UnicodeScript.HAN || sc == Character.UnicodeScript.HIRAGANA || sc == Character.UnicodeScript.KATAKANA
+            || sc == Character.UnicodeScript.HANGUL;
+    }
+
+    /** Middle dots allowed inside a Japanese name (・ U+30FB, · U+00B7, half-width ･ U+FF65), never first or last. */
+    static boolean nameDot(int cp) {
+        return cp == 0x30FB || cp == 0x00B7 || cp == 0xFF65;
+    }
+
+    /** White space for name matching: Unicode white space and the ideographic space U+3000 (also no-break spaces). */
+    static boolean nameSpace(int cp) {
+        return Character.isWhitespace(cp) || Character.isSpaceChar(cp) || cp == 0x3000;
+    }
+
+    /** s trimmed, every run of white space (U+3000 included) one ASCII space. A plain code point loop. */
+    static String collapse(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        boolean space = false;
+        for (int i = 0; i < s.length();) {
+            int cp = s.codePointAt(i);
+            i += Character.charCount(cp);
+            if (nameSpace(cp)) {
+                space = sb.length() > 0;
+            } else {
+                if (space) {
+                    sb.append(' ');
+                    space = false;
+                }
+                sb.appendCodePoint(cp);
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * The name part without white space when every other character is a CJK letter (middle dots allowed inside, not
+     * first or last, at least one letter), else null. A plain code point loop: linear, no regex.
+     */
+    static String cjkPart(String s) {
+        if (s == null || s.isEmpty() || s.length() > MAX_NAME_PART) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(s.length());
+        boolean letter = false;
+        int last = -1;
+        for (int i = 0; i < s.length();) {
+            int cp = s.codePointAt(i);
+            i += Character.charCount(cp);
+            if (nameSpace(cp)) {
+                continue;
+            }
+            if (cjkLetter(cp)) {
+                letter = true;
+            } else if (!nameDot(cp) || sb.length() == 0) {
+                return null; // another script, a digit or a sign, or a leading dot
+            }
+            last = cp;
+            sb.appendCodePoint(cp);
+        }
+        return letter && !nameDot(last) ? sb.toString() : null;
+    }
+
+    /**
+     * CJK name order (SPEC 3.2, setting cjk_name_order): when sn and givenName are both CJK, the name is surname +
+     * given name without a space ("鄭" + "大王" = "鄭大王"). Returned only when displayName is empty or is just the two
+     * parts written another way ("given sn", "given+sn", "sn given" or the result itself, compared after trimming and
+     * collapsing white space, U+3000 included); a displayName with anything else (a department, an English name) is
+     * the organisation's own choice and stays (null). Null as well for Latin, mixed or single parts.
+     */
+    static String cjkName(String sn, String given, String displayName) {
+        String s = cjkPart(sn);
+        String g = s == null ? null : cjkPart(given);
+        if (g == null) {
+            return null;
+        }
+        String canon = s + g;
+        String d = displayName == null ? "" : collapse(displayName);
+        if (d.isEmpty()) {
+            return canon;
+        }
+        String cs = collapse(sn);
+        String cg = collapse(given);
+        if (d.equals(canon) || d.equals(cg + " " + cs) || d.equals(cg + cs) || d.equals(cs + " " + cg) || d.equals(cs + cg)
+            || d.equals(g + " " + s) || d.equals(g + s) || d.equals(s + " " + g)) {
+            return canon;
+        }
+        return null;
     }
 
     static Result build(Settings st, Keys keys) throws Exception {
@@ -351,7 +482,7 @@ final class Directory {
                         attrs.put(f, new JSONArray(v));
                     }
                 }
-                names(attrs, uid);
+                names(attrs, uid, st.cjkNameOrder());
                 e.put("attrs", attrs);
                 JSONArray path = treePath(st, a);
                 if (path.length() > 0) {
@@ -505,7 +636,7 @@ final class Directory {
                     }
                 }
                 String local = mail.substring(0, mail.indexOf('@'));
-                names(attrs, local);
+                names(attrs, local, st.cjkNameOrder());
                 // Ids are kept apart per exporter: one exporter cannot push out another's people by reusing their GUIDs.
                 String pid = keys.publicId("ad", d.optString("_exporter") + ":" + p.getString("id"));
                 if (!seenIds.add(pid) || groupMails.contains(mail)) {

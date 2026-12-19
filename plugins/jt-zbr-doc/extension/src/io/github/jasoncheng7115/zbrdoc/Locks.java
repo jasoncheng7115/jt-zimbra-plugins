@@ -4,14 +4,16 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * WOPI locks, in memory on the mailbox server that holds the owner's mailbox (WOPI requests for a document always
+ * The WOPI file-lock table (a WOPI LOCK means "someone is editing this file"; it is not a JVM lock: every method is a
+ * short synchronized call that returns at once). WOPI locks, in memory on the mailbox server that holds the owner's mailbox (WOPI requests for a document always
  * end up there, see {@link Forward}). A lock expires after 30 minutes unless refreshed.
  */
 final class Locks {
 
     static final long TTL_MS = 30 * 60_000L;
     static final int MAX_LOCK_LEN = 1024;
-    private static final int MAX_ENTRIES = 100_000;
+    /** at most this many files locked at once (a full table refuses new locks until some expire) */
+    static final int MAX_ENTRIES = 20_000;
     private static final Map<String, String[]> LOCKS = new HashMap<>();   // fileId → {lock, expiry, doc server id}
 
     private Locks() {
@@ -42,12 +44,12 @@ final class Locks {
         return l == null ? null : l[0];
     }
 
-    static Result lock(String fileId, String lock, long now) {
-        return lock(fileId, lock, now, "");
+    static Result acquireWopiLock(String fileId, String lock, long now) {
+        return acquireWopiLock(fileId, lock, now, "");
     }
 
     /** LOCK: free → lock; same lock → refresh; other → conflict. server: the doc server whose session holds it. */
-    static synchronized Result lock(String fileId, String lock, long now, String server) {
+    static synchronized Result acquireWopiLock(String fileId, String lock, long now, String server) {
         String cur = current(fileId, now);
         if (cur == null || cur.equals(lock)) {
             if (cur == null && LOCKS.size() >= MAX_ENTRIES) {
@@ -62,12 +64,12 @@ final class Locks {
         return new Result(false, cur);
     }
 
-    static Result relock(String fileId, String oldLock, String lock, long now) {
-        return relock(fileId, oldLock, lock, now, "");
+    static Result replaceWopiLock(String fileId, String oldLock, String lock, long now) {
+        return replaceWopiLock(fileId, oldLock, lock, now, "");
     }
 
     /** LOCK with X-WOPI-OldLock (UnlockAndRelock). */
-    static synchronized Result relock(String fileId, String oldLock, String lock, long now, String server) {
+    static synchronized Result replaceWopiLock(String fileId, String oldLock, String lock, long now, String server) {
         String cur = current(fileId, now);
         if (cur != null && cur.equals(oldLock)) {
             LOCKS.put(fileId, new String[] { lock, String.valueOf(now + TTL_MS), server });
@@ -76,7 +78,7 @@ final class Locks {
         return new Result(false, cur);
     }
 
-    static synchronized Result refresh(String fileId, String lock, long now) {
+    static synchronized Result refreshWopiLock(String fileId, String lock, long now) {
         String cur = current(fileId, now);
         if (cur != null && cur.equals(lock)) {
             String[] l = LOCKS.get(fileId);
@@ -86,7 +88,7 @@ final class Locks {
         return new Result(false, cur);
     }
 
-    static synchronized Result unlock(String fileId, String lock, long now) {
+    static synchronized Result releaseWopiLock(String fileId, String lock, long now) {
         String cur = current(fileId, now);
         if (cur != null && cur.equals(lock)) {
             LOCKS.remove(fileId);

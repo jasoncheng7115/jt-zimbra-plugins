@@ -532,7 +532,7 @@ public class ImportHandler extends ExtensionHttpHandler {
             State.remove("ad_hold"); // only this exporter's hold
         }
         Util.ensureDir(AD_DIR);
-        Util.writeJson(AD_DIR.resolve(keyId + ".json"), out.put("exporter", ex.optString("name")).put("received", System.currentTimeMillis()));
+        Util.writeJson(adFile(keyId), out.put("exporter", ex.optString("name")).put("received", System.currentTimeMillis()));
         ex.put("last_import", System.currentTimeMillis());
         ex.put("last_people", n);
         ex.put("last_ous", out.getJSONArray("ous").length());
@@ -666,6 +666,15 @@ public class ImportHandler extends ExtensionHttpHandler {
         return rejected;
     }
 
+    /** The stored export of one exporter: AD_DIR/<key id>.json, the key id checked (16 hex digits) and the path kept
+     *  inside AD_DIR (Util.safeChild). Throws for any other value. */
+    static Path adFile(String keyId) throws java.io.IOException {
+        if (keyId == null || !KEYID.matcher(keyId).matches()) {
+            throw new java.io.IOException("bad exporter key id");
+        }
+        return Util.safeChild(AD_DIR, keyId + ".json");
+    }
+
     /** Accepted AD data of all enrolled, non-revoked exporters. */
     static List<JSONObject> adData() {
         List<JSONObject> out = new ArrayList<>();
@@ -684,7 +693,7 @@ public class ImportHandler extends ExtensionHttpHandler {
             }
             JSONObject d;
             try {
-                d = Util.readJsonStrict(AD_DIR.resolve(k + ".json")); // a read failure is not "no people"
+                d = Util.readJsonStrict(adFile(k)); // a read failure is not "no people"
             } catch (java.io.IOException re) {
                 throw new IllegalStateException("AD data of " + k + " cannot be read: " + re.getMessage(), re);
             }
@@ -709,7 +718,7 @@ public class ImportHandler extends ExtensionHttpHandler {
             }
             e.put("revoked", true).put("revoked_at", System.currentTimeMillis()).put("revoked_by", admin);
             Util.writeJson(EXPORTERS, all);
-            Files.deleteIfExists(AD_DIR.resolve(keyId + ".json"));
+            Files.deleteIfExists(adFile(keyId));
             try {
                 JSONObject hold = State.getObject("ad_hold");
                 if (hold != null && keyId.equals(hold.optString("key"))) {

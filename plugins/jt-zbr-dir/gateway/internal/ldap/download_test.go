@@ -113,6 +113,7 @@ func dlState(t testing.TB, allow bool, extra int, mut func(*dir.Config)) *dir.St
 	cfg.Fields = []string{"department", "title"}
 	cfg.MaxSearchPerSec = 100
 	cfg.AllowDownload = allow
+	cfg.DownloadPolicy = dir.DownloadPolicyAdmin // (the 0.8.0 extension's policy: allow_download is a choice)
 	if mut != nil {
 		mut(cfg)
 	}
@@ -645,8 +646,13 @@ func TestDownloadConfigDefaults(t *testing.T) {
 	if c.AllowDownload || c.DownloadPerAccount != 4 || c.DownloadPerNet != 100 || c.DownloadIntervalMin != 5 {
 		t.Fatalf("defaults: %+v", c)
 	}
-	c = &dir.Config{AllowDownload: true, DownloadPerAccount: 1000, DownloadPerNet: -5, DownloadIntervalMin: 99999}
-	if err := c.Normalize(); err != nil || c.DownloadPerAccount != 100 || c.DownloadPerNet != 1 || c.DownloadIntervalMin != 1440 {
+	c = &dir.Config{AllowDownload: true, DownloadPolicy: dir.DownloadPolicyAdmin, DownloadPerAccount: 1000, DownloadPerNet: -5, DownloadIntervalMin: 99999}
+	if err := c.Normalize(); err != nil || !c.AllowDownload || c.DownloadPerAccount != 100 || c.DownloadPerNet != 1 || c.DownloadIntervalMin != 1440 {
 		t.Fatalf("bounds: %+v %v", c, err)
+	}
+	// a policy from a 0.1.x extension (no download_policy): its allow_download was the old default, so off (0.8.0)
+	c = &dir.Config{AllowDownload: true}
+	if err := c.Normalize(); err != nil || c.AllowDownload {
+		t.Fatalf("0.1.x policy: %+v %v", c, err)
 	}
 }

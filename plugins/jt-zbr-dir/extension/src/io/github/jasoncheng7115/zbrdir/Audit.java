@@ -102,7 +102,7 @@ final class Audit {
     static final List<String> ALERT_LOCAL = java.util.Arrays.asList("data_rejected", "exporter_enroll_failed", "import_refused",
         "gateway_out_of_sync", "cred_skipped", "gateway_event_cap", "event_store_paused", "safety_valve", "ad_safety_valve",
         "cred_save_failed", "snapshot_too_large", "mail_dropped", "notify_many_targets",
-        "settings_unreadable", "creds_fail_closed");
+        "settings_unreadable", "creds_fail_closed", "smtp_tls_name");
     private static final Path LAST = Util.DIR.resolve("lastalerts.json");
     private static JSONObject last;
     private static boolean lastDirty;
@@ -504,7 +504,7 @@ final class Audit {
                 }
             }
             JSONObject c = new JSONObject(ev.toString()).put("src", source);
-            Path p = EVENTS.resolve(DAY.format(Instant.ofEpochMilli(ev.optLong("ts", System.currentTimeMillis()))) + ".jsonl");
+            Path p = Util.safeChild(EVENTS, DAY.format(Instant.ofEpochMilli(ev.optLong("ts", System.currentTimeMillis()))) + ".jsonl");
             if (!Files.exists(p)) {
                 Files.createFile(p, PosixFilePermissions.asFileAttribute(Util.perm600()));
             }
@@ -602,7 +602,7 @@ final class Audit {
         // Refused downloads are kept with the failures: repeated refusals cannot push sign-ins out of the view.
         boolean fail = "auth_fail".equals(name) || "directory_download_refused".equals(name);
         String kind = fail ? "f" : CRED_SIGNS.contains(name) ? "s" : "a";
-        Path up = USAGE.resolve(kind + usageFile(owner).substring(1));
+        Path up = Util.safeChild(USAGE, kind + usageFile(owner).substring(1));
         JSONObject u = new JSONObject().put("ts", ev.optLong("ts")).put("event", name)
             .put("ip", Util.logSafe(f.optString("ip"), 64)).put("device", Util.logSafe(f.optString("device"), 64));
         if (fail || "directory_downloaded".equals(name)) {
@@ -670,7 +670,7 @@ final class Audit {
         for (int k = 0; k < files.length; k++) {
             List<JSONObject> part = new ArrayList<>();
             try {
-                Path p = USAGE.resolve(files[k]);
+                Path p = Util.safeChild(USAGE, files[k]);
                 if (Files.exists(p)) {
                     for (String line : readLenient(p)) {
                         try {

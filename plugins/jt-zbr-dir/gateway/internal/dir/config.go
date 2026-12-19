@@ -50,12 +50,15 @@ type Config struct {
 
 	// Whole address book downloads (0.1.1, PROTOCOL 3.1): a "list all" search by a signed-in person, for mail
 	// programs that keep an offline copy (Thunderbird: Offline > Download Now). A config without the key (an older
-	// extension) leaves downloads off. The 0.1.1 extension sends true by default, also after an upgrade (the
-	// administrator turns it off in the console).
-	AllowDownload       bool `json:"allow_download"`
-	DownloadPerAccount  int  `json:"download_per_account"`  // downloads per person and day
-	DownloadPerNet      int  `json:"download_per_net"`      // downloads per /24 (IPv4) or /48 (IPv6) and day
-	DownloadIntervalMin int  `json:"download_interval_min"` // minutes between two downloads of one person
+	// extension) leaves downloads off. Since 0.8.0 the extension sends false unless the administrator turned
+	// downloads on (0.1.1 and 0.1.2 sent true by default; the 0.8.0 upgrade turns them off once).
+	AllowDownload bool `json:"allow_download"`
+	// DownloadPolicy is sent by the 0.8.0 extension (2): only then is allow_download the administrator's choice.
+	// Without it (a policy stored by a 0.1.x extension, where downloads were on by default) downloads stay off.
+	DownloadPolicy      int `json:"download_policy"`
+	DownloadPerAccount  int `json:"download_per_account"`  // downloads per person and day
+	DownloadPerNet      int `json:"download_per_net"`      // downloads per /24 (IPv4) or /48 (IPv6) and day
+	DownloadIntervalMin int `json:"download_interval_min"` // minutes between two downloads of one person
 }
 
 // Fields that may be published. mail and the name fields are always on.
@@ -81,6 +84,9 @@ func clamp(v, def, lo, hi int) int {
 	}
 	return v
 }
+
+// DownloadPolicyAdmin is the download_policy of the 0.8.0 extension: allow_download is the administrator's choice.
+const DownloadPolicyAdmin = 2
 
 // DefaultConfig returns the policy used before the first config push.
 func DefaultConfig() *Config {
@@ -156,6 +162,10 @@ func (c *Config) Normalize() error {
 	c.MaxSearchPerSec = clamp(c.MaxSearchPerSec, 5, 1, 100)
 	c.FailRateAlertPerMin = clamp(c.FailRateAlertPerMin, 60, 1, 100000)
 	c.Net48AlertPerHour = clamp(c.Net48AlertPerHour, 50, 1, 100000)
+	if c.DownloadPolicy < DownloadPolicyAdmin {
+		c.AllowDownload = false // a 0.1.x policy: its allow_download was the old default, not a choice
+	}
+	c.DownloadPolicy = clamp(c.DownloadPolicy, 0, 0, 1000)
 	c.DownloadPerAccount = clamp(c.DownloadPerAccount, 4, 1, 100)
 	c.DownloadPerNet = clamp(c.DownloadPerNet, 100, 1, 10000)
 	c.DownloadIntervalMin = clamp(c.DownloadIntervalMin, 5, 1, 1440)
