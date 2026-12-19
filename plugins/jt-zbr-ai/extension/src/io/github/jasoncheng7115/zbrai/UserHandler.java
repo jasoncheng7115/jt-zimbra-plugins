@@ -25,6 +25,10 @@ import com.zimbra.cs.extension.ExtensionHttpHandler;
  *   draft {"msgId", "body", "all", "lang"} → {"draftId"}          saves a reply as a draft (never sent)
  *   history {"msgId"}                     → {"addresses": [...]}   earlier mail with the sender outside the conversation
  *                                                                   (own mailbox only, no AI server)
+ *   submit {"feature": "search", "text", "tz", "lang"} → {"job": id}  AI search step 1: the sentence -> criteria
+ *                                                                   (only the sentence, today and the time zone go to the AI)
+ *   search {"criteria", "offset", "limit", "tz"} → {"query", "results": [...], ...}  AI search step 2: one page of
+ *                                                                   results from the user's own mailbox (no AI server)
  *
  * Who the user is comes only from the Zimbra session. Every action requires: valid session, not a
  * delegated (admin view-mail) session, CSRF token + marker header, active account, the jt_zbr_ai
@@ -81,6 +85,9 @@ public class UserHandler extends ExtensionHttpHandler {
                 case "history":
                     history(acct, body, resp);
                     return;
+                case "search":
+                    search(acct, at, body, resp);
+                    return;
                 case "cancel":
                     if (!Jobs.cancel(acct.getId(), body.optString("job", null))) {
                         throw new Http.Reject(404, "job");
@@ -113,6 +120,7 @@ public class UserHandler extends ExtensionHttpHandler {
                 Anomalies.record("not_enabled", Anomalies.WARN, user, ip, "");
                 break;
             case "body": case "too_large": case "action": case "feature": case "message_id": case "instruction":
+            case "text": case "criteria":
                 Anomalies.record("bad_request", Anomalies.WARN, user, ip, code);
                 break;
             case "message_not_found":
@@ -132,6 +140,9 @@ public class UserHandler extends ExtensionHttpHandler {
                 break;
             case "history_limit":
                 Anomalies.record("history_limit", Anomalies.WARN, user, ip, "");
+                break;
+            case "search_limit":
+                Anomalies.record("search_limit", Anomalies.WARN, user, ip, "");
                 break;
             case "queue":
                 Anomalies.record("queue_full", Anomalies.INFO, user, ip, "");
@@ -155,8 +166,16 @@ public class UserHandler extends ExtensionHttpHandler {
         return perDay(DRAFTS, accountId, DRAFTS_PER_DAY);
     }
 
+    private static volatile int prunedDay;
+
     private static boolean perDay(java.util.Map<String, int[]> map, String accountId, int max) {
         int today = (int) java.time.LocalDate.now().toEpochDay();
+        if (prunedDay != today) {   // once per day: only today's counts are kept
+            prunedDay = today;
+            DRAFTS.values().removeIf(v -> v[0] != today);
+            HISTORY.values().removeIf(v -> v[0] != today);
+            SEARCHES.values().removeIf(v -> v[0] != today);
+        }
         int[] c = map.compute(accountId, (k, v) -> v == null || v[0] != today ? new int[] { today, 0 } : v);
         synchronized (c) {
             if (c[1] >= max) {
@@ -178,9 +197,19 @@ public class UserHandler extends ExtensionHttpHandler {
             .put("remaining", Jobs.remainingToday(acct.getId())));
     }
 
+    /** Mailbox searches of AI search (pages of results) per account and day; one at a time per account. */
+    private static final java.util.Map<String, int[]> SEARCHES = new java.util.concurrent.ConcurrentHashMap<>();
+    static final int SEARCH_PER_DAY = 2000;
+    private static final java.util.Set<String> SEARCH_RUNNING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.concurrent.Semaphore SEARCH_SLOTS = new java.util.concurrent.Semaphore(4);
+
     private void submit(Account acct, JSONObject body, HttpServletResponse resp) throws Exception {
         String feature = body.optString("feature", "");
         Settings cfg = Settings.get();
+        if (feature.equals("search")) {
+            submitSearch(acct, cfg, body, resp);
+            return;
+        }
         if (!feature.equals("verdict") && !feature.equals("summary") && !feature.equals("reply") && !feature.equals("translate")) {
             throw new Http.Reject(400, "feature");
         }
@@ -220,6 +249,85 @@ public class UserHandler extends ExtensionHttpHandler {
             throw new Http.Reject(b.code.equals("daily") ? 429 : b.code.equals("active") ? 409 : 503, b.code);
         }
         Http.sendJson(resp, 202, new JSONObject().put("job", job.id));
+    }
+
+    /**
+     * AI search, step 1: a background AI job that turns the user's sentence into search criteria. Only the sentence
+     * (at most 500 characters), today's date and the time zone go to the AI server; no mail content.
+     */
+    private void submitSearch(Account acct, Settings cfg, JSONObject body, HttpServletResponse resp) throws Exception {
+        if (!Feature.allowed(cfg, "search", acct)) {
+            throw new Http.Reject(403, "feature_disabled");
+        }
+        Object raw = body.opt("text");
+        final String text = raw instanceof String ? Search.sentence((String) raw) : null;
+        if (text == null) {
+            throw new Http.Reject(400, "text");
+        }
+        String lang = body.optString("lang", "");
+        if (!lang.equals("zh_TW") && !lang.equals("ja") && !lang.equals("en")) {
+            lang = Feature.lang(acct);
+        }
+        final String l = lang;
+        final java.time.ZoneId zone = Search.zone(body.optString("tz", null), acct);
+        Anomalies.record("burst", Anomalies.WARN, acct.getName(), "", "", 60);
+        Jobs.Job job;
+        try {
+            job = Jobs.submit(acct.getId(), acct.getName().toLowerCase(Locale.ROOT), "search",
+                j -> Search.interpret(j, acct, text, zone, l));
+        } catch (Jobs.Busy b) {
+            throw new Http.Reject(b.code.equals("daily") ? 429 : b.code.equals("active") ? 409 : 503, b.code);
+        }
+        Http.sendJson(resp, 202, new JSONObject().put("job", job.id));
+    }
+
+    /**
+     * AI search, step 2: one page of results for the criteria (from step 1, possibly edited by the user: validated
+     * again). A search of the signed-in user's own mailbox, answered directly; no AI server. The audit record says who
+     * and how many results, never what was searched.
+     */
+    private void search(Account acct, AuthToken at, JSONObject body, HttpServletResponse resp) throws Exception {
+        if (!Feature.allowed(Settings.get(), "search", acct)) {
+            throw new Http.Reject(403, "feature_disabled");
+        }
+        JSONObject criteria = body.optJSONObject("criteria");
+        if (criteria == null) {
+            throw new Http.Reject(400, "criteria");
+        }
+        int offset = body.optInt("offset", 0), limit = body.optInt("limit", 50);
+        if (offset < 0 || offset > Search.MAX_OFFSET || limit < 1 || limit > Search.MAX_LIMIT) {
+            throw new Http.Reject(400, "criteria");
+        }
+        java.time.ZoneId zone = Search.zone(body.optString("tz", null), acct);
+        if (!SEARCH_RUNNING.add(acct.getId())) {
+            throw new Http.Reject(409, "active");   // one search at a time per account
+        }
+        try {
+            if (!SEARCH_SLOTS.tryAcquire()) {
+                throw new Http.Reject(503, "queue");   // a few at once per mailbox server
+            }
+            try {
+                if (!perDay(SEARCHES, acct.getId(), SEARCH_PER_DAY)) {
+                    throw new Http.Reject(429, "search_limit");
+                }
+                Anomalies.record("burst", Anomalies.WARN, acct.getName(), "", "", 60);
+                JSONObject r;
+                try {
+                    r = Search.run(acct, at, criteria, offset, limit, zone);
+                } catch (SearchCriteria.Invalid e) {
+                    throw new Http.Reject(400, "criteria");
+                } catch (Feature.UserError e) {
+                    throw new Http.Reject(400, e.code);
+                }
+                Audit.user(acct.getName(), "search offset=" + offset + " results=" + r.getJSONArray("results").length()
+                    + (r.optBoolean("more") ? "+" : ""));
+                Http.sendJson(resp, 200, r);
+            } finally {
+                SEARCH_SLOTS.release();
+            }
+        } finally {
+            SEARCH_RUNNING.remove(acct.getId());
+        }
     }
 
     /** Saves the (possibly edited) reply text as a draft. Allowed when the reply feature is; never sends. */

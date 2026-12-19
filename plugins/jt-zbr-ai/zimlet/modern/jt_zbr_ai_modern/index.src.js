@@ -1,6 +1,7 @@
 /*
  * jt-zbr-ai - Modern UI zimlet (Zimbra Modern web client): "AI check" bar above the message body
- * (slot message-body-top). Same server side and behaviour as the Classic zimlet:
+ * (slot message-body-top), and the "AI Search" page under Integrations (slot integrations-tab-item + route
+ * /integrations/jt-zbr-ai-search, 1.1.0). Same server side and behaviour as the Classic zimlet:
  *   click -> POST /service/extension/jt-zbr-ai {action: submit} (Zimbra session + CSRF token) -> background job on
  *   the mail server -> poll every 2 s -> fixed program checks and the AI assessment, shown separately.
  * This script never talks to the AI server and never does anything to the message.
@@ -30,8 +31,12 @@ zimlet(function (context) {
 	var preact = shims['preact'] || {};
 	var hooks = shims['preact/hooks'] || {};
 	var h = preact.createElement || preact.h;
-	var useState = hooks.useState, useEffect = hooks.useEffect;
+	var useState = hooks.useState, useEffect = hooks.useEffect, useRef = hooks.useRef;
 	var zc = shims['@zimbra-client/components'] || {};
+	var zh = shims['@zimbra-client/hooks'] || {};
+
+	/* ---- AI search: the part shared with the Classic zimlet (zimlet/core/search_core.js, inserted by build.py) ---- */
+__SEARCH_CORE__
 
 	/* inline Markdown that models put in plain-text answers: `code` and **bold**; a leading "- " or "# " is dropped.
 	   Returns [kind, text] pieces; kind "" | "code" | "b". Unpaired marks stay as they are. Never HTML. */
@@ -112,6 +117,27 @@ zimlet(function (context) {
 		return l >= 0 && l < 0.5;
 	}
 	function applyThemeClass() { document.documentElement.classList.toggle('jtzbrai-dark', isDark()); }
+	/* calls cb when the client's theme attribute changes or, in device-theme mode, when the operating system switches
+	   between light and dark (the client then changes its colours without touching data-theme); returns the remover */
+	function onThemeChange(cb) {
+		var mo = null, mq = null, later = function () { setTimeout(cb, 50); };
+		try {
+			mo = new window.MutationObserver(later);
+			mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+		} catch (e) { mo = null; }
+		try {
+			mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+			if (mq && mq.addEventListener) { mq.addEventListener('change', later); }
+			else if (mq && mq.addListener) { mq.addListener(later); }
+		} catch (e) { mq = null; }
+		return function () {
+			try { if (mo) { mo.disconnect(); } } catch (e) { /* gone */ }
+			try {
+				if (mq && mq.removeEventListener) { mq.removeEventListener('change', later); }
+				else if (mq && mq.removeListener) { mq.removeListener(later); }
+			} catch (e) { /* gone */ }
+		};
+	}
 
 	/* ---- server calls ---------------------------------------------------------------------------------------- */
 	function csrf() {
@@ -582,6 +608,290 @@ zimlet(function (context) {
 		return zc.ActionMenuGroup ? h(zc.ActionMenuGroup, null, items) : items;
 	}
 
+	/* ================================================================================ AI search page (1.1.0) ==== */
+	/*
+	 * The same flow as the Classic tab (jt_zbr_ai_search.js): the user's sentence -> background AI job on the mail
+	 * server (only the sentence, today's date and the time zone go to the AI) -> criteria as chips (change, remove, add)
+	 * -> every change searches again on the mail server without the AI (it validates the criteria, looks up names and
+	 * builds the query itself) -> one page of results from the user's own mailbox. One state for the page, kept while
+	 * the user is elsewhere in the client. Server texts are rendered as text by preact (no HTML).
+	 */
+	var SROUTE = 'jt-zbr-ai-search';
+	var TIMES = String.fromCharCode(215), FLAG = String.fromCharCode(9873), CLIP = String.fromCharCode(55357, 56462);
+	var S = { phase: 'idle', text: '', job: null, view: null, interp: null, criteria: null, page: null, error: null,
+		status: 0, editing: null, bad: false, seq: 0 };
+	var sListeners = [];
+	function sNotify() { sListeners.slice().forEach(function (f) { f(); }); }
+	function sTz() {
+		var a = account(), z = String((a.prefs && a.prefs.zimbraPrefTimeZoneId) || a.zimbraPrefTimeZoneId || '');
+		return /^[A-Za-z][A-Za-z0-9_+\-]*(\/[A-Za-z0-9_+\-]+){0,2}$/.test(z) ? z : JtAiSearchCore.timeZone();
+	}
+	function sErr(code, status) { return errorText({ error: String(code), status: status || 0 }); }
+	function sAsk(text) {
+		text = JtAiSearchCore.trim(text);
+		if (!text || S.phase === 'interpreting') { return; }
+		if (text.length > JtAiSearchCore.MAX_TEXT) { S.error = 'text'; sNotify(); return; }
+		var seq = ++S.seq;
+		S.phase = 'interpreting'; S.text = text; S.error = null; S.status = 0; S.interp = null; S.page = null;
+		S.criteria = null; S.editing = null; S.view = { progress: 'queued', elapsed: 0 };
+		sNotify();
+		api(JtAiSearchCore.interpretBody(text, lang(), sTz())).then(function (r) {
+			if (S.seq !== seq) { return; }
+			if (r.status === 202 && r.data && r.data.job) { S.job = r.data.job; sPoll(seq); }
+			else { sFail(seq, r.data && r.data.error ? r.data.error : (r.status ? 'internal' : 'network'), 0); }
+		});
+	}
+	function sPoll(seq) {
+		setTimeout(function () {
+			if (S.seq !== seq) { return; }
+			api({ action: 'poll', job: S.job }).then(function (r) {
+				if (S.seq !== seq) { return; }
+				var d = r.data;
+				if (r.status !== 200 || !d) { sFail(seq, d && d.error ? d.error : (r.status ? 'internal' : 'network'), 0); }
+				else if (d.state === 'done' && d.result && d.result.criteria) {
+					S.job = null; S.view = d; S.interp = d.result; S.criteria = JtAiSearchCore.copy(d.result.criteria);
+					sSearch(0);
+				} else if (d.state === 'error') { sFail(seq, d.error || 'internal', d.status); }
+				else if (d.state === 'cancelled') { S.job = null; S.phase = 'idle'; S.error = d.byAdmin ? 'admin_cancelled' : null; sNotify(); }
+				else { S.view = d; sNotify(); sPoll(seq); }
+			});
+		}, POLL_MS);
+	}
+	function sFail(seq, code, status) {
+		if (S.seq !== seq) { return; }
+		S.job = null; S.phase = 'idle'; S.error = String(code); S.status = status || 0;
+		sNotify();
+	}
+	function sCancel() {
+		S.seq++;
+		if (S.job) { api({ action: 'cancel', job: S.job }); }
+		S.job = null; S.phase = S.criteria ? 'done' : 'idle';
+		sNotify();
+	}
+	function sSearch(offset) {
+		var seq = ++S.seq;
+		S.editing = null; S.bad = false;
+		if (!S.criteria || JtAiSearchCore.isEmpty(S.criteria)) { S.phase = 'done'; S.page = null; sNotify(); return; }
+		S.phase = 'searching'; S.error = null; S.status = 0;
+		sNotify();
+		api(JtAiSearchCore.searchBody(S.criteria, offset, sTz())).then(function (r) {
+			if (S.seq !== seq) { return; }
+			S.phase = 'done';
+			if (r.status === 200 && r.data && r.data.results) { S.page = r.data; S.criteria = JtAiSearchCore.copy(r.data.criteria); }
+			else { S.page = null; S.error = r.data && r.data.error ? r.data.error : (r.status ? 'internal' : 'network'); }
+			sNotify();
+		});
+	}
+	function sChange(c) {
+		if (!c) { S.bad = true; sNotify(); return false; }
+		S.criteria = c;
+		sSearch(0);
+		return true;
+	}
+
+	/* addresses inside the client: its base path (e.g. /modern) and route names come from the client */
+	function useSlugs() {
+		try { return (zh.useClientConfig && zh.useClientConfig({ slugs: 'routes.slugs' }).slugs) || {}; } catch (e) { return {}; }
+	}
+	function basePath(slugs) {
+		var p = String(window.location.pathname || ''), i = p.indexOf('/' + (slugs.integrations || 'integrations') + '/' + SROUTE);
+		var base = i > 0 ? p.substring(0, i) : '';
+		return /^(\/[A-Za-z0-9._-]+)*$/.test(base) ? base : '';   // a plain path only (it goes into links)
+	}
+	/* the message in the client: /email/<folder path, each segment encoded>/message/<id>. (No "Open in Mail" here: the
+	   Modern client keeps its search terms in its own state, not in the address, and offers zimlets no documented way to
+	   run a search; the Classic tab has the button.) */
+	function messageHref(slugs, row) {
+		var segs = String(row.path || '').split('/').filter(function (x) { return x !== ''; });
+		var path = segs.length ? segs.map(function (x) { return encodeURIComponent(x); }).join('/') : 'Inbox';
+		return basePath(slugs) + '/' + (slugs.email || 'email') + '/' + path + '/' + (slugs.message || 'message') + '/'
+			+ encodeURIComponent(JtAiSearchCore.itemId(row) || '');
+	}
+
+	/* "AI Search" tab in the Integrations area; nothing for users without the feature */
+	function SearchTab() {
+		var s1 = useState(0), setTick = s1[1];
+		useEffect(function () {
+			if (!info) { infoWaiters.push(function () { setTick(function (x) { return x + 1; }); }); }
+		}, []);
+		var slugs = useSlugs();
+		if (!info || !feature('search')) { return null; }
+		var href = basePath(slugs) + '/' + (slugs.integrations || 'integrations') + '/' + SROUTE;
+		var label = [h('span', { key: 'i', class: 'jtzbrai-s-tabIcon', 'aria-hidden': 'true' }), t('s_tab')];
+		if (!zc.MenuItem) { return h('a', { href: href, title: t('s_tabTip'), class: 'jtzbrai-s-tabLink' }, label); }
+		return h(zc.MenuItem, { responsive: true, href: href, title: t('s_tabTip') }, label);
+	}
+
+	function SChip(props) {
+		var chip = props.chip;
+		var editing = S.editing && S.editing.field === chip.field && S.editing.index === chip.index;
+		if (editing) { return h(SEditor, { chip: chip }); }
+		var label = JtAiSearchCore.label(chip, function (k) { return t(k); });
+		return h('span', { class: 'jtzbrai-s-chip jtzbrai-s-chip-' + chip.field },
+			h('button', { type: 'button', class: 'jtzbrai-s-chipText', title: t('s_editTip'),
+				onClick: function () { S.editing = { field: chip.field, index: chip.index }; sNotify(); } }, label),
+			h('button', { type: 'button', class: 'jtzbrai-s-chipX', title: t('s_remove'), 'aria-label': t('s_remove') + ' ' + label,
+				onClick: function () { sChange(JtAiSearchCore.remove(S.criteria, chip.field, chip.index)); } }, TIMES));
+	}
+	function SEditor(props) {
+		var chip = props.chip, ref = useRef(null), done = { v: false };
+		var opts = JtAiSearchCore.options(chip.field);
+		useEffect(function () { try { if (ref.current) { ref.current.focus(); } } catch (e) { /* gone */ } }, []);
+		var apply = function () {
+			if (done.v || !ref.current) { return; }
+			done.v = true;
+			if (!sChange(JtAiSearchCore.set(S.criteria, chip.field, chip.index, ref.current.value))) { done.v = false; }
+		};
+		var cancel = function () { done.v = true; S.editing = null; S.bad = false; sNotify(); };
+		var keys = function (e) {
+			if (e.keyCode === 13) { e.preventDefault(); apply(); }
+			else if (e.keyCode === 27) { e.preventDefault(); cancel(); }
+		};
+		var field;
+		if (opts.length) {
+			field = h('select', { ref: ref, class: 'jtzbrai-s-editInput', 'aria-label': t('s_f_' + chip.field), onKeyDown: keys,
+				value: chip.value || opts[0] },
+				opts.map(function (o) { return h('option', { key: o, value: o }, JtAiSearchCore.optionLabel(chip.field, o, function (k) { return t(k); })); }));
+		} else {
+			field = h('input', { ref: ref, class: 'jtzbrai-s-editInput', type: chip.kind === 'date' ? 'date' : 'text',
+				maxLength: chip.kind === 'date' ? undefined : JtAiSearchCore.maxLen(chip.field), value: chip.value || '',
+				'aria-label': t('s_f_' + chip.field), onKeyDown: keys,
+				onBlur: function () {
+					setTimeout(function () {
+						if (done.v || !ref.current) { return; }
+						if (ref.current.value === (chip.value || '')) { cancel(); } else { apply(); }
+					}, 150);
+				} });
+		}
+		return h('span', { class: 'jtzbrai-s-chip jtzbrai-s-editing' + (S.bad ? ' jtzbrai-s-bad' : '') },
+			h('span', { class: 'jtzbrai-s-editLabel' }, t('s_f_' + chip.field) + t('colon')), field,
+			opts.length ? btn('jtzbrai-btn-main', 'OK', null, apply) : null,
+			h('button', { type: 'button', class: 'jtzbrai-s-chipX', title: t('btnCancel'), onMouseDown: function () { done.v = true; },
+				onClick: cancel }, TIMES));
+	}
+	function SCriteria(props) {
+		var list = JtAiSearchCore.chips(S.criteria), add = JtAiSearchCore.addable(S.criteria);
+		return h('div', { class: 'jtzbrai-s-crit' },
+			h('div', { class: 'jtzbrai-s-critHead' }, h('span', { class: 'jtzbrai-h' }, t('s_criteria'))),
+			h('div', { class: 'jtzbrai-s-chips' },
+				list.map(function (c) { return h(SChip, { key: c.field + ':' + c.index, chip: c }); }),
+				S.editing && S.editing.index < 0 ? h(SEditor, { key: 'new:' + S.editing.field,
+					chip: { field: S.editing.field, index: -1, kind: JtAiSearchCore.kind(S.editing.field), value: '' } }) : null,
+				!list.length && !S.editing ? h('span', { class: 'jtzbrai-muted' }, t('s_noCriteria')) : null,
+				add.length && !S.editing ? h('select', { class: 'jtzbrai-s-add', 'aria-label': t('s_add'), value: '',
+					onChange: function (e) { if (e.target.value) { S.editing = { field: e.target.value, index: -1 }; sNotify(); } } },
+					[h('option', { key: '', value: '' }, t('s_add'))].concat(add.map(function (f) { return h('option', { key: f, value: f }, t('s_f_' + f)); }))) : null));
+	}
+	function SInfo() {
+		var p = S.page, out = [];
+		if (!p) { return null; }
+		(p.names || []).forEach(function (n, i) {
+			if (n.addresses && n.addresses.length) { out.push(h('div', { key: 'n' + i, class: 'jtzbrai-muted' }, t('s_names', { 0: n.name, 1: n.addresses.join(', ') }))); }
+		});
+		if (p.dates && (p.dates.after || p.dates.before)) {
+			out.push(h('div', { key: 'd', class: 'jtzbrai-muted' }, t('s_dates', { 0: p.dates.after || t('s_dateOpen'), 1: p.dates.before || t('s_dateOpen'), 2: p.tz || '' })));
+		}
+		JtAiSearchCore.noteKeys(((S.interp && S.interp.notes) || []).concat(p.notes || [])).forEach(function (k) {
+			out.push(h('div', { key: k, class: 'jtzbrai-hint' }, t(k)));
+		});
+		return out.length ? h('div', { class: 'jtzbrai-s-info' }, out) : null;
+	}
+	function SRow(props) {
+		var m = props.m, slugs = props.slugs, id = JtAiSearchCore.itemId(m), link = null;
+		var who = m.to ? t('s_toPrefix', { 0: m.to }) : (m.name || m.address || '');
+		var open = function (e) {
+			if (link && e && e.target !== link && !(link.contains && link.contains(e.target))) { link.click(); }
+		};
+		return h('tr', { class: 'jtzbrai-s-row' + (m.unread ? ' jtzbrai-s-unread' : ''), onClick: open },
+			h('td', { class: 'jtzbrai-s-cIcons' },
+				m.unread ? h('span', { class: 'jtzbrai-s-dot', title: t('s_unreadTip') }) : null,
+				m.flagged ? h('span', { class: 'jtzbrai-s-flag', title: t('s_flaggedTip') }, FLAG) : null,
+				m.attachment ? h('span', { class: 'jtzbrai-s-clip', title: t('s_attachTip') }, CLIP) : null),
+			h('td', { class: 'jtzbrai-s-cFrom', title: m.to ? m.to : (m.name ? m.name + ' <' + m.address + '>' : m.address || '') }, who),
+			h('td', { class: 'jtzbrai-s-cSubject' },
+				id ? h('a', { class: 'jtzbrai-s-subject', href: messageHref(slugs, m), title: t('s_openTip'), ref: function (e) { link = e; } },
+					m.subject || t('histNoSubject')) : h('span', { class: 'jtzbrai-s-subject' }, m.subject || t('histNoSubject')),
+				m.snippet ? h('span', { class: 'jtzbrai-s-snippet' }, ' - ' + m.snippet) : null),
+			h('td', { class: 'jtzbrai-s-cFolder' }, JtAiSearchCore.folderLabel(m, function (k) { return t(k); })),
+			h('td', { class: 'jtzbrai-s-cDate', title: JtAiSearchCore.fullDate(m.date) }, JtAiSearchCore.shortDate(m.date)));
+	}
+	function SList(props) {
+		var p = S.page, slugs = props.slugs;
+		if (!p) { return null; }
+		var r = JtAiSearchCore.range(p);
+		return h('div', { class: 'jtzbrai-s-list' },
+			!p.results.length ? h('div', { class: 'jtzbrai-s-empty' }, t('s_noResults')) : [
+				h('div', { key: 'c', class: 'jtzbrai-muted jtzbrai-s-count' }, t(p.more ? 's_resultsMore' : 's_results', { 0: r[0], 1: r[1] })),
+				h('table', { key: 't', class: 'jtzbrai-s-table' },
+					h('thead', null, h('tr', null, h('th', { class: 'jtzbrai-s-cIcons' }), h('th', { class: 'jtzbrai-s-cFrom' }, t('s_colFrom')),
+						h('th', { class: 'jtzbrai-s-cSubject' }, t('s_colSubject')), h('th', { class: 'jtzbrai-s-cFolder' }, t('s_colFolder')),
+						h('th', { class: 'jtzbrai-s-cDate' }, t('s_colDate')))),
+					h('tbody', null, p.results.map(function (m) { return h(SRow, { key: String(m.id), m: m, slugs: slugs }); })))],
+			p.capped ? h('div', { class: 'jtzbrai-hint' }, t('s_capped')) : null,
+			JtAiSearchCore.canPrev(p) || JtAiSearchCore.canNext(p) ? h('div', { class: 'jtzbrai-s-pager' },
+				h('button', { type: 'button', class: 'jtzbrai-btn', disabled: !JtAiSearchCore.canPrev(p),
+					onClick: function () { sSearch(Math.max(0, p.offset - JtAiSearchCore.PAGE)); } }, t('s_btnPrev')),
+				h('button', { type: 'button', class: 'jtzbrai-btn', disabled: !JtAiSearchCore.canNext(p),
+					onClick: function () { sSearch(p.offset + JtAiSearchCore.PAGE); } }, t('s_btnNext'))) : null);
+	}
+	function SearchPage() {
+		var s1 = useState(0), setTick = s1[1], input = useRef(null);
+		useEffect(function () {
+			var f = function () { setTick(function (x) { return x + 1; }); };
+			sListeners.push(f);
+			if (!info) { infoWaiters.push(f); }
+			try { if (input.current && !S.page) { input.current.focus(); } } catch (e) { /* not shown */ }
+			// light / dark: the page follows a switch of the client theme or of the operating system while it is open
+			var stopTheme = onThemeChange(function () { applyThemeClass(); f(); });
+			return function () { sListeners = sListeners.filter(function (g) { return g !== f; }); stopTheme(); };
+		}, []);
+		var slugs = useSlugs();
+		if (info && !feature('search')) {
+			return h('div', { class: 'jtzbrai-s' }, h('div', { class: 'jtzbrai-error' }, t('e_feature_disabled')));
+		}
+		var busy = S.phase === 'interpreting', v = S.view || {}, r = S.interp;
+		var status = [];
+		if (busy || S.phase === 'searching') {
+			status.push(h('div', { key: 'p', class: 'jtzbrai-row' }, h('span', { class: 'jtzbrai-spin' }),
+				h('span', { class: 'jtzbrai-hint' }, S.phase === 'searching' ? t('s_searching')
+					: v.progress && v.progress !== 'queued' ? stepText(v) : t('s_interpreting')),
+				busy && v.elapsed >= LONG_WAIT_S ? h('span', { class: 'jtzbrai-hint' }, t('stepWaitingLong')) : null));
+		}
+		if (S.error) {
+			status.push(h('div', { key: 'e', class: 'jtzbrai-error', role: 'alert' }, S.error === 'admin_cancelled' ? t('cancelledByAdmin')
+				: S.error === 'text' ? t('e_text') : sErr(S.error, S.status)));
+		}
+		if (r && r.fallback) {
+			status.push(h('div', { key: 'f', class: 'jtzbrai-note' }, t('s_fallback') + ' ' + t('s_fallbackWhy', { 0: sErr(r.fallback, r.status) })));
+		}
+		return h('div', { class: 'jtzbrai-s' },
+			h('div', { class: 'jtzbrai-s-head' }, h('span', { class: 'jtzbrai-brand' }, h('span', { class: 'jtzbrai-s-tabIcon', 'aria-hidden': 'true' }), t('s_title')),
+				h('span', { class: 'jtzbrai-muted jtzbrai-s-intro' }, t('s_intro'))),
+			h('form', { class: 'jtzbrai-s-ask', onSubmit: function (e) { e.preventDefault(); sAsk(input.current ? input.current.value : ''); } },
+				h('input', { ref: input, type: 'text', class: 'jtzbrai-s-input', maxLength: JtAiSearchCore.MAX_TEXT, placeholder: t('s_placeholder'),
+					'aria-label': t('s_title'), defaultValue: S.text }),
+				h('button', { type: 'submit', class: 'jtzbrai-btn jtzbrai-btn-main', disabled: busy },
+					h('span', { class: 'jtzbrai-ico jtzbrai-ico-ai', 'aria-hidden': 'true' }), h('span', null, t('s_btnSearch'))),
+				busy ? btn('', t('s_btnCancel'), null, sCancel, 'cancel') : null),
+			status.length ? h('div', { class: 'jtzbrai-s-status' }, status) : null,
+			S.criteria ? h(SCriteria, { slugs: slugs }) : null,
+			h(SInfo, null),
+			h(SList, { slugs: slugs }),
+			h('div', { class: 'jtzbrai-s-foot' },
+				r && !r.fallback ? h('div', { class: 'jtzbrai-muted' }, t('meta', { 0: r.model || v.model || '?', 1: r.seconds || v.elapsed || 0,
+					2: (v.inTokens || 0) + (v.outTokens || 0) })) : null,
+				r && !r.fallback ? h('div', { class: 'jtzbrai-muted' }, t('s_disclaimer')) : null,
+				h('div', { class: 'jtzbrai-muted' }, t('s_scope')),
+				h('a', { class: 'jtzbrai-src', href: SOURCE_URL, target: '_blank', rel: 'noopener noreferrer', title: t('projectSite') }, 'AGPL-3.0')));
+	}
+	function BoundedSearchPage(props) {
+		return Boundary ? h(Boundary, { name: 'ai-search-page' }, h(SearchPage, props)) : SearchPage(props);
+	}
+	function SearchRoutes() {
+		var slugs = useSlugs();
+		return [h(GuardedSearchPage, { key: SROUTE, path: '/' + (slugs.integrations || 'integrations') + '/' + SROUTE })];
+	}
+
 	var CSS = __CSS__;
 
 	/* everything the zimlet needs from the client; without it init() registers nothing */
@@ -625,6 +935,11 @@ zimlet(function (context) {
 		return Boundary ? h(Boundary, { name: 'message-body-top', key: 'm' + String(id || '') }, h(AiBar, props)) : AiBar(props);
 	}
 	var GuardedAiBar = guarded('message-body-top', BoundedAiBar), GuardedMoreMenu = guarded('action-menu-mail-more', MoreMenu);
+	/* AI search: the tab is drawn as a component of its own (own hooks) under an error boundary, like the bar */
+	var GuardedSearchTab = guarded('integrations-tab-item', function () {
+		return Boundary ? h(Boundary, { name: 'integrations-tab-item' }, h(SearchTab, null)) : h(SearchTab, null);
+	});
+	var GuardedSearchPage = guarded('ai-search-page', BoundedSearchPage), GuardedSearchRoutes = guarded('routes', SearchRoutes);
 	/* Under a Content Security Policy without 'unsafe-inline' for styles the browser refuses an inline <style> (its
 	   .sheet stays null). A constructable stylesheet is not an inline style, so in that case (only then: otherwise the
 	   cascade stays as before) the same CSS is adopted by the page, made with the page's own CSSStyleSheet. */
@@ -647,6 +962,14 @@ zimlet(function (context) {
 			context.plugins.register('slot::message-body-top', GuardedAiBar);
 			done.push(['slot::message-body-top', GuardedAiBar]);
 			context.plugins.register('slot::action-menu-mail-more', GuardedMoreMenu);
+			done.push(['slot::action-menu-mail-more', GuardedMoreMenu]);
+			// AI search: a tab under Integrations and its page (the tab is shown only when the feature is on); only in a
+			// client that also hands out useRef (the page needs it)
+			if (typeof useRef === 'function') {
+				context.plugins.register('slot::integrations-tab-item', GuardedSearchTab);
+				done.push(['slot::integrations-tab-item', GuardedSearchTab]);
+				context.plugins.register('slot::routes', GuardedSearchRoutes);
+			}
 		} catch (e) {
 			// all or nothing: take back what was registered before the failure
 			done.forEach(function (d) {
@@ -656,8 +979,7 @@ zimlet(function (context) {
 		}
 		try {
 			applyThemeClass();
-			var mo = new window.MutationObserver(function () { setTimeout(applyThemeClass, 50); });
-			mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+			onThemeChange(applyThemeClass);   // for the whole session (the bars and the search page)
 		} catch (e) { /* no theme following: the light styles stay */ }
 		// Styles in both places. context.styles.set keeps one <style> per zimlet bundle name, and all server zimlets load
 		// as one consolidated bundle: they share that element and each set() replaces its text (the last caller wins;

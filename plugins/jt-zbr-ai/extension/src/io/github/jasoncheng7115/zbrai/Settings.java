@@ -42,7 +42,8 @@ import com.zimbra.cs.account.Zimlet;
  * <pre>
  * { "servers":  [ {"id","name","type":"openai","url":".../v1","keyEnc"} ],
  *   "allowExternal": false,
- *   "features": { "verdict"|"summary"|"reply": {"enabled","server","model","maxTokens","timeoutSec","external","cos":[]} },
+ *   "features": { "verdict"|"summary"|"reply"|"translate"|"search": {"enabled","server","model","maxTokens","timeoutSec","external","cos":[]} },
+ *                 (search may carry "auto": true = follows the mail features until set up, see autoSearch)
  *   "limits":   { "perUserDaily", "maxConcurrent", "maxInputChars", "threadMessages" } }
  * </pre>
  */
@@ -50,7 +51,9 @@ final class Settings {
 
     static final String ADMIN_ZIMLET = "jt_zbr_ai_admin";
     static final String USER_ZIMLET = "jt_zbr_ai";
-    static final String[] FEATURES = { "verdict", "summary", "reply", "translate" };
+    static final String[] FEATURES = { "verdict", "summary", "reply", "translate", "search" };
+    /** the features that read mail (before 1.1.0); AI search follows them until the administrator sets it up */
+    private static final String[] MAIL_FEATURES = { "summary", "translate", "reply", "verdict" };
 
     private static final long CACHE_MS = 60_000;
     private static final Pattern ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,19}$");
@@ -716,7 +719,7 @@ final class Settings {
 
     private static JSONArray defaultHistoryCos(JSONObject feats) throws JSONException {
         java.util.Set<String> cos = new java.util.TreeSet<>();
-        for (String name : FEATURES) {
+        for (String name : MAIL_FEATURES) {
             JSONObject f = feats.getJSONObject(name);
             if (!f.optBoolean("enabled")) {
                 continue;
@@ -730,6 +733,26 @@ final class Settings {
             }
         }
         return new JSONArray(cos);
+    }
+
+    /**
+     * AI search before the administrator has set it up ("auto": true, also for settings saved before 1.1.0): on, with
+     * the AI server and model of the first enabled mail feature that does not use an external AI server, thinking off,
+     * for every COS (the users who have the zimlet). Off when there is no such feature. The settings page or the
+     * command line turn "auto" off as soon as one of its fields is changed.
+     */
+    private static JSONObject autoSearch(JSONObject feats) throws JSONException {
+        JSONObject o = new JSONObject().put("enabled", false).put("server", "").put("model", "").put("maxTokens", 2048)
+            .put("timeoutSec", 120).put("think", "none").put("external", false).put("cos", new JSONArray()).put("auto", true);
+        for (String name : MAIL_FEATURES) {
+            JSONObject f = feats.optJSONObject(name);
+            if (f != null && f.optBoolean("enabled") && !f.optBoolean("external")) {
+                o.put("enabled", true).put("server", f.getString("server")).put("model", f.getString("model"))
+                    .put("timeoutSec", Math.min(f.optInt("timeoutSec", 120), 120));
+                break;
+            }
+        }
+        return o;
     }
 
     private static JSONObject normalize0(JSONObject in, Settings old, boolean fromAdmin) throws JSONException {
@@ -804,6 +827,10 @@ final class Settings {
         JSONObject feats = new JSONObject();
         for (String name : FEATURES) {
             JSONObject f = inF == null ? null : inF.optJSONObject(name);
+            if ("search".equals(name) && (f == null || f.optBoolean("auto", false))) {
+                feats.put(name, autoSearch(feats));   // not set up by the administrator yet: on, like the others
+                continue;
+            }
             if (f == null) {
                 f = new JSONObject();
             }

@@ -1,5 +1,5 @@
 /*
- * jt-zbr-ai - Classic UI zimlet: AI check, thread summary and reply draft.
+ * jt-zbr-ai - Classic UI zimlet: AI check, thread summary and reply draft; the "AI Search" tab is in jt_zbr_ai_search.js.
  *
  * Above each message body: the AI bar. Below it, one bar per extra result of that message: "t:" whole-thread check,
  * "s:" thread summary, "h:" correspondence history, "x:" translation, "r:" reply draft. In the compose window: "AI draft" ("c:" key) writes reply text into the mail.
@@ -51,9 +51,19 @@ JtZbrAi.prototype.init = function() {
 	if (window.addEventListener) {
 		window.addEventListener("resize", JtZbrAi.fitSoon);
 	}
+	try {
+		this._initSearch();   // the "AI Search" tab (jt_zbr_ai_search.js); a failure there leaves the AI bars working
+	} catch (e) {
+		this._searchApp = null;
+	}
 	this._api({ action: "info" }, function(status, data) {
 		me._info = status === 200 && data ? data : { features: {} };
 		me._applyAvailability();
+		try {
+			me._searchAvailability();
+		} catch (e) {
+			// the tab stays hidden
+		}
 		var w = me._waiting.splice(0);
 		for (var i = 0; i < w.length; i++) {
 			me._showBar(w[i].msg, w[i].view);

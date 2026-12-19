@@ -188,6 +188,7 @@ public final class Cli {
             for (String name : Settings.FEATURES) {
                 if (p[1].equals("*") || p[1].equals(name)) {
                     f.getJSONObject(name).put(p[2], value(p[2], value));
+                    f.getJSONObject(name).remove("auto");   // AI search: set up by the administrator from now on
                     any = true;
                 }
             }

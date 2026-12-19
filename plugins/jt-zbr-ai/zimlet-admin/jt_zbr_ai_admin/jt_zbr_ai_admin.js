@@ -11,7 +11,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
 (function () {
     var M = window.jt_zbr_ai_admin || {};
     var URL_ = "/service/extension/jt-zbr-ai-admin";
-    var FEATURES = ["verdict", "summary", "reply", "translate"];
+    var FEATURES = ["verdict", "summary", "reply", "translate", "search"];
     var OTHER = "\u0001other";   // the "other (type a name)" choice; cannot be a model name
 
     function t(key) { return M[key] || key; }
@@ -677,10 +677,20 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         r.cos = input("text", (f.cos || []).join(", "), { placeholder: t("cos_all") });
         r.server.addEventListener("change", function () { self.fillModels(r); });
         r.extLine = el("label", { cls: "jtai-check" }, [r.external, t("feat_external")]);
+        // AI search not set up yet ("auto"): it follows the mail features until one of its fields is changed here
+        r.auto = !!f.auto;
+        r.autoNote = el("div", { cls: "jtai-hint jtai-auto", text: r.auto ? t("feat_search_auto") : "" });
+        if (r.auto) {
+            var manual = function () { r.auto = false; r.autoNote.textContent = ""; };
+            [r.enabled, r.server, r.model, r.modelCustom, r.think, r.maxTokens, r.timeoutSec, r.external, r.cos].forEach(function (x) {
+                x.addEventListener("change", manual);
+                x.addEventListener("input", manual);
+            });
+        }
         this.featureRows[name] = r;
         return el("div", { cls: "jtai-feature" }, [
             el("h3", {}, [el("label", { cls: "jtai-check" }, [r.enabled, t("feat_" + name)])]),
-            el("div", { cls: "jtai-hint", text: t("feat_" + name + "_hint") }),
+            el("div", { cls: "jtai-hint", text: t("feat_" + name + "_hint") }), r.autoNote,
             field(t("feat_server"), r.server),
             field(t("feat_model"), el("span", { cls: "jtai-model-box" }, [r.model, r.modelCustom]), t("feat_model_hint")), r.modelState,
             field(t("feat_think"), r.think, t("feat_think_hint")),
@@ -835,6 +845,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
                 external: r.external.checked,
                 cos: r.cos.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return s; })
             };
+            if (r.auto) { out.features[name].auto = true; }   // not changed here: the server keeps following the mail features
         });
         out.history = { enabled: this.hist.enabled.checked,
             cos: this.hist.cos.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return s; }) };

@@ -2,6 +2,30 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.0
+
+- **AI search**: find mail by describing it in your own words ("invoices from Peter last week", "unread mail with
+  attachments this month").
+  - The AI turns the sentence into search criteria: sender, recipient, Cc, words in the subject or the text, dates
+    (relative dates resolved in the user's time zone), attachment, folder, unread, flagged. They are shown as chips the
+    user can change, remove or add to; every change searches again without the AI.
+  - The mail server searches the user's own mailbox and lists sender, subject, date, folder and a snippet, 50 per page.
+    A click opens the message; in the Classic web client, **Open in Mail** runs the same search in the normal mail list. A name is also looked up
+    in the user's address books and the GAL (what autocomplete shows the user), and the addresses found are searched too.
+  - Classic web client: its own **AI Search** tab. Modern web client: **AI Search** under Integrations.
+  - Only the sentence (at most 500 characters), today's date and the time zone go to the AI server, no mail content. The
+    AI can only fill fixed fields, which are checked strictly; the mail server builds the Zimbra query itself and quotes
+    every value, so nothing the AI or the browser writes becomes query syntax. When the AI's answer cannot be used, the
+    user's words are searched as plain keywords and the page says so.
+  - Only the user's own mailbox is searched (no shared folders); Junk and Trash only when the user names them. Delegated
+    (view-mail) sessions are refused. Limits: one search at a time per user, four at once per mailbox server, about 10 seconds,
+    2000 mailbox searches per user and day; each sentence counts as one AI request. The audit log records who searched
+    and how many results, not what was searched.
+  - On for everyone who has the zimlet: until the administrator sets it up, AI search uses the AI server and model of
+    the first enabled mail feature (not an external server) with thinking off. The Administration Console page has a new
+    **AI search** section (server, model, thinking, COS, on / off); `jt-zbr-ai-config` accepts `features.search.*`.
+- The server extension changes in this release: mailboxd restarts once.
+
 ## 1.0.6
 
 - Modern web client: the Modern zimlet now loads on Zimbra 10.1.23 and later (Modern UI 5.0.0). It declared

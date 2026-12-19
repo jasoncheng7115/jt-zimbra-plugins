@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.0.6
+# jt-zbr-ai v1.1.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -7,7 +7,8 @@ Part of [jt-zimbra-plugins](../../README.md).
 **Website:** [https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/](https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-ai/) — features, screenshots and install commands.
 
 An **AI assistant for Zimbra mail**, in the **Classic and Modern web client**: is this message phishing, what is this
-long thread about, what does this foreign-language mail say, and a first draft of the reply. It uses an AI server **you** run (for example Ollama on your own
+long thread about, what does this foreign-language mail say, a first draft of the reply, and **AI search**: find mail by
+describing it in your own words. It uses an AI server **you** run (for example Ollama on your own
 GPU); a cloud AI service is possible but off by default. Nothing happens unless the user clicks, and nothing is ever
 sent or deleted by the AI.
 
@@ -40,6 +41,16 @@ sent or deleted by the AI.
   mail in Sent counts as sent. The sender field can be forged, so failed SPF / DKIM / DMARC of the message and a message
   that claims to come from the user are pointed out. Done by the mail server, no AI server involved, and it does not
   count towards the daily AI requests.
+- **AI search** — find mail by describing it: "invoices from Peter last week", "unread mail with attachments this
+  month". The AI turns the sentence into search criteria — sender, recipient, Cc, words in the subject or the text,
+  dates (relative dates resolved in the user's time zone), attachment, folder, unread, flagged — shown as chips that the
+  user can change, remove or add to; each change searches again without the AI. The mail server then searches the
+  user's own mailbox and lists sender, subject, date, folder and a snippet (50 per page); a click opens the message,
+  in the Classic web client, **Open in Mail** runs the same search in the normal mail list. A name is also looked up in the user's address books
+  and the GAL (as autocomplete shows them), and the addresses found are searched too. **Only the sentence, today's date
+  and the time zone go to the AI server** — no mail content. When the AI's answer cannot be used, the user's words are
+  searched as plain keywords and the page says so. Classic: its own **AI Search** tab; Modern: **AI Search** under
+  Integrations. On for everyone who has the zimlet; the administrator can turn it off or limit it to COS.
 - **Reply draft** — choose the tone (formal, friendly, concise), the language (same as the message, or Traditional
   Chinese, English, Japanese) and give a short instruction ("decline politely, suggest next week"). The text can be
   edited, then saved with **Save draft: reply to sender** or **Save draft: reply all** and opened in the reply window.
@@ -52,9 +63,9 @@ sent or deleted by the AI.
   and tokens, and the text as it is written (unchecked links are hidden until the answer is complete). Cancel at any
   time.
 - **Everywhere in the web client** — a bar above each message, an **AI** button in the mail toolbar, an **AI assistant**
-  submenu in the right-click menu, **AI draft** in the reply window, also for a message opened in a new window. The
-  Modern web client has the bar and the
-  message "more" menu. The zimlet is listed as **AI Mail Assistant**.
+  submenu in the right-click menu, **AI draft** in the reply window, also for a message opened in a new window, and the
+  **AI Search** tab. The Modern web client has the bar, the message "more" menu and the **AI Search** page under
+  Integrations. The zimlet is listed as **AI Mail Assistant**.
 - **Administration Console page** (Home > Configure > jt-zbr-ai, global administrators only):
   - AI servers (up to five), a model per feature picked from the server's model list, thinking mode, timeouts, which
     COS may use which feature, limits per user and per server.
@@ -96,6 +107,10 @@ sent or deleted by the AI.
 
 ![Correspondence history: earlier mail with the sender outside this conversation, other senders of the same domain](docs/screenshots/history-en.png)
 
+**AI search: a request in your own words, the criteria it was turned into (change or remove them) and the results from your own mailbox**
+
+![AI search: a request in your own words, the criteria it was turned into (change or remove them) and the results from your own mailbox](docs/screenshots/search-en.png)
+
 **Reply draft: tone, language and an instruction; edit, then save as a draft (reply to sender or reply all)**
 
 ![Reply draft: tone, language and an instruction; edit, then save as a draft (reply to sender or reply all)](docs/screenshots/reply-en.png)
@@ -130,6 +145,10 @@ sent or deleted by the AI.
 
 ![Modern web client: correspondence history with the sender and the Reply-To address](docs/screenshots/modern-history-en.png)
 
+**Modern web client: AI search under Integrations, the criteria and the results**
+
+![Modern web client: AI search under Integrations, the criteria and the results](docs/screenshots/modern-search-en.png)
+
 **Modern web client: reply draft with a reference translation; save as a draft (reply to sender or reply all)**
 
 ![Modern web client: reply draft with a reference translation; save as a draft (reply to sender or reply all)](docs/screenshots/modern-reply-en.png)
@@ -139,6 +158,10 @@ sent or deleted by the AI.
 **Settings: AI server, model from the server's list, thinking mode**
 
 ![Settings: AI server, model from the server's list, thinking mode](docs/screenshots/admin-settings-en.png)
+
+**Settings: AI search (server, model, thinking, COS)**
+
+![Settings: AI search (server, model, thinking, COS)](docs/screenshots/admin-search-en.png)
 
 **Running requests, with Stop**
 
@@ -182,7 +205,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.0.6/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.1.0/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration
@@ -266,7 +289,7 @@ cannot change it.
 |---|---|---|
 | AI servers | — | up to five; name, URL ending in `/v1`, optional API key (stored encrypted, not shown again) |
 | Allow external AI servers | off | servers outside private networks (cloud services) are refused unless this is on |
-| Feature: server, model | — | per feature (AI check, summary, translation, reply draft); the model is picked from the server's list |
+| Feature: server, model | — | per feature (AI check, summary, translation, reply draft, AI search); the model is picked from the server's list |
 | Thinking mode | model default | for reasoning models: off, low, medium, high. **Off** is much faster and was as accurate in our tests |
 | Output tokens / timeout | 4096 / 120 s | per feature |
 | COS | all | which COS may use the feature (the zimlet itself is enabled per COS by the installer) |
@@ -275,6 +298,7 @@ cannot change it.
 | Input characters | 40000 | text sent to the AI per request |
 | Messages the AI reads in a thread | 10 | the fixed checks cover the whole thread |
 | Correspondence history | on | no AI server needed; can be limited to COS; at most 300 searches per user and day |
+| AI search | on | until the administrator sets it: the AI server and model of the first enabled mail feature (not an external one), thinking off, every COS. Changing any of its fields on the page (or with the command line) sets it explicitly. Each sentence counts as one AI request; the mailbox searches (pages, changed criteria) do not, at most 2000 a day |
 
 Statistics are kept per mailbox server in `/opt/zimbra/conf/jt-zbr-ai/stats.json` (counts only, 120 days). A copy of the
 settings is kept in `/opt/zimbra/conf/jt-zbr-ai/settings.json` and restored automatically after a reinstall.
@@ -295,6 +319,7 @@ printf '%s\n' "$API_KEY" | jt-zbr-ai-config set servers.cloud.key=-     # API ke
 jt-zbr-ai-config set servers.cloud.key=                 # remove a stored key
 jt-zbr-ai-config unset servers.cloud                    # remove a server
 jt-zbr-ai-config set history.cos=default,sales limits.perUserDaily=200
+jt-zbr-ai-config set features.search.enabled=false           # AI search off
 jt-zbr-ai-config show > settings.json; jt-zbr-ai-config import settings.json   # export / import (keys stay as stored)
 ```
 
@@ -302,7 +327,7 @@ jt-zbr-ai-config show > settings.json; jt-zbr-ai-config import settings.json   #
 |---|---|
 | `servers.<id>.name` / `.url` / `.key` | name; URL ending in `/v1`; API key (`-` = read from standard input, empty = remove). A new id adds a server |
 | `allowExternal` | `true` / `false` |
-| `features.<name>.<key>` | `<name>`: `verdict`, `summary`, `translate`, `reply` or `*` for all; `<key>`: `enabled`, `server`, `model`, `think` (empty, `none`, `low`, `medium`, `high`), `maxTokens`, `timeoutSec`, `external`, `cos` (comma-separated) |
+| `features.<name>.<key>` | `<name>`: `verdict`, `summary`, `translate`, `reply`, `search` or `*` for all; `<key>`: `enabled`, `server`, `model`, `think` (empty, `none`, `low`, `medium`, `high`), `maxTokens`, `timeoutSec`, `external`, `cos` (comma-separated) |
 | `history.enabled` / `history.cos` | correspondence history on or off; COS list (empty = all) |
 | `limits.<key>` | `perUserDaily`, `maxConcurrent`, `maxInputChars`, `threadMessages` |
 
@@ -376,6 +401,26 @@ later install.
   are added for lists, `code` and bold. The quoted original is cleaned by Zimbra's own HTML cleaner, and its remote
   images are left out of a draft saved by the server. **Nothing is sent automatically.**
 
+### AI search
+
+- **The AI can only fill fields.** Its answer must be a JSON object with the fixed fields (from, to, cc, subject and
+  text words, after, before, attachment, folder, unread, flagged); unknown fields are ignored, a wrong type or value,
+  too many entries or a too long entry makes the answer invalid (the AI gets one more try, then the user's own words
+  are searched as plain keywords, labelled as such).
+- **The mail server writes the query.** It builds the Zimbra query from the fields itself: every value is cleaned
+  (control and invisible characters, quotes, backslashes and wildcards removed) and put in quotes behind a field the
+  server chooses; dates become exact times, folders fixed folder ids. Nothing the AI or the browser writes becomes
+  query syntax (tested with quotes, parentheses, `OR`, `in:junk`, Unicode tricks and long input). Criteria the user
+  changed in the browser are checked the same way.
+- **Only the user's own mailbox**, with Zimbra's own permission checks; no shared folders. Junk and Trash are searched
+  only when the user's sentence names them or the user picks them. Delegated (view-mail) sessions are refused as for
+  the other features.
+- **Nothing private goes to the AI**: the sentence (at most 500 characters), today's date and the time zone. Names are
+  looked up afterwards in the user's own address books and the GAL with the user's own rights (at most 6 names, 5
+  addresses each); the addresses are not sent to the AI.
+- **Dates are checked again**: a reversed range is swapped, dates before 1990 or more than a year ahead are dropped,
+  a range longer than ten years is shortened; the page shows the dates used.
+
 ### Permissions and access
 
 - Every request needs a valid Zimbra session, the CSRF token and a custom request header (cross-site requests cannot
@@ -396,7 +441,7 @@ later install.
 ### Abuse and resource limits
 
 - Request size, JSON depth, one request per user at a time, requests at once and a queue per server, a daily limit per
-  user, saved drafts per day (100), correspondence-history searches per day (300, one at a time per user, four at once per server, 5 seconds each), time limits per request and per job, and a cap on what an AI server may send back.
+  user, saved drafts per day (100), correspondence-history searches per day (300, one at a time per user, four at once per server, 5 seconds each), AI search (sentence 500 characters, 2000 mailbox searches per user and day, one at a time per user, four at once per server, about 10 seconds each (best effort), at most 100 results per request and none after the first 1000), time limits per request and per job, and a cap on what an AI server may send back.
 - Crafted mail or AI answers cannot stall the server: HTML is read in one pass, and every regular expression is tested
   with long hostile inputs.
 
@@ -416,15 +461,17 @@ later install.
 ### Data protection
 
 - **Audit log** in `mailbox.log` (prefix `jt-zbr-ai audit:`): who, which feature, server, model, time, tokens and the
-  outcome. **No mail content, prompts or AI answers** are logged or stored. Statistics and the unusual-use list hold
+  outcome; for an AI search page, who and how many results. **No mail content, prompts, search sentences or criteria,
+  or AI answers** are logged or stored. Statistics and the unusual-use list hold
   counts and types only.
 - API keys are stored encrypted and not shown again; the settings copy, statistics and unusual-use files are readable
   by zimbra only (directory 700, files 600).
 
 ### Checked for every release
 
-- **Unit tests** (109): the fixed checks, the mail reader and the answer checks, including crafted mail, hidden
-  instructions and invisible characters.
+- **Unit tests**: the fixed checks, the mail reader and the answer checks, including crafted mail, hidden
+  instructions and invisible characters; AI search: the field checks, the query built from hostile values, dates in
+  other time zones and across daylight saving time, the caps on names and results.
 - **Tests on a test server**: streaming, limits and cancelling (27); summary, translation and reply (19); security and
   unusual use (24, including access to other mailboxes, CSRF and forged log lines); the Classic and Modern web clients
   and the Administration Console.
@@ -448,6 +495,8 @@ later install.
 - Running requests and statistics are shown per mailbox server (the server the Administration Console is connected to).
 - The Modern web client is part of Zimbra Network Edition; it has no reply-window "AI draft" button (save the draft from
   the bar, then open it from Drafts).
+- AI search reads a request, not the mail: it finds what Zimbra's search finds (whole words; a one-character name
+  such as a Chinese surname is searched as a prefix). Shared folders are not searched. Check the criteria it shows.
 - Speed depends on your AI server: on a single GPU a check takes a few seconds to a minute; thinking models are slower.
 
 ## Building from source

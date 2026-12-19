@@ -1,0 +1,306 @@
+/*
+ * jt-zbr-ai - AI search: the part shared by the Classic and the Modern zimlet (no DOM, no Zimbra objects).
+ * The search criteria as chips (one chip per value), removing / changing / adding a value, labels, dates, the paging
+ * of results and the request bodies for the mail server. The server validates everything again: this file only keeps
+ * the page tidy. ES3 and ASCII (Zimbra compiles Classic zimlets with an ES3 parser); texts come from i18n/ through t().
+ * build.py adds it to the Classic zimlet as search_core.js and puts it into the Modern zimlet's index.js.
+ * Source: https://github.com/jasoncheng7115/jt-zimbra-plugins (AGPL-3.0).
+ */
+var JtAiSearchCore = (function() {
+	var C = {};
+
+	C.MAX_TEXT = 500;      // the user's sentence (the server refuses longer ones)
+	C.MAX_PEOPLE = 5;
+	C.MAX_PERSON = 100;
+	C.MAX_TERMS = 5;
+	C.MAX_TERM = 60;
+	C.PAGE = 50;           // results per page (the server allows at most 100)
+	C.MAX_OFFSET = 1000;
+
+	C.LISTS = ["from", "to", "cc", "subject_terms", "body_terms", "keywords"];
+	C.TRI = ["has_attachment", "unread", "flagged"];
+	C.DATES = ["after", "before"];
+	C.FOLDERS = ["any", "inbox", "sent", "drafts", "archive", "junk", "trash"];
+	/* fields in the order of the chips and of the "add" list */
+	C.FIELDS = ["from", "to", "cc", "subject_terms", "body_terms", "keywords", "after", "before", "has_attachment", "unread", "flagged", "folder"];
+	/* Zimbra's fixed system folder ids -> label keys */
+	C.SYSTEM_FOLDERS = { "2": "s_folder_inbox", "3": "s_folder_trash", "4": "s_folder_junk", "5": "s_folder_sent", "6": "s_folder_drafts" };
+
+	function has(a, v) {
+		for (var i = 0; i < a.length; i++) {
+			if (a[i] === v) {
+				return true;
+			}
+		}
+		return false;
+	}
+	C.has = has;
+
+	C.kind = function(field) {
+		return has(C.LISTS, field) ? "list" : has(C.DATES, field) ? "date" : has(C.TRI, field) ? "tri" : field === "folder" ? "folder" : "";
+	};
+
+	C.maxLen = function(field) {
+		return field === "from" || field === "to" || field === "cc" ? C.MAX_PERSON : C.MAX_TERM;
+	};
+
+	C.maxCount = function(field) {
+		return field === "from" || field === "to" || field === "cc" ? C.MAX_PEOPLE : C.MAX_TERMS;
+	};
+
+	/* empty criteria (every field present) */
+	C.blank = function() {
+		return { from: [], to: [], cc: [], subject_terms: [], body_terms: [], keywords: [], after: "", before: "",
+			has_attachment: "any", unread: "any", flagged: "any", folder: "any" };
+	};
+
+	/* a clean copy: known fields only, right types, caps; anything else is dropped */
+	C.copy = function(c) {
+		var o = C.blank(), i, j, f, v;
+		c = c || {};
+		for (i = 0; i < C.LISTS.length; i++) {
+			f = C.LISTS[i];
+			if (c[f] && typeof c[f].length === "number" && typeof c[f] !== "string") {
+				for (j = 0; j < c[f].length && o[f].length < C.maxCount(f); j++) {
+					v = typeof c[f][j] === "string" ? C.trim(c[f][j]) : "";
+					if (v && v.length <= C.maxLen(f) && !has(o[f], v)) {
+						o[f].push(v);
+					}
+				}
+			}
+		}
+		for (i = 0; i < C.DATES.length; i++) {
+			f = C.DATES[i];
+			o[f] = C.validDate(c[f]) ? c[f] : "";
+		}
+		for (i = 0; i < C.TRI.length; i++) {
+			f = C.TRI[i];
+			o[f] = c[f] === "yes" || c[f] === "no" ? c[f] : "any";
+		}
+		o.folder = has(C.FOLDERS, c.folder) ? c.folder : "any";
+		return o;
+	};
+
+	C.trim = function(s) {
+		return String(s == null ? "" : s).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").replace(/^ | $/g, "");
+	};
+
+	C.validDate = function(s) {
+		if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+			return false;
+		}
+		var p = s.split("-"), d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+		return d.getUTCFullYear() === +p[0] && d.getUTCMonth() === +p[1] - 1 && d.getUTCDate() === +p[2];
+	};
+
+	C.isEmpty = function(c) {
+		var chips = C.chips(c);
+		return chips.length === 0;
+	};
+
+	/* one chip per value: {field, index, kind, value} in field order */
+	C.chips = function(c) {
+		var out = [], i, j, f, k;
+		c = c || {};
+		for (i = 0; i < C.FIELDS.length; i++) {
+			f = C.FIELDS[i];
+			k = C.kind(f);
+			if (k === "list") {
+				for (j = 0; c[f] && j < c[f].length; j++) {
+					out.push({ field: f, index: j, kind: k, value: c[f][j] });
+				}
+			} else if (k === "date") {
+				if (c[f]) {
+					out.push({ field: f, index: 0, kind: k, value: c[f] });
+				}
+			} else if (c[f] && c[f] !== "any") {
+				out.push({ field: f, index: 0, kind: k, value: c[f] });
+			}
+		}
+		return out;
+	};
+
+	/* criteria without one value */
+	C.remove = function(c, field, index) {
+		var o = C.copy(c), k = C.kind(field);
+		if (k === "list") {
+			o[field].splice(index, 1);
+		} else if (k === "date") {
+			o[field] = "";
+		} else if (k) {
+			o[field] = "any";
+		}
+		return o;
+	};
+
+	/*
+	 * criteria with one value changed (index < 0: added). Returns null when the value is not acceptable (empty, too
+	 * long, not a date, too many values); the caller then keeps the old criteria.
+	 */
+	C.set = function(c, field, index, value) {
+		var o = C.copy(c), k = C.kind(field), v;
+		if (k === "list") {
+			v = C.trim(value);
+			if (!v || v.length > C.maxLen(field)) {
+				return null;
+			}
+			if (index < 0 || index >= o[field].length) {
+				if (o[field].length >= C.maxCount(field)) {
+					return null;
+				}
+				if (!has(o[field], v)) {
+					o[field].push(v);
+				}
+			} else {
+				o[field][index] = v;
+			}
+			return o;
+		}
+		if (k === "date") {
+			if (value === "" || value == null) {
+				o[field] = "";
+				return o;
+			}
+			return C.validDate(value) ? (o[field] = value, o) : null;
+		}
+		if (k === "tri") {
+			if (value !== "yes" && value !== "no" && value !== "any") {
+				return null;
+			}
+			o[field] = value;
+			return o;
+		}
+		if (k === "folder") {
+			if (!has(C.FOLDERS, value)) {
+				return null;
+			}
+			o.folder = value;
+			return o;
+		}
+		return null;
+	};
+
+	/* the fields one more value can be added to (for the "Add" list) */
+	C.addable = function(c) {
+		var out = [], i, f, k;
+		c = C.copy(c);
+		for (i = 0; i < C.FIELDS.length; i++) {
+			f = C.FIELDS[i];
+			k = C.kind(f);
+			if (f === "keywords") {
+				continue;   // only the fallback fills it; body text covers the same for the user
+			}
+			if ((k === "list" && c[f].length < C.maxCount(f)) || (k === "date" && !c[f]) || (k === "tri" && c[f] === "any")
+					|| (k === "folder" && c.folder === "any")) {
+				out.push(f);
+			}
+		}
+		return out;
+	};
+
+	/* the choices of a chip that has fixed values */
+	C.options = function(field) {
+		var k = C.kind(field);
+		return k === "tri" ? ["yes", "no"] : k === "folder" ? ["inbox", "sent", "drafts", "archive", "junk", "trash"] : [];
+	};
+
+	/* chip label: "From: Peter", "Has attachment", "Folder: Inbox", "From date: 2026-12-07" */
+	C.label = function(chip, t) {
+		var k = chip.kind;
+		if (k === "tri") {
+			return t("s_v_" + chip.field + "_" + chip.value);
+		}
+		if (k === "folder") {
+			return t("s_f_folder") + t("colon") + t("s_folder_" + chip.value);
+		}
+		return t("s_f_" + chip.field) + t("colon") + chip.value;
+	};
+
+	/* the label of a value in an option list */
+	C.optionLabel = function(field, value, t) {
+		return C.kind(field) === "tri" ? t("s_v_" + field + "_" + value) : t("s_folder_" + value);
+	};
+
+	function pad(n) {
+		return n < 10 ? "0" + n : String(n);
+	}
+
+	/* a result date for the list: "14:05" today, "12-18 09:30" this year, "2025-11-02" before (browser's local time) */
+	C.shortDate = function(ms, nowMs) {
+		var d = new Date(ms), now = new Date(nowMs || new Date().getTime());
+		if (isNaN(d.getTime())) {
+			return "";
+		}
+		if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) {
+			return pad(d.getHours()) + ":" + pad(d.getMinutes());
+		}
+		if (d.getFullYear() === now.getFullYear()) {
+			return pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+		}
+		return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+	};
+
+	C.fullDate = function(ms) {
+		var d = new Date(ms);
+		return isNaN(d.getTime()) ? "" : d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " "
+			+ pad(d.getHours()) + ":" + pad(d.getMinutes());
+	};
+
+	/* the folder of a result: the label of a system folder, else its own name */
+	C.folderLabel = function(row, t) {
+		var key = C.SYSTEM_FOLDERS[String(row.folderId)];
+		return key ? t(key) : String(row.folder || "");
+	};
+
+	/* the notes the server sends (dates_swapped ...) as text keys; unknown ones are left out */
+	C.NOTES = ["junk_not_asked", "trash_not_asked", "dates_swapped", "range_capped", "date_out_of_range", "terms_cleaned", "no_archive"];
+	C.noteKeys = function(notes) {
+		var out = [], i;
+		for (i = 0; notes && i < notes.length; i++) {
+			if (has(C.NOTES, notes[i]) && !has(out, "s_note_" + notes[i])) {
+				out.push("s_note_" + notes[i]);
+			}
+		}
+		return out;
+	};
+
+	/* the user's time zone as the browser knows it (the server falls back to the account's) */
+	C.timeZone = function() {
+		try {
+			var z = Intl.DateTimeFormat().resolvedOptions().timeZone;
+			return typeof z === "string" && /^[A-Za-z][A-Za-z0-9_+\-]*(\/[A-Za-z0-9_+\-]+){0,2}$/.test(z) ? z : "";
+		} catch (e) {
+			return "";
+		}
+	};
+
+	/* request bodies */
+	C.interpretBody = function(text, lang, tz) {
+		return { action: "submit", feature: "search", text: String(text).substring(0, C.MAX_TEXT), lang: lang, tz: tz || "" };
+	};
+	C.searchBody = function(c, offset, tz) {
+		var off = Math.max(0, Math.min(C.MAX_OFFSET, offset || 0));
+		return { action: "search", criteria: C.copy(c), offset: off, limit: C.PAGE, tz: tz || "" };
+	};
+
+	/* "Results 51-100" numbers of a page */
+	C.range = function(r) {
+		var n = r && r.results ? r.results.length : 0;
+		return n ? [r.offset + 1, r.offset + n] : [0, 0];
+	};
+	C.canNext = function(r) {
+		return !!(r && r.more && r.offset + C.PAGE <= C.MAX_OFFSET);
+	};
+	C.canPrev = function(r) {
+		return !!(r && r.offset > 0);
+	};
+
+	/* a valid message id of a result (the click opens it) */
+	C.itemId = function(row) {
+		var id = String(row && row.id);
+		return /^[1-9][0-9]{0,9}$/.test(id) ? id : null;
+	};
+
+	return C;
+})();
+if (typeof module !== "undefined" && module.exports) { module.exports = JtAiSearchCore; }
