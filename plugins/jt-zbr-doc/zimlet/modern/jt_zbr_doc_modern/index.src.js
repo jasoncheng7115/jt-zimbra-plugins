@@ -103,6 +103,35 @@ zimlet(function (context) {
 		return l >= 0 && l < 0.5;
 	}
 	function applyThemeClass() { document.documentElement.classList.toggle('jtzbrdoc-dark', isDark()); }
+	/*
+	 * 1.0.1: follow the client's colour mode while the page is open: an explicit light / dark choice changes
+	 * <html data-theme>; in "device theme" mode (no data-theme) the client follows the operating system, which only
+	 * prefers-color-scheme tells (a live OS switch changed nothing before). Returns the function that removes both.
+	 */
+	function onThemeChange(cb) {
+		var mo = null, mq = null;
+		try {
+			mo = new window.MutationObserver(cb);
+			mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+		} catch (e) { mo = null; }
+		try { mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null; } catch (e) { mq = null; }
+		if (mq && mq.addEventListener) { mq.addEventListener('change', cb); }
+		else if (mq && mq.addListener) { mq.addListener(cb); }   // older Safari
+		return function () {
+			if (mo) { mo.disconnect(); mo = null; }
+			if (mq && mq.removeEventListener) { mq.removeEventListener('change', cb); }
+			else if (mq && mq.removeListener) { mq.removeListener(cb); }
+			mq = null;
+		};
+	}
+	var themeOff = null;   // the current theme watch (one per page; a second init replaces it)
+	function watchTheme() {
+		if (themeOff) { themeOff(); }
+		themeOff = onThemeChange(function () { window.setTimeout(applyThemeClass, 50); });
+	}
+	function unwatchTheme() {
+		if (themeOff) { themeOff(); themeOff = null; }
+	}
 
 	/* ---- debug: the real slot props, to confirm the field names on NE (off unless localStorage says so) ------- */
 	function debugOn() {
@@ -670,10 +699,7 @@ zimlet(function (context) {
 		}
 		try {
 			applyThemeClass();
-			try {
-				var mo = new window.MutationObserver(function () { window.setTimeout(applyThemeClass, 50); });
-				mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-			} catch (e) { /* no theme updates */ }
+			try { watchTheme(); } catch (e) { /* no theme updates */ }
 			// a style failure must not keep the buttons away
 			try { addStyles(); } catch (e) { debug('addStyles', String((e && e.message) || e)); }
 			api({ action: 'info' }).then(function (r) {
@@ -685,6 +711,9 @@ zimlet(function (context) {
 		} catch (e) { debug('init', String((e && e.message) || e)); }
 	};
 	// for tests/modern_zimlet_test.js (node): the pure helpers
-	exports.__test = { attRef: attRef, docRef: docRef, briefcaseItem: briefcaseItem, cleanInfo: cleanInfo, errorText: errorText, t: t, dump: dump, fmtOf: function (n, i) { info = i; return fmtOf(n); } };
+	// The theme watch lives as long as the page, like the zimlet. unload() removes it for a caller that takes the zimlet
+	// out of the page (the tests; a client that unloads zimlets), so nothing is left listening.
+	exports.unload = function () { unwatchTheme(); };
+	exports.__test = { watching: function () { return !!themeOff; }, attRef: attRef, docRef: docRef, briefcaseItem: briefcaseItem, cleanInfo: cleanInfo, errorText: errorText, t: t, dump: dump, fmtOf: function (n, i) { info = i; return fmtOf(n); } };
 	return exports;
 });

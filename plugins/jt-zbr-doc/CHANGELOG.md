@@ -2,6 +2,16 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.1
+
+- Modern web client: the plugin's buttons, panels and messages now follow a light / dark switch of the operating system
+  at once when the web client uses the device's theme. Before, they changed only after the page was reloaded (an
+  explicit light or dark choice in the web client was already followed). The Classic web client is not affected.
+- Installer: the extension and the `jt-zbr-doc-config` command are now replaced atomically (written to a temporary file
+  next to them, then renamed over the old one), so mailboxd never sees a half-written jar; a symbolic link in their
+  place is refused.
+- The extension itself is unchanged, but its version number is new, so the installer restarts mailboxd (it asks first; `--yes` restarts without asking).
+
 ## 1.0.0
 
 - First 1.x release: the version number marks the plugin as stable. There are no breaking changes; settings, links

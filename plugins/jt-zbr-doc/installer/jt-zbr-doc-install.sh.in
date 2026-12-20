@@ -31,6 +31,23 @@ PKG_URL="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/j
 say()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[33mWARNING:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+# Files a running process may have open or start at any moment (the extension jar in mailboxd, the jt-zbr-doc-config command) are never written in place: put_file copies
+# to a temporary file in the same directory (a name without .jar, so it is never loaded) with the final mode and
+# owner and renames it over the old one (one atomic step, a new inode; a running process keeps the old file until it
+# ends). TMPF is removed when the installer stops before the rename.
+TMPF=""
+cleanup_tmp() { if [ -n "$TMPF" ]; then rm -f -- "$TMPF"; TMPF=""; fi; }
+trap cleanup_tmp EXIT
+trap 'exit 130' INT TERM HUP
+put_file() {  # put_file MODE OWNER GROUP SRC DEST  (every step checked: also safe inside if / || where set -e is off)
+    local dst=$5
+    if [ -L "$dst" ]; then die "refusing to replace $dst: it is a symbolic link"; fi
+    if [ -d "$dst" ]; then die "refusing to replace $dst: it is a directory"; fi
+    TMPF=$(mktemp "$(dirname -- "$dst")/.$(basename -- "$dst").XXXXXXXX") || die "could not create a temporary file next to $dst"
+    install -m "$1" -o "$2" -g "$3" -- "$4" "$TMPF" || die "could not write $dst"
+    mv -fT -- "$TMPF" "$dst" || die "could not replace $dst"
+    TMPF=""
+}
 usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 COS_LIST=(); ALL_COS=0; YES=0; NO_RESTART=0; NO_MODERN=0; PACKAGE=""; UNINSTALL=0; PURGE=0
@@ -132,7 +149,7 @@ fi
 
 # ---------------------------------------------------------------- package
 WORK=$(mktemp -d /tmp/jt-zbr-doc-install.XXXXXX)
-trap 'rm -rf "$WORK"' EXIT
+trap 'cleanup_tmp; rm -rf "$WORK"' EXIT
 chmod 755 "$WORK"
 if [ -z "$PACKAGE" ]; then
     say "Downloading jt-zbr-doc $VERSION"
@@ -196,8 +213,9 @@ OLDSUM=""
 [ -f "$EXT/$JARNAME" ] && [ ! -L "$EXT/$JARNAME" ] && OLDSUM=$(sha256sum "$EXT/$JARNAME" | cut -d' ' -f1)
 if [ "$NEWSUM" != "$OLDSUM" ]; then
     zm "touch $PENDING"
-    rm -f "$EXT/$JARNAME"   # never write through a file or link left there
-    install -o root -g root -m 0644 "$PKG/zimbra/$JARNAME" "$EXT/$JARNAME"
+    # a new file renamed over the old one: never written through a file or link left there, and mailboxd never
+    # sees a half-written jar
+    put_file 0644 root root "$PKG/zimbra/$JARNAME" "$EXT/$JARNAME"
     NEED_RESTART=1; WHY="to load the new extension"
     if [ -z "$OLDSUM" ]; then say "Installed the extension $VERSION"; else say "Updated the extension to $VERSION"; fi
 else
@@ -254,7 +272,7 @@ exit "$rc"
 CLIEOF
 [ -L "$CLI" ] && rm -f "$CLI"
 install -d -o root -g root -m 0755 "$(dirname "$CLI")"
-install -o root -g root -m 0700 "$WORK/jt-zbr-doc-config" "$CLI"
+put_file 0700 root root "$WORK/jt-zbr-doc-config" "$CLI"
 
 load_cos
 
