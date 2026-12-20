@@ -22,7 +22,8 @@ JtZbrAi.prototype._initSearch = function() {
 		return;
 	}
 	this._s = { phase: "idle", text: "", job: null, view: null, interp: null, criteria: null, page: null, error: null,
-		status: 0, editing: null, bad: false, seq: 0 };
+		status: 0, editing: null, bad: false, seq: 0, sel: -1, first: false };
+	this._sPrefs = JtAiSearchCore.prefs(this.getUserProperty ? this.getUserProperty("searchPrefs") : null);
 	try {
 		this._searchApp = this.createApp(this._t("s_tab"), "JtZbrAiS-tabIcon", this._t("s_tabTip"));
 	} catch (e) {
@@ -57,6 +58,8 @@ JtZbrAi.prototype._searchAvailability = function() {
 };
 
 /* the results need the width: Zimbra's left column is hidden for this tab only (as the Kanban zimlet does) */
+/* the list and the reading pane need the room: Zimbra's left column is hidden for this tab (the toolbar row holds our
+   request field, see _sHostBar) */
 JtZbrAi.prototype._searchHideLeftNav = function() {
 	var app = appCtxt.getApp(this._searchApp);
 	var ctlr = app && app.getController && app.getController();
@@ -90,6 +93,7 @@ JtZbrAi.prototype.appActive = function(appName, active) {
 		return;
 	}
 	this._sFocus();
+	this._sSizeSoon();
 };
 
 JtZbrAi.prototype._sFocus = function() {
@@ -123,12 +127,12 @@ JtZbrAi.prototype._sRender = function() {
 	var id = Dwt.getNextId("JtZbrAiS_");
 	app.setContent("<div id='" + id + "' class='JtZbrAiS'></div>");
 	var root = this._sRoot = document.getElementById(id);
-	var head = root.appendChild(el("div", "JtZbrAiS-head"));
-	var brand = head.appendChild(el("span", "JtZbrAi-brand"));
+	var top = root.appendChild(el("div", "JtZbrAiS-top"));
+	var ask = el("div", "JtZbrAiS-ask JtZbrAiS-bar");
+	var brand = ask.appendChild(el("span", "JtZbrAi-brand JtZbrAiS-brand"));
 	brand.appendChild(el("span", "JtZbrAiS-tabIcon"));
 	brand.appendChild(el("span", null, this._t("s_title")));
-	head.appendChild(el("span", "JtZbrAi-muted JtZbrAiS-intro", this._t("s_intro")));
-	var ask = root.appendChild(el("div", "JtZbrAiS-ask"));
+	brand.title = this._t("s_intro");
 	var input = this._sInput = ask.appendChild(document.createElement("input"));
 	input.type = "text";
 	input.className = "JtZbrAiS-input";
@@ -145,20 +149,69 @@ JtZbrAi.prototype._sRender = function() {
 	};
 	this._sGo = ask.appendChild(this._button("JtZbrAi-btn-main", this._t("s_btnSearch"), null, function() { me._sAsk(); }, "ai"));
 	this._sStop = ask.appendChild(this._button("", this._t("s_btnCancel"), null, function() { me._sCancel(); }, "cancel"));
-	this._sStatus = root.appendChild(el("div", "JtZbrAiS-status"));
-	this._sCrit = root.appendChild(el("div", "JtZbrAiS-crit"));
-	this._sInfo = root.appendChild(el("div", "JtZbrAiS-info"));
-	this._sList = root.appendChild(el("div", "JtZbrAiS-list"));
-	this._sPager = root.appendChild(el("div", "JtZbrAiS-pager"));
-	var foot = this._sFoot = root.appendChild(el("div", "JtZbrAiS-foot"));
-	foot.appendChild(el("div", "JtZbrAiS-meta"));
-	foot.appendChild(el("div", "JtZbrAi-muted", this._t("s_scope")));
+	if (!this._sHostBar(ask)) {
+		top.appendChild(ask);   // no toolbar row: the request field stays at the top of the page
+	}
+	this._sStatus = top.appendChild(el("div", "JtZbrAiS-status"));
+	this._sCrit = top.appendChild(el("div", "JtZbrAiS-crit"));
+	this._sInfo = top.appendChild(el("div", "JtZbrAiS-info"));
+	var main = this._sMain = root.appendChild(el("div", "JtZbrAiS-main"));
+	var col = this._sCol = main.appendChild(el("div", "JtZbrAiS-listCol"));
+	this._sList = col.appendChild(el("div", "JtZbrAiS-list"));
+	this._sList.tabIndex = 0;
+	this._sList.onkeydown = function(ev) {
+		return me._sListKey(ev || window.event);
+	};
+	this._sPager = col.appendChild(el("div", "JtZbrAiS-pager"));
+	var foot = this._sFoot = col.appendChild(el("div", "JtZbrAiS-foot"));
+	this._sMeta = foot.appendChild(el("span", "JtZbrAi-muted JtZbrAiS-meta"));
 	var src = foot.appendChild(el("a", "JtZbrAi-src", "AGPL-3.0"));
 	src.href = JtZbrAi.SOURCE_URL;
 	src.target = "_blank";
 	src.rel = "noopener noreferrer";
 	src.title = this._t("projectSite");
+	this._sPaneLoc = this._sPaneLocation();
+	if (this._sPaneLoc !== "off") {
+		main.className = "JtZbrAiS-main JtZbrAiS-main-" + this._sPaneLoc;
+		var sash = this._sSash = main.appendChild(el("div", "JtZbrAiS-sash"));
+		sash.onmousedown = function(ev) {
+			return me._sSashDown(ev || window.event);
+		};
+		var pane = this._sPane = main.appendChild(el("div", "JtZbrAiS-pane"));
+		var bar = pane.appendChild(el("div", "JtZbrAiS-paneBar"));
+		this._sPaneOpen = bar.appendChild(this._button("", this._t("s_openTip"), this._t("s_openDblTip"), function() { me._sOpenSelected(); }));
+		this._sPaneOpen.style.display = "none";
+		this._sPaneHost = pane.appendChild(el("div", "JtZbrAiS-paneHost"));
+		this._sPaneEmpty = pane.appendChild(el("div", "JtZbrAi-muted JtZbrAiS-paneEmpty", this._t("s_paneEmpty")));
+		this._sApplySash();
+	}
+	if (!JtZbrAi._sResizeHooked && window.addEventListener) {
+		JtZbrAi._sResizeHooked = true;
+		window.addEventListener("resize", function() {
+			me._sSizeSoon();
+		});
+	}
 	this._sUpdate();
+};
+
+/*
+ * The request field goes into Zimbra's own toolbar row of this tab (the app's toolbar), as the Kanban zimlet does with
+ * its toolbar: no empty row is left between the app tabs and the page. Zimbra sizes and shows that row with the tab.
+ */
+JtZbrAi.prototype._sHostBar = function(bar) {
+	try {
+		var ctlr = appCtxt.getApp(this._searchApp).getController();
+		var tb = ctlr.getToolbar && ctlr.getToolbar();
+		var host = tb && tb.getHtmlElement && tb.getHtmlElement();
+		if (!host) {
+			return false;
+		}
+		host.appendChild(bar);
+		bar.className += " JtZbrAiS-hosted";
+		return true;
+	} catch (e) {
+		return false;
+	}
 };
 
 /* ---- flow -------------------------------------------------------------------------------------------------------- */
@@ -226,7 +279,7 @@ JtZbrAi.prototype._sPolled = function(seq, status, d) {
 		s.view = d;
 		s.interp = d.result;
 		s.criteria = JtAiSearchCore.copy(d.result.criteria);
-		this._sSearch(0);
+		this._sSearch(0, true);
 	} else if (d.state === "error") {
 		this._sFail(seq, d.error || "internal", d.status);
 	} else if (d.state === "cancelled") {
@@ -265,11 +318,14 @@ JtZbrAi.prototype._sCancel = function() {
 };
 
 /* one page of results for the current criteria (no AI) */
-JtZbrAi.prototype._sSearch = function(offset) {
+/* one page of results for the current criteria (no AI); first: the first search after the AI step */
+JtZbrAi.prototype._sSearch = function(offset, first) {
 	var s = this._s, me = this;
 	var seq = ++s.seq;
 	s.editing = null;
 	s.bad = false;
+	s.sel = -1;
+	this._sClearPane();
 	if (!s.criteria || JtAiSearchCore.isEmpty(s.criteria)) {
 		s.phase = "done";
 		s.page = null;
@@ -280,23 +336,27 @@ JtZbrAi.prototype._sSearch = function(offset) {
 	s.error = null;
 	s.status = 0;
 	this._sUpdate();
-	this._api(JtAiSearchCore.searchBody(s.criteria, offset, this._sTz()), function(status, d) {
-		if (s.seq !== seq) {
-			return;
-		}
-		s.phase = "done";
-		if (status === 200 && d && d.results) {
-			s.page = d;
-			s.criteria = JtAiSearchCore.copy(d.criteria);
-		} else {
-			s.page = null;
-			s.error = d && d.error ? d.error : (status ? "internal" : "network");
-		}
-		me._sUpdate();
+	this._api(JtAiSearchCore.searchBody(s.criteria, offset, this._sTz(), first), function(status, d) {
+		me._sSearched(seq, status, d);
 	});
 };
 
-/* criteria changed by the user (chip edited, removed or added): search again */
+JtZbrAi.prototype._sSearched = function(seq, status, d) {
+	var s = this._s;
+	if (s.seq !== seq) {
+		return;
+	}
+	s.phase = "done";
+	if (status === 200 && d && d.results) {
+		s.page = d;
+		s.criteria = JtAiSearchCore.copy(d.criteria);
+	} else {
+		s.page = null;
+		s.error = d && d.error ? d.error : (status ? "internal" : "network");
+	}
+	this._sUpdate();
+};
+
 JtZbrAi.prototype._sChange = function(c) {
 	if (!c) {
 		this._s.bad = true;
@@ -328,6 +388,7 @@ JtZbrAi.prototype._sUpdate = function() {
 	this._sRenderInfo();
 	this._sRenderList();
 	this._sRenderFoot();
+	this._sSizeSoon();
 };
 
 JtZbrAi.prototype._sRenderStatus = function() {
@@ -361,7 +422,22 @@ JtZbrAi.prototype._sRenderCriteria = function() {
 	box.style.display = "";
 	var head = box.appendChild(el("div", "JtZbrAiS-critHead"));
 	head.appendChild(el("span", "JtZbrAi-h", this._t("s_criteria")));
-	var open = head.appendChild(this._button("", this._t("s_btnOpenInMail"), this._t("s_btnOpenInMailTip"), function() { me._sOpenInMail(); }, "expand"));
+	var info = head.appendChild(el("span", "ImgInformation JtZbrAiS-infoIcon"));
+	info.title = this._t("s_scope") + " " + this._t("s_disclaimer") + " " + this._t("s_andNote");
+	info.setAttribute("aria-label", info.title);
+	head.appendChild(el("span", "JtZbrAiS-grow"));
+	if (this._sPaneLoc !== "off") {
+		var lab = head.appendChild(el("label", "JtZbrAiS-markRead"));
+		var cb = lab.appendChild(document.createElement("input"));
+		cb.type = "checkbox";
+		cb.className = "JtZbrAiS-markReadBox";
+		cb.checked = this._sMarkReadOn();
+		cb.onclick = function() {
+			me._sSetPref("markRead", !!cb.checked);
+		};
+		lab.appendChild(el("span", null, this._t("s_markRead")));
+	}
+	var open = head.appendChild(this._button("", this._t("s_btnOpenInMail"), this._t("s_btnOpenInMailTip"), function() { me._sOpenInMail(); }));
 	open.disabled = !(s.page && s.page.query);
 	var chips = box.appendChild(el("div", "JtZbrAiS-chips"));
 	var list = JtAiSearchCore.chips(s.criteria), i;
@@ -376,7 +452,8 @@ JtZbrAi.prototype._sRenderCriteria = function() {
 	}
 	var add = JtAiSearchCore.addable(s.criteria);
 	if (add.length && !s.editing) {
-		var sel = chips.appendChild(document.createElement("select"));
+		var wrap = chips.appendChild(el("span", "JtZbrAiS-addWrap"));
+		var sel = wrap.appendChild(document.createElement("select"));
 		sel.className = "JtZbrAiS-add";
 		sel.setAttribute("aria-label", this._t("s_add"));
 		sel.appendChild(el("option", null, this._t("s_add"))).value = "";
@@ -390,15 +467,69 @@ JtZbrAi.prototype._sRenderCriteria = function() {
 			}
 		};
 	}
+	this._sRenderSyntax(box);
 };
 
-/* one criterion: its label (click to change) and a remove button */
+/* the exact query the server built and ran: text only, selectable, with Copy and a remembered open / closed state */
+JtZbrAi.prototype._sRenderSyntax = function(box) {
+	var s = this._s, el = JtZbrAi.el, me = this, q = s.page && s.page.query;
+	if (!q) {
+		return;
+	}
+	var open = this._sPrefs.syntax !== "closed";
+	var wrap = box.appendChild(el("div", "JtZbrAiS-syntax"));
+	var row = wrap.appendChild(el("div", "JtZbrAiS-syntaxHead"));
+	var tog = row.appendChild(this._button("JtZbrAi-btn-quiet JtZbrAiS-syntaxToggle", this._t("s_syntax"), this._t(open ? "btnCollapse" : "btnExpand"),
+		function() { me._sSetPref("syntax", open ? "closed" : "open"); me._sRenderCriteria(); me._sSizeSoon(); }, open ? "collapse" : "expand"));
+	tog.setAttribute("aria-expanded", open ? "true" : "false");
+	var copy = row.appendChild(this._button("JtZbrAiS-copy", this._t("btnCopy"), null, function() { me._sCopy(q, copy); }, "copy"));
+	if (open) {
+		wrap.appendChild(el("div", "JtZbrAiS-syntaxText", q));
+	}
+};
+
+JtZbrAi.prototype._sCopy = function(text, btn) {
+	var me = this, done = function() {
+		btn.lastChild.textContent = me._t("copied");
+		window.setTimeout(function() {
+			btn.lastChild.textContent = me._t("btnCopy");
+		}, 1500);
+	};
+	try {
+		if (navigator.clipboard && navigator.clipboard.writeText) {
+			navigator.clipboard.writeText(text).then(done, function() { me._sCopyOld(text, done); });
+			return;
+		}
+	} catch (e) {
+		// the older way below
+	}
+	this._sCopyOld(text, done);
+};
+
+JtZbrAi.prototype._sCopyOld = function(text, done) {
+	var ta = document.createElement("textarea");
+	ta.value = text;
+	ta.style.position = "fixed";
+	ta.style.left = "-1000px";
+	document.body.appendChild(ta);
+	ta.select();
+	try {
+		if (document.execCommand("copy")) {
+			done();
+		}
+	} catch (e) {
+		// not copied
+	}
+	document.body.removeChild(ta);
+};
+
+/* one criterion: its label (click to change) and a remove button; exclusions in red */
 JtZbrAi.prototype._sChip = function(chip) {
 	var s = this._s, el = JtZbrAi.el, me = this;
 	if (s.editing && s.editing.field === chip.field && s.editing.index === chip.index) {
 		return this._sEditor(chip);
 	}
-	var c = el("span", "JtZbrAiS-chip JtZbrAiS-chip-" + chip.field);
+	var c = el("span", "JtZbrAiS-chip JtZbrAiS-chip-" + chip.field + (JtAiSearchCore.isExclusion(chip.field) ? " JtZbrAiS-chip-exclude" : ""));
 	var label = c.appendChild(el("button", "JtZbrAiS-chipText", JtAiSearchCore.label(chip, function(k) { return me._t(k); })));
 	label.type = "button";
 	label.title = this._t("s_editTip");
@@ -416,7 +547,6 @@ JtZbrAi.prototype._sChip = function(chip) {
 	return c;
 };
 
-/* the editor of one criterion: a text or date field, or a list of fixed values */
 JtZbrAi.prototype._sEditor = function(chip) {
 	var el = JtZbrAi.el, me = this, box = el("span", "JtZbrAiS-chip JtZbrAiS-editing" + (this._s.bad ? " JtZbrAiS-bad" : ""));
 	box.appendChild(el("span", "JtZbrAiS-editLabel", this._t("s_f_" + chip.field) + this._t("colon")));
@@ -515,6 +645,7 @@ JtZbrAi.prototype._sRenderInfo = function() {
 
 JtZbrAi.prototype._sRenderList = function() {
 	var s = this._s, el = JtZbrAi.el, me = this, box = JtZbrAi.clear(this._sList), pager = JtZbrAi.clear(this._sPager), p = s.page, i;
+	this._sRows = [];
 	if (!p) {
 		return;
 	}
@@ -532,7 +663,7 @@ JtZbrAi.prototype._sRenderList = function() {
 		hr.appendChild(el("th", "JtZbrAiS-cDate", this._t("s_colDate")));
 		var body = table.appendChild(el("tbody"));
 		for (i = 0; i < p.results.length; i++) {
-			body.appendChild(this._sRow(p.results[i]));
+			this._sRows.push(body.appendChild(this._sRow(p.results[i], i)));
 		}
 	}
 	if (p.capped) {
@@ -544,20 +675,29 @@ JtZbrAi.prototype._sRenderList = function() {
 		var next = pager.appendChild(this._button("", this._t("s_btnNext"), null, function() { me._sSearch(p.offset + JtAiSearchCore.PAGE); }));
 		next.disabled = !JtAiSearchCore.canNext(p);
 	}
+	if (s.sel >= 0 && this._sRows[s.sel]) {
+		this._sRows[s.sel].className += " JtZbrAiS-sel";
+	}
 };
 
-JtZbrAi.prototype._sRow = function(m) {
+JtZbrAi.prototype._sRow = function(m, index) {
 	var el = JtZbrAi.el, me = this, tr = el("tr", "JtZbrAiS-row" + (m.unread ? " JtZbrAiS-unread" : ""));
 	var id = JtAiSearchCore.itemId(m);
 	var icons = tr.appendChild(el("td", "JtZbrAiS-cIcons"));
+	var ic = icons.appendChild(el("span", "JtZbrAiS-ico " + (m.unread ? "ImgMsgUnread" : "JtZbrAiS-noIco")));
 	if (m.unread) {
-		icons.appendChild(el("span", "JtZbrAiS-dot")).title = this._t("s_unreadTip");
+		ic.title = this._t("s_unreadTip");
+		ic.setAttribute("aria-label", ic.title);
 	}
 	if (m.flagged) {
-		icons.appendChild(el("span", "JtZbrAiS-flag", "\u2691")).title = this._t("s_flaggedTip");
+		var fl = icons.appendChild(el("span", "JtZbrAiS-ico ImgFlagRed"));
+		fl.title = this._t("s_flaggedTip");
+		fl.setAttribute("aria-label", fl.title);
 	}
 	if (m.attachment) {
-		icons.appendChild(el("span", "JtZbrAiS-clip", "\ud83d\udcce")).title = this._t("s_attachTip");
+		var at = icons.appendChild(el("span", "JtZbrAiS-ico ImgAttachment"));
+		at.title = this._t("s_attachTip");
+		at.setAttribute("aria-label", at.title);
 	}
 	var who = m.to ? this._t("s_toPrefix", { 0: m.to }) : (m.name || m.address || "");
 	var from = tr.appendChild(el("td", "JtZbrAiS-cFrom", who));
@@ -568,32 +708,313 @@ JtZbrAi.prototype._sRow = function(m) {
 		subj.appendChild(el("span", "JtZbrAiS-snippet", " - " + m.snippet));
 	}
 	tr.appendChild(el("td", "JtZbrAiS-cFolder", JtAiSearchCore.folderLabel(m, function(k) { return me._t(k); })));
-	var date = tr.appendChild(el("td", "JtZbrAiS-cDate", JtAiSearchCore.shortDate(m.date)));
-	date.title = JtAiSearchCore.fullDate(m.date);
+	var today = this._s.page && this._s.page.today;
+	var date = tr.appendChild(el("td", "JtZbrAiS-cDate", JtAiSearchCore.rowDate(m, today)));
+	date.title = JtAiSearchCore.rowFullDate(m);
 	if (id) {
-		tr.tabIndex = 0;
-		tr.title = this._t("s_openTip");
+		tr.title = this._t(this._sPaneLoc !== "off" ? "s_rowTip" : "s_openTip");
 		tr.onclick = function() {
-			me._sOpen(id);
+			me._sClickRow(index);
 		};
-		tr.onkeydown = function(ev) {
-			ev = ev || window.event;
-			if (ev.keyCode === 13) {
-				me._sOpen(id);
-				return false;
-			}
-			return true;
+		tr.ondblclick = function() {
+			me._sOpen(id);
 		};
 	}
 	return tr;
 };
 
+/* one footer bar under the list: model and time (tokens in the tooltip) on the left, the source link on the right */
 JtZbrAi.prototype._sRenderFoot = function() {
-	var s = this._s, meta = JtZbrAi.clear(this._sFoot.firstChild), v = s.view || {}, r = s.interp;
+	var s = this._s, meta = JtZbrAi.clear(this._sMeta), v = s.view || {}, r = s.interp;
+	this._sFoot.style.display = s.page || s.criteria ? "" : "none";
 	if (r && !r.fallback) {
-		meta.appendChild(JtZbrAi.el("span", "JtZbrAi-muted", this._t("meta", { 0: r.model || v.model || "?", 1: r.seconds || v.elapsed || 0,
-			2: (v.inTokens || 0) + (v.outTokens || 0) })));
-		meta.appendChild(JtZbrAi.el("div", "JtZbrAi-muted", this._t("s_disclaimer")));
+		meta.textContent = this._t("s_metaShort", { 0: r.model || v.model || "?", 1: r.seconds || v.elapsed || 0 });
+		meta.title = this._t("meta", { 0: r.model || v.model || "?", 1: r.seconds || v.elapsed || 0, 2: (v.inTokens || 0) + (v.outTokens || 0) });
+	} else {
+		meta.title = "";
+	}
+};
+
+/* ---- reading pane: Zimbra's own message view (its HTML cleaning, image blocking, attachments) ----------------- */
+
+/* the user's reading pane preference: "right", "bottom" or "off" */
+JtZbrAi.prototype._sPaneLocation = function() {
+	var v = "";
+	try {
+		v = String(appCtxt.get(ZmSetting.READING_PANE_LOCATION) || "");
+	} catch (e) {
+		v = "";
+	}
+	return v === "bottom" || v === "off" ? v : "right";
+};
+
+JtZbrAi.prototype._sClickRow = function(index) {
+	var p = this._s.page, m = p && p.results[index], id = m && JtAiSearchCore.itemId(m);
+	if (!id) {
+		return;
+	}
+	if (this._sPaneLoc === "off") {
+		this._sOpen(id);
+		return;
+	}
+	this._sSelect(index);
+	try {
+		this._sList.focus();
+	} catch (e) {
+		// not shown
+	}
+};
+
+JtZbrAi.prototype._sSelect = function(index) {
+	var s = this._s, p = s.page, i;
+	if (!p || index < 0 || index >= p.results.length) {
+		return;
+	}
+	s.sel = index;
+	for (i = 0; i < this._sRows.length; i++) {
+		this._sRows[i].className = this._sRows[i].className.replace(/ JtZbrAiS-sel/g, "") + (i === index ? " JtZbrAiS-sel" : "");
+	}
+	if (this._sRows[index] && this._sRows[index].scrollIntoView) {
+		var r = this._sRows[index].getBoundingClientRect(), b = this._sList.getBoundingClientRect();
+		if (r.top < b.top + 30 || r.bottom > b.bottom) {
+			this._sRows[index].scrollIntoView(false);
+		}
+	}
+	this._sPreview(p.results[index]);
+};
+
+/* up / down: the previous / next result in the pane; Enter: open it in Mail */
+JtZbrAi.prototype._sListKey = function(ev) {
+	var s = this._s, p = s.page, k = ev.keyCode;
+	if (!p || !p.results.length || (k !== 38 && k !== 40 && k !== 13)) {
+		return true;
+	}
+	if (k === 13) {
+		this._sOpenSelected();
+	} else if (this._sPaneLoc !== "off") {
+		this._sSelect(Math.max(0, Math.min(p.results.length - 1, s.sel < 0 ? 0 : s.sel + (k === 40 ? 1 : -1))));
+	}
+	if (ev.stopPropagation) {
+		ev.stopPropagation();
+	}
+	if (ev.preventDefault) {
+		ev.preventDefault();
+	}
+	return false;
+};
+
+JtZbrAi.prototype._sOpenSelected = function() {
+	var p = this._s.page, m = p && p.results[this._s.sel], id = m && JtAiSearchCore.itemId(m);
+	if (id) {
+		this._sOpen(id);
+	}
+};
+
+/* the message view, made once and moved into the pane */
+JtZbrAi.prototype._sPaneView = function() {
+	if (this._sView && !this._sView.isDisposed()) {
+		return this._sView;
+	}
+	AjxDispatcher.require(["MailCore", "Mail"]);
+	var ctlr = AjxDispatcher.run("GetMsgController", "jtzbraisearch");
+	JtZbrAi.hookReadReceipt(ctlr);
+	var v = new ZmMailMsgView({ parent: appCtxt.getShell(), posStyle: Dwt.ABSOLUTE_STYLE, mode: ZmId.VIEW_MSG, controller: ctlr,
+		id: Dwt.getNextId("JtZbrAiS_msg_") });
+	v.reparentHtmlElement(this._sPaneHost);
+	this._sView = v;
+	this._sSizePane();
+	return v;
+};
+
+/*
+ * Read receipts: Zimbra's message view asks its controller to send (or ask about) a read receipt as soon as it shows a
+ * message. In the preview that happens only when we really mark the message read (_sMarkedRead), as in Mail.
+ */
+JtZbrAi.hookReadReceipt = function(ctlr) {
+	if (!ctlr || ctlr._jtZbrAiReceipt || typeof ctlr.sendReadReceipt !== "function") {
+		return;
+	}
+	ctlr._jtZbrAiReceipt = ctlr.sendReadReceipt;
+	ctlr.sendReadReceipt = JtZbrAi.previewReceipt;
+};
+
+JtZbrAi.previewReceipt = function(msg) {
+	if (msg && msg._jtZbrAiRead) {
+		return this._jtZbrAiReceipt.apply(this, arguments);
+	}
+	return undefined;
+};
+
+/* loads the message without marking it read (markRead false); marking read is ours, see _sMarkLater */
+JtZbrAi.prototype._sPreview = function(m) {
+	var id = JtAiSearchCore.itemId(m);
+	if (!id || !this._sPaneHost) {
+		return;
+	}
+	var seq = this._sPaneSeq = (this._sPaneSeq || 0) + 1;
+	window.clearTimeout(this._sMarkTimer);
+	this._sPaneEmpty.style.display = "none";
+	this._sPaneOpen.style.display = "";
+	try {
+		var view = this._sPaneView();
+		var msg = new ZmMailMsg(id, new ZmMailList(ZmItem.MSG));   // a list: Zimbra's read-receipt flagging needs one
+		msg.list.add(msg);
+		msg.load({ markRead: false, getHtml: appCtxt.get(ZmSetting.VIEW_AS_HTML),
+			callback: new AjxCallback(this, this._sPreviewLoaded, [msg, m, seq, view]),
+			errorCallback: new AjxCallback(this, this._sPreviewFailed, [seq]) });
+	} catch (e) {
+		this._sPreviewFailed(seq);
+	}
+};
+
+JtZbrAi.prototype._sPreviewLoaded = function(msg, m, seq, view) {
+	if (seq !== this._sPaneSeq) {
+		return;
+	}
+	this._sPaneMsg = msg;
+	view.set(msg, true);
+	this._sSizePane();
+	if (m.unread && this._sMarkReadOn()) {
+		this._sMarkLater(m, seq);
+	}
+};
+
+JtZbrAi.prototype._sPreviewFailed = function(seq) {
+	if (seq === this._sPaneSeq && this._sPaneEmpty) {
+		this._sPaneEmpty.style.display = "";
+		this._sPaneEmpty.textContent = this._t("e_message_not_found");
+	}
+	return true;
+};
+
+JtZbrAi.prototype._sClearPane = function() {
+	this._sPaneSeq = (this._sPaneSeq || 0) + 1;
+	window.clearTimeout(this._sMarkTimer);
+	if (this._sView && !this._sView.isDisposed()) {
+		try {
+			this._sView.reset();
+		} catch (e) {
+			// empty already
+		}
+	}
+	if (this._sPaneEmpty) {
+		this._sPaneEmpty.style.display = "";
+		this._sPaneEmpty.textContent = this._t("s_paneEmpty");
+		this._sPaneOpen.style.display = "none";
+	}
+};
+
+/* ---- mark as read when previewing: the user's choice (zimlet property), else Zimbra's mail preference ----------- */
+
+JtZbrAi.prototype._sMarkReadOn = function() {
+	if (this._sPrefs.markRead === true || this._sPrefs.markRead === false) {
+		return this._sPrefs.markRead;
+	}
+	return JtAiSearchCore.markReadDefault(appCtxt.get(ZmSetting.MARK_MSG_READ)).on;
+};
+
+JtZbrAi.prototype._sMarkLater = function(m, seq) {
+	var me = this, d = JtAiSearchCore.markReadDefault(appCtxt.get(ZmSetting.MARK_MSG_READ));
+	window.clearTimeout(this._sMarkTimer);
+	this._sMarkTimer = window.setTimeout(function() {
+		if (seq === me._sPaneSeq && me._sMarkReadOn()) {
+			me._sMarkRead(m);
+		}
+	}, d.on ? d.delay : 0);
+};
+
+JtZbrAi.prototype._sMarkRead = function(m) {
+	var id = JtAiSearchCore.itemId(m);
+	if (!id) {
+		return;
+	}
+	appCtxt.getRequestMgr().sendRequest({ jsonObj: { MsgActionRequest: { _jsns: "urn:zimbraMail", action: { op: "read", id: id } } },
+		asyncMode: true, callback: new AjxCallback(this, this._sMarkedRead, [m]) });
+};
+
+JtZbrAi.prototype._sMarkedRead = function(m) {
+	var p = this._s.page, i, msg = this._sPaneMsg;
+	m.unread = false;
+	if (msg && String(msg.id) === JtAiSearchCore.itemId(m) && this._sView && this._sView._controller) {
+		msg._jtZbrAiRead = true;   // now read: a read receipt is handled as in Mail (sent, asked or not, per the preference)
+		try {
+			this._sView._controller.sendReadReceipt(msg);
+		} catch (e) {
+			// no receipt
+		}
+	}
+	for (i = 0; p && i < p.results.length; i++) {
+		if (p.results[i] === m && this._sRows[i]) {
+			this._sRows[i].className = this._sRows[i].className.replace(/ JtZbrAiS-unread/g, "");
+			var ic = this._sRows[i].firstChild.firstChild;
+			if (ic) {
+				ic.className = "JtZbrAiS-ico JtZbrAiS-noIco";
+				ic.title = "";
+				ic.removeAttribute("aria-label");
+			}
+		}
+	}
+};
+
+/* the per-user settings: zimlet user property "searchPrefs" (JSON), saved on the server */
+JtZbrAi.prototype._sSetPref = function(key, value) {
+	this._sPrefs[key] = value;
+	try {
+		this.setUserProperty("searchPrefs", JSON.stringify(this._sPrefs), true);
+	} catch (e) {
+		// kept for this session
+	}
+};
+
+/* ---- sizes: list and pane share the tab; the splitter between them is draggable ------------------------------ */
+
+JtZbrAi.prototype._sApplySash = function() {
+	if (!this._sPane) {
+		return;
+	}
+	var pct = this._sPrefs.sash || 50;
+	this._sCol.style.flex = "0 0 " + pct + "%";
+};
+
+JtZbrAi.prototype._sSashDown = function(ev) {
+	var me = this, main = this._sMain, right = this._sPaneLoc === "right";
+	var move = function(e) {
+		e = e || window.event;
+		var b = main.getBoundingClientRect();
+		var pct = right ? (e.clientX - b.left) / b.width * 100 : (e.clientY - b.top) / b.height * 100;
+		me._sPrefs.sash = Math.max(20, Math.min(80, Math.round(pct)));
+		me._sApplySash();
+		me._sSizePane();
+		return false;
+	};
+	var up = function() {
+		document.removeEventListener("mousemove", move, true);
+		document.removeEventListener("mouseup", up, true);
+		me._sSetPref("sash", me._sPrefs.sash);
+	};
+	document.addEventListener("mousemove", move, true);
+	document.addEventListener("mouseup", up, true);
+	if (ev.preventDefault) {
+		ev.preventDefault();
+	}
+	return false;
+};
+
+JtZbrAi.prototype._sSizeSoon = function() {
+	var me = this;
+	window.clearTimeout(this._sSizeTimer);
+	this._sSizeTimer = window.setTimeout(function() {
+		me._sSizePane();
+	}, 50);
+};
+
+JtZbrAi.prototype._sSizePane = function() {
+	if (!this._sView || this._sView.isDisposed() || !this._sPaneHost) {
+		return;
+	}
+	var w = this._sPaneHost.clientWidth, h = this._sPaneHost.clientHeight;
+	if (w > 0 && h > 0) {
+		this._sView.setBounds(0, 0, w, h);
 	}
 };
 

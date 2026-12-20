@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.1.0
+# jt-zbr-ai v1.1.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -36,6 +36,13 @@ AI 不會寄出或刪除郵件。
   GAL 中查詢 (與自動完成看到的相同)，找到的地址一併搜尋。**送到 AI 伺服器的只有這句話、今天的日期與時區**，不含任何郵件內容。
   AI 的回答無法使用時，直接把使用者輸入的文字當關鍵字搜尋，並在畫面上註明。Classic 為獨立的「AI 搜尋」分頁；Modern 在
   「整合」(Integrations) 區的「AI 搜尋」。所有有此 zimlet 的使用者預設開啟，管理員可以關閉或限定 COS。
+  - **不分方向的相關人** (「跟 leo 有關」、「mail with Leo」)：這個人寄來、寄給他或副本給他的郵件；多個相關人必須全部有關，
+    描述中用「或」連接時任一人即可。
+  - **排除條件** (「排除 Nextcloud 通知」、「not Nextcloud notifications」)：紅色的「排除寄件者」與「排除字詞」條件。
+  - **搜尋語法**：條件下方顯示實際執行的 Zimbra 搜尋語法，可以複製。
+  - **預覽窗格** (Classic)：按一下結果，郵件會以 Zimbra 自己的郵件檢視顯示在清單旁或下方，與郵件中相同；方向鍵可切換結果；
+    「預覽時標為已讀」由使用者決定 (預設依郵件設定)。
+  - 所有條件都必須符合，字詞必須全部出現。
 - **回信草稿**：選擇語氣 (正式、友善、簡潔)、語言 (與來信相同，或繁體中文、英文、日文)，再加一句指示
   (「婉拒，下週再談」)。內容可以修改，再用**「存成草稿：回覆寄件者」**或**「存成草稿：全部回覆」**存到草稿匣並開啟回覆視窗。
   在回覆視窗中，「AI 擬稿」會把內容寫在信件最上面。草稿跟著原信格式：回覆 HTML 郵件 (或使用者以 HTML 撰寫) 時以 HTML 撰寫，
@@ -180,7 +187,7 @@ AI 不會寄出或刪除郵件。
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.1.0/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.1.1/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁與 zimlet (Modern 只裝在 Network Edition)，
@@ -405,6 +412,7 @@ bash jt-zbr-ai-install.sh --uninstall           # 加上 --purge 會一併刪除
 - AI 兩個方向都可能出錯；結果是建議，不會攔截郵件。固定規則與郵件閘道仍是第一道防線。
 - 進行中的請求與統計依信箱伺服器分別顯示 (管理主控台目前連線的那一台)。
 - Modern 網頁版屬於 Zimbra Network Edition；它沒有回覆視窗的「AI 擬稿」按鈕 (請從判讀列存成草稿，再到草稿匣開啟)。
+- AI 搜尋的預覽窗格只在 Classic 網頁版；Modern 中按一下結果會在郵件畫面開啟。
 - AI 搜尋理解的是請求，不是郵件內容：找得到的就是 Zimbra 搜尋找得到的 (完整字詞；中文單字姓氏這類一個字的名字以字首搜尋)。不搜尋共用資料夾。請確認畫面上顯示的條件。
 - 速度取決於你的 AI 伺服器：單張 GPU 上，一次判讀從幾秒到一分鐘不等；思考型模型較慢。
 

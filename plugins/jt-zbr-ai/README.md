@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.1.0
+# jt-zbr-ai v1.1.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -51,6 +51,14 @@ sent or deleted by the AI.
   and the time zone go to the AI server** — no mail content. When the AI's answer cannot be used, the user's words are
   searched as plain keywords and the page says so. Classic: its own **AI Search** tab; Modern: **AI Search** under
   Integrations. On for everyone who has the zimlet; the administrator can turn it off or limit it to COS.
+  - **People in either direction** ("mail with Leo", "跟 leo 有關"): mail from, to or copied to that person; several
+    people must all be involved, or any of them when the request says "or".
+  - **Exclusions** ("not Nextcloud notifications", "排除 Nextcloud 通知"): "Not from" and "Without" criteria in red.
+  - **Search syntax**: the exact Zimbra query is shown under the criteria, with a Copy button.
+  - **Reading pane** (Classic): a click shows the message next to or below the list with Zimbra's own message view, as
+    in Mail; arrow keys move through the results; "Mark as read when previewing" is the user's choice (default: the Mail
+    setting).
+  - All criteria must match, and all words must be in the mail.
 - **Reply draft** — choose the tone (formal, friendly, concise), the language (same as the message, or Traditional
   Chinese, English, Japanese) and give a short instruction ("decline politely, suggest next week"). The text can be
   edited, then saved with **Save draft: reply to sender** or **Save draft: reply all** and opened in the reply window.
@@ -205,7 +213,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.1.0/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.1.1/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration
@@ -495,6 +503,7 @@ later install.
 - Running requests and statistics are shown per mailbox server (the server the Administration Console is connected to).
 - The Modern web client is part of Zimbra Network Edition; it has no reply-window "AI draft" button (save the draft from
   the bar, then open it from Drafts).
+- The reading pane of AI search is in the Classic web client only; in Modern a result opens in the mail view.
 - AI search reads a request, not the mail: it finds what Zimbra's search finds (whole words; a one-character name
   such as a Chinese surname is searched as a prefix). Shared folders are not searched. Check the criteria it shows.
 - Speed depends on your AI server: on a single GPU a check takes a few seconds to a minute; thinking models are slower.

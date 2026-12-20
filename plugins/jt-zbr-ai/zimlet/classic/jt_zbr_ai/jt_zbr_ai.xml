@@ -4,4 +4,7 @@
     <include>jt_zbr_ai_search.js</include>
     <includeCSS>jt_zbr_ai.css</includeCSS>
     <handlerObject>jt_zbr_ai_HandlerObject</handlerObject>
+    <userProperties>
+        <property type="string" name="searchPrefs" label="searchPrefs"/>
+    </userProperties>
 </zimlet>

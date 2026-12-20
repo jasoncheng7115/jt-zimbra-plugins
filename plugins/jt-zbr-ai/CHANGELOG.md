@@ -2,6 +2,42 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.1
+
+AI search improvements, from use on a real mailbox.
+
+- **People in either direction**: "mail with Freedom", "跟 leo 有關", "Freedomさんとの" now finds mail from, to or copied
+  to that person (a new criterion "With", chips in the same colour as From/To). Several people must all be involved, or
+  any of them when the request says "or". A word the AI kept as text but that is the name of someone the user writes with
+  (found in the user's contacts, the GAL or the emailed contacts) is moved to the people on the first search.
+- **Exclusions**: "排除 Nextcloud 通知", "not Nextcloud notifications", "Nextcloud通知は除く", "except newsletters" become
+  "Not from" and "Without" criteria (red chips). Zimbra indexes the parts of a message separately, so a mail with an
+  attachment could not be left out by a word; the mail server now finds the mails that contain an excluded word in a
+  second search and leaves them out. An exclusion that the AI missed but the request clearly says is added by the server.
+- **Search syntax**: the exact Zimbra query the server built is shown under the criteria (text only, selectable, Copy,
+  collapsed or expanded as the user last left it). The criteria chips remain the way to change it.
+- **Reading pane (Classic)**: a click on a result shows the message in a pane inside the tab, using Zimbra's own message
+  view (the same HTML cleaning, external-image blocking and attachments as in Mail), on the right or at the bottom as in
+  the user's Mail setting, with a draggable splitter. Up and down arrows move through the results; a double-click or
+  "Open" opens the message in Mail. A new check box "Mark as read when previewing" decides whether previewing marks a
+  message read; its default follows the user's Mail setting (and its delay), and the choice is kept per user.
+  Modern: a result still opens in the Modern mail view (no supported way to show a message inside a zimlet page).
+- **Layout (Classic)**: the request field sits in the tab's toolbar row (no empty band under the app tabs); the request
+  row, the criteria box and the list use the full width; the list reaches the scroll bar; the footer is one bar (model and
+  time on the left, the source link on the right); the scope and how criteria combine are in an info tooltip next to
+  "Search criteria"; the "Add criterion" control has the same size and padding as the chips.
+- **Icons**: the attachment, flag and unread markers are Zimbra's own icons in Classic and drawn icons in Modern, with
+  labels for screen readers (no emoji).
+- **Fixes**: names in encoded form (RFC 2047, for example `=?utf-8?B?...?=`) are decoded in the list; dates in the list
+  are in the user's Zimbra time zone; a full Chinese name such as 王小明 is found in the contacts through the given name.
+- Names are matched whole: autocomplete matches the start of a name, so "Leo" also brought Leonard and Leona; now only
+  the entries carrying that name are used for people, senders and exclusions.
+- Reading pane and read receipts: a read receipt is sent or asked about only when the preview really marks the message
+  read, as in Mail (with "Mark as read when previewing" off, previewing never triggers one).
+- Text-direction and invisible format characters are removed from names, subjects and snippets in the list.
+- All criteria must match, and all words must be in the mail (as before; now said in the info tooltip).
+- The server extension changes in this release: mailboxd restarts once.
+
 ## 1.1.0
 
 - **AI search**: find mail by describing it in your own words ("invoices from Peter last week", "unread mail with

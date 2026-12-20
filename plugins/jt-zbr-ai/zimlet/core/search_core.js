@@ -17,12 +17,15 @@ var JtAiSearchCore = (function() {
 	C.PAGE = 50;           // results per page (the server allows at most 100)
 	C.MAX_OFFSET = 1000;
 
-	C.LISTS = ["from", "to", "cc", "subject_terms", "body_terms", "keywords"];
+	C.LISTS = ["from", "to", "cc", "people", "subject_terms", "body_terms", "keywords", "exclude_from", "exclude_terms"];
+	C.PERSON_LISTS = ["from", "to", "cc", "people", "exclude_from"];
+	C.EXCLUDE = ["exclude_from", "exclude_terms"];
 	C.TRI = ["has_attachment", "unread", "flagged"];
 	C.DATES = ["after", "before"];
 	C.FOLDERS = ["any", "inbox", "sent", "drafts", "archive", "junk", "trash"];
 	/* fields in the order of the chips and of the "add" list */
-	C.FIELDS = ["from", "to", "cc", "subject_terms", "body_terms", "keywords", "after", "before", "has_attachment", "unread", "flagged", "folder"];
+	C.FIELDS = ["people", "people_match", "from", "to", "cc", "subject_terms", "body_terms", "keywords", "exclude_from", "exclude_terms",
+		"after", "before", "has_attachment", "unread", "flagged", "folder"];
 	/* Zimbra's fixed system folder ids -> label keys */
 	C.SYSTEM_FOLDERS = { "2": "s_folder_inbox", "3": "s_folder_trash", "4": "s_folder_junk", "5": "s_folder_sent", "6": "s_folder_drafts" };
 
@@ -37,21 +40,27 @@ var JtAiSearchCore = (function() {
 	C.has = has;
 
 	C.kind = function(field) {
-		return has(C.LISTS, field) ? "list" : has(C.DATES, field) ? "date" : has(C.TRI, field) ? "tri" : field === "folder" ? "folder" : "";
+		return has(C.LISTS, field) ? "list" : has(C.DATES, field) ? "date" : has(C.TRI, field) ? "tri" : field === "folder" ? "folder"
+			: field === "people_match" ? "match" : "";
 	};
 
 	C.maxLen = function(field) {
-		return field === "from" || field === "to" || field === "cc" ? C.MAX_PERSON : C.MAX_TERM;
+		return has(C.PERSON_LISTS, field) ? C.MAX_PERSON : C.MAX_TERM;
 	};
 
 	C.maxCount = function(field) {
-		return field === "from" || field === "to" || field === "cc" ? C.MAX_PEOPLE : C.MAX_TERMS;
+		return has(C.PERSON_LISTS, field) ? C.MAX_PEOPLE : C.MAX_TERMS;
+	};
+
+	/* a criterion that leaves mail out (shown in red) */
+	C.isExclusion = function(field) {
+		return has(C.EXCLUDE, field);
 	};
 
 	/* empty criteria (every field present) */
 	C.blank = function() {
-		return { from: [], to: [], cc: [], subject_terms: [], body_terms: [], keywords: [], after: "", before: "",
-			has_attachment: "any", unread: "any", flagged: "any", folder: "any" };
+		return { from: [], to: [], cc: [], people: [], people_match: "all", subject_terms: [], body_terms: [], keywords: [],
+			exclude_from: [], exclude_terms: [], after: "", before: "", has_attachment: "any", unread: "any", flagged: "any", folder: "any" };
 	};
 
 	/* a clean copy: known fields only, right types, caps; anything else is dropped */
@@ -78,6 +87,7 @@ var JtAiSearchCore = (function() {
 			o[f] = c[f] === "yes" || c[f] === "no" ? c[f] : "any";
 		}
 		o.folder = has(C.FOLDERS, c.folder) ? c.folder : "any";
+		o.people_match = c.people_match === "any" ? "any" : "all";
 		return o;
 	};
 
@@ -113,6 +123,10 @@ var JtAiSearchCore = (function() {
 				if (c[f]) {
 					out.push({ field: f, index: 0, kind: k, value: c[f] });
 				}
+			} else if (k === "match") {
+				if (c[f] === "any" && c.people && c.people.length > 1) {
+					out.push({ field: f, index: 0, kind: k, value: c[f] });
+				}
 			} else if (c[f] && c[f] !== "any") {
 				out.push({ field: f, index: 0, kind: k, value: c[f] });
 			}
@@ -127,6 +141,8 @@ var JtAiSearchCore = (function() {
 			o[field].splice(index, 1);
 		} else if (k === "date") {
 			o[field] = "";
+		} else if (k === "match") {
+			o[field] = "all";
 		} else if (k) {
 			o[field] = "any";
 		}
@@ -177,6 +193,13 @@ var JtAiSearchCore = (function() {
 			o.folder = value;
 			return o;
 		}
+		if (k === "match") {
+			if (value !== "all" && value !== "any") {
+				return null;
+			}
+			o[field] = value;
+			return o;
+		}
 		return null;
 	};
 
@@ -191,7 +214,7 @@ var JtAiSearchCore = (function() {
 				continue;   // only the fallback fills it; body text covers the same for the user
 			}
 			if ((k === "list" && c[f].length < C.maxCount(f)) || (k === "date" && !c[f]) || (k === "tri" && c[f] === "any")
-					|| (k === "folder" && c.folder === "any")) {
+					|| (k === "folder" && c.folder === "any") || (k === "match" && c.people.length > 1 && c.people_match === "all")) {
 				out.push(f);
 			}
 		}
@@ -201,13 +224,14 @@ var JtAiSearchCore = (function() {
 	/* the choices of a chip that has fixed values */
 	C.options = function(field) {
 		var k = C.kind(field);
-		return k === "tri" ? ["yes", "no"] : k === "folder" ? ["inbox", "sent", "drafts", "archive", "junk", "trash"] : [];
+		return k === "tri" ? ["yes", "no"] : k === "folder" ? ["inbox", "sent", "drafts", "archive", "junk", "trash"]
+			: k === "match" ? ["any", "all"] : [];
 	};
 
 	/* chip label: "From: Peter", "Has attachment", "Folder: Inbox", "From date: 2026-12-07" */
 	C.label = function(chip, t) {
 		var k = chip.kind;
-		if (k === "tri") {
+		if (k === "tri" || k === "match") {
 			return t("s_v_" + chip.field + "_" + chip.value);
 		}
 		if (k === "folder") {
@@ -218,7 +242,8 @@ var JtAiSearchCore = (function() {
 
 	/* the label of a value in an option list */
 	C.optionLabel = function(field, value, t) {
-		return C.kind(field) === "tri" ? t("s_v_" + field + "_" + value) : t("s_folder_" + value);
+		var k = C.kind(field);
+		return k === "tri" || k === "match" ? t("s_v_" + field + "_" + value) : t("s_folder_" + value);
 	};
 
 	function pad(n) {
@@ -240,6 +265,25 @@ var JtAiSearchCore = (function() {
 		return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 	};
 
+	/* a result date in the user's Zimbra time zone: row.local is "yyyy-MM-dd HH:mm" there, today "yyyy-MM-dd" (server) */
+	C.rowDate = function(row, today) {
+		var l = String(row && row.local || "");
+		if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(l)) {
+			return C.shortDate(row && row.date);
+		}
+		if (today && l.substring(0, 10) === today) {
+			return l.substring(11);
+		}
+		if (today && l.substring(0, 4) === String(today).substring(0, 4)) {
+			return l.substring(5);
+		}
+		return l.substring(0, 10);
+	};
+	C.rowFullDate = function(row) {
+		var l = String(row && row.local || "");
+		return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(l) ? l : C.fullDate(row && row.date);
+	};
+
 	C.fullDate = function(ms) {
 		var d = new Date(ms);
 		return isNaN(d.getTime()) ? "" : d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " "
@@ -253,7 +297,8 @@ var JtAiSearchCore = (function() {
 	};
 
 	/* the notes the server sends (dates_swapped ...) as text keys; unknown ones are left out */
-	C.NOTES = ["junk_not_asked", "trash_not_asked", "dates_swapped", "range_capped", "date_out_of_range", "terms_cleaned", "no_archive"];
+	C.NOTES = ["junk_not_asked", "trash_not_asked", "dates_swapped", "range_capped", "date_out_of_range", "terms_cleaned", "no_archive",
+		"terms_to_people", "exclude_capped"];
 	C.noteKeys = function(notes) {
 		var out = [], i;
 		for (i = 0; notes && i < notes.length; i++) {
@@ -278,9 +323,37 @@ var JtAiSearchCore = (function() {
 	C.interpretBody = function(text, lang, tz) {
 		return { action: "submit", feature: "search", text: String(text).substring(0, C.MAX_TEXT), lang: lang, tz: tz || "" };
 	};
-	C.searchBody = function(c, offset, tz) {
+	C.searchBody = function(c, offset, tz, first) {
 		var off = Math.max(0, Math.min(C.MAX_OFFSET, offset || 0));
-		return { action: "search", criteria: C.copy(c), offset: off, limit: C.PAGE, tz: tz || "" };
+		var b = { action: "search", criteria: C.copy(c), offset: off, limit: C.PAGE, tz: tz || "" };
+		if (first) {
+			b.first = true;   // the first search after the AI step: the server may move a person's name to the people
+		}
+		return b;
+	};
+
+	/* the per-user settings of the search page (zimlet user property "searchPrefs", JSON): checked, never trusted */
+	C.prefs = function(raw) {
+		var p = {}, o = null;
+		try {
+			o = raw ? JSON.parse(String(raw).substring(0, 2000)) : null;
+		} catch (e) {
+			o = null;
+		}
+		o = o && typeof o === "object" ? o : {};
+		p.markRead = o.markRead === true || o.markRead === false ? o.markRead : null;   // null: follow the mail preference
+		p.syntax = o.syntax === "closed" ? "closed" : "open";
+		p.sash = typeof o.sash === "number" && o.sash >= 20 && o.sash <= 80 ? Math.round(o.sash) : 50;
+		return p;
+	};
+
+	/* Zimbra's zimbraPrefMarkMsgRead: 0 now, -1 never, N seconds; returns {on, delay ms} */
+	C.markReadDefault = function(pref) {
+		var n = parseInt(pref, 10);
+		if (isNaN(n)) {
+			n = 0;
+		}
+		return n < 0 ? { on: false, delay: 0 } : { on: true, delay: Math.min(n, 3600) * 1000 };
 	};
 
 	/* "Results 51-100" numbers of a page */

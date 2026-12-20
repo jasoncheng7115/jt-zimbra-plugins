@@ -5,6 +5,8 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +56,8 @@ final class Search {
 
     static final int MAX_LIMIT = 100;
     static final int MAX_OFFSET = 1000;
+    /** at most this many messages with an excluded word are collected (then the note exclude_capped) */
+    static final int MAX_EXCLUDED = 5000;
     static final int MAX_LOOKUPS = 6;
     static final int ADDRESSES_PER_NAME = 5;
     static final long TIME_BUDGET_MS = 10_000;
@@ -93,14 +97,26 @@ final class Search {
         return "You turn one mail search request of a user into search fields for their own mailbox. Fill in only what "
             + "the request asks for. A field the request does not mention stays empty ([] or \"\"), \"any\" or \"not_mentioned\".\n"
             + "Fields:\n"
-            + "- from: people or companies who sent the mail. to: people it was sent to. cc: people who were copied. Write "
-            + "a person as the name only, without titles or honorifics (王經理 -> 王, 田中さん -> 田中, 鈴木部長 -> 鈴木, "
-            + "Mr. Smith -> Smith); write an email address exactly as given. Never invent an address. A sender or "
-            + "recipient goes only into from, to or cc, never into the terms. I, me, my, 我, 私 is the user: never put the "
-            + "user into from, to or cc (mail the user sent: folder \"sent\").\n"
+            + "- from: when the request says who sent the mail (from X, X 寄來的, X 寄的, X から届いた, X からの). to: for mail "
+            + "sent to someone (to X, 寄給 X, X 宛て). cc: people who were copied.\n"
+            + "- people: persons the mail was exchanged with, in either direction, when the request gives no direction: "
+            + "\"跟 X 有關\", \"X 相關\", \"和 X 的信\", \"with X\", \"involving X\", \"about X\" when X is a person, \"X さんとの\", "
+            + "\"X さん関連\". A single Latin-letter word that looks like a given name or nickname (Freedom, Leo, Amy) is a "
+            + "person, also in lower case; topics and things (宝くじ, invoice, 報價) are not. people_match: \"any\" only when the request joins the "
+            + "persons with or (or, 或, 或是, または, か); else \"all\".\n"
+            + "  Write a person as the name only, without titles or honorifics (王經理 -> 王, 田中さん -> 田中, 鈴木部長 -> 鈴木, "
+            + "Mr. Smith -> Smith); keep a full name as written (王小明, Leo Chen); write an email address exactly as given. "
+            + "Never invent an address. A person goes only into people, from, to or cc, never into the terms. I, me, my, 我, "
+            + "私 is the user: never put the user into people, from, to or cc (mail the user sent: folder \"sent\").\n"
+            + "- exclude_from and exclude_terms: what the request leaves out (排除, 不要, 除了, 以外, 不含, not, without, "
+            + "except, excluding, 除く, 以外, 抜きで), also when written without spaces (排除nextcloud通知). \"排除 X 通知\", "
+            + "\"no X notifications\", \"X の通知は除く\", \"not from X\": "
+            + "X goes into exclude_from (the sender of those mails), never \"X 通知\" into exclude_terms. Words that must not be "
+            + "in the mail: exclude_terms. "
+            + "Nothing that is left out goes into the other fields.\n"
             + "- subject_terms: only when the request says the words are in the subject or title (subject, title, 主旨, "
             + "標題, 件名, タイトル).\n"
-            + "- body_terms: what the mail is about (topics, document or product names; they are also found in the "
+            + "- body_terms: what the mail is about (topics, document or product names, never a person; they are also found in the "
             + "subject), at most 5, each one to three words, in the language and script the user wrote them. Do not "
             + "translate, do not add synonyms, no dates, no generic words such as mail, email, message, letter, 信, 郵件, "
             + "信件, メール, 件, 手紙.\n"
@@ -168,6 +184,7 @@ final class Search {
             model = r.model;
             c = SearchCriteria.parse(r.answer, false);
             c.folderAsked(text);
+            c.exclusionsSaid(text);
             c.dedupe();
         } catch (LlmClient.LlmException e) {
             if (Thread.currentThread().isInterrupted() || "cancelled".equals(e.code)) {
@@ -203,6 +220,8 @@ final class Search {
         final Map<Integer, Integer> kinds = new HashMap<>();
         final Map<Integer, String> names = new HashMap<>();
         final Map<Integer, String> paths = new HashMap<>();
+
+        ZoneId zone = ZoneId.systemDefault();
 
         Run(Mailbox mbox, OperationContext octxt) {
             this.mbox = mbox;
@@ -273,6 +292,15 @@ final class Search {
      * @throws Feature.UserError       empty_criteria
      */
     static JSONObject run(Account acct, AuthToken at, JSONObject criteria, int offset, int limit, ZoneId zone) throws Exception {
+        return run(acct, at, criteria, offset, limit, zone, false);
+    }
+
+    /**
+     * @param first  the first search after the AI step: a body term that is the name of a person the user writes with
+     *               (found by autocomplete) is moved to people (at most {@value #MAX_TERM_CHECKS} terms checked)
+     */
+    static JSONObject run(Account acct, AuthToken at, JSONObject criteria, int offset, int limit, ZoneId zone, boolean first)
+            throws Exception {
         SearchCriteria c = SearchCriteria.parse(criteria, true);
         LocalDate today = LocalDate.now(zone);
         c.checkDates(today);
@@ -284,6 +312,23 @@ final class Search {
         Mailbox mbox = MailboxManager.getInstance().getMailboxByAccount(acct);
         OperationContext octxt = new OperationContext(acct);   // the signed-in user's own rights, own mailbox
         Run run = new Run(mbox, octxt);
+        run.zone = zone;
+        if (first) {
+            int checked = 0;
+            for (String t : new ArrayList<>(c.bodyTerms)) {
+                if (checked >= MAX_TERM_CHECKS || run.halfway()) {
+                    break;
+                }
+                if (!NAME_LIKE.matcher(t).matches()) {
+                    continue;
+                }
+                checked++;
+                if (knownPerson(acct, at, octxt, t)) {
+                    c.termToPerson(t);
+                }
+            }
+            c.dedupe();
+        }
 
         // names -> addresses from the user's own address books and the GAL (as autocomplete would show them)
         Map<String, List<String>> resolved = new LinkedHashMap<>();
@@ -301,6 +346,29 @@ final class Search {
             c.notes.add("no_archive");
         }
         String query = c.query(resolved, archiveId, zone);
+        // messages that contain an excluded word (see SearchCriteria.query): found by a search of their own, then dropped
+        Set<Integer> excluded = new HashSet<>();
+        boolean excludeCapped = false;
+        if (!c.excludeTerms.isEmpty()) {
+            try (ZimbraQueryResults r = mbox.index.search(octxt, c.query(resolved, archiveId, zone, true),
+                    EnumSet.of(MailItem.Type.MESSAGE), SortBy.DATE_DESC, 500)) {
+                while (r.hasNext()) {
+                    if (excluded.size() >= MAX_EXCLUDED || run.halfway()) {
+                        excludeCapped = true;   // the exclusion search gets half of the time budget, the results the rest
+                        break;
+                    }
+                    MailItem ex = r.getNext().getMailItem();
+                    if (ex != null && ex.getMailboxId() == mbox.getId()) {
+                        excluded.add(ex.getId());
+                    }
+                }
+            } catch (ServiceException e) {
+                throw new Feature.UserError("search_failed");
+            }
+        }
+        if (excludeCapped) {
+            c.notes.add("exclude_capped");
+        }
 
         JSONArray results = new JSONArray();
         boolean more = false, capped = false;
@@ -318,6 +386,9 @@ final class Search {
                     continue;   // only messages of this mailbox (never a shared folder of someone else)
                 }
                 Message m = (Message) it;
+                if (excluded.contains(m.getId())) {
+                    continue;   // contains an excluded word
+                }
                 int kind = run.kind(m.getFolderId());
                 if ((kind == Mailbox.ID_FOLDER_SPAM && !wantJunk) || (kind == Mailbox.ID_FOLDER_TRASH && !wantTrash)) {
                     continue;   // the query already leaves them out; checked again here
@@ -338,40 +409,76 @@ final class Search {
             .put("before", c.before == null ? "" : c.before.toString());
         return new JSONObject().put("criteria", c.toJson()).put("notes", new JSONArray(c.notes)).put("names", names)
             .put("dates", dates).put("query", query).put("results", results).put("offset", off).put("limit", lim)
-            .put("more", more).put("capped", capped).put("tz", zone.getId());
+            .put("more", more).put("capped", capped).put("tz", zone.getId()).put("today", today.toString());
     }
 
     private static JSONObject row(Run run, Message m) throws Exception {
         String[] from = person(m.getSender());
         JSONObject o = new JSONObject().put("id", m.getId()).put("name", from[0]).put("address", from[1])
             .put("subject", MailReader.clip(clean(m.getSubject()), 300)).put("date", m.getDate())
+            .put("local", LOCAL.format(java.time.Instant.ofEpochMilli(m.getDate()).atZone(run.zone)))   // in the user's zone
             .put("folderId", m.getFolderId()).put("folder", run.folderName(m.getFolderId()))
             .put("path", run.folderPath(m.getFolderId()))
             .put("snippet", MailReader.clip(clean(m.getFragment()), 200))
             .put("unread", m.isUnread()).put("flagged", m.isFlagged()).put("attachment", m.hasAttachment());
         if (m.getFolderId() == Mailbox.ID_FOLDER_SENT || m.getFolderId() == Mailbox.ID_FOLDER_DRAFTS) {
-            o.put("to", MailReader.clip(clean(m.getRecipients()), 200));
+            o.put("to", MailReader.clip(recipients(m.getRecipients()), 200));
         }
         return o;
     }
 
+    private static final java.time.format.DateTimeFormatter LOCAL = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    /** RFC 2047 encoded words ("=?utf-8?B?...?="), also where a sender put them inside quotes, decoded for display */
+    static String decodeWords(String s) {
+        if (s == null || !s.contains("=?")) {
+            return s;
+        }
+        try {
+            return javax.mail.internet.MimeUtility.decodeText(s.length() > 2000 ? s.substring(0, 2000) : s);
+        } catch (Exception e) {
+            return s;
+        }
+    }
+
+    /** the recipients for display: names (decoded), else addresses, at most 10 */
+    static String recipients(String header) {
+        try {
+            String h = header == null ? "" : header.length() > 4096 ? header.substring(0, 4096) : header;
+            InternetAddress[] a = InternetAddress.parseHeader(h, false);
+            List<String> out = new ArrayList<>();
+            for (int i = 0; i < a.length && i < 10; i++) {
+                String n = decodeWords(a[i].getPersonal());
+                out.add(clean(n == null || n.trim().isEmpty() ? a[i].getAddress() : n));
+            }
+            if (!out.isEmpty()) {
+                return String.join(", ", out);
+            }
+        } catch (javax.mail.MessagingException e) {
+            // shown decoded as it is below
+        }
+        return clean(decodeWords(header));
+    }
+
     /** {display name, address} of a header value, both clipped */
-    private static String[] person(String header) {
+    static String[] person(String header) {
+        header = header != null && header.length() > 4096 ? header.substring(0, 4096) : header;
         try {
             InternetAddress[] a = InternetAddress.parseHeader(header == null ? "" : header, false);
             if (a.length > 0) {
-                String n = a[0].getPersonal() == null ? "" : a[0].getPersonal();
+                String n = a[0].getPersonal() == null ? "" : decodeWords(a[0].getPersonal());
                 String ad = a[0].getAddress() == null ? "" : a[0].getAddress();
                 return new String[] { MailReader.clip(clean(n), 120), MailReader.clip(clean(ad), 254) };
             }
         } catch (javax.mail.MessagingException e) {
             // shown as it is below
         }
-        return new String[] { MailReader.clip(clean(header), 120), "" };
+        return new String[] { MailReader.clip(clean(decodeWords(header)), 120), "" };
     }
 
+    /** for display: control, line-separator and format characters (direction overrides, zero width, BOM) removed */
     private static String clean(String s) {
-        return s == null ? "" : s.replaceAll("[\\p{Cc}\\u2028\\u2029]", " ").trim();
+        return s == null ? "" : s.replaceAll("[\\p{Cc}\\p{Cf}\\u2028\\u2029]", " ").trim();
     }
 
     /**
@@ -380,37 +487,120 @@ final class Search {
      * {@value #ADDRESSES_PER_NAME}. Never sent to the AI.
      */
     static List<String> lookup(Account acct, AuthToken at, OperationContext octxt, String name) {
-        List<String> emails = new ArrayList<>();
-        try {
-            emails = query(acct, at, octxt, name, true);
-        } catch (Exception e) {
-            ZimbraLog.extensions.debug("%s: name lookup with the GAL failed: %s", JtZbrAiExtension.NAME, e.getClass().getSimpleName());
-            try {
-                emails = query(acct, at, octxt, name, false);   // the user's own address books at least
-            } catch (Exception e2) {
-                ZimbraLog.extensions.debug("%s: name lookup failed: %s", JtZbrAiExtension.NAME, e2.getClass().getSimpleName());
+        // autocomplete matches the start of a name (Leo also gives Leonard and Leona): only entries that carry this name
+        // (a name of theirs, their whole name or the part of their address before the @) are kept
+        List<Hit> found = new ArrayList<>();
+        for (Hit h : hits(acct, at, octxt, name)) {
+            if (h.isNamed(name)) {
+                found.add(h);
             }
+        }
+        if (found.isEmpty() && FULL_CJK_NAME.matcher(name).matches()) {
+            // a full Chinese name (王小明): autocomplete matches the start of a name part (王 or 小明), not the whole; ask
+            // for the given name and keep the entries whose name is the whole name
+            for (Hit h : hits(acct, at, octxt, name.substring(name.offsetByCodePoints(0, 1)))) {
+                if (h.isNamed(name)) {
+                    found.add(h);
+                }
+            }
+        }
+        List<String> emails = new ArrayList<>();
+        for (Hit h : found) {
+            emails.add(h.address);
         }
         return SearchCriteria.addresses(emails, ADDRESSES_PER_NAME);
     }
 
-    private static List<String> query(Account acct, AuthToken at, OperationContext octxt, String name, boolean gal) throws Exception {
+    static final int MAX_TERM_CHECKS = 3;
+    /** a word that can be a name: letters (and spaces, dots, hyphens), at most 40 characters */
+    private static final Pattern NAME_LIKE = Pattern.compile("^[\\p{L}][\\p{L} .'-]{0,39}$");
+    private static final Pattern FULL_CJK_NAME = Pattern.compile("^\\p{IsHan}{2,4}$");
+
+    /** Is this word the name of a person the user writes with (a contact, a GAL entry, an emailed contact)? */
+    static boolean knownPerson(Account acct, AuthToken at, OperationContext octxt, String word) {
+        for (Hit h : hits(acct, at, octxt, word)) {
+            if (h.isNamed(word)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** one autocomplete entry: its address and the names it is known by */
+    static final class Hit {
+        final String address;
+        final List<String> names = new ArrayList<>();
+
+        Hit(String address) {
+            this.address = address;
+        }
+
+        /** the word is one of its names, its whole name in either order, or the part of its address before the @ */
+        boolean isNamed(String word) {
+            String w = norm(word);
+            if (w.isEmpty()) {
+                return false;
+            }
+            if (address != null && address.indexOf('@') > 0 && norm(address.substring(0, address.indexOf('@'))).equals(w)) {
+                return true;
+            }
+            for (String n : names) {
+                if (norm(n).equals(w)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static String norm(String s) {
+            return s == null ? "" : s.replaceAll("[\\s.]+", "").toLowerCase(java.util.Locale.ROOT);
+        }
+    }
+
+    private static List<Hit> hits(Account acct, AuthToken at, OperationContext octxt, String name) {
+        try {
+            return query(acct, at, octxt, name, true);
+        } catch (Exception e) {
+            ZimbraLog.extensions.debug("%s: name lookup with the GAL failed: %s", JtZbrAiExtension.NAME, e.getClass().getSimpleName());
+            try {
+                return query(acct, at, octxt, name, false);   // the user's own address books at least
+            } catch (Exception e2) {
+                ZimbraLog.extensions.debug("%s: name lookup failed: %s", JtZbrAiExtension.NAME, e2.getClass().getSimpleName());
+                return new ArrayList<>();
+            }
+        }
+    }
+
+    private static List<Hit> query(Account acct, AuthToken at, OperationContext octxt, String name, boolean gal) throws Exception {
         // the signed-in user's own session (checked: not delegated) and rights, as for their own autocomplete
         ZimbraSoapContext zsc = new ZimbraSoapContext(at, acct.getId(), SoapProtocol.Soap12, SoapProtocol.Soap12);
         ContactAutoComplete ac = new ContactAutoComplete(acct, zsc, octxt);
         ac.setSearchType(com.zimbra.soap.type.GalSearchType.account);   // people, as the web client's autocomplete asks
         ac.setIncludeGal(gal);
         ContactAutoComplete.AutoCompleteResult r = ac.query(name, null, 10);
-        List<String> emails = new ArrayList<>();
+        List<Hit> out = new ArrayList<>();
         for (ContactAutoComplete.ContactEntry e : r.entries) {
-            if (emails.size() >= 20) {
+            if (out.size() >= 20) {
                 break;
             }
-            if (!e.isGroup() && !e.isContactGroup() && e.getEmail() != null) {
-                emails.add(person(e.getEmail())[1]);   // "Name" <address> -> address; groups are never expanded
+            if (e.isGroup() || e.isContactGroup() || e.getEmail() == null) {
+                continue;   // groups are never expanded
             }
+            String[] p = person(e.getEmail());   // "Name" <address>
+            Hit h = new Hit(p[1]);
+            for (String n : new String[] { p[0], e.getDisplayName(), e.getFullName(), e.getFirstName(), e.getLastName(),
+                    e.getNickname(), join(e.getLastName(), e.getFirstName()), join(e.getFirstName(), e.getLastName()) }) {
+                if (n != null && !n.trim().isEmpty()) {
+                    h.names.add(n);
+                }
+            }
+            out.add(h);
         }
-        return emails;
+        return out;
+    }
+
+    private static String join(String a, String b) {
+        return (a == null ? "" : a) + (b == null ? "" : b);
     }
 
     /** The user's archive folder (a top-level folder with one of the usual names), 0 when there is none. */

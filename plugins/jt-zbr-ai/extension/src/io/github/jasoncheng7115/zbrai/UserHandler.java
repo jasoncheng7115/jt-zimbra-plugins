@@ -313,7 +313,7 @@ public class UserHandler extends ExtensionHttpHandler {
                 Anomalies.record("burst", Anomalies.WARN, acct.getName(), "", "", 60);
                 JSONObject r;
                 try {
-                    r = Search.run(acct, at, criteria, offset, limit, zone);
+                    r = Search.run(acct, at, criteria, offset, limit, zone, body.optBoolean("first", false));
                 } catch (SearchCriteria.Invalid e) {
                     throw new Http.Reject(400, "criteria");
                 } catch (Feature.UserError e) {

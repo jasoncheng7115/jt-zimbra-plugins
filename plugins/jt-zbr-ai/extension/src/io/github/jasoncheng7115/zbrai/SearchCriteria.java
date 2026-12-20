@@ -47,7 +47,7 @@ final class SearchCriteria {
 
     enum Folder { ANY, INBOX, SENT, DRAFTS, ARCHIVE, JUNK, TRASH }
 
-    static final String[] PEOPLE = { "from", "to", "cc" };
+    static final String[] PEOPLE = { "from", "to", "cc", "people", "exclude_from" };
     static final String[] TERMS = { "subject_terms", "body_terms", "keywords" };
     static final String[] TRI = { "has_attachment", "unread", "flagged" };
 
@@ -55,6 +55,11 @@ final class SearchCriteria {
     static final int INBOX = 2, TRASH = 3, JUNK = 4, SENT = 5, DRAFTS = 6;
 
     final List<String> from = new ArrayList<>(), to = new ArrayList<>(), cc = new ArrayList<>();
+    /** 1.1.1: people the mail was exchanged with in either direction (from, to or cc); all of them, or any when peopleAny */
+    final List<String> people = new ArrayList<>();
+    boolean peopleAny;
+    /** 1.1.1: senders and words that must not be in the mail */
+    final List<String> excludeFrom = new ArrayList<>(), excludeTerms = new ArrayList<>();
     final List<String> subjectTerms = new ArrayList<>(), bodyTerms = new ArrayList<>(), keywords = new ArrayList<>();
     LocalDate after, before;
     Tri hasAttachment = Tri.ANY, unread = Tri.ANY, flagged = Tri.ANY;
@@ -74,11 +79,15 @@ final class SearchCriteria {
     // ---------------------------------------------------------------- the AI's answer format
 
     static final JSONObject SCHEMA = LlmClient.obj("{\"type\":\"object\",\"additionalProperties\":false,"
-        + "\"required\":[\"from\",\"to\",\"cc\",\"subject_terms\",\"body_terms\",\"after\",\"before\",\"has_attachment\","
-        + "\"folder\",\"unread\",\"flagged\"],\"properties\":{"
+        + "\"required\":[\"from\",\"to\",\"cc\",\"people\",\"people_match\",\"subject_terms\",\"body_terms\",\"exclude_from\","
+        + "\"exclude_terms\",\"after\",\"before\",\"has_attachment\",\"folder\",\"unread\",\"flagged\"],\"properties\":{"
         + "\"from\":{\"type\":\"array\",\"maxItems\":" + MAX_PEOPLE + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_PERSON + "}},"
         + "\"to\":{\"type\":\"array\",\"maxItems\":" + MAX_PEOPLE + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_PERSON + "}},"
         + "\"cc\":{\"type\":\"array\",\"maxItems\":" + MAX_PEOPLE + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_PERSON + "}},"
+        + "\"people\":{\"type\":\"array\",\"maxItems\":" + MAX_PEOPLE + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_PERSON + "}},"
+        + "\"people_match\":{\"type\":\"string\",\"enum\":[\"all\",\"any\"]},"
+        + "\"exclude_from\":{\"type\":\"array\",\"maxItems\":" + MAX_PEOPLE + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_PERSON + "}},"
+        + "\"exclude_terms\":{\"type\":\"array\",\"maxItems\":" + MAX_TERMS + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_TERM + "}},"
         + "\"subject_terms\":{\"type\":\"array\",\"maxItems\":" + MAX_TERMS + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_TERM + "}},"
         + "\"body_terms\":{\"type\":\"array\",\"maxItems\":" + MAX_TERMS + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_TERM + "}},"
         + "\"after\":{\"type\":\"string\",\"maxLength\":10},"
@@ -121,8 +130,22 @@ final class SearchCriteria {
         people(o, "from", c.from);
         people(o, "to", c.to);
         people(o, "cc", c.cc);
+        people(o, "people", c.people);
+        people(o, "exclude_from", c.excludeFrom);
         terms(o, "subject_terms", c.subjectTerms);
         terms(o, "body_terms", c.bodyTerms);
+        terms(o, "exclude_terms", c.excludeTerms);
+        Object pm = o.opt("people_match");
+        if (pm != null && pm != JSONObject.NULL) {
+            String v = pm instanceof String ? ((String) pm).trim().toLowerCase(Locale.ROOT) : null;
+            if (v == null || !(v.isEmpty() || v.equals("all") || v.equals("any"))) {
+                throw new Invalid("people_match must be all or any");
+            }
+            c.peopleAny = v.equals("any");
+        }
+        if (c.people.size() < 2) {
+            c.peopleAny = false;   // "any of" needs two people
+        }
         if (allowKeywords) {
             terms(o, "keywords", c.keywords);
         }
@@ -383,26 +406,116 @@ final class SearchCriteria {
      * model sometimes puts them in both places, which would make the search miss mail).
      */
     void dedupe() {
-        List<String> people = new ArrayList<>();
-        for (List<String> l : List.of(from, to, cc)) {
+        List<String> names = new ArrayList<>();
+        for (List<String> l : List.of(from, to, cc, people, excludeFrom, excludeTerms)) {
             for (String p : l) {
-                people.add(p.toLowerCase(Locale.ROOT));
+                names.add(p.toLowerCase(Locale.ROOT));
             }
         }
         boolean dated = after != null || before != null;
         for (List<String> l : List.of(subjectTerms, bodyTerms)) {
             int n = l.size();
-            l.removeIf(t -> people.contains(t.toLowerCase(Locale.ROOT)) || dated && DATE_WORD.matcher(t).matches());
+            l.removeIf(t -> names.contains(t.toLowerCase(Locale.ROOT)) || dated && DATE_WORD.matcher(t).matches());
             if (l.size() < n) {
                 notes.add("terms_cleaned");
             }
         }
+        // a word both in the subject and in the text: the subject alone means the same (the text search covers the subject)
+        List<String> subj = new ArrayList<>();
+        for (String t : subjectTerms) {
+            subj.add(t.toLowerCase(Locale.ROOT));
+        }
+        bodyTerms.removeIf(t -> subj.contains(t.toLowerCase(Locale.ROOT)));
+        // "Nextcloud 通知", "Nextcloud notifications": the sender of those notifications is what is left out
+        for (String t : new ArrayList<>(excludeTerms)) {
+            java.util.regex.Matcher m = NOTICE.matcher(t);
+            if (m.matches() && excludeFrom.size() < MAX_PEOPLE) {
+                String who = person(m.group(1));
+                excludeTerms.remove(t);
+                if (who != null && !excludeFrom.contains(who)) {
+                    excludeFrom.add(who);
+                }
+                notes.add("terms_cleaned");
+            }
+        }
+        if (people.size() < 2) {
+            peopleAny = false;
+        }
+        // a person named in from / to / cc is not also an "any direction" person
+        List<String> directed = new ArrayList<>();
+        for (List<String> l : List.of(from, to, cc)) {
+            for (String p : l) {
+                directed.add(p.toLowerCase(Locale.ROOT));
+            }
+        }
+        people.removeIf(p -> directed.contains(p.toLowerCase(Locale.ROOT)));
+    }
+
+    /**
+     * Exclusions the model left out although the sentence says them plainly (X a Latin-letter name, such as a service):
+     * "排除 X (通知)" / "不要 X" ..., "not from X", "no X notifications" / "without X newsletters", "X(の)通知は除く".
+     * A bare "no ..." / "without ..." / "except ..." is not taken ("no reply", "no later than").
+     */
+    private static final Pattern SAID_ZH = Pattern.compile("(?:排除|不要|除了|不含|不包括)\\s*([A-Za-z][A-Za-z0-9._-]{1,30})\\s*(?:的\\s*)?(通知)?");
+    private static final Pattern SAID_NOT_FROM = Pattern.compile("(?i)\\bnot\\s+from\\s+([A-Za-z][A-Za-z0-9._-]{1,30})\\b");
+    private static final Pattern SAID_NOTICE = Pattern.compile("(?i)\\b(?:no|not|without|except|excluding)\\s+(?:the\\s+)?([A-Za-z][A-Za-z0-9._-]{1,30})"
+        + "\\s+(?:notifications?|notices?|alerts?|newsletters?|digests?)\\b");
+    private static final Pattern SAID_JA = Pattern.compile("([A-Za-z][A-Za-z0-9._-]{1,30})\\s*(?:の\\s*)?通知(?:メール)?(?:は|を)?\\s*(?:除く|除いて|以外)");
+    private static final Set<String> NOT_A_NAME = Set.of("the", "a", "an", "any", "all", "mail", "mails", "email", "emails", "message",
+        "messages", "attachment", "attachments", "file", "files", "spam", "junk", "newsletter", "newsletters", "reply", "replies",
+        "later", "earlier", "more", "less", "than", "one", "longer", "need", "date", "dates", "time", "read", "unread");
+
+    /** Adds what the sentence clearly leaves out when the model did not (only when it gave no exclusion at all). */
+    void exclusionsSaid(String sentence) {
+        if (sentence == null || !excludeFrom.isEmpty() || !excludeTerms.isEmpty()) {
+            return;
+        }
+        String s = sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        java.util.regex.Matcher m = SAID_ZH.matcher(s);
+        while (m.find()) {
+            said(m.group(1), m.group(2) != null);
+        }
+        for (Pattern p : new Pattern[] { SAID_NOT_FROM, SAID_NOTICE, SAID_JA }) {
+            m = p.matcher(s);
+            while (m.find()) {
+                said(m.group(1), true);
+            }
+        }
+    }
+
+    private void said(String name, boolean sender) {
+        String v = clean(name);
+        if (v == null || NOT_A_NAME.contains(v.toLowerCase(Locale.ROOT)) || excludeFrom.size() + excludeTerms.size() >= MAX_TERMS) {
+            return;
+        }
+        List<String> into = sender ? excludeFrom : excludeTerms;
+        if (!into.contains(v)) {
+            into.add(v);
+        }
+        bodyTerms.removeIf(t -> t.equalsIgnoreCase(v));
+        people.removeIf(t -> t.equalsIgnoreCase(v));
+        notes.add("exclude_from_sentence");
+    }
+
+    /** "X 通知", "X notifications", "X の通知": X is the sender of notification mails (checked on terms of at most 60 characters) */
+    private static final Pattern NOTICE = Pattern.compile("(?i)^(\\S.{0,40}?)\\s*(?:的)?(?:通知(?:信|郵件|信件|メール)?|notifications?|notices?|alerts?|の通知)$");
+
+    /** Moves a body term to people (the server found it is a person the user writes with). */
+    boolean termToPerson(String term) {
+        if (!bodyTerms.remove(term)) {
+            return false;
+        }
+        if (people.size() < MAX_PEOPLE && !people.contains(term)) {
+            people.add(term);
+        }
+        notes.add("terms_to_people");
+        return true;
     }
 
     /** The names (not addresses) of from / to / cc to look up, each once, at most max of them. */
     List<String> namesToLookUp(int max) {
         List<String> out = new ArrayList<>();
-        for (List<String> l : List.of(from, to, cc)) {
+        for (List<String> l : List.of(from, to, cc, people, excludeFrom)) {
             for (String p : l) {
                 if (out.size() < max && !isAddress(p) && !out.contains(p)) {
                     out.add(p);
@@ -428,7 +541,8 @@ final class SearchCriteria {
     }
 
     boolean empty() {
-        return from.isEmpty() && to.isEmpty() && cc.isEmpty() && subjectTerms.isEmpty() && bodyTerms.isEmpty()
+        return from.isEmpty() && to.isEmpty() && cc.isEmpty() && people.isEmpty() && excludeFrom.isEmpty() && excludeTerms.isEmpty()
+            && subjectTerms.isEmpty() && bodyTerms.isEmpty()
             && keywords.isEmpty() && after == null && before == null && hasAttachment == Tri.ANY && unread == Tri.ANY
             && flagged == Tri.ANY && folder == Folder.ANY;
     }
@@ -457,6 +571,8 @@ final class SearchCriteria {
     JSONObject toJson() throws JSONException {
         JSONObject o = new JSONObject();
         o.put("from", new JSONArray(from)).put("to", new JSONArray(to)).put("cc", new JSONArray(cc))
+            .put("people", new JSONArray(people)).put("people_match", peopleAny ? "any" : "all")
+            .put("exclude_from", new JSONArray(excludeFrom)).put("exclude_terms", new JSONArray(excludeTerms))
             .put("subject_terms", new JSONArray(subjectTerms)).put("body_terms", new JSONArray(bodyTerms))
             .put("keywords", new JSONArray(keywords))
             .put("after", after == null ? "" : after.toString()).put("before", before == null ? "" : before.toString())
@@ -480,10 +596,35 @@ final class SearchCriteria {
      * @param zone        the user's time zone: a date means the whole day there
      */
     String query(Map<String, List<String>> resolved, int archiveId, ZoneId zone) {
+        return query(resolved, archiveId, zone, false);
+    }
+
+    /**
+     * Zimbra indexes the parts of a message separately, so "-content:x" does not leave out a message whose attachment
+     * part lacks x. The server therefore also runs excludedOnly = true: the same search with the excluded words as a
+     * positive OR group, and drops those messages from the results.
+     */
+    String query(Map<String, List<String>> resolved, int archiveId, ZoneId zone, boolean excludedOnly) {
         List<String> parts = new ArrayList<>();
         orGroup(parts, "from", from, resolved);
         orGroup(parts, "to", to, resolved);
         orGroup(parts, "cc", cc, resolved);
+        // people: (from:"x" OR to:"x" OR cc:"x" ...) per person, every person or any of them
+        List<String> groups = new ArrayList<>();
+        for (String p : people) {
+            Set<String> alts = new LinkedHashSet<>();
+            for (String v : withAddresses(p, resolved)) {
+                for (String f : new String[] { "from", "to", "cc" }) {
+                    alts.add(f + ":" + personQuote(v));
+                }
+            }
+            groups.add("(" + String.join(" OR ", alts) + ")");
+        }
+        if (peopleAny && groups.size() > 1) {
+            parts.add("(" + String.join(" OR ", groups) + ")");
+        } else {
+            parts.addAll(groups);
+        }
         for (String t : subjectTerms) {
             parts.add("subject:" + quote(t));
         }
@@ -492,6 +633,22 @@ final class SearchCriteria {
         }
         for (String t : keywords) {
             parts.add(quote(t));
+        }
+        for (String p : excludeFrom) {   // left out: from that sender (the name and the addresses found for it)
+            for (String v : withAddresses(p, resolved)) {
+                parts.add("-from:" + personQuote(v));
+            }
+        }
+        if (excludedOnly) {
+            List<String> any = new ArrayList<>();
+            for (String t : excludeTerms) {
+                any.add("content:" + quote(t));
+            }
+            parts.add(any.size() == 1 ? any.get(0) : "(" + String.join(" OR ", any) + ")");
+        } else {
+            for (String t : excludeTerms) {
+                parts.add("-content:" + quote(t));
+            }
         }
         if (after != null) {   // after: is exclusive in Zimbra: one second before the first day starts
             parts.add("after:" + (after.atStartOfDay(zone).toInstant().toEpochMilli() - 1001));
@@ -542,15 +699,34 @@ final class SearchCriteria {
     }
 
     /** field:"a" OR field:"b" OR field:"found@address" ... in parentheses when more than one */
+    /** a name or address in quotes; a one-character CJK name gets the server's prefix search */
+    static String personQuote(String v) {
+        String q = quote(v);
+        if (oneCjkCharacter(v)) {
+            // a one-character name (a Chinese surname such as 王): Zimbra indexes CJK names in pairs of characters,
+            // so only a prefix search finds it. The * is added here by the server, never taken from a value.
+            q = q.substring(0, q.length() - 1) + "*\"";
+        }
+        return q;
+    }
+
+    /** the person itself and the valid addresses found for it */
+    private static List<String> withAddresses(String p, Map<String, List<String>> resolved) {
+        List<String> out = new ArrayList<>();
+        out.add(p);
+        List<String> found = resolved == null ? null : resolved.get(p);
+        for (String a : found == null ? Collections.<String>emptyList() : found) {
+            if (ADDRESS.matcher(a).matches() && !out.contains(a)) {
+                out.add(a);
+            }
+        }
+        return out;
+    }
+
     private static void orGroup(List<String> parts, String field, List<String> values, Map<String, List<String>> resolved) {
         Set<String> alts = new LinkedHashSet<>();
         for (String v : values) {
-            String q = quote(v);
-            if (oneCjkCharacter(v)) {
-                // a one-character name (a Chinese surname such as 王): Zimbra indexes CJK names in pairs of characters,
-                // so only a prefix search finds it. The * is added here by the server, never taken from a value.
-                q = q.substring(0, q.length() - 1) + "*\"";
-            }
+            String q = personQuote(v);
             alts.add(field + ":" + q);
             List<String> found = resolved == null ? null : resolved.get(v);
             for (Iterator<String> it = (found == null ? Collections.<String>emptyList() : found).iterator(); it.hasNext();) {
