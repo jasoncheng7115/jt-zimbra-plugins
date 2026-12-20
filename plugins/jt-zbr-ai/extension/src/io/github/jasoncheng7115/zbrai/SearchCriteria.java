@@ -28,6 +28,8 @@ import org.json.JSONObject;
  *
  * Fields: from, to, cc (names or addresses), subject_terms, body_terms, after, before (yyyy-MM-dd, inclusive),
  * has_attachment, unread, flagged (any | yes | no; the AI's schema says not_mentioned for any: models then leave it), folder (any | inbox | sent | drafts | archive | junk | trash).
+ * 1.1.2: match (all | any): how the "content" criteria combine (see {@link #contentCount}); dates, folder, exclusions and
+ * the Junk / Trash rule always apply on top.
  * "keywords" (plain words searched in every field) exists only for the fallback search of the user's own words and for
  * a criteria list sent back by the browser: never in the AI's schema.
  *
@@ -39,6 +41,9 @@ final class SearchCriteria {
     static final int MAX_TEXT = 500;
     static final int MAX_PEOPLE = 5, MAX_PERSON = 100;
     static final int MAX_TERMS = 5, MAX_TERM = 60;
+    /** 1.1.2: subject and text words are concepts: 1-6 alternative words each (ORed), at most 4 concepts per field (ANDed);
+     *  a word from the AI is short: at most 6 Chinese / Japanese / Korean characters, else 30 characters */
+    static final int MAX_CONCEPTS = 4, MAX_WORDS = 6, MAX_CJK_WORD = 6, MAX_WORD = 30;
     /** a date range longer than this is shortened (the end is kept) */
     static final int MAX_SPAN_DAYS = 3660;
     static final LocalDate MIN_DATE = LocalDate.of(1990, 1, 1);
@@ -58,9 +63,17 @@ final class SearchCriteria {
     /** 1.1.1: people the mail was exchanged with in either direction (from, to or cc); all of them, or any when peopleAny */
     final List<String> people = new ArrayList<>();
     boolean peopleAny;
+    /** 1.1.2: the content criteria (from, to, cc, people, subject_terms, body_terms, keywords, has_attachment, unread,
+     *  flagged) are joined with OR instead of AND; effective only with two or more of them ({@link #anyOf}) */
+    boolean matchAny;
     /** 1.1.1: senders and words that must not be in the mail */
     final List<String> excludeFrom = new ArrayList<>(), excludeTerms = new ArrayList<>();
-    final List<String> subjectTerms = new ArrayList<>(), bodyTerms = new ArrayList<>(), keywords = new ArrayList<>();
+    /** 1.1.2: concepts (each a list of alternative words) */
+    final List<List<String>> subjectTerms = new ArrayList<>(), bodyTerms = new ArrayList<>();
+    final List<String> keywords = new ArrayList<>();
+    /** relaxation (1.1.2, set by {@link #relax} only): all words of all concepts as one OR group in the text;
+     *  from / to / cc in either direction */
+    boolean wordsAny, anyDirection;
     LocalDate after, before;
     Tri hasAttachment = Tri.ANY, unread = Tri.ANY, flagged = Tri.ANY;
     Folder folder = Folder.ANY;
@@ -78,9 +91,12 @@ final class SearchCriteria {
 
     // ---------------------------------------------------------------- the AI's answer format
 
+    private static final String CONCEPTS_SCHEMA = "{\"type\":\"array\",\"maxItems\":" + MAX_CONCEPTS + ",\"items\":{\"type\":\"array\","
+        + "\"minItems\":1,\"maxItems\":" + MAX_WORDS + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_WORD + "}}}";
+
     static final JSONObject SCHEMA = LlmClient.obj("{\"type\":\"object\",\"additionalProperties\":false,"
         + "\"required\":[\"from\",\"to\",\"cc\",\"people\",\"people_match\",\"subject_terms\",\"body_terms\",\"exclude_from\","
-        + "\"exclude_terms\",\"after\",\"before\",\"has_attachment\",\"folder\",\"unread\",\"flagged\"],\"properties\":{"
+        + "\"exclude_terms\",\"after\",\"before\",\"has_attachment\",\"folder\",\"unread\",\"flagged\",\"match\"],\"properties\":{"
         + "\"from\":{\"type\":\"array\",\"maxItems\":" + MAX_PEOPLE + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_PERSON + "}},"
         + "\"to\":{\"type\":\"array\",\"maxItems\":" + MAX_PEOPLE + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_PERSON + "}},"
         + "\"cc\":{\"type\":\"array\",\"maxItems\":" + MAX_PEOPLE + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_PERSON + "}},"
@@ -88,14 +104,15 @@ final class SearchCriteria {
         + "\"people_match\":{\"type\":\"string\",\"enum\":[\"all\",\"any\"]},"
         + "\"exclude_from\":{\"type\":\"array\",\"maxItems\":" + MAX_PEOPLE + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_PERSON + "}},"
         + "\"exclude_terms\":{\"type\":\"array\",\"maxItems\":" + MAX_TERMS + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_TERM + "}},"
-        + "\"subject_terms\":{\"type\":\"array\",\"maxItems\":" + MAX_TERMS + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_TERM + "}},"
-        + "\"body_terms\":{\"type\":\"array\",\"maxItems\":" + MAX_TERMS + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_TERM + "}},"
+        + "\"subject_terms\":" + CONCEPTS_SCHEMA + ","
+        + "\"body_terms\":" + CONCEPTS_SCHEMA + ","
         + "\"after\":{\"type\":\"string\",\"maxLength\":10},"
         + "\"before\":{\"type\":\"string\",\"maxLength\":10},"
         + "\"has_attachment\":{\"type\":\"string\",\"enum\":[\"not_mentioned\",\"yes\",\"no\"]},"
         + "\"folder\":{\"type\":\"string\",\"enum\":[\"any\",\"inbox\",\"sent\",\"drafts\",\"archive\",\"junk\",\"trash\"]},"
         + "\"unread\":{\"type\":\"string\",\"enum\":[\"not_mentioned\",\"yes\",\"no\"]},"
-        + "\"flagged\":{\"type\":\"string\",\"enum\":[\"not_mentioned\",\"yes\",\"no\"]}}}");
+        + "\"flagged\":{\"type\":\"string\",\"enum\":[\"not_mentioned\",\"yes\",\"no\"]},"
+        + "\"match\":{\"type\":\"string\",\"enum\":[\"all\",\"any\"]}}}");
 
     private static final Pattern DATE = Pattern.compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
     /** plain addresses only: no quotes, spaces, parentheses or query syntax */
@@ -132,8 +149,8 @@ final class SearchCriteria {
         people(o, "cc", c.cc);
         people(o, "people", c.people);
         people(o, "exclude_from", c.excludeFrom);
-        terms(o, "subject_terms", c.subjectTerms);
-        terms(o, "body_terms", c.bodyTerms);
+        concepts(o, "subject_terms", c.subjectTerms, allowKeywords, c.notes);
+        concepts(o, "body_terms", c.bodyTerms, allowKeywords, c.notes);
         terms(o, "exclude_terms", c.excludeTerms);
         Object pm = o.opt("people_match");
         if (pm != null && pm != JSONObject.NULL) {
@@ -169,7 +186,42 @@ final class SearchCriteria {
                 throw new Invalid("folder must be one of any, inbox, sent, drafts, archive, junk, trash");
             }
         }
+        Object mt = o.opt("match");
+        if (mt != null && mt != JSONObject.NULL) {
+            String v = mt instanceof String ? ((String) mt).trim().toLowerCase(Locale.ROOT) : null;
+            if (v == null || !(v.isEmpty() || v.equals("all") || v.equals("any"))) {
+                throw new Invalid("match must be all or any");
+            }
+            c.matchAny = v.equals("any");
+        }
+        if (c.matchAny && c.contentCount() == 0) {
+            if (allowKeywords) {   // the browser: refused (the page never sends it)
+                throw new Invalid("match any needs search criteria joined by or (people, from, to, cc, subject_terms, body_terms, "
+                    + "has_attachment, unread or flagged); dates, folder and exclusions always apply: use all");
+            }
+            c.matchAny = false;    // the AI: the same search either way (nothing to join), not worth throwing the answer away
+        }
         return c;
+    }
+
+    /**
+     * How many "content" criteria are set: from, to, cc, people (each list counts once), subject_terms, body_terms,
+     * keywords (each list once: its words stay ANDed), has_attachment, unread, flagged. match = any joins these with OR.
+     */
+    int contentCount() {
+        int n = 0;
+        for (List<?> l : List.of(from, to, cc, people, subjectTerms, bodyTerms, keywords)) {
+            n += l.isEmpty() ? 0 : 1;
+        }
+        for (Tri t : new Tri[] { hasAttachment, unread, flagged }) {
+            n += t == Tri.ANY ? 0 : 1;
+        }
+        return n;
+    }
+
+    /** match = any in effect: asked for and at least two content criteria (with one it is the same as all) */
+    boolean anyOf() {
+        return matchAny && contentCount() >= 2;
     }
 
     /** For the model's second try: null when the answer is valid, else what is wrong. */
@@ -215,6 +267,92 @@ final class SearchCriteria {
                 out.add(p);
             }
         }
+    }
+
+    /**
+     * Concepts: a list of at most MAX_CONCEPTS entries, each a list of 1-MAX_WORDS alternative words, or a single string
+     * (a concept of one word: the browser's flat lists of 1.1.1 and words typed by the user). From the AI (fromBrowser
+     * false) every word is short (MAX_CJK_WORD characters when it has a CJK character, else MAX_WORD); from the browser at
+     * most MAX_TERM. Words without a letter or digit are dropped, so are concepts left empty and repeated concepts.
+     */
+    private static void concepts(JSONObject o, String key, List<List<String>> out, boolean fromBrowser, Set<String> notes) throws Invalid {
+        Object raw = o.opt(key);
+        if (raw == null || raw == JSONObject.NULL) {
+            return;
+        }
+        JSONArray a = raw instanceof String ? new JSONArray().put(raw) : raw instanceof JSONArray ? (JSONArray) raw : null;
+        if (a == null) {
+            throw new Invalid(key + " must be a list of concepts (lists of words)");
+        }
+        if (a.length() > MAX_CONCEPTS) {
+            throw new Invalid(key + " has more than " + MAX_CONCEPTS + " concepts");
+        }
+        for (int i = 0; i < a.length(); i++) {
+            Object v = a.opt(i);
+            JSONArray words = v instanceof String ? new JSONArray().put(v) : v instanceof JSONArray ? (JSONArray) v : null;
+            if (words == null) {
+                throw new Invalid(key + " must be a list of concepts (lists of words)");
+            }
+            if (words.length() > MAX_WORDS) {
+                throw new Invalid(key + ": a concept has at most " + MAX_WORDS + " words");
+            }
+            List<String> concept = new ArrayList<>();
+            for (int j = 0; j < words.length(); j++) {
+                Object w = words.opt(j);
+                if (!(w instanceof String)) {
+                    throw new Invalid(key + ": words must be strings");
+                }
+                String ws = (String) w;
+                if (ws.length() > MAX_TERM) {
+                    throw new Invalid(key + ": words must be short: one word per entry, never a sentence or a clause");
+                }
+                if (!fromBrowser && tooLong(ws)) {
+                    notes.add("words_cleaned");   // a clause from the AI: left out (the other words of the concept stay)
+                    continue;
+                }
+                String t = clean(ws);
+                if (t != null && !concept.contains(t)) {
+                    concept.add(t);
+                }
+            }
+            if (!concept.isEmpty() && !out.contains(concept)) {
+                out.add(concept);
+            }
+        }
+    }
+
+    /** a word from the AI: too long (Chinese characters: more than MAX_CJK_WORD; with kana, which spells words out
+     *  (ネットワーク障害): more than twice that; else more than MAX_WORD) */
+    static boolean tooLong(String w) {
+        int n = w.codePointCount(0, w.length());
+        boolean kana = w.codePoints().anyMatch(cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.HIRAGANA
+            || Character.UnicodeScript.of(cp) == Character.UnicodeScript.KATAKANA);
+        return kana ? n > MAX_CJK_WORD * 2 : w.codePoints().anyMatch(SearchCriteria::cjk) ? n > MAX_CJK_WORD : n > MAX_WORD;
+    }
+
+    static boolean cjk(int cp) {
+        Character.UnicodeScript sc = Character.UnicodeScript.of(cp);
+        return sc == Character.UnicodeScript.HAN || sc == Character.UnicodeScript.HIRAGANA || sc == Character.UnicodeScript.KATAKANA
+            || sc == Character.UnicodeScript.HANGUL;
+    }
+
+    /** every word of the concepts, in order */
+    static List<String> words(List<List<String>> concepts) {
+        List<String> out = new ArrayList<>();
+        for (List<String> c : concepts) {
+            out.addAll(c);
+        }
+        return out;
+    }
+
+    /** removes a word (case-insensitive) from every concept; concepts left empty are dropped; true when one was removed */
+    static boolean removeWord(List<List<String>> concepts, java.util.function.Predicate<String> which) {
+        boolean any = false;
+        for (List<String> c : concepts) {
+            any |= c.removeIf(which);
+        }
+        concepts.removeIf(List::isEmpty);
+        return any;
     }
 
     private static void terms(JSONObject o, String key, List<String> out) throws Invalid {
@@ -284,10 +422,23 @@ final class SearchCriteria {
      * white space collapsed. null when nothing searchable (no letter or digit) is left.
      */
     static String clean(String s) {
+        return clean(s, MAX_TERM);
+    }
+
+    /** clean() with a cap: NFC can make a value longer (U+0958 -> two characters); the result stays within max
+     *  characters (cut at a code point), so it is accepted again when the browser sends it back */
+    static String clean(String s, int max) {
         if (s == null) {
             return null;
         }
         String t = Normalizer.normalize(s, Normalizer.Form.NFC);
+        if (t.length() > max) {
+            int end = t.offsetByCodePoints(0, t.codePointCount(0, max));
+            if (end > max) {
+                end = t.offsetByCodePoints(end, -1);   // a surrogate pair across the cap: left out whole
+            }
+            t = t.substring(0, end);
+        }
         t = STRIP.matcher(t).replaceAll(" ");
         t = SPACES.matcher(t).replaceAll(" ").trim();
         t = LEADING_RANGE.matcher(t).replaceFirst("");
@@ -299,7 +450,7 @@ final class SearchCriteria {
 
     /** A person: a plain address (lower case), else a cleaned name without titles; null when nothing is left. */
     static String person(String s) {
-        String t = clean(s);
+        String t = clean(s, MAX_PERSON);
         if (t == null) {
             return null;
         }
@@ -372,6 +523,62 @@ final class SearchCriteria {
         }
     }
 
+    /** the words that join criteria with "or" (1.1.2): match = any from the AI only when the sentence has one
+     *  (Japanese か, but not in から, ですか, どうか) */
+    private static final Pattern ASKS_OR = Pattern.compile("(?i)\\b(?:or|either)\\b|或|還是|还是|(?<![すう])か(?!ら)|または|もしくは|いずれか|あるいは");
+    /** at most this many characters between two values of one field and the "or" that joins them (王經理或陳小姐: 經理或) */
+    private static final int OR_GAP = 12;
+
+    /**
+     * The AI may choose match = any only when the sentence says "or" in some form, and not when every "or" only stands
+     * between two values the AI put into one field ("Peter or Mary", 王經理或陳小姐, 報價或估價單: those values are
+     * already alternatives, or words of one field); otherwise all and a note.
+     */
+    void matchAsked(String sentence) {
+        if (!matchAny) {
+            return;
+        }
+        String s = sentence == null ? "" : sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        String low = s.toLowerCase(Locale.ROOT);
+        java.util.regex.Matcher m = ASKS_OR.matcher(s);
+        boolean said = false, joinsCriteria = false;
+        while (m.find()) {
+            said = true;
+            if (!betweenValues(low, m.start(), m.end())) {
+                joinsCriteria = true;
+                break;
+            }
+        }
+        if (!said) {
+            matchAny = false;
+            notes.add("match_not_asked");
+        } else if (!joinsCriteria) {
+            matchAny = false;
+            notes.add("match_same_field");
+        }
+    }
+
+    /** an "or" at [start, end) that stands between two values of one list field (each found in the sentence) */
+    private boolean betweenValues(String low, int start, int end) {
+        for (List<String> l : List.of(from, to, cc, people, words(subjectTerms), words(bodyTerms))) {
+            for (int i = 0; i < l.size(); i++) {
+                String a = l.get(i).toLowerCase(Locale.ROOT);
+                int ia = low.lastIndexOf(a, start - a.length());
+                if (a.isEmpty() || ia < 0 || start - (ia + a.length()) > OR_GAP) {
+                    continue;
+                }
+                for (int j = 0; j < l.size(); j++) {
+                    String b = l.get(j).toLowerCase(Locale.ROOT);
+                    int ib = j == i || b.isEmpty() ? -1 : low.indexOf(b, end);
+                    if (ib >= 0 && ib - end <= OR_GAP) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     /**
      * Re-checks the date range against today in the user's time zone: dates before 1990 or more than a year ahead are
      * dropped, a reversed range is swapped, a range longer than MAX_SPAN_DAYS is shortened from the start.
@@ -398,6 +605,101 @@ final class SearchCriteria {
         }
     }
 
+    /** 1.1.2: a whole year said with a year marker: 2025年 (also 年中, 年の, 年的), in / during / throughout / for / of 2025,
+     *  the year 2025; not 年度 (a fiscal year) */
+    private static final Pattern ANY_YEAR = Pattern.compile("(?<![0-9])(?:19|20)[0-9]{2}(?![0-9])");
+    private static final String[] YEAR_BEFORE = { "in", "during", "throughout", "for", "of", "year" };
+
+    /**
+     * The first year written as a whole year (checked in code, no regular expression: linear): 2025年 (not 2025年度),
+     * in / during / throughout / for / of 2025, (the whole) year 2025. null when there is none.
+     */
+    static String yearMarked(String s) {
+        java.util.regex.Matcher m = ANY_YEAR.matcher(s);
+        String low = s.toLowerCase(Locale.ROOT);
+        while (m.find()) {
+            int e = m.end();
+            while (e < s.length() && Character.isWhitespace(s.charAt(e))) {
+                e++;
+            }
+            if (e < s.length() && s.charAt(e) == '年') {
+                int k = e + 1;
+                while (k < s.length() && Character.isWhitespace(s.charAt(k))) {
+                    k++;
+                }
+                if (k >= s.length() || s.charAt(k) != '度') {
+                    return m.group();
+                }
+                continue;
+            }
+            String before = low.substring(Math.max(0, m.start() - 40), m.start()).trim();
+            for (String strip : new String[] { "the whole year", "the year" }) {
+                if (before.endsWith(strip) && (before.length() == strip.length() || !Character.isLetter(before.charAt(before.length() - strip.length() - 1)))) {
+                    before = before.substring(0, before.length() - strip.length()).trim();
+                    if (before.isEmpty()) {
+                        return m.group();   // "the year 2025"
+                    }
+                    break;
+                }
+            }
+            for (String w : YEAR_BEFORE) {
+                if (before.endsWith(w) && (before.length() == w.length() || !Character.isLetter(before.charAt(before.length() - w.length() - 1)))) {
+                    return m.group();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** anything that narrows or opens the year: months, days, quarters, halves, relative dates, range words (anywhere) */
+    private static final Pattern NOT_WHOLE_YEAR = Pattern.compile("(?i)[0-9０-９一二三四五六七八九十]\\s*(?:月|日|號|号)"
+        + "|(?<![0-9])[0-9]{1,2}\\s*[/.]\\s*[0-9]{1,2}(?![0-9])"
+        + "|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)(?:[a-z]*)\\b|\\b(?:q[1-4]|h[12]|quarters?|half|weeks?|months?|today"
+        + "|yesterday|tomorrow|ago|recent|recently|since|after|before|until|till|onwards?|later|earlier|between)\\b"
+        + "|\\b(?:last|this|next|past)\\s+years?\\b"
+        + "|[個个今先来來本下上]\\s*月|季|半年|上旬|中旬|下旬|前半|後半|週|今天|昨天|今日|昨日|去年|今年|明年|昨年|來年|来年|最近"
+        + "|以降|以後|以后|之後|之后|以前|之前|以來|以来|為止|为止|至今|今まで|現在まで"
+        // a range word right before or after the year: 從 2025 年, to 2025, by 2025, 2025年から / まで / 起 / 前 / 後
+        + "|(?:從|从|自|到|至|迄|\\bby|\\bfrom|\\bto|\\bthrough)\\s*(?:the\\s+(?:end|start|beginning)\\s+of\\s+)?(?:the\\s+year\\s+)?(?:19|20)[0-9]{2}"
+        + "|(?:19|20)[0-9]{2}\\s*年?\\s*(?:的\\s*)?(?:から|まで|より|起|開始|开始|前|後|后)");
+
+    /**
+     * 1.1.2: "2025年の…", "in 2025", "during 2025" means the whole year. When the sentence names exactly one year that way and
+     * nothing that narrows or opens it (no month, day, quarter, relative date or range word such as since / 以降 / 之後), a
+     * missing bound is set to the year's first or last day: only when the model gave no bound or one bound inside that
+     * year; a bound outside the year, or both bounds, are left as they are.
+     */
+    void yearSaid(String sentence) {
+        String s = sentence == null ? "" : sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        String y = yearMarked(s);
+        if (y == null) {
+            return;
+        }
+        java.util.regex.Matcher all = ANY_YEAR.matcher(s);
+        while (all.find()) {
+            if (!all.group().equals(y)) {
+                return;   // another year in the sentence (a range, a document number ...)
+            }
+        }
+        if (NOT_WHOLE_YEAR.matcher(s).find()) {
+            return;
+        }
+        LocalDate start = LocalDate.of(Integer.parseInt(y), 1, 1), end = LocalDate.of(Integer.parseInt(y), 12, 31);
+        boolean afterIn = after != null && !after.isBefore(start) && !after.isAfter(end);
+        boolean beforeIn = before != null && !before.isBefore(start) && !before.isAfter(end);
+        if (after == null && before == null) {
+            after = start;
+            before = end;
+        } else if (after != null && before == null && afterIn) {
+            before = end;
+        } else if (before != null && after == null && beforeIn) {
+            after = start;
+        } else {
+            return;
+        }
+        notes.add("year_completed");
+    }
+
     private static final Pattern DATE_WORD = Pattern.compile("(?i)^(?:\\d{4}\\s*年?|\\d{1,2}\\s*(?:月份?|日|号|號)|\\d{4}[-/]\\d{1,2}(?:[-/]\\d{1,2})?"
         + "|\\d{1,2}/\\d{1,2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?(?:\\s+\\d{4})?)$");
 
@@ -413,19 +715,13 @@ final class SearchCriteria {
             }
         }
         boolean dated = after != null || before != null;
-        for (List<String> l : List.of(subjectTerms, bodyTerms)) {
-            int n = l.size();
-            l.removeIf(t -> names.contains(t.toLowerCase(Locale.ROOT)) || dated && DATE_WORD.matcher(t).matches());
-            if (l.size() < n) {
+        for (List<List<String>> l : List.of(subjectTerms, bodyTerms)) {
+            if (removeWord(l, t -> names.contains(t.toLowerCase(Locale.ROOT)) || dated && DATE_WORD.matcher(t).matches())) {
                 notes.add("terms_cleaned");
             }
         }
-        // a word both in the subject and in the text: the subject alone means the same (the text search covers the subject)
-        List<String> subj = new ArrayList<>();
-        for (String t : subjectTerms) {
-            subj.add(t.toLowerCase(Locale.ROOT));
-        }
-        bodyTerms.removeIf(t -> subj.contains(t.toLowerCase(Locale.ROOT)));
+        // a concept both in the subject and in the text: the subject alone means the same (the text search covers the subject)
+        bodyTerms.removeIf(subjectTerms::contains);
         // "Nextcloud 通知", "Nextcloud notifications": the sender of those notifications is what is left out
         for (String t : new ArrayList<>(excludeTerms)) {
             java.util.regex.Matcher m = NOTICE.matcher(t);
@@ -438,8 +734,9 @@ final class SearchCriteria {
                 notes.add("terms_cleaned");
             }
         }
-        if (people.size() < 2) {
-            peopleAny = false;
+        // "排除nextcloud通知" read as the sender Nextcloud plus the word 通知: the bare word would leave out every notice
+        if (!excludeFrom.isEmpty() && excludeTerms.removeIf(t -> BARE_NOTICE.matcher(t).matches())) {
+            notes.add("terms_cleaned");
         }
         // a person named in from / to / cc is not also an "any direction" person
         List<String> directed = new ArrayList<>();
@@ -449,6 +746,9 @@ final class SearchCriteria {
             }
         }
         people.removeIf(p -> directed.contains(p.toLowerCase(Locale.ROOT)));
+        if (people.size() < 2) {
+            peopleAny = false;   // after the cleaning above (1.1.2 fix: a person also in from was counted)
+        }
     }
 
     /**
@@ -492,17 +792,20 @@ final class SearchCriteria {
         if (!into.contains(v)) {
             into.add(v);
         }
-        bodyTerms.removeIf(t -> t.equalsIgnoreCase(v));
+        removeWord(bodyTerms, t -> t.equalsIgnoreCase(v));
         people.removeIf(t -> t.equalsIgnoreCase(v));
         notes.add("exclude_from_sentence");
     }
+
+    /** a notification word alone (1.1.2): the excluded sender already says whose notices are meant */
+    private static final Pattern BARE_NOTICE = Pattern.compile("(?i)^(?:通知(?:信|郵件|信件|メール)?|お知らせ|notifications?|notices?|alerts?|の通知)$");
 
     /** "X 通知", "X notifications", "X の通知": X is the sender of notification mails (checked on terms of at most 60 characters) */
     private static final Pattern NOTICE = Pattern.compile("(?i)^(\\S.{0,40}?)\\s*(?:的)?(?:通知(?:信|郵件|信件|メール)?|notifications?|notices?|alerts?|の通知)$");
 
     /** Moves a body term to people (the server found it is a person the user writes with). */
     boolean termToPerson(String term) {
-        if (!bodyTerms.remove(term)) {
+        if (!bodyTerms.remove(List.of(term))) {   // a concept of this one word only
             return false;
         }
         if (people.size() < MAX_PEOPLE && !people.contains(term)) {
@@ -510,6 +813,259 @@ final class SearchCriteria {
         }
         notes.add("terms_to_people");
         return true;
+    }
+
+    // ---------------------------------------------------------------- 1.1.2: words of the AI, relaxation
+
+    /**
+     * Filler, intent and generic words that rarely stand verbatim in the mail that is wanted ("相關" in "硬體相關郵件",
+     * "about", "の件"). Documented in docs/PLAN.md section 21. Removed from a concept; a concept left empty is dropped, but
+     * only while another concept with a real word remains (a request of generic words only keeps them).
+     */
+    static final Set<String> STOP_WORDS = Set.of(
+        // zh
+        "相關", "相关", "有關", "有关", "關於", "关于", "問題", "问题", "事情", "事項", "事项", "內容", "内容", "資料", "资料", "東西", "东西",
+        "部分", "方面", "情況", "情况", "狀況", "状况", "郵件", "邮件", "信件", "信", "的事", "幫", "帮", "估算", "那封", "這封", "一封",
+        "有的", "所有", "全部", "東東",
+        // ja
+        "件", "関連", "関係", "について", "に関する", "こと", "もの", "メール", "の件", "あれ", "それ", "など", "ほど",
+        // en
+        "the", "a", "an", "about", "regarding", "re", "related", "relating", "stuff", "things", "thing", "matter", "matters", "issue",
+        "issues", "info", "information", "content", "mail", "mails", "email", "emails", "message", "messages", "concerning", "some",
+        "any", "all", "estimate", "estimation", "from", "with", "whose", "contain", "contains", "containing");
+
+    /** words that only repeat the attachment / unread / flagged criteria (1.1.2) */
+    static final Set<String> FLAG_WORDS = Set.of("附件", "附檔", "附加檔案", "添付", "添付ファイル", "attachment", "attachments", "attached",
+        "attached file", "未讀", "未讀信", "未読", "unread", "旗標", "星號", "フラグ", "flagged", "flag", "starred");
+
+    /** the particles 的 / の between two parts of a CJK word: "硬體的規格" -> 硬體, 規格 */
+    private static final Pattern PARTICLE = Pattern.compile("(?<=[\\p{IsHan}\\p{IsKatakana}A-Za-z0-9])[的の](?=[\\p{IsHan}\\p{IsKatakana}A-Za-z0-9])");
+
+    static boolean stop(String w) {
+        return STOP_WORDS.contains(w.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * The AI's words made searchable (1.1.2, after the AI step): a word joined by 的 / の is split into its parts (each an
+     * alternative of the same concept; a part of one character is left out), filler and generic words are dropped
+     * (STOP_WORDS) unless nothing else would remain, repeated words and concepts are removed, at most MAX_WORDS words.
+     */
+    void cleanWords() {
+        boolean changed = false;
+        for (List<List<String>> field : List.of(subjectTerms, bodyTerms)) {
+            for (int i = 0; i < field.size(); i++) {
+                List<String> out = new ArrayList<>();
+                for (String w : field.get(i)) {
+                    String[] parts = PARTICLE.split(w);
+                    boolean split = parts.length > 1;
+                    for (String part : parts) {
+                        String t = clean(part);
+                        if (t != null && (!split || t.codePointCount(0, t.length()) > 1) && !out.contains(t)) {
+                            out.add(t);
+                        }
+                    }
+                    changed |= split;
+                }
+                field.set(i, out.size() > MAX_WORDS ? new ArrayList<>(out.subList(0, MAX_WORDS)) : out);
+            }
+            field.removeIf(List::isEmpty);   // "A的B": parts of one character only, nothing left
+        }
+        // a concept headed by a filler or intent word (its first word: 估算 in [估算, estimate, 預算]) is what the user wants
+        // to do, not what the mail says: dropped, like filler words and single CJK characters in a concept, as long as a
+        // concept with a real word remains
+        boolean real = false;
+        for (List<String> c : concat(subjectTerms, bodyTerms)) {
+            real |= !c.isEmpty() && !stop(c.get(0)) && c.stream().anyMatch(w -> !stop(w) && !oneCjkCharacter(w));
+        }
+        // a concept that only repeats a yes / no criterion ([附件, attachment] next to "has an attachment"): the mail's text
+        // does not have to say it
+        if (hasAttachment != Tri.ANY || unread != Tri.ANY || flagged != Tri.ANY) {
+            for (List<List<String>> field : List.of(subjectTerms, bodyTerms)) {
+                int n = field.size();
+                field.removeIf(c -> c.isEmpty() || FLAG_WORDS.contains(c.get(0).toLowerCase(Locale.ROOT)));
+                changed |= field.size() < n;
+            }
+        }
+        if (real) {
+            for (List<List<String>> field : List.of(subjectTerms, bodyTerms)) {
+                int n = field.size();
+                field.removeIf(c -> c.isEmpty() || stop(c.get(0)) || oneCjkCharacter(c.get(0)));
+                changed |= field.size() < n;
+                changed |= removeWord(field, w -> stop(w) || oneCjkCharacter(w));
+            }
+        }
+        dropRepeated(subjectTerms);
+        dropRepeated(bodyTerms);
+        if (changed) {
+            notes.add("words_cleaned");
+        }
+    }
+
+    private static List<List<String>> concat(List<List<String>> a, List<List<String>> b) {
+        List<List<String>> out = new ArrayList<>(a);
+        out.addAll(b);
+        return out;
+    }
+
+    private static final Pattern ASKS_SUBJECT = Pattern.compile("(?i)\\b(?:subject|title|titled|headline)\\b|主旨|標題|标题|主題|件名|タイトル|題名");
+
+    /** Subject words only when the sentence speaks of the subject; otherwise they are text words (the text covers the subject). */
+    void subjectAsked(String sentence) {
+        if (subjectTerms.isEmpty() || ASKS_SUBJECT.matcher(sentence == null ? "" : sentence).find()) {
+            return;
+        }
+        for (List<String> c : subjectTerms) {
+            if (!bodyTerms.contains(c) && bodyTerms.size() < MAX_CONCEPTS) {
+                bodyTerms.add(c);
+            }
+        }
+        subjectTerms.clear();
+        notes.add("words_cleaned");
+    }
+
+    private static void dropRepeated(List<List<String>> concepts) {
+        List<List<String>> seen = new ArrayList<>();
+        concepts.removeIf(c -> {
+            if (seen.contains(c)) {
+                return true;
+            }
+            seen.add(c);
+            return false;
+        });
+        concepts.removeIf(List::isEmpty);
+    }
+
+    /** the relaxation steps, in the order they are tried */
+    static final String[] RELAX_STEPS = { "split", "any_word", "direction", "any_person" };
+
+    /** a copy of these criteria (the strict ones stay as they are while relaxed ones are tried) */
+    SearchCriteria copy() {
+        SearchCriteria c = new SearchCriteria();   // a deep copy of the fields (no parse round trip)
+        for (List<String>[] pair : pairs(c)) {
+            pair[1].addAll(pair[0]);
+        }
+        for (List<String> concept : subjectTerms) {
+            c.subjectTerms.add(new ArrayList<>(concept));
+        }
+        for (List<String> concept : bodyTerms) {
+            c.bodyTerms.add(new ArrayList<>(concept));
+        }
+        c.peopleAny = peopleAny;
+        c.matchAny = matchAny;
+        c.after = after;
+        c.before = before;
+        c.hasAttachment = hasAttachment;
+        c.unread = unread;
+        c.flagged = flagged;
+        c.folder = folder;
+        c.notes.addAll(notes);
+        c.wordsAny = wordsAny;
+        c.anyDirection = anyDirection;
+        return c;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String>[][] pairs(SearchCriteria c) {
+        return new List[][] { { from, c.from }, { to, c.to }, { cc, c.cc }, { people, c.people }, { excludeFrom, c.excludeFrom },
+            { excludeTerms, c.excludeTerms }, { keywords, c.keywords } };
+    }
+
+    /**
+     * One relaxation step (1.1.2), on top of the steps before it. Never touches people's names, exclusions, dates, folder
+     * or the yes / no flags. Returns false when the step has nothing to change.
+     *   split       long CJK words split into two-character words, Latin phrases into words; filler words dropped
+     *   any_word    every word of every concept (subject words searched in the text too) as one OR group
+     *   direction   from / to / cc in either direction
+     *   any_person  several people: any of them
+     */
+    boolean relax(String step) {
+        switch (step) {
+            case "split":
+                return splitWords(subjectTerms) | splitWords(bodyTerms);
+            case "any_word":
+                if (wordsAny || words(subjectTerms).size() + words(bodyTerms).size() + keywords.size() < 2 && subjectTerms.isEmpty()) {
+                    return false;
+                }
+                wordsAny = true;
+                return true;
+            case "direction":
+                if (anyDirection || from.isEmpty() && to.isEmpty() && cc.isEmpty()) {
+                    return false;
+                }
+                anyDirection = true;
+                return true;
+            case "any_person":
+                if (peopleAny || people.size() < 2) {
+                    return false;
+                }
+                peopleAny = true;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static final Pattern LATIN_SPACE = Pattern.compile("\\s+");
+
+    /** step "split": in each concept, a CJK run of 3 or more characters becomes 2-character words, a Latin phrase its words */
+    private static boolean splitWords(List<List<String>> concepts) {
+        boolean changed = false;
+        for (int i = 0; i < concepts.size(); i++) {
+            List<String> out = new ArrayList<>();
+            for (String w : concepts.get(i)) {
+                List<String> parts = splitWord(w);
+                changed |= parts.size() != 1 || !parts.get(0).equals(w);
+                for (String p : parts) {
+                    if (!out.contains(p) && out.size() < MAX_WORDS * 2) {
+                        out.add(p);
+                    }
+                }
+            }
+            List<String> kept = new ArrayList<>(out);
+            kept.removeIf(SearchCriteria::stop);
+            if (!kept.isEmpty() && kept.size() < out.size()) {
+                changed = true;
+                out = kept;
+            }
+            concepts.set(i, out);
+        }
+        concepts.removeIf(List::isEmpty);
+        return changed;
+    }
+
+    /** "硬體估算" -> 硬體, 估算; "報價單" -> 報價, 價單; "quarterly report" -> quarterly, report; a stop word alone stays */
+    static List<String> splitWord(String w) {
+        List<String> out = new ArrayList<>();
+        if (w.contains(" ")) {
+            for (String p : LATIN_SPACE.split(w)) {
+                String t = clean(p);
+                if (t != null && !out.contains(t)) {
+                    out.add(t);
+                }
+            }
+            return out.isEmpty() ? List.of(w) : out;
+        }
+        int[] cps = w.codePoints().toArray();
+        boolean allHan = cps.length >= 3;
+        for (int cp : cps) {
+            allHan &= Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN;
+        }
+        if (!allHan) {
+            return List.of(w);
+        }
+        if (cps.length == 3) {
+            out.add(new String(cps, 0, 2));
+            out.add(new String(cps, 1, 2));
+            return out;
+        }
+        for (int k = 0; k < cps.length; k += 2) {
+            int len = cps.length - k == 3 ? 3 : Math.min(2, cps.length - k);
+            out.add(new String(cps, k, len));
+            if (len == 3) {
+                break;
+            }
+        }
+        return out;
     }
 
     /** The names (not addresses) of from / to / cc to look up, each once, at most max of them. */
@@ -572,13 +1128,22 @@ final class SearchCriteria {
         JSONObject o = new JSONObject();
         o.put("from", new JSONArray(from)).put("to", new JSONArray(to)).put("cc", new JSONArray(cc))
             .put("people", new JSONArray(people)).put("people_match", peopleAny ? "any" : "all")
+            .put("match", matchAny && contentCount() > 0 ? "any" : "all")   // no content criterion left: all (any would be invalid)
             .put("exclude_from", new JSONArray(excludeFrom)).put("exclude_terms", new JSONArray(excludeTerms))
-            .put("subject_terms", new JSONArray(subjectTerms)).put("body_terms", new JSONArray(bodyTerms))
+            .put("subject_terms", conceptsJson(subjectTerms)).put("body_terms", conceptsJson(bodyTerms))
             .put("keywords", new JSONArray(keywords))
             .put("after", after == null ? "" : after.toString()).put("before", before == null ? "" : before.toString())
             .put("has_attachment", name(hasAttachment)).put("unread", name(unread)).put("flagged", name(flagged))
             .put("folder", folder.name().toLowerCase(Locale.ROOT));
         return o;
+    }
+
+    private static JSONArray conceptsJson(List<List<String>> concepts) {
+        JSONArray a = new JSONArray();
+        for (List<String> c : concepts) {
+            a.put(new JSONArray(c));
+        }
+        return a;
     }
 
     private static String name(Tri t) {
@@ -605,10 +1170,17 @@ final class SearchCriteria {
      * positive OR group, and drops those messages from the results.
      */
     String query(Map<String, List<String>> resolved, int archiveId, ZoneId zone, boolean excludedOnly) {
-        List<String> parts = new ArrayList<>();
-        orGroup(parts, "from", from, resolved);
-        orGroup(parts, "to", to, resolved);
-        orGroup(parts, "cc", cc, resolved);
+        // the content criteria, each as the AND parts it adds: joined with OR as a group for match = any
+        List<List<String>> content = new ArrayList<>();
+        if (anyDirection) {   // relaxed: a person named as sender or recipient in either direction
+            content.add(eitherWay(from, resolved));
+            content.add(eitherWay(to, resolved));
+            content.add(eitherWay(cc, resolved));
+        } else {
+            content.add(orGroup("from", from, resolved));
+            content.add(orGroup("to", to, resolved));
+            content.add(orGroup("cc", cc, resolved));
+        }
         // people: (from:"x" OR to:"x" OR cc:"x" ...) per person, every person or any of them
         List<String> groups = new ArrayList<>();
         for (String p : people) {
@@ -621,30 +1193,67 @@ final class SearchCriteria {
             groups.add("(" + String.join(" OR ", alts) + ")");
         }
         if (peopleAny && groups.size() > 1) {
-            parts.add("(" + String.join(" OR ", groups) + ")");
+            content.add(List.of("(" + String.join(" OR ", groups) + ")"));
         } else {
-            parts.addAll(groups);
+            content.add(groups);
         }
-        for (String t : subjectTerms) {
-            parts.add("subject:" + quote(t));
+        if (wordsAny) {   // relaxed: any word of any concept, subject words also in the text
+            List<String> all = new ArrayList<>();
+            for (String w : words(subjectTerms)) {
+                all.add("content:" + quote(w));
+            }
+            for (String w : words(bodyTerms)) {
+                all.add("content:" + quote(w));
+            }
+            for (String w : keywords) {
+                all.add(quote(w));
+            }
+            List<String> uniq = new ArrayList<>(new LinkedHashSet<>(all));
+            content.add(uniq.isEmpty() ? List.of() : List.of(uniq.size() == 1 ? uniq.get(0) : "(" + String.join(" OR ", uniq) + ")"));
+        } else {
+            content.add(conceptParts("subject:", subjectTerms));
+            content.add(conceptParts("content:", bodyTerms));
+            content.add(prefixed("", keywords));
         }
-        for (String t : bodyTerms) {
-            parts.add("content:" + quote(t));
+        List<List<String>> flags = new ArrayList<>();
+        flags.add(tri(hasAttachment, "has:attachment", "-has:attachment"));
+        flags.add(tri(unread, "is:unread", "is:read"));
+        flags.add(tri(flagged, "is:flagged", "is:unflagged"));
+
+        List<String> parts = new ArrayList<>();
+        boolean any = anyOf();
+        if (any) {
+            // (criterion OR criterion ...): a criterion of several parts in parentheses; empty ones are left out
+            List<String> alts = new ArrayList<>();
+            for (List<List<String>> l : List.of(content, flags)) {
+                for (List<String> one : l) {
+                    if (one.size() == 1) {
+                        alts.add(one.get(0));
+                    } else if (one.size() > 1) {
+                        alts.add("(" + String.join(" ", one) + ")");
+                    }
+                }
+            }
+            parts.add("(" + String.join(" OR ", alts) + ")");   // anyOf(): at least two
+        } else {
+            for (List<String> one : content) {
+                parts.addAll(one);
+            }
         }
-        for (String t : keywords) {
-            parts.add(quote(t));
-        }
+        // always applied (also with match = any): exclusions, dates, folder and the Junk / Trash rule
         for (String p : excludeFrom) {   // left out: from that sender (the name and the addresses found for it)
             for (String v : withAddresses(p, resolved)) {
                 parts.add("-from:" + personQuote(v));
             }
         }
         if (excludedOnly) {
-            List<String> any = new ArrayList<>();
+            List<String> ex = new ArrayList<>();
             for (String t : excludeTerms) {
-                any.add("content:" + quote(t));
+                ex.add("content:" + quote(t));
             }
-            parts.add(any.size() == 1 ? any.get(0) : "(" + String.join(" OR ", any) + ")");
+            if (!ex.isEmpty()) {
+                parts.add(ex.size() == 1 ? ex.get(0) : "(" + String.join(" OR ", ex) + ")");
+            }
         } else {
             for (String t : excludeTerms) {
                 parts.add("-content:" + quote(t));
@@ -656,9 +1265,11 @@ final class SearchCriteria {
         if (before != null) {  // before: is exclusive: the start of the day after the last one
             parts.add("before:" + before.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli());
         }
-        tri(parts, hasAttachment, "has:attachment", "-has:attachment");
-        tri(parts, unread, "is:unread", "is:read");
-        tri(parts, flagged, "is:flagged", "is:unflagged");
+        if (!any) {
+            for (List<String> one : flags) {
+                parts.addAll(one);
+            }
+        }
         switch (folder) {
             case INBOX:
                 parts.add("inid:" + INBOX);
@@ -690,12 +1301,40 @@ final class SearchCriteria {
         return String.join(" ", parts);
     }
 
-    private static void tri(List<String> parts, Tri t, String yes, String no) {
-        if (t == Tri.YES) {
-            parts.add(yes);
-        } else if (t == Tri.NO) {
-            parts.add(no);
+    /** one part per concept: field:"word", or (field:"a" OR field:"b" ...) for alternatives */
+    private static List<String> conceptParts(String prefix, List<List<String>> concepts) {
+        List<String> out = new ArrayList<>();
+        for (List<String> c : concepts) {
+            List<String> alts = prefixed(prefix, c);
+            out.add(alts.size() == 1 ? alts.get(0) : "(" + String.join(" OR ", alts) + ")");
         }
+        return out;
+    }
+
+    /** relaxed direction: (from:"x" OR to:"x" OR cc:"x" ...) for every value of a list and its addresses */
+    private static List<String> eitherWay(List<String> values, Map<String, List<String>> resolved) {
+        Set<String> alts = new LinkedHashSet<>();
+        for (String p : values) {
+            for (String v : withAddresses(p, resolved)) {
+                for (String f : new String[] { "from", "to", "cc" }) {
+                    alts.add(f + ":" + personQuote(v));
+                }
+            }
+        }
+        return alts.isEmpty() ? List.of() : List.of("(" + String.join(" OR ", alts) + ")");
+    }
+
+    /** prefix:"value" per value (prefix "" for plain keywords) */
+    private static List<String> prefixed(String prefix, List<String> values) {
+        List<String> out = new ArrayList<>();
+        for (String t : values) {
+            out.add(prefix + quote(t));
+        }
+        return out;
+    }
+
+    private static List<String> tri(Tri t, String yes, String no) {
+        return t == Tri.YES ? List.of(yes) : t == Tri.NO ? List.of(no) : List.of();
     }
 
     /** field:"a" OR field:"b" OR field:"found@address" ... in parentheses when more than one */
@@ -723,7 +1362,7 @@ final class SearchCriteria {
         return out;
     }
 
-    private static void orGroup(List<String> parts, String field, List<String> values, Map<String, List<String>> resolved) {
+    private static List<String> orGroup(String field, List<String> values, Map<String, List<String>> resolved) {
         Set<String> alts = new LinkedHashSet<>();
         for (String v : values) {
             String q = personQuote(v);
@@ -736,11 +1375,10 @@ final class SearchCriteria {
                 }
             }
         }
-        if (alts.size() == 1) {
-            parts.add(alts.iterator().next());
-        } else if (alts.size() > 1) {
-            parts.add("(" + String.join(" OR ", alts) + ")");
+        if (alts.isEmpty()) {
+            return List.of();
         }
+        return List.of(alts.size() == 1 ? alts.iterator().next() : "(" + String.join(" OR ", alts) + ")");
     }
 
     /** a value in quotes; clean() already removed every quote and backslash, this only makes sure of it */

@@ -68,3 +68,9 @@
 .jtai-sev-warn td.jtai-sev { color: #8a5a00; font-weight: bold; }
 .jtai-sev-info td { color: #666; }
 .jtai-anomalies th, .jtai-anomalies td { white-space: nowrap; }
+/* AI search that finds nothing: the ways to relax, aligned with the field inputs */
+.jtai-field .jtai-relax-steps { display: inline-block; vertical-align: top; max-width: 620px; }
+.jtai-field .jtai-relax-steps label.jtai-check { display: block; min-width: 0; padding-top: 0; margin: 4px 0 0; }
+.jtai-relax-steps .jtai-hint { margin: 0 0 2px 22px; }
+.jtai-relax-steps .jtai-hint.jtai-relax-note { margin: 6px 0 0; }
+.jtai-relax .jtai-field > label { width: 166px; min-width: 0; padding-right: 4px; }

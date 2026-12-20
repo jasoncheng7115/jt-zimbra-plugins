@@ -21,8 +21,8 @@ JtZbrAi.prototype._initSearch = function() {
 	if (appCtxt.isChildWindow || typeof JtAiSearchCore === "undefined" || typeof this.createApp !== "function") {
 		return;
 	}
-	this._s = { phase: "idle", text: "", job: null, view: null, interp: null, criteria: null, page: null, error: null,
-		status: 0, editing: null, bad: false, seq: 0, sel: -1, first: false };
+	this._s = { phase: "idle", text: "", inputText: null, job: null, view: null, interp: null, criteria: null, page: null, error: null,
+		status: 0, editing: null, bad: false, seq: 0, sel: -1, first: false, relax: null };
 	this._sPrefs = JtAiSearchCore.prefs(this.getUserProperty ? this.getUserProperty("searchPrefs") : null);
 	try {
 		this._searchApp = this.createApp(this._t("s_tab"), "JtZbrAiS-tabIcon", this._t("s_tabTip"));
@@ -123,7 +123,7 @@ JtZbrAi.prototype._sTz = function() {
 /* ---- page skeleton --------------------------------------------------------------------------------------------- */
 
 JtZbrAi.prototype._sRender = function() {
-	var app = appCtxt.getApp(this._searchApp), el = JtZbrAi.el, me = this;
+	var app = appCtxt.getApp(this._searchApp), el = JtZbrAi.el, me = this, s = this._s;
 	var id = Dwt.getNextId("JtZbrAiS_");
 	app.setContent("<div id='" + id + "' class='JtZbrAiS'></div>");
 	var root = this._sRoot = document.getElementById(id);
@@ -139,6 +139,8 @@ JtZbrAi.prototype._sRender = function() {
 	input.maxLength = JtAiSearchCore.MAX_TEXT;
 	input.placeholder = this._t("s_placeholder");
 	input.setAttribute("aria-label", this._t("s_title"));
+	// the sentence of the criteria shown stays in the field (also after the page is drawn again); what the user typed wins
+	input.value = s.inputText !== null ? s.inputText : s.text || "";
 	input.onkeydown = function(ev) {
 		ev = ev || window.event;
 		if (ev.keyCode === 13) {
@@ -147,8 +149,13 @@ JtZbrAi.prototype._sRender = function() {
 		}
 		return true;
 	};
+	input.oninput = function() {
+		s.inputText = input.value;
+	};
 	this._sGo = ask.appendChild(this._button("JtZbrAi-btn-main", this._t("s_btnSearch"), null, function() { me._sAsk(); }, "ai"));
 	this._sStop = ask.appendChild(this._button("", this._t("s_btnCancel"), null, function() { me._sCancel(); }, "cancel"));
+	var help = this._sHelpBtn = ask.appendChild(this._button("JtZbrAiS-help", this._t("s_btnHelp"), this._t("s_helpTitle"), function() { me._sHelp(); }, "ImgHelp"));
+	help.setAttribute("aria-label", this._t("s_btnHelp"));
 	if (!this._sHostBar(ask)) {
 		top.appendChild(ask);   // no toolbar row: the request field stays at the top of the page
 	}
@@ -157,34 +164,21 @@ JtZbrAi.prototype._sRender = function() {
 	this._sInfo = top.appendChild(el("div", "JtZbrAiS-info"));
 	var main = this._sMain = root.appendChild(el("div", "JtZbrAiS-main"));
 	var col = this._sCol = main.appendChild(el("div", "JtZbrAiS-listCol"));
+	this._sNotice = col.appendChild(el("div", "JtZbrAiS-notice"));
 	this._sList = col.appendChild(el("div", "JtZbrAiS-list"));
 	this._sList.tabIndex = 0;
 	this._sList.onkeydown = function(ev) {
 		return me._sListKey(ev || window.event);
 	};
 	this._sPager = col.appendChild(el("div", "JtZbrAiS-pager"));
-	var foot = this._sFoot = col.appendChild(el("div", "JtZbrAiS-foot"));
+	var foot = this._sFoot = el("div", "JtZbrAiS-foot");
 	this._sMeta = foot.appendChild(el("span", "JtZbrAi-muted JtZbrAiS-meta"));
 	var src = foot.appendChild(el("a", "JtZbrAi-src", "AGPL-3.0"));
 	src.href = JtZbrAi.SOURCE_URL;
 	src.target = "_blank";
 	src.rel = "noopener noreferrer";
 	src.title = this._t("projectSite");
-	this._sPaneLoc = this._sPaneLocation();
-	if (this._sPaneLoc !== "off") {
-		main.className = "JtZbrAiS-main JtZbrAiS-main-" + this._sPaneLoc;
-		var sash = this._sSash = main.appendChild(el("div", "JtZbrAiS-sash"));
-		sash.onmousedown = function(ev) {
-			return me._sSashDown(ev || window.event);
-		};
-		var pane = this._sPane = main.appendChild(el("div", "JtZbrAiS-pane"));
-		var bar = pane.appendChild(el("div", "JtZbrAiS-paneBar"));
-		this._sPaneOpen = bar.appendChild(this._button("", this._t("s_openTip"), this._t("s_openDblTip"), function() { me._sOpenSelected(); }));
-		this._sPaneOpen.style.display = "none";
-		this._sPaneHost = pane.appendChild(el("div", "JtZbrAiS-paneHost"));
-		this._sPaneEmpty = pane.appendChild(el("div", "JtZbrAi-muted JtZbrAiS-paneEmpty", this._t("s_paneEmpty")));
-		this._sApplySash();
-	}
+	this._sBuildPane(this._sPaneLocation());
 	if (!JtZbrAi._sResizeHooked && window.addEventListener) {
 		JtZbrAi._sResizeHooked = true;
 		window.addEventListener("resize", function() {
@@ -234,12 +228,14 @@ JtZbrAi.prototype._sAsk = function() {
 	var seq = ++s.seq;
 	s.phase = "interpreting";
 	s.text = text;
+	s.inputText = null;
 	s.error = null;
 	s.status = 0;
 	s.interp = null;
 	s.page = null;
 	s.criteria = null;
 	s.editing = null;
+	s.relax = null;
 	s.view = { progress: "queued", elapsed: 0 };
 	this._sUpdate();
 	this._api(JtAiSearchCore.interpretBody(text, this._lang(), this._sTz()), function(status, data) {
@@ -319,9 +315,9 @@ JtZbrAi.prototype._sCancel = function() {
 
 /* one page of results for the current criteria (no AI) */
 /* one page of results for the current criteria (no AI); first: the first search after the AI step */
-JtZbrAi.prototype._sSearch = function(offset, first) {
+JtZbrAi.prototype._sSearch = function(offset, first, keepSel) {
 	var s = this._s, me = this;
-	var seq = ++s.seq;
+	var seq = ++s.seq, selId = keepSel && s.page && s.sel >= 0 && s.page.results[s.sel] ? JtAiSearchCore.itemId(s.page.results[s.sel]) : null;
 	s.editing = null;
 	s.bad = false;
 	s.sel = -1;
@@ -332,17 +328,18 @@ JtZbrAi.prototype._sSearch = function(offset, first) {
 		this._sUpdate();
 		return;
 	}
+	var relax = s.relax === "none" ? "none" : offset > 0 && s.page && s.page.relaxed && s.page.relaxed.length ? s.page.relaxed : null;
 	s.phase = "searching";
 	s.error = null;
 	s.status = 0;
 	this._sUpdate();
-	this._api(JtAiSearchCore.searchBody(s.criteria, offset, this._sTz(), first), function(status, d) {
-		me._sSearched(seq, status, d);
+	this._api(JtAiSearchCore.searchBody(s.criteria, offset, this._sTz(), first, relax, this._sPrefs.sort), function(status, d) {
+		me._sSearched(seq, status, d, selId);
 	});
 };
 
-JtZbrAi.prototype._sSearched = function(seq, status, d) {
-	var s = this._s;
+JtZbrAi.prototype._sSearched = function(seq, status, d, selId) {
+	var s = this._s, i;
 	if (s.seq !== seq) {
 		return;
 	}
@@ -355,6 +352,11 @@ JtZbrAi.prototype._sSearched = function(seq, status, d) {
 		s.error = d && d.error ? d.error : (status ? "internal" : "network");
 	}
 	this._sUpdate();
+	for (i = 0; selId && s.page && i < s.page.results.length; i++) {
+		if (JtAiSearchCore.itemId(s.page.results[i]) === selId && this._sPaneLoc !== "off") {
+			this._sSelect(i);
+		}
+	}
 };
 
 JtZbrAi.prototype._sChange = function(c) {
@@ -363,6 +365,7 @@ JtZbrAi.prototype._sChange = function(c) {
 		return false;
 	}
 	this._s.criteria = c;
+	this._s.relax = null;   // changed criteria: relaxed again when nothing is found
 	this._sSearch(0);
 	return true;
 };
@@ -383,6 +386,9 @@ JtZbrAi.prototype._sUpdate = function() {
 	var s = this._s, busy = s.phase === "interpreting";
 	this._sGo.disabled = busy;
 	this._sStop.style.display = busy ? "" : "none";
+	if (s.inputText === null && this._sInput.value !== (s.text || "") && document.activeElement !== this._sInput) {
+		this._sInput.value = s.text || "";
+	}
 	this._sRenderStatus();
 	this._sRenderCriteria();
 	this._sRenderInfo();
@@ -414,7 +420,7 @@ JtZbrAi.prototype._sRenderStatus = function() {
 };
 
 JtZbrAi.prototype._sRenderCriteria = function() {
-	var s = this._s, el = JtZbrAi.el, me = this, box = JtZbrAi.clear(this._sCrit);
+	var s = this._s, el = JtZbrAi.el, me = this, box = JtZbrAi.clear(this._sCrit), i;
 	if (!s.criteria) {
 		box.style.display = "none";
 		return;
@@ -437,37 +443,82 @@ JtZbrAi.prototype._sRenderCriteria = function() {
 		};
 		lab.appendChild(el("span", null, this._t("s_markRead")));
 	}
-	var open = head.appendChild(this._button("", this._t("s_btnOpenInMail"), this._t("s_btnOpenInMailTip"), function() { me._sOpenInMail(); }));
-	open.disabled = !(s.page && s.page.query);
+	var paneIcon = { bottom: "ImgSplitPane", right: "ImgSplitPaneVertical", off: "ImgSplitPaneOff" }[this._sPaneLoc];
+	var viewLabel = typeof ZmMsg !== "undefined" && ZmMsg.view ? ZmMsg.view : this._t("s_view");
+	var view = head.appendChild(this._button("JtZbrAiS-view", viewLabel, this._t("s_viewTip"), function() { me._sViewMenu(view, false); }, paneIcon));
+	view.setAttribute("aria-haspopup", "true");
+	view.onkeydown = function(ev) {
+		ev = ev || window.event;
+		if (ev.keyCode === 40) {
+			me._sViewMenu(view, true);
+			return false;
+		}
+		return true;
+	};
+	var open = head.appendChild(this._button("JtZbrAiS-openInMail", this._t("s_btnOpenInMail"), this._t("s_btnOpenInMailTip"), function() { me._sOpenInMail(); },
+		"ImgMailApp"));
+	this._sSetEnabled(open, JtAiSearchCore.hasResults(s.page) && !!s.page.query, this._t("s_btnOpenInMailTip"), this._t("s_noResultsTip"));
 	var chips = box.appendChild(el("div", "JtZbrAiS-chips"));
-	var list = JtAiSearchCore.chips(s.criteria), i;
-	for (i = 0; i < list.length; i++) {
-		chips.appendChild(this._sChip(list[i]));
+	var list = JtAiSearchCore.chips(s.criteria);
+	// 1.1.2: "Match all / Match any" with two or more content criteria; with any, the exclusions, dates and folder are
+	// shown in a row of their own as always applied
+	var groups = JtAiSearchCore.chipGroups(s.criteria), anyOf = JtAiSearchCore.anyOf(s.criteria);
+	var always = chips, newField = s.editing && s.editing.index < 0 ? s.editing.field : null;
+	var relaxed = s.page && s.page.relaxed && s.page.relaxed.length ? JtAiSearchCore.relaxedFields(s.page.relaxed) : [];
+	if (JtAiSearchCore.showMatch(s.criteria)) {
+		chips.appendChild(this._sMatch());
 	}
-	if (s.editing && s.editing.index < 0) {
-		chips.appendChild(this._sEditor({ field: s.editing.field, index: -1, kind: JtAiSearchCore.kind(s.editing.field), value: "" }));
+	if (anyOf) {
+		always = box.appendChild(el("div", "JtZbrAiS-chips JtZbrAiS-always"));
+		var al = always.appendChild(el("span", "JtZbrAiS-alwaysLabel", this._t("s_always")));
+		al.title = this._t("s_alwaysTip");
+	}
+	for (i = 0; i < groups.content.length; i++) {
+		chips.appendChild(this._sChip(groups.content[i], JtAiSearchCore.has(relaxed, groups.content[i].field)));
+	}
+	if (newField && !(anyOf && JtAiSearchCore.isAlways(newField))) {
+		chips.appendChild(this._sEditor({ field: newField, index: -1, kind: JtAiSearchCore.kind(newField), value: "" }));
+	}
+	for (i = 0; i < groups.always.length; i++) {
+		always.appendChild(this._sChip(groups.always[i], false));
+	}
+	if (newField && anyOf && JtAiSearchCore.isAlways(newField)) {
+		always.appendChild(this._sEditor({ field: newField, index: -1, kind: JtAiSearchCore.kind(newField), value: "" }));
+	}
+	if (anyOf && !groups.always.length && !(newField && JtAiSearchCore.isAlways(newField))) {
+		always.appendChild(el("span", "JtZbrAi-muted", this._t("s_alwaysNone")));
 	}
 	if (!list.length && !s.editing) {
 		chips.appendChild(el("span", "JtZbrAi-muted", this._t("s_noCriteria")));
 	}
-	var add = JtAiSearchCore.addable(s.criteria);
-	if (add.length && !s.editing) {
-		var wrap = chips.appendChild(el("span", "JtZbrAiS-addWrap"));
-		var sel = wrap.appendChild(document.createElement("select"));
-		sel.className = "JtZbrAiS-add";
-		sel.setAttribute("aria-label", this._t("s_add"));
-		sel.appendChild(el("option", null, this._t("s_add"))).value = "";
-		for (i = 0; i < add.length; i++) {
-			sel.appendChild(el("option", null, this._t("s_f_" + add[i]))).value = add[i];
-		}
-		sel.onchange = function() {
-			if (sel.value) {
-				me._s.editing = { field: sel.value, index: -1 };
-				me._sRenderCriteria();
-			}
-		};
+	if (JtAiSearchCore.addable(s.criteria).length && !s.editing) {
+		var add = chips.appendChild(this._sMenuButton("JtZbrAiS-addPill", this._t("s_add"), null, function(b, kb) { me._sAddMenu(b, kb); }, "ImgPlus"));
+		add.setAttribute("aria-label", this._t("s_add"));
 	}
 	this._sRenderSyntax(box);
+};
+
+/* 1.1.2: how the content criteria combine (all / any); kept only with the current search */
+JtZbrAi.prototype._sMatch = function() {
+	var me = this, c = this._s.criteria, cur = c.match === "any" ? "any" : "all";
+	var b = this._sMenuButton("JtZbrAiS-match" + (cur === "any" ? " JtZbrAiS-matchAny" : ""), this._t("s_match_" + cur), this._t("s_matchTip"),
+		function(btn, kb) {
+			var items = [], i;
+			for (i = 0; i < JtAiSearchCore.MATCH.length; i++) {
+				items.push({ value: JtAiSearchCore.MATCH[i], label: me._t("s_match_" + JtAiSearchCore.MATCH[i]), radio: true,
+					checked: JtAiSearchCore.MATCH[i] === cur });
+			}
+			me._sMenu(btn, items, function(v) {
+				if (v !== cur) {
+					me._s.editing = null;
+					me._sChange(JtAiSearchCore.setMatch(me._s.criteria, v));
+				}
+			}, kb);
+		}, "ImgListView");
+	b.setAttribute("data-value", cur);
+	b.setAttribute("aria-label", this._t("s_matchTip") + ": " + this._t("s_match_" + cur));
+	b.disabled = this._s.phase === "interpreting" || this._s.phase === "searching";
+	return b;
 };
 
 /* the exact query the server built and ran: text only, selectable, with Copy and a remembered open / closed state */
@@ -476,7 +527,7 @@ JtZbrAi.prototype._sRenderSyntax = function(box) {
 	if (!q) {
 		return;
 	}
-	var open = this._sPrefs.syntax !== "closed";
+	var open = this._sPrefs.syntax === "open";
 	var wrap = box.appendChild(el("div", "JtZbrAiS-syntax"));
 	var row = wrap.appendChild(el("div", "JtZbrAiS-syntaxHead"));
 	var tog = row.appendChild(this._button("JtZbrAi-btn-quiet JtZbrAiS-syntaxToggle", this._t("s_syntax"), this._t(open ? "btnCollapse" : "btnExpand"),
@@ -524,18 +575,25 @@ JtZbrAi.prototype._sCopyOld = function(text, done) {
 };
 
 /* one criterion: its label (click to change) and a remove button; exclusions in red */
-JtZbrAi.prototype._sChip = function(chip) {
+JtZbrAi.prototype._sChip = function(chip, relaxed) {
 	var s = this._s, el = JtZbrAi.el, me = this;
 	if (s.editing && s.editing.field === chip.field && s.editing.index === chip.index) {
 		return this._sEditor(chip);
 	}
-	var c = el("span", "JtZbrAiS-chip JtZbrAiS-chip-" + chip.field + (JtAiSearchCore.isExclusion(chip.field) ? " JtZbrAiS-chip-exclude" : ""));
+	var c = el("span", "JtZbrAiS-chip JtZbrAiS-chip-" + chip.field + (JtAiSearchCore.isExclusion(chip.field) ? " JtZbrAiS-chip-exclude" : "")
+		+ (relaxed ? " JtZbrAiS-chip-relaxed" : ""));
 	var label = c.appendChild(el("button", "JtZbrAiS-chipText", JtAiSearchCore.label(chip, function(k) { return me._t(k); })));
 	label.type = "button";
-	label.title = this._t("s_editTip");
+	label.title = relaxed ? this._t("s_relaxedChip") : this._t("s_editTip");
 	label.onclick = function() {
-		me._s.editing = { field: chip.field, index: chip.index };
-		me._sRenderCriteria();
+		if (chip.kind === "tri" || chip.kind === "folder" || chip.kind === "match") {
+			me._sOptionsMenu(chip, label, false);
+		} else if (chip.kind === "date") {
+			me._sCalendar(chip, label);
+		} else {
+			me._s.editing = { field: chip.field, index: chip.index };
+			me._sRenderCriteria();
+		}
 	};
 	var x = c.appendChild(el("button", "JtZbrAiS-chipX", "\u00d7"));
 	x.type = "button";
@@ -548,9 +606,12 @@ JtZbrAi.prototype._sChip = function(chip) {
 };
 
 JtZbrAi.prototype._sEditor = function(chip) {
+	if (chip.kind === "concept") {
+		return this._sConceptEditor(chip);
+	}
 	var el = JtZbrAi.el, me = this, box = el("span", "JtZbrAiS-chip JtZbrAiS-editing" + (this._s.bad ? " JtZbrAiS-bad" : ""));
 	box.appendChild(el("span", "JtZbrAiS-editLabel", this._t("s_f_" + chip.field) + this._t("colon")));
-	var opts = JtAiSearchCore.options(chip.field), input, i, done = false;
+	var input, done = false;
 	var apply = function() {
 		if (done) {
 			return;
@@ -567,30 +628,24 @@ JtZbrAi.prototype._sEditor = function(chip) {
 		me._s.bad = false;
 		me._sRenderCriteria();
 	};
-	if (opts.length) {
-		input = box.appendChild(document.createElement("select"));
-		for (i = 0; i < opts.length; i++) {
-			input.appendChild(el("option", null, JtAiSearchCore.optionLabel(chip.field, opts[i], function(k) { return me._t(k); }))).value = opts[i];
-		}
-		input.value = chip.value || opts[0];
-		box.appendChild(this._button("JtZbrAi-btn-main", "OK", null, apply));
+	input = box.appendChild(document.createElement("input"));
+	input.type = "text";
+	if (chip.kind === "date") {
+		input.placeholder = "yyyy-mm-dd";
+		input.maxLength = 10;
 	} else {
-		input = box.appendChild(document.createElement("input"));
-		input.type = chip.kind === "date" ? "date" : "text";
-		if (chip.kind !== "date") {
-			input.maxLength = JtAiSearchCore.maxLen(chip.field);
-		}
-		input.value = chip.value || "";
-		input.onblur = function() {
-			window.setTimeout(function() {
-				if (!done && input.value === (chip.value || "")) {
-					cancel();
-				} else if (!done) {
-					apply();
-				}
-			}, 150);
-		};
+		input.maxLength = JtAiSearchCore.maxLen(chip.field);
 	}
+	input.value = chip.value || "";
+	input.onblur = function() {
+		window.setTimeout(function() {
+			if (!done && input.value === (chip.value || "")) {
+				cancel();
+			} else if (!done) {
+				apply();
+			}
+		}, 150);
+	};
 	input.className = "JtZbrAiS-editInput";
 	input.setAttribute("aria-label", this._t("s_f_" + chip.field));
 	input.onkeydown = function(ev) {
@@ -645,9 +700,25 @@ JtZbrAi.prototype._sRenderInfo = function() {
 
 JtZbrAi.prototype._sRenderList = function() {
 	var s = this._s, el = JtZbrAi.el, me = this, box = JtZbrAi.clear(this._sList), pager = JtZbrAi.clear(this._sPager), p = s.page, i;
+	var notice = JtZbrAi.clear(this._sNotice);
 	this._sRows = [];
+	notice.style.display = "none";
 	if (!p) {
 		return;
+	}
+	// 1.1.2: a relaxed result says which steps were used, and offers the exact result; an exact empty result offers relaxing
+	if (p.relaxed && p.relaxed.length) {
+		notice.style.display = "";
+		notice.className = "JtZbrAiS-notice JtZbrAiS-relaxNote";
+		notice.setAttribute("role", "status");
+		notice.appendChild(el("span", "ImgInformation JtZbrAi-zimg")).setAttribute("aria-hidden", "true");
+		notice.appendChild(el("span", "JtZbrAiS-noticeText", JtAiSearchCore.relaxText(p.relaxed, function(k, a) { return me._t(k, a); })));
+		notice.appendChild(this._button("JtZbrAiS-strict", this._t("s_btnStrict"), this._t("s_btnStrictTip"), function() { me._sSetRelax("none"); }, "ImgUndo"));
+	} else if (s.relax === "none" && !p.results.length && p.relaxable) {
+		notice.style.display = "";
+		notice.className = "JtZbrAiS-notice JtZbrAiS-strictNote";
+		notice.appendChild(el("span", "JtZbrAiS-noticeText", this._t("s_strictNote")));
+		notice.appendChild(this._button("JtZbrAiS-relax", this._t("s_btnRelax"), null, function() { me._sSetRelax(null); }, "ImgSearch"));
 	}
 	if (!p.results.length) {
 		box.appendChild(el("div", "JtZbrAiS-empty", this._t("s_noResults")));
@@ -657,10 +728,10 @@ JtZbrAi.prototype._sRenderList = function() {
 		var table = box.appendChild(el("table", "JtZbrAiS-table"));
 		var hr = table.appendChild(el("thead")).appendChild(el("tr"));
 		hr.appendChild(el("th", "JtZbrAiS-cIcons"));
-		hr.appendChild(el("th", "JtZbrAiS-cFrom", this._t("s_colFrom")));
-		hr.appendChild(el("th", "JtZbrAiS-cSubject", this._t("s_colSubject")));
+		hr.appendChild(this._sHead("JtZbrAiS-cFrom", this._t("s_colFrom"), "name"));
+		hr.appendChild(this._sHead("JtZbrAiS-cSubject", this._t("s_colSubject"), "subj"));
 		hr.appendChild(el("th", "JtZbrAiS-cFolder", this._t("s_colFolder")));
-		hr.appendChild(el("th", "JtZbrAiS-cDate", this._t("s_colDate")));
+		hr.appendChild(this._sHead("JtZbrAiS-cDate", this._t("s_colDate"), "date"));
 		var body = table.appendChild(el("tbody"));
 		for (i = 0; i < p.results.length; i++) {
 			this._sRows.push(body.appendChild(this._sRow(p.results[i], i)));
@@ -670,9 +741,11 @@ JtZbrAi.prototype._sRenderList = function() {
 		box.appendChild(el("div", "JtZbrAi-hint", this._t("s_capped")));
 	}
 	if (JtAiSearchCore.canPrev(p) || JtAiSearchCore.canNext(p)) {
-		var prev = pager.appendChild(this._button("", this._t("s_btnPrev"), null, function() { me._sSearch(Math.max(0, p.offset - JtAiSearchCore.PAGE)); }));
+		var prev = pager.appendChild(this._button("", this._t("s_btnPrev"), null, function() { me._sSearch(Math.max(0, p.offset - JtAiSearchCore.PAGE)); },
+			"ImgPreviousPage"));
 		prev.disabled = !JtAiSearchCore.canPrev(p);
-		var next = pager.appendChild(this._button("", this._t("s_btnNext"), null, function() { me._sSearch(p.offset + JtAiSearchCore.PAGE); }));
+		var next = pager.appendChild(this._button("", this._t("s_btnNext"), null, function() { me._sSearch(p.offset + JtAiSearchCore.PAGE); },
+			"ImgNextPage"));
 		next.disabled = !JtAiSearchCore.canNext(p);
 	}
 	if (s.sel >= 0 && this._sRows[s.sel]) {
@@ -712,7 +785,7 @@ JtZbrAi.prototype._sRow = function(m, index) {
 	var date = tr.appendChild(el("td", "JtZbrAiS-cDate", JtAiSearchCore.rowDate(m, today)));
 	date.title = JtAiSearchCore.rowFullDate(m);
 	if (id) {
-		tr.title = this._t(this._sPaneLoc !== "off" ? "s_rowTip" : "s_openTip");
+		tr.title = this._t(this._sPaneLoc !== "off" ? "s_rowTip" : "s_rowTipOff");
 		tr.onclick = function() {
 			me._sClickRow(index);
 		};
@@ -739,6 +812,9 @@ JtZbrAi.prototype._sRenderFoot = function() {
 
 /* the user's reading pane preference: "right", "bottom" or "off" */
 JtZbrAi.prototype._sPaneLocation = function() {
+	if (this._sPrefs && this._sPrefs.pane) {
+		return this._sPrefs.pane;
+	}
 	var v = "";
 	try {
 		v = String(appCtxt.get(ZmSetting.READING_PANE_LOCATION) || "");
@@ -751,10 +827,6 @@ JtZbrAi.prototype._sPaneLocation = function() {
 JtZbrAi.prototype._sClickRow = function(index) {
 	var p = this._s.page, m = p && p.results[index], id = m && JtAiSearchCore.itemId(m);
 	if (!id) {
-		return;
-	}
-	if (this._sPaneLoc === "off") {
-		this._sOpen(id);
 		return;
 	}
 	this._sSelect(index);
@@ -780,18 +852,20 @@ JtZbrAi.prototype._sSelect = function(index) {
 			this._sRows[index].scrollIntoView(false);
 		}
 	}
-	this._sPreview(p.results[index]);
+	if (this._sPaneLoc !== "off") {
+		this._sPreview(p.results[index]);
+	}
 };
 
 /* up / down: the previous / next result in the pane; Enter: open it in Mail */
 JtZbrAi.prototype._sListKey = function(ev) {
 	var s = this._s, p = s.page, k = ev.keyCode;
-	if (!p || !p.results.length || (k !== 38 && k !== 40 && k !== 13)) {
+	if (!JtAiSearchCore.hasResults(p) || (k !== 38 && k !== 40 && k !== 13)) {
 		return true;
 	}
 	if (k === 13) {
 		this._sOpenSelected();
-	} else if (this._sPaneLoc !== "off") {
+	} else {
 		this._sSelect(Math.max(0, Math.min(p.results.length - 1, s.sel < 0 ? 0 : s.sel + (k === 40 ? 1 : -1))));
 	}
 	if (ev.stopPropagation) {
@@ -970,19 +1044,20 @@ JtZbrAi.prototype._sSetPref = function(key, value) {
 
 JtZbrAi.prototype._sApplySash = function() {
 	if (!this._sPane) {
+		this._sCol.style.flex = "";
 		return;
 	}
-	var pct = this._sPrefs.sash || 50;
+	var pct = this._sPaneLoc === "bottom" ? this._sPrefs.sashBottom || 40 : this._sPrefs.sash || 50;
 	this._sCol.style.flex = "0 0 " + pct + "%";
 };
 
 JtZbrAi.prototype._sSashDown = function(ev) {
-	var me = this, main = this._sMain, right = this._sPaneLoc === "right";
+	var me = this, main = this._sMain, right = this._sPaneLoc === "right", key = right ? "sash" : "sashBottom";
 	var move = function(e) {
 		e = e || window.event;
 		var b = main.getBoundingClientRect();
 		var pct = right ? (e.clientX - b.left) / b.width * 100 : (e.clientY - b.top) / b.height * 100;
-		me._sPrefs.sash = Math.max(20, Math.min(80, Math.round(pct)));
+		me._sPrefs[key] = Math.max(20, Math.min(80, Math.round(pct)));
 		me._sApplySash();
 		me._sSizePane();
 		return false;
@@ -990,7 +1065,7 @@ JtZbrAi.prototype._sSashDown = function(ev) {
 	var up = function() {
 		document.removeEventListener("mousemove", move, true);
 		document.removeEventListener("mouseup", up, true);
-		me._sSetPref("sash", me._sPrefs.sash);
+		me._sSetPref(key, me._sPrefs[key]);
 	};
 	document.addEventListener("mousemove", move, true);
 	document.addEventListener("mouseup", up, true);
@@ -1018,6 +1093,444 @@ JtZbrAi.prototype._sSizePane = function() {
 	}
 };
 
+JtZbrAi.prototype._sBuildPane = function(loc) {
+	var el = JtZbrAi.el, me = this, main = this._sMain;
+	if (this._sSash && this._sSash.parentNode) {
+		this._sSash.parentNode.removeChild(this._sSash);
+	}
+	if (this._sPane && this._sPane.parentNode) {
+		this._sPane.parentNode.removeChild(this._sPane);
+	}
+	this._sSash = this._sPane = this._sPaneHost = this._sPaneEmpty = this._sPaneOpen = null;
+	this._sPaneLoc = loc;
+	main.className = "JtZbrAiS-main JtZbrAiS-main-" + loc;
+	// the footer: under the list (right, off), at the bottom of the tab (bottom: not between list and pane)
+	(loc === "bottom" ? this._sRoot : this._sCol).appendChild(this._sFoot);
+	if (loc !== "off") {
+		var sash = this._sSash = main.appendChild(el("div", "JtZbrAiS-sash"));
+		sash.onmousedown = function(ev) {
+			return me._sSashDown(ev || window.event);
+		};
+		var pane = this._sPane = main.appendChild(el("div", "JtZbrAiS-pane"));
+		var bar = pane.appendChild(el("div", "JtZbrAiS-paneBar"));
+		this._sPaneOpen = bar.appendChild(this._button("", this._t("s_openTip"), this._t("s_openDblTip"), function() { me._sOpenSelected(); },
+			"ImgOpenInNewWindow"));
+		this._sPaneOpen.style.display = "none";
+		this._sPaneHost = pane.appendChild(el("div", "JtZbrAiS-paneHost"));
+		this._sPaneEmpty = pane.appendChild(el("div", "JtZbrAi-muted JtZbrAiS-paneEmpty", this._t("s_paneEmpty")));
+		if (this._sView && !this._sView.isDisposed()) {
+			this._sView.reparentHtmlElement(this._sPaneHost);
+		}
+	} else {
+		this._sCol.style.flex = "";
+	}
+	this._sApplySash();
+	var p = this._s.page, sel = this._s.sel;
+	if (loc !== "off" && p && sel >= 0 && p.results[sel]) {
+		this._sPreview(p.results[sel]);
+	}
+	if (this._sRows) {
+		for (var i = 0; i < this._sRows.length; i++) {
+			this._sRows[i].title = this._t(loc !== "off" ? "s_rowTip" : "s_rowTipOff");
+		}
+	}
+	this._sSizeSoon();
+};
+
+JtZbrAi.prototype._sViewMenu = function(btn, kb) {
+	var me = this, cur = this._sPaneLoc, msg = function(key, own) {
+		return typeof ZmMsg !== "undefined" && ZmMsg[key] ? ZmMsg[key] : me._t(own);
+	};
+	this._sMenu(btn, [
+		{ value: "bottom", label: msg("readingPaneAtBottom", "s_paneBottom"), icon: "ImgSplitPane", radio: true, checked: cur === "bottom" },
+		{ value: "right", label: msg("readingPaneOnRight", "s_paneRight"), icon: "ImgSplitPaneVertical", radio: true, checked: cur === "right" },
+		{ value: "off", label: msg("readingPaneOff", "s_paneOff"), icon: "ImgSplitPaneOff", radio: true, checked: cur === "off" }
+	], function(v) {
+		if (v !== me._sPaneLoc) {
+			me._sSetPref("pane", v);
+			me._sBuildPane(v);
+			me._sRenderCriteria();
+		}
+	}, kb);
+};
+
+JtZbrAi.prototype._sMenu = function(anchor, items, onPick, kb) {
+	var me = this, i, it, mi, menu;
+	if (this._sOpenMenu && !this._sOpenMenu.isDisposed()) {
+		this._sOpenMenu.popdown();
+	}
+	menu = this._sOpenMenu = new DwtMenu({ parent: appCtxt.getShell(), style: DwtMenu.DROPDOWN_STYLE, className: "ActionMenu JtZbrAiS-menu" });
+	var pick = function(v) {
+		return function() {
+			window.setTimeout(function() {
+				onPick(v);
+			}, 0);
+		};
+	};
+	for (i = 0; i < items.length; i++) {
+		it = items[i];
+		if (it.sep) {
+			new DwtMenuItem({ parent: menu, style: DwtMenuItem.SEPARATOR_STYLE });
+			continue;
+		}
+		mi = new DwtMenuItem({ parent: menu, style: it.radio ? DwtMenuItem.RADIO_STYLE : DwtMenuItem.IMAGE_STYLE, radioGroupId: it.radio ? 1 : undefined });
+		mi.setText(it.label);
+		if (it.icon) {
+			mi.setImage(it.icon.replace(/^Img/, ""));   // Zimbra adds the Img prefix itself
+		}
+		if (it.radio) {
+			mi.setChecked(!!it.checked, true);
+		}
+		mi.setData("jtValue", it.value);
+		mi.getHtmlElement().setAttribute("data-value", String(it.value));
+		mi.setEnabled(it.enabled !== false);
+		mi.addSelectionListener(new AjxListener(null, pick(it.value)));
+	}
+	menu.addPopdownListener(new AjxListener(null, function() {
+		anchor.setAttribute("aria-expanded", "false");
+		window.setTimeout(function() {
+			if (!menu.isDisposed()) {
+				menu.dispose();
+			}
+			if (me._sOpenMenu === menu) {
+				me._sOpenMenu = null;
+			}
+			try {
+				if (anchor.offsetParent) {
+					anchor.focus();
+				}
+			} catch (e) {
+				// gone
+			}
+		}, 0);
+	}));
+	var r = anchor.getBoundingClientRect();
+	anchor.setAttribute("aria-expanded", "true");
+	menu.popup(0, Math.round(r.left), Math.round(r.bottom + 2), !!kb);
+	return menu;
+};
+
+JtZbrAi.prototype._sMenuButton = function(cls, label, title, open, icon) {
+	var el = JtZbrAi.el, b = el("button", "JtZbrAiS-pill " + cls);
+	b.type = "button";
+	if (icon) {
+		b.appendChild(el("span", icon + " JtZbrAi-zimg")).setAttribute("aria-hidden", "true");
+	}
+	b.appendChild(el("span", "JtZbrAiS-pillText", label));
+	b.appendChild(el("span", "ImgSelectPullDownArrow JtZbrAiS-pillArrow")).setAttribute("aria-hidden", "true");
+	b.setAttribute("aria-haspopup", "true");
+	b.setAttribute("aria-expanded", "false");
+	if (title) {
+		b.title = title;
+	}
+	b.onclick = function() {
+		open(b, false);
+	};
+	b.onkeydown = function(ev) {
+		ev = ev || window.event;
+		if (ev.keyCode === 13 || ev.keyCode === 32 || ev.keyCode === 40) {
+			open(b, true);
+			if (ev.preventDefault) {
+				ev.preventDefault();
+			}
+			return false;
+		}
+		return true;
+	};
+	return b;
+};
+
+JtZbrAi.prototype._sSetRelax = function(mode) {
+	this._s.relax = mode;
+	this._sSearch(0);
+};
+
+JtZbrAi.prototype._sSetEnabled = function(btn, on, tip, offTip) {
+	btn.disabled = !on;
+	btn.setAttribute("aria-disabled", on ? "false" : "true");
+	btn.title = on ? tip || "" : offTip || "";
+	btn.className = btn.className.replace(/ JtZbrAiS-off/g, "") + (on ? "" : " JtZbrAiS-off");
+};
+
+JtZbrAi.prototype._sAddMenu = function(btn, kb) {
+	var me = this, can = JtAiSearchCore.addable(this._s.criteria), items = [], g, i, f;
+	var icons = { people: "ImgGroup", people_match: "ImgGroup", from: "ImgContact", to: "ImgContact", cc: "ImgContact", subject_terms: "ImgMessage",
+		body_terms: "ImgMessage", exclude_from: "ImgCancel", exclude_terms: "ImgCancel", after: "ImgDate", before: "ImgDate",
+		has_attachment: "ImgAttachment", unread: "ImgUnreadMessage", flagged: "ImgFlagRed", folder: "ImgFolder" };
+	for (g = 0; g < JtAiSearchCore.ADD_GROUPS.length; g++) {
+		if (g) {
+			items.push({ sep: true });
+		}
+		for (i = 0; i < JtAiSearchCore.ADD_GROUPS[g].length; i++) {
+			f = JtAiSearchCore.ADD_GROUPS[g][i];
+			if (f === "people_match" && !JtAiSearchCore.has(can, f)) {
+				continue;   // only offered with two people
+			}
+			items.push({ value: f, label: this._t("s_f_" + f), icon: icons[f], enabled: JtAiSearchCore.has(can, f) });
+		}
+	}
+	this._sMenu(btn, items, function(f) {
+		me._sAddField(f, btn);
+	}, kb);
+};
+
+JtZbrAi.prototype._sAddField = function(f, anchor) {
+	var me = this, k = JtAiSearchCore.kind(f);
+	if (k === "tri" || k === "folder" || k === "match") {
+		this._sOptionsMenu({ field: f, index: -1, kind: k, value: "" }, anchor, false);
+	} else if (k === "date") {
+		this._sCalendar({ field: f, index: -1, kind: k, value: "" }, anchor);
+	} else {
+		this._s.editing = { field: f, index: -1 };
+		this._sRenderCriteria();
+	}
+	return me;
+};
+
+JtZbrAi.prototype._sOptionsMenu = function(chip, anchor, kb) {
+	var me = this, opts = JtAiSearchCore.options(chip.field), items = [], i;
+	for (i = 0; i < opts.length; i++) {
+		items.push({ value: opts[i], label: JtAiSearchCore.optionLabel(chip.field, opts[i], function(k) { return me._t(k); }), radio: true,
+			checked: chip.value === opts[i] });
+	}
+	this._sMenu(anchor, items, function(v) {
+		me._sChange(JtAiSearchCore.set(me._s.criteria, chip.field, chip.index, v));
+	}, kb);
+};
+
+JtZbrAi.prototype._sCalendar = function(chip, anchor) {
+	var me = this, menu, cal, d = null;
+	try {
+		if (this._sOpenMenu && !this._sOpenMenu.isDisposed()) {
+			this._sOpenMenu.popdown();
+		}
+		menu = this._sOpenMenu = new DwtMenu({ parent: appCtxt.getShell(), style: DwtMenu.CALENDAR_PICKER_STYLE, className: "DwtCalendarMenu JtZbrAiS-calMenu" });
+		cal = new DwtCalendar({ parent: menu });
+		if (JtAiSearchCore.validDate(chip.value)) {
+			var p = chip.value.split("-");
+			d = new Date(+p[0], +p[1] - 1, +p[2]);
+		}
+		cal.setDate(d || new Date());
+		cal.addSelectionListener(new AjxListener(null, function(ev) {
+			var x = ev && ev.detail;
+			if (!x || !x.getFullYear) {
+				return;
+			}
+			var v = x.getFullYear() + "-" + (x.getMonth() < 9 ? "0" : "") + (x.getMonth() + 1) + "-" + (x.getDate() < 10 ? "0" : "") + x.getDate();
+			menu.popdown();
+			window.setTimeout(function() {
+				me._sChange(JtAiSearchCore.set(me._s.criteria, chip.field, chip.index, v));
+			}, 0);
+		}));
+		menu.addPopdownListener(new AjxListener(null, function() {
+			window.setTimeout(function() {
+				if (!menu.isDisposed()) {
+					menu.dispose();
+				}
+				if (me._sOpenMenu === menu) {
+					me._sOpenMenu = null;
+				}
+			}, 0);
+		}));
+		var r = anchor.getBoundingClientRect();
+		menu.popup(0, Math.round(r.left), Math.round(r.bottom + 2));
+	} catch (e) {
+		// no calendar: the text field (yyyy-mm-dd); a half-made menu is thrown away
+		try {
+			if (menu && !menu.isDisposed()) {
+				menu.dispose();
+			}
+		} catch (e2) {
+			// gone
+		}
+		if (this._sOpenMenu === menu) {
+			this._sOpenMenu = null;
+		}
+		this._s.editing = { field: chip.field, index: chip.index };
+		this._sRenderCriteria();
+	}
+};
+
+JtZbrAi.prototype._sConceptEditor = function(chip) {
+	var el = JtZbrAi.el, me = this, s = this._s;
+	if (!s.editWords || s.editWords.field !== chip.field || s.editWords.index !== chip.index) {
+		s.editWords = { field: chip.field, index: chip.index, words: JtAiSearchCore.words(chip.value) };
+	}
+	var ew = s.editWords;
+	var box = el("span", "JtZbrAiS-chip JtZbrAiS-editing JtZbrAiS-conceptEdit" + (s.bad ? " JtZbrAiS-bad" : ""));
+	box.appendChild(el("span", "JtZbrAiS-editLabel", this._t("s_f_" + chip.field) + this._t("colon")));
+	var redraw = function() {
+		var nb = me._sConceptEditor(chip);
+		if (box.parentNode) {
+			box.parentNode.replaceChild(nb, box);
+		}
+	};
+	var i;
+	for (i = 0; i < ew.words.length; i++) {
+		if (i) {
+			box.appendChild(el("span", "JtZbrAiS-or", JtAiSearchCore.trim(this._t("s_or"))));
+		}
+		var tag = box.appendChild(el("span", "JtZbrAiS-word"));
+		tag.appendChild(el("span", null, ew.words[i]));
+		var wx = tag.appendChild(el("button", "JtZbrAiS-wordX", "\u00d7"));
+		wx.type = "button";
+		wx.title = this._t("s_wordRemove");
+		wx.setAttribute("aria-label", this._t("s_wordRemove") + " " + ew.words[i]);
+		wx.onclick = (function(k) {
+			return function() {
+				ew.words.splice(k, 1);
+				redraw();
+			};
+		})(i);
+	}
+	var input = box.appendChild(document.createElement("input"));
+	input.type = "text";
+	input.className = "JtZbrAiS-editInput JtZbrAiS-wordInput";
+	input.maxLength = JtAiSearchCore.MAX_TERM;
+	input.placeholder = this._t("s_wordAdd");
+	input.setAttribute("aria-label", this._t("s_wordAdd"));
+	input.disabled = ew.words.length >= JtAiSearchCore.MAX_WORDS;
+	var addWord = function() {
+		var w = JtAiSearchCore.trim(input.value);
+		if (w && ew.words.length < JtAiSearchCore.MAX_WORDS && !JtAiSearchCore.has(ew.words, w)) {
+			ew.words.push(w);
+		}
+		input.value = "";
+		redraw();
+	};
+	var apply = function() {
+		var w = JtAiSearchCore.trim(input.value), words = ew.words.slice(0);
+		if (w && !JtAiSearchCore.has(words, w) && words.length < JtAiSearchCore.MAX_WORDS) {
+			words.push(w);
+		}
+		if (!words.length) {
+			if (chip.index < 0) {
+				cancel();
+			} else {
+				s.editWords = null;
+				me._sChange(JtAiSearchCore.remove(s.criteria, chip.field, chip.index));
+			}
+			return;
+		}
+		s.editWords = null;
+		if (!me._sChange(JtAiSearchCore.set(s.criteria, chip.field, chip.index, words))) {
+			box.className += " JtZbrAiS-bad";
+		}
+	};
+	var cancel = function() {
+		s.editWords = null;
+		s.editing = null;
+		s.bad = false;
+		me._sRenderCriteria();
+	};
+	input.onkeydown = function(ev) {
+		ev = ev || window.event;
+		if (ev.keyCode === 13) {
+			if (JtAiSearchCore.trim(input.value)) {
+				addWord();
+			} else {
+				apply();
+			}
+			return false;
+		}
+		if (ev.keyCode === 27) {
+			cancel();
+			return false;
+		}
+		return true;
+	};
+	box.appendChild(this._button("JtZbrAi-btn-main JtZbrAiS-ok", this._t("s_btnOk"), null, apply, "ImgCheck"));
+	var x = box.appendChild(el("button", "JtZbrAiS-chipX", "\u00d7"));
+	x.type = "button";
+	x.title = this._t("btnCancel");
+	x.onclick = cancel;
+	window.setTimeout(function() {
+		try {
+			if (!input.disabled) {
+				input.focus();
+			}
+		} catch (e) {
+			// gone
+		}
+	}, 0);
+	return box;
+};
+
+JtZbrAi.prototype._sHead = function(cls, label, column) {
+	var el = JtZbrAi.el, me = this, cur = JtAiSearchCore.sortColumn(this._sPrefs.sort), on = cur[0] === column;
+	var th = el("th", cls + " JtZbrAiS-sortable" + (on ? " JtZbrAiS-sorted" : ""));
+	th.setAttribute("aria-sort", on ? (cur[1] === "asc" ? "ascending" : "descending") : "none");
+	var b = th.appendChild(el("button", "JtZbrAiS-sortBtn"));
+	b.type = "button";
+	b.title = this._t("s_sortTip");
+	b.appendChild(el("span", null, label));
+	if (on) {
+		b.appendChild(el("span", (cur[1] === "asc" ? "ImgColumnUpArrow" : "ImgColumnDownArrow") + " JtZbrAiS-sortArrow")).setAttribute("aria-hidden", "true");
+	}
+	b.onclick = function() {
+		me._sSetPref("sort", JtAiSearchCore.sortFor(me._sPrefs.sort, column));
+		me._sSearch(0, false, true);
+	};
+	return th;
+};
+
+JtZbrAi.prototype._sHelp = function() {
+	var me = this, el = JtZbrAi.el, d = this._sHelpDlg, i;
+	if (!d || d.isDisposed()) {
+		d = this._sHelpDlg = new DwtDialog({ parent: appCtxt.getShell(), title: this._t("s_helpTitle"), standardButtons: [DwtDialog.OK_BUTTON],
+			id: Dwt.getNextId("JtZbrAiS_help_") });
+		d.getButton(DwtDialog.OK_BUTTON).setText(this._t("s_close"));
+		var cid = Dwt.getNextId("JtZbrAiS_helpBody_");
+		d.setContent("<div id='" + cid + "' class='JtZbrAiS-help'></div>");
+		var body = document.getElementById(cid);
+		for (i = 1; i <= 5; i++) {
+			body.appendChild(el("p", "JtZbrAiS-helpP", this._t("s_help" + i)));
+		}
+		body.appendChild(el("div", "JtZbrAiS-helpH", this._t("s_helpExamples")));
+		var ul = body.appendChild(el("ul", "JtZbrAiS-helpEx"));
+		for (i = 1; i <= 10; i++) {
+			var b = ul.appendChild(el("li")).appendChild(el("button", "JtZbrAiS-exBtn", this._t("s_ex" + i)));
+			b.type = "button";
+			b.onclick = (function(text) {
+				return function() {
+					me._sInput.value = text;
+					me._s.inputText = null;
+					d.popdown();
+					me._sAsk();
+				};
+			})(this._t("s_ex" + i));
+		}
+		d.addPopdownListener(new AjxListener(null, function() {
+			window.setTimeout(function() {
+				try {
+					me._sInput.focus();
+				} catch (e) {
+					// gone
+				}
+			}, 0);
+		}));
+		d.getHtmlElement().onkeydown = function(ev) {
+			ev = ev || window.event;
+			if (ev.keyCode === 27) {
+				d.popdown();
+				return false;
+			}
+			return true;
+		};
+	}
+	d.popup();
+	window.setTimeout(function() {
+		try {
+			var first = d.getHtmlElement().querySelector(".JtZbrAiS-exBtn");
+			if (first) {
+				first.focus();
+			}
+		} catch (e) {
+			// no focus
+		}
+	}, 50);
+};
+
 /* ---- opening ----------------------------------------------------------------------------------------------------- */
 
 /* a result: the message in Zimbra's own message view (its own tab in Mail) */
@@ -1041,14 +1554,18 @@ JtZbrAi.prototype._sOpen = function(id) {
 /* "Open in Mail": the query the server built, in the normal mail list */
 JtZbrAi.prototype._sOpenInMail = function() {
 	var p = this._s.page;
-	if (p && p.query) {
-		this._sOpenByQuery(p.query);
+	if (JtAiSearchCore.hasResults(p) && p.query) {
+		this._sOpenByQuery(p.query, this._sPrefs.sort);
 	}
 };
 
-JtZbrAi.prototype._sOpenByQuery = function(query) {
+JtZbrAi.prototype._sOpenByQuery = function(query, sort) {
 	try {
-		appCtxt.getSearchController().search({ query: String(query), searchFor: ZmId.SEARCH_MAIL, userText: true });
+		var params = { query: String(query), searchFor: ZmId.SEARCH_MAIL, userText: true };
+		if (sort && JtAiSearchCore.has(JtAiSearchCore.SORTS, sort)) {
+			params.sortBy = sort;   // Zimbra's own sort names
+		}
+		appCtxt.getSearchController().search(params);
 	} catch (e) {
 		// a convenience: the list here stays
 	}

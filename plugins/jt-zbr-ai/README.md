@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.1.1
+# jt-zbr-ai v1.1.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -58,7 +58,17 @@ sent or deleted by the AI.
   - **Reading pane** (Classic): a click shows the message next to or below the list with Zimbra's own message view, as
     in Mail; arrow keys move through the results; "Mark as read when previewing" is the user's choice (default: the Mail
     setting).
-  - All criteria must match, and all words must be in the mail.
+  - **Match all or any**: all criteria must match, or any of them when the request says "or" between different kinds of
+    criteria ("unread mail or mail with attachments"); the user can switch it in the criteria box. Dates, folder and
+    exclusions apply either way.
+  - **Meaning first** (1.1.2): text words are concepts: the AI writes each one as a few short words such a mail would
+    contain (synonyms, document names, the English or Chinese equivalent); any word of a concept may match, every
+    concept must. A chip reads "Text: hardware or 硬體"; its words can be removed and added.
+  - **Relaxed when nothing is found**: the server tries again step by step (split long words, any of the words, people
+    in either direction, any of several people) and says so above the list; exclusions, dates, folder and flags stay as
+    they are. **Exact matches only** goes back. The administrator sets how far (0 to 4 steps, which steps).
+  - **How to use** next to Search: a short guide with example requests. Results can be sorted by sender, subject or date
+    (on the server); in Classic, **View** puts the reading pane at the bottom, on the right or turns it off, as in Mail.
 - **Reply draft** — choose the tone (formal, friendly, concise), the language (same as the message, or Traditional
   Chinese, English, Japanese) and give a short instruction ("decline politely, suggest next week"). The text can be
   edited, then saved with **Save draft: reply to sender** or **Save draft: reply all** and opened in the reply window.
@@ -213,7 +223,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.1.1/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.1.2/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration
@@ -306,6 +316,7 @@ cannot change it.
 | Input characters | 40000 | text sent to the AI per request |
 | Messages the AI reads in a thread | 10 | the fixed checks cover the whole thread |
 | Correspondence history | on | no AI server needed; can be limited to COS; at most 300 searches per user and day |
+| AI search: relax criteria when nothing is found | 4 times, every way | when a search finds nothing, the mail server searches again with relaxed criteria, in this order: split long words and leave out generic words, any of the words, people in either direction (sender, recipient, CC), any of the people. At most 0 to 4 times (0 = off); each way can be turned off |
 | AI search | on | until the administrator sets it: the AI server and model of the first enabled mail feature (not an external one), thinking off, every COS. Changing any of its fields on the page (or with the command line) sets it explicitly. Each sentence counts as one AI request; the mailbox searches (pages, changed criteria) do not, at most 2000 a day |
 
 Statistics are kept per mailbox server in `/opt/zimbra/conf/jt-zbr-ai/stats.json` (counts only, 120 days). A copy of the
@@ -337,6 +348,7 @@ jt-zbr-ai-config show > settings.json; jt-zbr-ai-config import settings.json   #
 | `allowExternal` | `true` / `false` |
 | `features.<name>.<key>` | `<name>`: `verdict`, `summary`, `translate`, `reply`, `search` or `*` for all; `<key>`: `enabled`, `server`, `model`, `think` (empty, `none`, `low`, `medium`, `high`), `maxTokens`, `timeoutSec`, `external`, `cos` (comma-separated) |
 | `history.enabled` / `history.cos` | correspondence history on or off; COS list (empty = all) |
+| `searchRelax.max` / `searchRelax.steps` | AI search finds nothing: at most `0` to `4` relaxed searches (`0` = off); the ways, comma-separated: `split`, `any_word`, `direction`, `any_person` (empty = none). `unset searchRelax` (or `.max`, `.steps`) = default (4, every way) |
 | `limits.<key>` | `perUserDaily`, `maxConcurrent`, `maxInputChars`, `threadMessages` |
 
 `set` changes all given values together; if one is invalid nothing is saved. An API key is not accepted on the command
@@ -412,7 +424,7 @@ later install.
 ### AI search
 
 - **The AI can only fill fields.** Its answer must be a JSON object with the fixed fields (from, to, cc, subject and
-  text words, after, before, attachment, folder, unread, flagged); unknown fields are ignored, a wrong type or value,
+  text words, after, before, attachment, folder, unread, flagged, how they combine); unknown fields are ignored, a wrong type or value,
   too many entries or a too long entry makes the answer invalid (the AI gets one more try, then the user's own words
   are searched as plain keywords, labelled as such).
 - **The mail server writes the query.** It builds the Zimbra query from the fields itself: every value is cleaned

@@ -618,8 +618,9 @@ __SEARCH_CORE__
 	 */
 	var SROUTE = 'jt-zbr-ai-search';
 	var TIMES = String.fromCharCode(215);
-	var S = { phase: 'idle', text: '', job: null, view: null, interp: null, criteria: null, page: null, error: null,
-		status: 0, editing: null, bad: false, seq: 0 };
+	var S = { phase: 'idle', text: '', inputText: null, job: null, view: null, interp: null, criteria: null, page: null, error: null,
+		status: 0, editing: null, bad: false, seq: 0, relax: null, menu: null, help: false, editWords: null };
+	var sInputEl = null;
 	var sListeners = [];
 	function sNotify() { sListeners.slice().forEach(function (f) { f(); }); }
 	/* the per-user settings of the page: the zimlet user property "searchPrefs" of jt_zbr_ai (shared with Classic) */
@@ -671,8 +672,9 @@ __SEARCH_CORE__
 		if (!text || S.phase === 'interpreting') { return; }
 		if (text.length > JtAiSearchCore.MAX_TEXT) { S.error = 'text'; sNotify(); return; }
 		var seq = ++S.seq;
-		S.phase = 'interpreting'; S.text = text; S.error = null; S.status = 0; S.interp = null; S.page = null;
-		S.criteria = null; S.editing = null; S.view = { progress: 'queued', elapsed: 0 };
+		S.phase = 'interpreting'; S.text = text; S.inputText = null; S.error = null; S.status = 0; S.interp = null; S.page = null;
+		S.criteria = null; S.editing = null; S.relax = null; S.view = { progress: 'queued', elapsed: 0 };
+		if (S.menu) { sCloseMenu(false); }
 		sNotify();
 		api(JtAiSearchCore.interpretBody(text, lang(), sTz())).then(function (r) {
 			if (S.seq !== seq) { return; }
@@ -707,13 +709,17 @@ __SEARCH_CORE__
 		S.job = null; S.phase = S.criteria ? 'done' : 'idle';
 		sNotify();
 	}
+	/* one page; the server relaxes the criteria when nothing is found (S.relax null), not for "Exact matches only" ("none");
+	   the next pages of a relaxed result name its steps */
 	function sSearch(offset, first) {
 		var seq = ++S.seq;
-		S.editing = null; S.bad = false;
+		S.editing = null; S.bad = false; S.editWords = null;
+		if (S.menu) { sCloseMenu(false); }
 		if (!S.criteria || JtAiSearchCore.isEmpty(S.criteria)) { S.phase = 'done'; S.page = null; sNotify(); return; }
+		var relax = S.relax === 'none' ? 'none' : offset > 0 && S.page && S.page.relaxed && S.page.relaxed.length ? S.page.relaxed : null;
 		S.phase = 'searching'; S.error = null; S.status = 0;
 		sNotify();
-		api(JtAiSearchCore.searchBody(S.criteria, offset, sTz(), first)).then(function (r) {
+		api(JtAiSearchCore.searchBody(S.criteria, offset, sTz(), first, relax, sPrefs.sort)).then(function (r) {
 			if (S.seq !== seq) { return; }
 			S.phase = 'done';
 			if (r.status === 200 && r.data && r.data.results) { S.page = r.data; S.criteria = JtAiSearchCore.copy(r.data.criteria); }
@@ -724,8 +730,96 @@ __SEARCH_CORE__
 	function sChange(c) {
 		if (!c) { S.bad = true; sNotify(); return false; }
 		S.criteria = c;
+		S.relax = null;   // changed criteria: relaxed again when nothing is found
 		sSearch(0);
 		return true;
+	}
+	function sSetRelax(mode) { S.relax = mode; sSearch(0); }
+
+	/* ---- a menu in the client's style (own, accessible): a pill button and a list of items; one open at a time ---- */
+	var sMenuOff = null;
+	function sCloseMenu(focusBack) {
+		var m = S.menu;
+		S.menu = null;
+		if (sMenuOff) { sMenuOff(); sMenuOff = null; }
+		sNotify();
+		if (focusBack && m) {
+			setTimeout(function () { try { var b = document.getElementById(m.id); if (b) { b.focus(); } } catch (e) { /* gone */ } }, 0);
+		}
+	}
+	function sOpenMenu(id, items, onPick, kb) {
+		if (S.menu && S.menu.id === id) { sCloseMenu(true); return; }
+		if (sMenuOff) { sMenuOff(); sMenuOff = null; }
+		var first = 0;
+		while (first < items.length && (items[first].sep || items[first].enabled === false)) { first++; }
+		S.menu = { id: id, items: items, onPick: onPick, active: kb ? first : -1 };
+		// a click elsewhere closes it (the listener is removed when the menu closes)
+		var away = function (e) {
+			var box = document.getElementById(id + '-menu'), b = document.getElementById(id);
+			if ((box && box.contains(e.target)) || (b && b.contains(e.target))) { return; }
+			sCloseMenu(false);
+		};
+		// Esc closes it wherever the focus is (also when it was opened with the mouse and the focus stayed on the pill)
+		var esc = function (e) { if (e.keyCode === 27) { e.preventDefault(); sCloseMenu(true); } };
+		try {
+			document.addEventListener('mousedown', away, true);
+			document.addEventListener('keydown', esc, true);
+			sMenuOff = function () { document.removeEventListener('mousedown', away, true); document.removeEventListener('keydown', esc, true); };
+		} catch (e) { /* no document */ }
+		sNotify();
+		if (kb) { setTimeout(sFocusActive, 0); }
+	}
+	function sFocusActive() {
+		try {
+			var m = S.menu, el = m && document.getElementById(m.id + '-item-' + m.active);
+			if (el) { el.focus(); }
+		} catch (e) { /* gone */ }
+	}
+	function sMenuKey(e) {
+		var m = S.menu, n, i;
+		if (!m) { return; }
+		if (e.keyCode === 27) { e.preventDefault(); sCloseMenu(true); return; }
+		if (e.keyCode === 40 || e.keyCode === 38) {
+			e.preventDefault();
+			n = m.items.length;
+			for (i = 1; i <= n; i++) {
+				var k = (m.active + (e.keyCode === 40 ? i : -i) + n * 2) % n;
+				if (!m.items[k].sep && m.items[k].enabled !== false) { m.active = k; break; }
+			}
+			sNotify();
+			setTimeout(sFocusActive, 0);
+		}
+	}
+	/* the pill that opens a menu: click, or Enter / Space / Arrow down */
+	function SMenuButton(props) {
+		var id = props.id, open = !!(S.menu && S.menu.id === id);
+		return h('span', { class: 'jtzbrai-s-menuWrap' },
+			h('button', { type: 'button', id: id, class: 'jtzbrai-s-pill ' + (props.cls || ''), title: props.title || undefined,
+				'aria-label': props.aria || undefined, 'aria-haspopup': 'menu', 'aria-expanded': open ? 'true' : 'false', disabled: !!props.disabled,
+				onClick: function () { props.open(false); },
+				onKeyDown: function (e) {
+					if (e.keyCode === 27 && S.menu && S.menu.id === id) { e.preventDefault(); sCloseMenu(true); }
+					else if (e.keyCode === 13 || e.keyCode === 32 || e.keyCode === 40) { e.preventDefault(); props.open(true); }
+				} },
+				props.icon ? h('span', { class: 'jtzbrai-ico jtzbrai-ico-' + props.icon, 'aria-hidden': 'true' }) : null,
+				h('span', { class: 'jtzbrai-s-pillText' }, props.label),
+				h('span', { class: 'jtzbrai-ico jtzbrai-ico-down', 'aria-hidden': 'true' })),
+			open ? h(SMenuList, null) : null);
+	}
+	function SMenuList() {
+		var m = S.menu;
+		if (!m) { return null; }
+		return h('div', { id: m.id + '-menu', class: 'jtzbrai-s-menu', role: 'menu', onKeyDown: sMenuKey },
+			m.items.map(function (it, i) {
+				if (it.sep) { return h('div', { key: 's' + i, class: 'jtzbrai-s-menuSep', role: 'separator' }); }
+				return h('button', { key: 'i' + i, id: m.id + '-item-' + i, type: 'button', role: it.radio ? 'menuitemradio' : 'menuitem',
+					'aria-checked': it.radio ? (it.checked ? 'true' : 'false') : undefined, disabled: it.enabled === false, 'data-value': String(it.value),
+					class: 'jtzbrai-s-menuItem' + (i === m.active ? ' jtzbrai-s-menuActive' : '') + (it.checked ? ' jtzbrai-s-menuChecked' : ''),
+					tabIndex: i === m.active ? 0 : -1,
+					onClick: function () { var f = m.onPick; sCloseMenu(true); f(it.value); } },
+					h('span', { class: 'jtzbrai-ico jtzbrai-ico-' + (it.radio ? (it.checked ? 'check' : 'none') : it.icon || 'none'), 'aria-hidden': 'true' }),
+					h('span', null, it.label));
+			}));
 	}
 
 	/* addresses inside the client: its base path (e.g. /modern) and route names come from the client */
@@ -761,20 +855,36 @@ __SEARCH_CORE__
 		return h(zc.MenuItem, { responsive: true, href: href, title: t('s_tabTip') }, label);
 	}
 
+	/* a criterion: its label (click to change: fixed choices open a menu, words and names an editor) and a remove button */
 	function SChip(props) {
 		var chip = props.chip;
 		var editing = S.editing && S.editing.field === chip.field && S.editing.index === chip.index;
 		if (editing) { return h(SEditor, { chip: chip }); }
 		var label = JtAiSearchCore.label(chip, function (k) { return t(k); });
-		return h('span', { class: 'jtzbrai-s-chip jtzbrai-s-chip-' + chip.field + (JtAiSearchCore.isExclusion(chip.field) ? ' jtzbrai-s-chip-exclude' : '') },
-			h('button', { type: 'button', class: 'jtzbrai-s-chipText', title: t('s_editTip'),
-				onClick: function () { S.editing = { field: chip.field, index: chip.index }; sNotify(); } }, label),
+		var fixed = chip.kind === 'tri' || chip.kind === 'folder' || chip.kind === 'match';
+		var mid = 'jtzbrai-s-chip-' + chip.field + '-' + chip.index;
+		return h('span', { class: 'jtzbrai-s-chip jtzbrai-s-chip-' + chip.field + (JtAiSearchCore.isExclusion(chip.field) ? ' jtzbrai-s-chip-exclude' : '')
+			+ (props.relaxed ? ' jtzbrai-s-chip-relaxed' : '') },
+			h('button', { type: 'button', id: mid, class: 'jtzbrai-s-chipText', title: props.relaxed ? t('s_relaxedChip') : t('s_editTip'),
+				'aria-haspopup': fixed ? 'menu' : undefined,
+				onClick: function () {
+					if (fixed) { sOptionsMenu(chip, mid, false); } else { S.editing = { field: chip.field, index: chip.index }; sNotify(); }
+				} }, label),
+			fixed && S.menu && S.menu.id === mid ? h(SMenuList, null) : null,
 			h('button', { type: 'button', class: 'jtzbrai-s-chipX', title: t('s_remove'), 'aria-label': t('s_remove') + ' ' + label,
 				onClick: function () { sChange(JtAiSearchCore.remove(S.criteria, chip.field, chip.index)); } }, TIMES));
 	}
-	function SEditor(props) {
-		var chip = props.chip, ref = useRef(null), done = { v: false };
+	function sOptionsMenu(chip, id, kb) {
 		var opts = JtAiSearchCore.options(chip.field);
+		sOpenMenu(id, opts.map(function (o) {
+			return { value: o, label: JtAiSearchCore.optionLabel(chip.field, o, function (k) { return t(k); }), radio: true, checked: chip.value === o };
+		}), function (v) { sChange(JtAiSearchCore.set(S.criteria, chip.field, chip.index, v)); }, kb);
+	}
+	/* the editor of a name, an address, a word or a date (the date: the browser's date field) */
+	function SEditor(props) {
+		var chip = props.chip;
+		if (chip.kind === 'concept') { return h(SConceptEditor, { chip: chip }); }
+		var ref = useRef(null), done = { v: false };
 		useEffect(function () { try { if (ref.current) { ref.current.focus(); } } catch (e) { /* gone */ } }, []);
 		var apply = function () {
 			if (done.v || !ref.current) { return; }
@@ -786,49 +896,124 @@ __SEARCH_CORE__
 			if (e.keyCode === 13) { e.preventDefault(); apply(); }
 			else if (e.keyCode === 27) { e.preventDefault(); cancel(); }
 		};
-		var field;
-		if (opts.length) {
-			field = h('select', { ref: ref, class: 'jtzbrai-s-editInput', 'aria-label': t('s_f_' + chip.field), onKeyDown: keys,
-				value: chip.value || opts[0] },
-				opts.map(function (o) { return h('option', { key: o, value: o }, JtAiSearchCore.optionLabel(chip.field, o, function (k) { return t(k); })); }));
-		} else {
-			field = h('input', { ref: ref, class: 'jtzbrai-s-editInput', type: chip.kind === 'date' ? 'date' : 'text',
-				maxLength: chip.kind === 'date' ? undefined : JtAiSearchCore.maxLen(chip.field), value: chip.value || '',
-				'aria-label': t('s_f_' + chip.field), onKeyDown: keys,
-				onBlur: function () {
-					setTimeout(function () {
-						if (done.v || !ref.current) { return; }
-						if (ref.current.value === (chip.value || '')) { cancel(); } else { apply(); }
-					}, 150);
-				} });
-		}
+		var field = h('input', { ref: ref, class: 'jtzbrai-s-editInput', type: chip.kind === 'date' ? 'date' : 'text',
+			maxLength: chip.kind === 'date' ? undefined : JtAiSearchCore.maxLen(chip.field), value: chip.value || '',
+			'aria-label': t('s_f_' + chip.field), onKeyDown: keys,
+			onBlur: function () {
+				setTimeout(function () {
+					if (done.v || !ref.current) { return; }
+					if (ref.current.value === (chip.value || '')) { cancel(); } else { apply(); }
+				}, 150);
+			} });
 		return h('span', { class: 'jtzbrai-s-chip jtzbrai-s-editing' + (S.bad ? ' jtzbrai-s-bad' : '') },
 			h('span', { class: 'jtzbrai-s-editLabel' }, t('s_f_' + chip.field) + t('colon')), field,
-			opts.length ? btn('jtzbrai-btn-main', 'OK', null, apply) : null,
 			h('button', { type: 'button', class: 'jtzbrai-s-chipX', title: t('btnCancel'), onMouseDown: function () { done.v = true; },
 				onClick: cancel }, TIMES));
 	}
+	/* 1.1.2: a concept: its words as small tags (each removable), a field to add one, OK / cancel */
+	function SConceptEditor(props) {
+		var chip = props.chip, ref = useRef(null);
+		if (!S.editWords || S.editWords.field !== chip.field || S.editWords.index !== chip.index) {
+			S.editWords = { field: chip.field, index: chip.index, words: JtAiSearchCore.words(chip.value) };
+		}
+		var ew = S.editWords;
+		useEffect(function () { try { if (ref.current) { ref.current.focus(); } } catch (e) { /* gone */ } }, []);
+		var cancel = function () { S.editWords = null; S.editing = null; S.bad = false; sNotify(); };
+		var apply = function () {
+			var w = JtAiSearchCore.trim(ref.current ? ref.current.value : ''), words = ew.words.slice(0);
+			if (w && words.indexOf(w) < 0 && words.length < JtAiSearchCore.MAX_WORDS) { words.push(w); }
+			if (!words.length) {
+				if (chip.index < 0) { cancel(); } else { S.editWords = null; sChange(JtAiSearchCore.remove(S.criteria, chip.field, chip.index)); }
+				return;
+			}
+			S.editWords = null;
+			sChange(JtAiSearchCore.set(S.criteria, chip.field, chip.index, words));
+		};
+		var add = function () {
+			var w = JtAiSearchCore.trim(ref.current ? ref.current.value : '');
+			if (w && ew.words.length < JtAiSearchCore.MAX_WORDS && ew.words.indexOf(w) < 0) { ew.words.push(w); }
+			if (ref.current) { ref.current.value = ''; }
+			sNotify();
+		};
+		var parts = [];
+		ew.words.forEach(function (w, i) {
+			if (i) { parts.push(h('span', { key: 'o' + i, class: 'jtzbrai-s-or' }, t('s_or'))); }
+			parts.push(h('span', { key: 'w' + i, class: 'jtzbrai-s-word' }, h('span', null, w),
+				h('button', { type: 'button', class: 'jtzbrai-s-wordX', title: t('s_wordRemove'), 'aria-label': t('s_wordRemove') + ' ' + w,
+					onClick: function () { ew.words.splice(i, 1); sNotify(); } }, TIMES)));
+		});
+		return h('span', { class: 'jtzbrai-s-chip jtzbrai-s-editing jtzbrai-s-conceptEdit' + (S.bad ? ' jtzbrai-s-bad' : '') },
+			h('span', { class: 'jtzbrai-s-editLabel' }, t('s_f_' + chip.field) + t('colon')), parts,
+			h('input', { ref: ref, type: 'text', class: 'jtzbrai-s-editInput jtzbrai-s-wordInput', maxLength: JtAiSearchCore.MAX_TERM,
+				placeholder: t('s_wordAdd'), 'aria-label': t('s_wordAdd'), disabled: ew.words.length >= JtAiSearchCore.MAX_WORDS,
+				onKeyDown: function (e) {
+					if (e.keyCode === 13) { e.preventDefault(); if (JtAiSearchCore.trim(e.target.value)) { add(); } else { apply(); } }
+					else if (e.keyCode === 27) { e.preventDefault(); cancel(); }
+				} }),
+			btn('jtzbrai-btn-main jtzbrai-s-ok', t('s_btnOk'), null, apply, 'check'),
+			h('button', { type: 'button', class: 'jtzbrai-s-chipX', title: t('btnCancel'), onClick: cancel }, TIMES));
+	}
+	/* 1.1.2: how the content criteria combine (all / any); kept only with the current search */
+	function SMatch() {
+		var m = S.criteria.match === 'any' ? 'any' : 'all';
+		return h(SMenuButton, { id: 'jtzbrai-s-match', cls: 'jtzbrai-s-match' + (m === 'any' ? ' jtzbrai-s-matchAny' : ''), label: t('s_match_' + m), icon: 'list',
+			title: t('s_matchTip'), aria: t('s_matchTip') + ': ' + t('s_match_' + m), disabled: S.phase === 'interpreting' || S.phase === 'searching',
+			open: function (kb) {
+				sOpenMenu('jtzbrai-s-match', JtAiSearchCore.MATCH.map(function (v) { return { value: v, label: t('s_match_' + v), radio: true, checked: v === m }; }),
+					function (v) { if (v !== m) { S.editing = null; sChange(JtAiSearchCore.setMatch(S.criteria, v)); } }, kb);
+			} });
+	}
+	/* the "Add criterion" menu: grouped, fields that cannot take one more value greyed out */
+	var ADD_ICONS = { people: 'people', people_match: 'people', from: 'person', to: 'person', cc: 'person', subject_terms: 'text', body_terms: 'text',
+		exclude_from: 'block', exclude_terms: 'block', after: 'date', before: 'date', has_attachment: 'clip', unread: 'unread', flagged: 'flag', folder: 'folder' };
+	function sAddMenu(kb) {
+		var can = JtAiSearchCore.addable(S.criteria), items = [];
+		JtAiSearchCore.ADD_GROUPS.forEach(function (g, gi) {
+			if (gi) { items.push({ sep: true }); }
+			g.forEach(function (f) {
+				if (f === 'people_match' && can.indexOf(f) < 0) { return; }
+				items.push({ value: f, label: t('s_f_' + f), icon: ADD_ICONS[f], enabled: can.indexOf(f) >= 0 });
+			});
+		});
+		sOpenMenu('jtzbrai-s-add', items, function (f) {
+			var k = JtAiSearchCore.kind(f);
+			if (k === 'tri' || k === 'folder' || k === 'match') {
+				setTimeout(function () { sOptionsMenu({ field: f, index: -1, kind: k, value: '' }, 'jtzbrai-s-add', true); }, 0);
+			} else { S.editing = { field: f, index: -1 }; sNotify(); }
+		}, kb);
+	}
 	function SCriteria(props) {
 		var list = JtAiSearchCore.chips(S.criteria), add = JtAiSearchCore.addable(S.criteria);
+		// 1.1.2: with "Match any" the exclusions, dates and folder are shown in a row of their own as always applied
+		var groups = JtAiSearchCore.chipGroups(S.criteria), anyOf = JtAiSearchCore.anyOf(S.criteria);
+		var relaxed = S.page && S.page.relaxed && S.page.relaxed.length ? JtAiSearchCore.relaxedFields(S.page.relaxed) : [];
+		var nf = S.editing && S.editing.index < 0 ? S.editing.field : null, nfAlways = !!nf && anyOf && JtAiSearchCore.isAlways(nf);
+		var editor = nf ? h(SEditor, { key: 'new:' + nf, chip: { field: nf, index: -1, kind: JtAiSearchCore.kind(nf), value: '' } }) : null;
+		var chip = function (c) { return h(SChip, { key: c.field + ':' + c.index, chip: c, relaxed: relaxed.indexOf(c.field) >= 0 && !JtAiSearchCore.isAlways(c.field) }); };
 		return h('div', { class: 'jtzbrai-s-crit' },
 			h('div', { class: 'jtzbrai-s-critHead' }, h('span', { class: 'jtzbrai-h' }, t('s_criteria')),
 				h('span', { class: 'jtzbrai-s-infoIcon', title: t('s_scope') + ' ' + t('s_disclaimer') + ' ' + t('s_andNote'),
 					'aria-label': t('s_scope') + ' ' + t('s_disclaimer') + ' ' + t('s_andNote'), role: 'img' })),
 			h('div', { class: 'jtzbrai-s-chips' },
-				list.map(function (c) { return h(SChip, { key: c.field + ':' + c.index, chip: c }); }),
-				S.editing && S.editing.index < 0 ? h(SEditor, { key: 'new:' + S.editing.field,
-					chip: { field: S.editing.field, index: -1, kind: JtAiSearchCore.kind(S.editing.field), value: '' } }) : null,
+				JtAiSearchCore.showMatch(S.criteria) ? h(SMatch, { key: 'match' }) : null,
+				groups.content.map(chip),
+				anyOf ? null : groups.always.map(chip),
+				nfAlways ? null : editor,
 				!list.length && !S.editing ? h('span', { class: 'jtzbrai-muted' }, t('s_noCriteria')) : null,
-				add.length && !S.editing ? h('span', { class: 'jtzbrai-s-addWrap' }, h('select', { class: 'jtzbrai-s-add', 'aria-label': t('s_add'), value: '',
-					onChange: function (e) { if (e.target.value) { S.editing = { field: e.target.value, index: -1 }; sNotify(); } } },
-					[h('option', { key: '', value: '' }, t('s_add'))].concat(add.map(function (f) { return h('option', { key: f, value: f }, t('s_f_' + f)); })))) : null),
+				add.length && !S.editing ? h(SMenuButton, { key: 'add', id: 'jtzbrai-s-add', cls: 'jtzbrai-s-addPill', label: t('s_add'), aria: t('s_add'), icon: 'plus',
+					open: function (kb) { sAddMenu(kb); } }) : null),
+			anyOf ? h('div', { class: 'jtzbrai-s-chips jtzbrai-s-always' },
+				h('span', { class: 'jtzbrai-s-alwaysLabel', title: t('s_alwaysTip') }, t('s_always')),
+				groups.always.map(chip),
+				nfAlways ? editor : null,
+				!groups.always.length && !nfAlways ? h('span', { class: 'jtzbrai-muted' }, t('s_alwaysNone')) : null) : null,
 			h(SSyntax, null));
 	}
 	/* the exact query the server built and ran: text only, selectable, Copy, open / closed remembered per user */
 	function SSyntax() {
 		var q = S.page && S.page.query;
 		if (!q) { return null; }
-		var open = sPrefs.syntax !== 'closed', copyBtn = null;
+		var open = sPrefs.syntax === 'open', copyBtn = null;   // 1.1.2: collapsed unless the user opened it
 		var copy = function () {
 			var done = function () {
 				if (copyBtn) { copyBtn.lastChild.textContent = t('copied'); setTimeout(function () { if (copyBtn) { copyBtn.lastChild.textContent = t('btnCopy'); } }, 1500); }
@@ -877,24 +1062,85 @@ __SEARCH_CORE__
 			h('td', { class: 'jtzbrai-s-cFolder' }, JtAiSearchCore.folderLabel(m, function (k) { return t(k); })),
 			h('td', { class: 'jtzbrai-s-cDate', title: JtAiSearchCore.rowFullDate(m) }, JtAiSearchCore.rowDate(m, S.page && S.page.today)));
 	}
+	/* a sortable column header: click sorts by it, again for the other direction; aria-sort; the same criteria, page 1 */
+	function SHead(props) {
+		var cur = JtAiSearchCore.sortColumn(sPrefs.sort), on = cur[0] === props.column;
+		return h('th', { class: props.cls + ' jtzbrai-s-sortable' + (on ? ' jtzbrai-s-sorted' : ''),
+			'aria-sort': on ? (cur[1] === 'asc' ? 'ascending' : 'descending') : 'none' },
+			h('button', { type: 'button', class: 'jtzbrai-s-sortBtn', title: t('s_sortTip'),
+				onClick: function () { sSetPref('sort', JtAiSearchCore.sortFor(sPrefs.sort, props.column)); sSearch(0); } },
+				h('span', null, props.label),
+				on ? h('span', { class: 'jtzbrai-ico jtzbrai-ico-' + (cur[1] === 'asc' ? 'sortUp' : 'sortDown'), 'aria-hidden': 'true' }) : null));
+	}
+	function SNotice() {
+		var p = S.page;
+		if (p && p.relaxed && p.relaxed.length) {
+			return h('div', { class: 'jtzbrai-s-notice jtzbrai-s-relaxNote', role: 'status' },
+				h('span', { class: 'jtzbrai-s-noticeText' }, JtAiSearchCore.relaxText(p.relaxed, function (k, a) { return t(k, a); })),
+				btn('jtzbrai-s-strict', t('s_btnStrict'), t('s_btnStrictTip'), function () { sSetRelax('none'); }, 'undo'));
+		}
+		if (p && S.relax === 'none' && !p.results.length && p.relaxable) {
+			return h('div', { class: 'jtzbrai-s-notice jtzbrai-s-strictNote' },
+				h('span', { class: 'jtzbrai-s-noticeText' }, t('s_strictNote')),
+				btn('jtzbrai-s-relax', t('s_btnRelax'), null, function () { sSetRelax(null); }, 'search'));
+		}
+		return null;
+	}
 	function SList(props) {
 		var p = S.page, slugs = props.slugs;
 		if (!p) { return null; }
 		var r = JtAiSearchCore.range(p);
 		return h('div', { class: 'jtzbrai-s-list' },
+			h(SNotice, null),
 			!p.results.length ? h('div', { class: 'jtzbrai-s-empty' }, t('s_noResults')) : [
 				h('div', { key: 'c', class: 'jtzbrai-muted jtzbrai-s-count' }, t(p.more ? 's_resultsMore' : 's_results', { 0: r[0], 1: r[1] })),
 				h('table', { key: 't', class: 'jtzbrai-s-table' },
-					h('thead', null, h('tr', null, h('th', { class: 'jtzbrai-s-cIcons' }), h('th', { class: 'jtzbrai-s-cFrom' }, t('s_colFrom')),
-						h('th', { class: 'jtzbrai-s-cSubject' }, t('s_colSubject')), h('th', { class: 'jtzbrai-s-cFolder' }, t('s_colFolder')),
-						h('th', { class: 'jtzbrai-s-cDate' }, t('s_colDate')))),
+					h('thead', null, h('tr', null, h('th', { class: 'jtzbrai-s-cIcons' }),
+						h(SHead, { cls: 'jtzbrai-s-cFrom', label: t('s_colFrom'), column: 'name' }),
+						h(SHead, { cls: 'jtzbrai-s-cSubject', label: t('s_colSubject'), column: 'subj' }),
+						h('th', { class: 'jtzbrai-s-cFolder' }, t('s_colFolder')),
+						h(SHead, { cls: 'jtzbrai-s-cDate', label: t('s_colDate'), column: 'date' }))),
 					h('tbody', null, p.results.map(function (m) { return h(SRow, { key: String(m.id), m: m, slugs: slugs }); })))],
 			p.capped ? h('div', { class: 'jtzbrai-hint' }, t('s_capped')) : null,
 			JtAiSearchCore.canPrev(p) || JtAiSearchCore.canNext(p) ? h('div', { class: 'jtzbrai-s-pager' },
 				h('button', { type: 'button', class: 'jtzbrai-btn', disabled: !JtAiSearchCore.canPrev(p),
-					onClick: function () { sSearch(Math.max(0, p.offset - JtAiSearchCore.PAGE)); } }, t('s_btnPrev')),
+					onClick: function () { sSearch(Math.max(0, p.offset - JtAiSearchCore.PAGE)); } },
+					h('span', { class: 'jtzbrai-ico jtzbrai-ico-prev', 'aria-hidden': 'true' }), h('span', null, t('s_btnPrev'))),
 				h('button', { type: 'button', class: 'jtzbrai-btn', disabled: !JtAiSearchCore.canNext(p),
-					onClick: function () { sSearch(p.offset + JtAiSearchCore.PAGE); } }, t('s_btnNext'))) : null);
+					onClick: function () { sSearch(p.offset + JtAiSearchCore.PAGE); } },
+					h('span', { class: 'jtzbrai-ico jtzbrai-ico-next', 'aria-hidden': 'true' }), h('span', null, t('s_btnNext')))) : null);
+	}
+	/* the help: how to write a request, what the AI understands, examples that run a search (an accessible modal) */
+	var sHelpOff = null;
+	function sHelpOpen(open) {
+		S.help = open;
+		if (sHelpOff) { sHelpOff(); sHelpOff = null; }
+		if (open) {
+			var esc = function (e) { if (e.keyCode === 27) { e.preventDefault(); sHelpOpen(false); } };
+			try { document.addEventListener('keydown', esc, true); sHelpOff = function () { document.removeEventListener('keydown', esc, true); }; } catch (e) { /* no document */ }
+			setTimeout(function () { try { var b = document.querySelector('.jtzbrai-s-exBtn'); if (b) { b.focus(); } } catch (e) { /* none */ } }, 30);
+		} else {
+			setTimeout(function () { try { if (sInputEl) { sInputEl.focus(); } } catch (e) { /* gone */ } }, 0);
+		}
+		sNotify();
+	}
+	function SHelp() {
+		if (!S.help) { return null; }
+		var ex = [], i, paras = [];
+		for (i = 1; i <= 5; i++) { paras.push(h('p', { key: 'p' + i, class: 'jtzbrai-s-helpP' }, t('s_help' + i))); }
+		for (i = 1; i <= 10; i++) {
+			ex.push(h('li', { key: 'e' + i }, h('button', { type: 'button', class: 'jtzbrai-s-exBtn', onClick: (function (text) {
+				return function () { if (sInputEl) { sInputEl.value = text; } S.inputText = null; sHelpOpen(false); sAsk(text); };
+			})(t('s_ex' + i)) }, t('s_ex' + i))));
+		}
+		return h('div', { class: 'jtzbrai-s-modalBack', onClick: function (e) { if (e.target === e.currentTarget) { sHelpOpen(false); } } },
+			h('div', { class: 'jtzbrai-s-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'jtzbrai-s-helpTitle' },
+				h('div', { class: 'jtzbrai-s-modalHead' }, h('span', { id: 'jtzbrai-s-helpTitle', class: 'jtzbrai-h' }, t('s_helpTitle')),
+					h('button', { type: 'button', class: 'jtzbrai-s-chipX jtzbrai-s-modalX', title: t('s_close'), 'aria-label': t('s_close'),
+						onClick: function () { sHelpOpen(false); } }, TIMES)),
+				h('div', { class: 'jtzbrai-s-help' }, paras, h('div', { class: 'jtzbrai-s-helpH' }, t('s_helpExamples')),
+					h('ul', { class: 'jtzbrai-s-helpEx' }, ex)),
+				h('div', { class: 'jtzbrai-s-modalFoot' }, btn('jtzbrai-btn-main', t('s_close'), null, function () { sHelpOpen(false); }, 'check'))));
 	}
 	function SearchPage() {
 		var s1 = useState(0), setTick = s1[1], input = useRef(null);
@@ -906,7 +1152,14 @@ __SEARCH_CORE__
 			// light / dark: the page follows a switch of the client theme or of the operating system while it is open
 			var stopTheme = onThemeChange(function () { applyThemeClass(); f(); });
 			try { sLoadPrefs(); } catch (e) { /* the defaults stay */ }
-			return function () { sListeners = sListeners.filter(function (g) { return g !== f; }); stopTheme(); };
+			return function () {
+				sListeners = sListeners.filter(function (g) { return g !== f; });
+				stopTheme();
+				// the page goes away: no document listener of an open menu or of the help stays behind
+				if (sHelpOff) { sHelpOff(); sHelpOff = null; }
+				if (sMenuOff) { sMenuOff(); sMenuOff = null; }
+				S.help = false; S.menu = null;
+			};
 		}, []);
 		var slugs = useSlugs();
 		if (info && !feature('search')) {
@@ -931,11 +1184,18 @@ __SEARCH_CORE__
 			h('div', { class: 'jtzbrai-s-head' }, h('span', { class: 'jtzbrai-brand' }, h('span', { class: 'jtzbrai-s-tabIcon', 'aria-hidden': 'true' }), t('s_title')),
 				h('span', { class: 'jtzbrai-muted jtzbrai-s-intro' }, t('s_intro'))),
 			h('form', { class: 'jtzbrai-s-ask', onSubmit: function (e) { e.preventDefault(); sAsk(input.current ? input.current.value : ''); } },
-				h('input', { ref: input, type: 'text', class: 'jtzbrai-s-input', maxLength: JtAiSearchCore.MAX_TEXT, placeholder: t('s_placeholder'),
-					'aria-label': t('s_title'), defaultValue: S.text }),
+				h('input', { ref: function (e) { input.current = e; sInputEl = e; }, type: 'text', class: 'jtzbrai-s-input', maxLength: JtAiSearchCore.MAX_TEXT,
+					placeholder: t('s_placeholder'), 'aria-label': t('s_title'),
+					// the sentence of the criteria shown stays in the field; what the user typed wins
+					defaultValue: S.inputText !== null ? S.inputText : S.text,
+					onInput: function (e) { S.inputText = e.target.value; } }),
 				h('button', { type: 'submit', class: 'jtzbrai-btn jtzbrai-btn-main', disabled: busy },
 					h('span', { class: 'jtzbrai-ico jtzbrai-ico-ai', 'aria-hidden': 'true' }), h('span', null, t('s_btnSearch'))),
-				busy ? btn('', t('s_btnCancel'), null, sCancel, 'cancel') : null),
+				busy ? btn('', t('s_btnCancel'), null, sCancel, 'cancel') : null,
+				h('button', { type: 'button', class: 'jtzbrai-btn jtzbrai-s-helpBtn', title: t('s_helpTitle'), 'aria-label': t('s_btnHelp'),
+					onClick: function () { sHelpOpen(true); } },
+					h('span', { class: 'jtzbrai-ico jtzbrai-ico-help', 'aria-hidden': 'true' }), h('span', { class: 'jtzbrai-s-btnLabel' }, t('s_btnHelp')))),
+			h(SHelp, null),
 			status.length ? h('div', { class: 'jtzbrai-s-status' }, status) : null,
 			S.criteria ? h(SCriteria, { slugs: slugs }) : null,
 			h(SInfo, null),

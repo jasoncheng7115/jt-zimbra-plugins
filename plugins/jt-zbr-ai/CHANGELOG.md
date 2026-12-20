@@ -2,6 +2,70 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.2
+
+AI search: understands what a request means, finds mail with other words, relaxes when nothing is found, "or" across
+criteria, and a new look of the criteria box.
+
+- **Meaning first, then words**: text and subject criteria are now *concepts*. The AI first works out what the mail is
+  about, then writes each concept as 1 to 6 short words such a mail would contain (the word, close synonyms, the usual
+  document names and the English or Chinese equivalent of a technical word). Any word of a concept may match; every
+  concept must. "freedom 的硬體估算" and "freedom 硬體相關郵件，幫客戶規劃的" used to search for the copied phrases
+  "硬體估算" / "幫客戶規劃" and found nothing; now they search for 硬體 (or hardware, 設備 ...). Filler and intent words
+  (相關, 郵件, 估算, about, regarding, について, 件 ...) are left out by the server too, a word joined by 的 / の is split,
+  and subject words are used only when the request speaks of the subject. A chip shows a concept as "Text: 硬體 or 規格";
+  its editor lets the user remove and add words. At most 4 concepts per field and 6 words per concept, checked by the
+  mail server; the flat lists of 1.1.1 are still accepted.
+- **Relaxed when nothing is found** (no extra AI request): the server tries again, step by step, and stops at the first
+  step that finds mail: split long words and leave out generic words; any of the words; sender / recipient in either
+  direction; any of several people. People's names, exclusions (also the second search), dates, folder, the
+  unread / flagged / attachment choices and the Junk / Trash rule are not relaxed. A notice above the list names the
+  steps used ("Nothing matched exactly; these results use relaxed criteria: any of the words"), the relaxed chips are
+  marked, the search syntax shows the query that ran, and **Exact matches only** goes back to the exact result. The
+  administrator sets it on the settings page (at most 0 to 4 steps, 0 = off, and which steps; on the command line
+  `searchRelax.max` / `searchRelax.steps`; settings saved before 1.1.2 get the defaults and keep their signature). The audit log and the
+  statistics count which step found the mails.
+
+- **Match all or any**: "unread mail or mail with attachments", "未讀或有附件的信", "未読か添付ファイル付きのメール" used to
+  find nothing, because every criterion had to match. Now the AI sets "Match any" when the request joins different
+  kinds of criteria with "or" (or, 或, 或是, 還是, か, または, いずれか), and a mail then needs to meet one of them: people,
+  sender, recipient, Cc, subject words, text words, attachment, unread, flagged. Dates, folder and exclusions (also the
+  second search that leaves out mails with an excluded word) still apply on top, and Junk and Trash stay left out unless
+  named. The search syntax line shows the OR group the server built.
+- The choice is a control in the "Search criteria" box ("Match all" / "Match any"), shown when there are two or more such
+  criteria; the user can switch it, and it is kept with the current search only. With "Match any", the exclusions, dates
+  and folder are shown in a row of their own, "Always applied". Classic and Modern.
+- An "or" between two values of one criterion does not switch to "Match any": "from Peter or Mary" (one sender list,
+  either sender already matches), "Leo 或 Amy" (people, "any of these people"), "報價或估價單" (two words of the text;
+  the words of one criterion must still all be in the mail, as before). The server checks this too: "Match any" from the
+  AI is kept only when the request says "or" and that "or" does not just stand between two values of one criterion; the
+  page then says why it searched with "Match all".
+- The mail server checks the new field strictly (all or any; anything else is refused); "Match any" without any of these
+  criteria is refused from the browser. Every query stays one well-formed Zimbra query with every value quoted.
+- Fix: "any of these people" was kept when the AI put the same persons into the sender too.
+- **Criteria box**: "Add criterion", "Match all / any", the yes / no and folder choices and the reading pane use Zimbra's
+  own menus (Classic) or menus in the Modern client's style, also with the keyboard (Enter / Space / arrows, Esc closes);
+  dates use Zimbra's calendar in Classic (the browser's date field in Modern). The search syntax block is collapsed
+  until the user opens it (the choice is kept).
+- **Help**: a **How to use** button next to **Search** opens a short guide (what to write, what the AI understands, what
+  it does not do, how chips, the search syntax and relaxing work) with 10 example requests; a click runs one.
+- **Icons on every button** of the tab (Zimbra's own images in Classic, drawn icons in Modern, no emoji).
+- **Open in Mail** is greyed out (with the reason in its tooltip) while there are no results; Enter in an empty list does
+  nothing. The request stays in the field with its criteria, also after leaving the tab.
+- **Sorting**: a click on From, Subject or Date sorts the results on the mail server (again for the other direction; the
+  folder column is not sortable); paging stays right, the choice is kept per user, Open in Mail uses it too.
+- **Reading pane (Classic)**: a **View** menu as in Mail: reading pane at the bottom, on the right or off, applied at once
+  and kept per user; the splitter position is kept per orientation; at the bottom the list keeps room and the footer
+  sits under the pane. With the pane off, a click selects and a double-click or Enter opens the message.
+- "排除nextcloud通知" no longer leaves out every mail with the word 通知 when the AI also names the sender.
+- A whole year ("2025年の…", "in 2025", "during 2025", "2025年中") is searched from January 1 to December 31: when the
+  AI gave only one of the two dates inside that year, the server adds the other. Not for "since 2025", "2025年以降",
+  "2025年之後", a month or another narrower time.
+- Relative dates in the accuracy set are scored against the day of the run (test tool only).
+- Installer: the extension jar and the settings command are replaced as a new file (written next to it, then renamed),
+  not written in place.
+- The server extension changes in this release: mailboxd restarts once.
+
 ## 1.1.1
 
 AI search improvements, from use on a real mailbox.

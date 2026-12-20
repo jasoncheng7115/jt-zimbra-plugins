@@ -12,6 +12,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
     var M = window.jt_zbr_ai_admin || {};
     var URL_ = "/service/extension/jt-zbr-ai-admin";
     var FEATURES = ["verdict", "summary", "reply", "translate", "search"];
+    var RELAX_STEPS = ["split", "any_word", "direction", "any_person"];   // AI search finds nothing: tried in this order
     var OTHER = "\u0001other";   // the "other (type a name)" choice; cannot be a model name
 
     function t(key) { return M[key] || key; }
@@ -165,6 +166,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         var fBox = el("div", { cls: "jtai-section" }, [el("h2", { text: t("features") })]);
         this.featureRows = {};
         FEATURES.forEach(function (name) { fBox.appendChild(self.featureRow(name, d.features[name])); });
+        fBox.appendChild(this.relaxRow(d.searchRelax));
         // correspondence history: no AI server, only on / off and the COS
         var H = d.history || { enabled: true, cos: [] };
         this.hist = { enabled: input("checkbox", H.enabled !== false), cos: input("text", (H.cos || []).join(", "), { placeholder: t("cos_all") }) };
@@ -701,6 +703,37 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         ]);
     };
 
+    /* AI search that finds nothing: at most N searches with relaxed criteria (0 = off), and which ways (settings before 1.1.2: all) */
+    Page.prototype.relaxRow = function (R) {
+        var self = this;
+        R = R || {};
+        var max = typeof R.max === "number" ? R.max : 4;
+        var steps = R.steps instanceof Array ? R.steps : RELAX_STEPS;
+        this.relax = { max: input("number", max, { min: 0, max: 4, step: 1, cls: "jtai-relax-max" }), steps: {} };
+        var box = el("div", { cls: "jtai-relax-steps" });
+        RELAX_STEPS.forEach(function (k) {
+            var cb = input("checkbox", steps.indexOf(k) >= 0, { "data-step": k });
+            self.relax.steps[k] = cb;
+            box.appendChild(el("label", { cls: "jtai-check" }, [cb, t("relax_" + k)]));
+            box.appendChild(el("div", { cls: "jtai-hint", text: t("relax_" + k + "_hint") }));
+        });
+        box.appendChild(el("div", { cls: "jtai-hint jtai-relax-note", text: t("relax_steps_hint") }));
+        // 0 = off: the ways do not apply, but keep what is checked
+        var off = function () {
+            var none = self.relax.max.value.trim() === "0";
+            RELAX_STEPS.forEach(function (k) { self.relax.steps[k].disabled = none; });
+        };
+        this.relax.max.addEventListener("input", off);
+        this.relax.max.addEventListener("change", off);
+        off();
+        return el("div", { cls: "jtai-feature jtai-relax" }, [
+            el("h3", { text: t("relax_title") }),
+            el("div", { cls: "jtai-hint", text: t("relax_hint") }),
+            field(t("relax_max"), this.relax.max, t("relax_max_hint")),
+            el("div", { cls: "jtai-field" }, [el("label", { text: t("relax_steps") }), box])
+        ]);
+    };
+
     Page.prototype.refreshServerChoices = function () {
         var self = this;
         if (!this.featureRows) { return; }
@@ -849,6 +882,10 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         });
         out.history = { enabled: this.hist.enabled.checked,
             cos: this.hist.cos.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return s; }) };
+        // a whole number only; anything else goes as null and the server names the field
+        var rm = this.relax.max.value.trim();
+        out.searchRelax = { max: /^[0-9]{1,2}$/.test(rm) ? parseInt(rm, 10) : null,
+            steps: RELAX_STEPS.filter(function (k) { return self.relax.steps[k].checked; }) };
         for (var k in this.lim) { out.limits[k] = parseInt(this.lim[k].value, 10); }
         return out;
     };

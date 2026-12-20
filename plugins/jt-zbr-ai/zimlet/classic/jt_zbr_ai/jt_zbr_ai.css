@@ -217,6 +217,57 @@ button.JtZbrAi-pill { cursor: pointer; }
 	border-right: 1.5px solid #3b3fa8; border-bottom: 1.5px solid #3b3fa8; transform: rotate(45deg); }
 .JtZbrAiS-add { -webkit-appearance: none; -moz-appearance: none; appearance: none; font: inherit; font-size: 13px; height: 24px;
 	padding: 0 28px 0 12px; border: 0; border-radius: 13px; background: transparent; color: #3b3fa8; cursor: pointer; }
+/* 1.1.2: pills that open a Zimbra menu ("Match all / any", "Add criterion"): the chips' height and padding */
+.JtZbrAiS-pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px 0 12px; border: 1px solid #6b6fd0;
+	border-radius: 13px; background: #eef0fb; color: #3b3fa8; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.JtZbrAiS-pill:hover { background: #e2e5f8; }
+.JtZbrAiS-pill:focus { outline: 2px solid #8a8fd8; outline-offset: 1px; }
+.JtZbrAiS-pill[disabled] { opacity: .5; cursor: default; }
+.JtZbrAiS-pill.JtZbrAiS-matchAny { background: #3b3fa8; border-color: #3b3fa8; color: #fff; }
+.JtZbrAiS-pill.JtZbrAiS-addPill { border-style: dashed; border-color: #8a8fd8; background: #fff; font-weight: normal; }
+.JtZbrAiS-pillArrow { display: inline-block; flex: none; }
+.JtZbrAiS-matchAny .JtZbrAiS-pillArrow { filter: brightness(0) invert(1); }
+.JtZbrAiS-menu .ZWidgetTitle { white-space: nowrap; }
+/* Zimbra's own images inside our buttons: 16px, vertically centred */
+.JtZbrAi-zimg { display: inline-block; flex: none; vertical-align: middle; }
+.JtZbrAi-btn .JtZbrAi-zimg { margin: -2px 0; }
+.JtZbrAiS-off, .JtZbrAi-btn[disabled] { opacity: .45; cursor: default; }
+/* relaxed result: the notice above the list, relaxed chips marked */
+.JtZbrAiS-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px; border-bottom: 1px solid #e6d9a8;
+	background: #fff8e1; color: #5c4400; }
+.JtZbrAiS-strictNote { background: #f3f4f8; color: #333; border-bottom-color: #d6d9e0; }
+.JtZbrAiS-noticeText { flex: 1 1 auto; min-width: 200px; }
+.JtZbrAiS-chip.JtZbrAiS-chip-relaxed { border-style: dashed; border-color: #c08a00; background: #fff8e1; }
+/* a concept's words in its editor */
+.JtZbrAiS-conceptEdit { flex-wrap: wrap; }
+.JtZbrAiS-word { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 8px; border: 1px solid #b8bcc8; border-radius: 10px; background: #fff; }
+.JtZbrAiS-wordX { font: inherit; border: 0; background: transparent; color: #555; cursor: pointer; width: 18px; height: 18px; border-radius: 50%; }
+.JtZbrAiS-wordX:hover { background: #eef0f8; color: #b3261e; }
+.JtZbrAiS-or { color: #666; font-size: 12px; }
+.JtZbrAiS-wordInput { min-width: 100px; width: 120px; }
+.JtZbrAiS-conceptEdit .JtZbrAi-btn { padding: 1px 8px; }
+/* sortable column headers, as in Mail */
+.JtZbrAiS-sortBtn { font: inherit; font-weight: 600; color: #555; border: 0; background: transparent; padding: 0; cursor: pointer;
+	display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.JtZbrAiS-sortBtn:hover { color: #222; text-decoration: underline; }
+.JtZbrAiS-sorted .JtZbrAiS-sortBtn { color: #222; }
+.JtZbrAiS-sortArrow { display: inline-block; flex: none; }
+/* the help dialog */
+.JtZbrAiS-help { max-width: 640px; max-height: 60vh; overflow: auto; font-size: 13px; line-height: 1.55; color: #222; }
+.JtZbrAiS-helpP { margin: 0 0 8px; }
+.JtZbrAiS-helpH { font-weight: 600; margin: 12px 0 4px; }
+.JtZbrAiS-helpEx { margin: 0; padding-left: 20px; }
+.JtZbrAiS-exBtn { font: inherit; border: 0; background: transparent; color: #0b57d0; cursor: pointer; padding: 2px 0; text-align: left; }
+.JtZbrAiS-exBtn:hover, .JtZbrAiS-exBtn:focus { text-decoration: underline; outline: none; }
+/* narrow tab: the help button shows its icon only (its label stays in title / aria-label) */
+@media (max-width: 900px) { .JtZbrAiS-help.JtZbrAi-btn .JtZbrAi-btnText { display: none; } }
+/* reading pane at the bottom: the list keeps room, the footer is under the pane */
+.JtZbrAiS-listCol { min-height: 120px; }
+.JtZbrAiS-main-right > .JtZbrAiS-listCol { min-width: 320px; }
+.JtZbrAiS-main-bottom { flex-direction: column; }
+.JtZbrAiS-main-off > .JtZbrAiS-listCol { flex: 1 1 auto; }
+.JtZbrAiS-always { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #d6d9e0; }
+.JtZbrAiS-alwaysLabel { color: #555; font-size: 12px; cursor: help; }
 .JtZbrAiS-syntax { margin-top: 8px; padding-top: 6px; border-top: 1px dashed #d6d9e0; }
 .JtZbrAiS-syntaxHead { display: flex; align-items: center; gap: 8px; }
 .JtZbrAiS .JtZbrAiS-syntaxToggle { padding: 2px 4px; font-weight: 600; color: #333; }

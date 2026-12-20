@@ -100,7 +100,23 @@ fi
 
 # ---------------------------------------------------------------- package
 WORK=$(mktemp -d /tmp/jt-zbr-ai-install.XXXXXX)
-trap 'rm -rf "$WORK"' EXIT
+# Files a running process may have open (the extension jar in mailboxd) or root runs (the settings command) are never
+# written in place: put_file copies to a temporary file in the same directory (a name that does not end in .jar, so
+# Zimbra never loads it) with the final mode and owner and renames it over the old one (a new inode; mailboxd keeps
+# its old jar until it restarts). TMPF is removed when the installer stops before the rename.
+TMPF=""
+cleanup() { if [ -n "$TMPF" ]; then rm -f -- "$TMPF"; TMPF=""; fi; rm -rf -- "$WORK"; }
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+put_file() {  # put_file MODE OWNER GROUP SRC DEST
+    local dst=$5
+    if [ -L "$dst" ]; then die "refusing to use $dst: it is a symbolic link"; fi
+    if [ -d "$dst" ]; then die "refusing to use $dst: it is a directory"; fi
+    TMPF=$(mktemp "$(dirname -- "$dst")/.$(basename -- "$dst").XXXXXXXX") || die "cannot create a temporary file next to $dst"
+    install -m "$1" -o "$2" -g "$3" "$4" "$TMPF" || die "cannot write $TMPF"
+    mv -fT -- "$TMPF" "$dst" || die "cannot replace $dst"
+    TMPF=""
+}
 chmod 755 "$WORK"
 if [ -z "$PACKAGE" ]; then
     say "Downloading jt-zbr-ai $VERSION"
@@ -167,8 +183,7 @@ PREV_VERSION=""
 install -d -o root -g root -m 0755 "$EXT"   # root's, like Zimbra's own extensions
 if [ ! -f "$EXT/jt-zbr-ai.jar" ] || [ "$(content "$PKG/zimbra/jt-zbr-ai.jar")" != "$(content "$EXT/jt-zbr-ai.jar")" ]; then
     zm "touch $PENDING"
-    rm -f "$EXT/jt-zbr-ai.jar"   # never write through a file left there by an older (zimbra-owned) directory
-    install -o root -g root -m 0644 "$PKG/zimbra/jt-zbr-ai.jar" "$EXT/jt-zbr-ai.jar"
+    put_file 0644 root root "$PKG/zimbra/jt-zbr-ai.jar" "$EXT/jt-zbr-ai.jar"   # a new file, never written through an old one
     NEED_RESTART=1; WHY="to load the new extension"
     say "Installed the extension"
 else
@@ -179,7 +194,7 @@ fi
 cat > "$WORK/jt-zbr-ai-config" <<'CLIEOF'
 #!/bin/bash
 # jt-zbr-ai settings from the command line (installed by jt-zbr-ai-install.sh). Run as root.
-#   jt-zbr-ai-config show | set KEY=VALUE ... | unset servers.ID | import FILE
+#   jt-zbr-ai-config show | set KEY=VALUE ... | unset servers.ID | unset searchRelax[.max|.steps] | import FILE
 # Same checks as the Administration Console page; changes go to the system log (tag jt-zbr-ai).
 # The settings code runs as zimbra in a new session without root's terminal: an API key is read here (no echo),
 # an import file is read here, and both reach it through a pipe; its output comes back through files.
@@ -234,7 +249,7 @@ exit "$rc"
 CLIEOF
 [ -L "$CLI" ] && rm -f "$CLI"
 install -d -o root -g root -m 0755 "$(dirname "$CLI")"
-install -o root -g root -m 0755 "$WORK/jt-zbr-ai-config" "$CLI"
+put_file 0755 root root "$WORK/jt-zbr-ai-config" "$CLI"
 
 # --- Administration Console settings page. Settings live in its LDAP entry and survive a redeploy.
 # The console caches zimlet scripts until mailboxd restarts, so a changed page needs a restart.

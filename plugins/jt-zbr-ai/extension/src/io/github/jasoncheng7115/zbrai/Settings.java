@@ -44,6 +44,8 @@ import com.zimbra.cs.account.Zimlet;
  *   "allowExternal": false,
  *   "features": { "verdict"|"summary"|"reply"|"translate"|"search": {"enabled","server","model","maxTokens","timeoutSec","external","cos":[]} },
  *                 (search may carry "auto": true = follows the mail features until set up, see autoSearch)
+ *   "history":  { "enabled", "cos": [] },
+ *   "searchRelax": { "max": 0..4, "steps": [ subset of RELAX_STEPS, in that order ] },   (1.1.2, AI search finds nothing)
  *   "limits":   { "perUserDaily", "maxConcurrent", "maxInputChars", "threadMessages" } }
  * </pre>
  */
@@ -54,6 +56,14 @@ final class Settings {
     static final String[] FEATURES = { "verdict", "summary", "reply", "translate", "search" };
     /** the features that read mail (before 1.1.0); AI search follows them until the administrator sets it up */
     private static final String[] MAIL_FEATURES = { "summary", "translate", "reply", "verdict" };
+    /**
+     * AI search that finds nothing: the ways the criteria may be relaxed for another search, in the order they are
+     * tried (split long words / drop generic words, any of the words, sender and recipients in either direction, any
+     * of the people). Stored in this order, without duplicates.
+     */
+    static final String[] RELAX_STEPS = { "split", "any_word", "direction", "any_person" };
+    /** at most this many relaxed searches; also the default (0 = off) */
+    static final int RELAX_MAX = 4;
 
     private static final long CACHE_MS = 60_000;
     private static final Pattern ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,19}$");
@@ -150,6 +160,30 @@ final class Settings {
 
     boolean allowExternal() {
         return json.optBoolean("allowExternal", false);
+    }
+
+    /** AI search that finds nothing: at most this many searches with relaxed criteria (0 = off; default 4). */
+    int searchRelaxMax() {
+        JSONObject r = json.optJSONObject("searchRelax");
+        int m = r == null ? RELAX_MAX : r.optInt("max", RELAX_MAX);
+        return Math.max(0, Math.min(RELAX_MAX, m));
+    }
+
+    /** The ways the criteria may be relaxed, in the canonical order of {@link #RELAX_STEPS} (default: all of them). */
+    List<String> searchRelaxSteps() {
+        JSONObject r = json.optJSONObject("searchRelax");
+        JSONArray a = r == null ? null : r.optJSONArray("steps");
+        List<String> out = new ArrayList<>();
+        for (String k : RELAX_STEPS) {
+            boolean on = a == null;
+            for (int i = 0; a != null && i < a.length() && !on; i++) {
+                on = k.equals(a.opt(i));
+            }
+            if (on) {
+                out.add(k);
+            }
+        }
+        return java.util.Collections.unmodifiableList(out);
     }
 
     private static final Map<String, Integer> LIMIT_DEFAULTS = Map.of("perUserDaily", 100, "maxConcurrent", 2,
@@ -578,7 +612,7 @@ final class Settings {
         StringBuilder sb = new StringBuilder();
         JSONObject o = old.adminView();
         JSONObject n = next.adminView();
-        for (String k : new String[] { "servers", "allowExternal", "features", "history", "limits" }) {
+        for (String k : new String[] { "servers", "allowExternal", "features", "history", "searchRelax", "limits" }) {
             if (!String.valueOf(o.opt(k)).equals(String.valueOf(n.opt(k)))) {
                 sb.append(k).append(' ');
             }
@@ -899,6 +933,14 @@ final class Settings {
             hist.put("cos", hCos);
         }
         out.put("history", hist);
+
+        // AI search that finds nothing: relaxed searches (1.1.2). Missing (settings saved before 1.1.2): the defaults;
+        // a settings page of an older version leaves it out: the stored value stays.
+        Object inR = in.has("searchRelax") ? in.opt("searchRelax") : null;
+        if (inR == null && old != null && old.json.optJSONObject("searchRelax") != null) {
+            inR = old.json.getJSONObject("searchRelax");
+        }
+        out.put("searchRelax", searchRelax(inR));
         // revision: counted up by save(); a settings page or the command line sends back the one it read
         out.put("rev", fromAdmin ? (old == null ? 0 : old.rev()) : Math.max(0, in.optInt("rev", 0)));
 
@@ -914,6 +956,60 @@ final class Settings {
         lim.put("threadMessages", range(inL.optInt("threadMessages", 10), 2, 50, "limits.threadMessages"));
         out.put("limits", lim);
         return out;
+    }
+
+    /**
+     * Strict: "max" a JSON integer 0..4 (not a string, boolean, fraction or null), "steps" an array of known names, each
+     * at most once (stored in the order of RELAX_STEPS). A missing part gets its default; null: all defaults.
+     */
+    static JSONObject searchRelax(Object in) throws JSONException {
+        JSONArray all = new JSONArray();
+        for (String k : RELAX_STEPS) {
+            all.put(k);
+        }
+        if (in == null) {
+            return new JSONObject().put("max", RELAX_MAX).put("steps", all);
+        }
+        if (!(in instanceof JSONObject)) {
+            throw new IllegalArgumentException("searchRelax");
+        }
+        JSONObject r = (JSONObject) in;
+        int max = RELAX_MAX;
+        if (r.has("max")) {
+            Object m = r.opt("max");
+            // a JSON integer only: not "2", true, 2.5, 2.0 or null (a number too large for a long is not one either)
+            if (!(m instanceof Integer || m instanceof Long || m instanceof Short || m instanceof Byte)) {
+                throw new IllegalArgumentException("searchRelax.max");
+            }
+            long v = ((Number) m).longValue();
+            if (v < 0 || v > RELAX_MAX) {
+                throw new IllegalArgumentException("searchRelax.max");
+            }
+            max = (int) v;
+        }
+        JSONArray steps = all;
+        if (r.has("steps")) {
+            Object s = r.opt("steps");
+            if (!(s instanceof JSONArray)) {
+                throw new IllegalArgumentException("searchRelax.steps");
+            }
+            JSONArray a = (JSONArray) s;
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (int i = 0; i < a.length(); i++) {
+                Object x = a.opt(i);
+                // only known names, once each: at most RELAX_STEPS.length entries get through
+                if (!(x instanceof String) || !java.util.Arrays.asList(RELAX_STEPS).contains(x) || !seen.add((String) x)) {
+                    throw new IllegalArgumentException("searchRelax.steps");
+                }
+            }
+            steps = new JSONArray();
+            for (String k : RELAX_STEPS) {
+                if (seen.contains(k)) {
+                    steps.put(k);
+                }
+            }
+        }
+        return new JSONObject().put("max", max).put("steps", steps);
     }
 
     private static int range(int v, int min, int max, String field) {

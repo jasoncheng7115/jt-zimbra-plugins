@@ -109,6 +109,29 @@ final class Stats {
         }
     }
 
+    /** 1.1.2: a search that found nothing and was answered after relaxation: counted per step that found the mails
+     *  (feature "search", key relaxed_<step>); no user, no criteria */
+    static synchronized void relaxed(String step) {
+        try {
+            String date = java.time.LocalDate.now(ZoneId.systemDefault()).toString();
+            JSONObject day = days().optJSONObject(date);
+            if (day == null) {
+                day = new JSONObject().put("f", new JSONObject()).put("u", new JSONObject());
+                days.put(date, day);
+            }
+            JSONObject f = day.getJSONObject("f").optJSONObject("search");
+            if (f == null) {
+                f = new JSONObject();
+                day.getJSONObject("f").put("search", f);
+            }
+            inc(f, "relaxed_" + step, 1);
+            prune();
+            dirty = true;
+        } catch (Exception e) {
+            ZimbraLog.extensions.warn("%s: stats not recorded: %s", JtZbrAiExtension.NAME, e.toString());
+        }
+    }
+
     /** The last n days (oldest first, empty days included) and the top users of that range. */
     static synchronized JSONObject range(int n) throws org.json.JSONException {
         n = Math.max(1, Math.min(n, KEEP_DAYS));

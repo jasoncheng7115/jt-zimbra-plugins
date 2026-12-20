@@ -17,12 +17,27 @@ var JtAiSearchCore = (function() {
 	C.PAGE = 50;           // results per page (the server allows at most 100)
 	C.MAX_OFFSET = 1000;
 
-	C.LISTS = ["from", "to", "cc", "people", "subject_terms", "body_terms", "keywords", "exclude_from", "exclude_terms"];
+	C.LISTS = ["from", "to", "cc", "people", "keywords", "exclude_from", "exclude_terms"];
+	/* 1.1.2: subject and text words are concepts: lists of 1-6 alternative words (any of them), at most 4 per field */
+	C.CONCEPTS = ["subject_terms", "body_terms"];
+	C.MAX_CONCEPTS = 4;
+	C.MAX_WORDS = 6;
+	/* 1.1.2: zero-result relaxation steps, sort orders the server offers */
+	C.RELAX_STEPS = ["split", "any_word", "direction", "any_person"];
+	C.SORTS = ["dateDesc", "dateAsc", "nameAsc", "nameDesc", "subjAsc", "subjDesc"];
+	C.PANES = ["right", "bottom", "off"];
+	/* the "Add criterion" menu: groups with a separator between them */
+	C.ADD_GROUPS = [["people", "people_match", "from", "to", "cc"], ["subject_terms", "body_terms"], ["exclude_from", "exclude_terms"],
+		["after", "before"], ["has_attachment", "unread", "flagged", "folder"]];
 	C.PERSON_LISTS = ["from", "to", "cc", "people", "exclude_from"];
 	C.EXCLUDE = ["exclude_from", "exclude_terms"];
 	C.TRI = ["has_attachment", "unread", "flagged"];
 	C.DATES = ["after", "before"];
 	C.FOLDERS = ["any", "inbox", "sent", "drafts", "archive", "junk", "trash"];
+	/* 1.1.2: the "content" criteria that match = "any" joins with OR (each list counts once); the others always apply */
+	C.CONTENT = ["people", "from", "to", "cc", "subject_terms", "body_terms", "keywords", "has_attachment", "unread", "flagged"];
+	C.ALWAYS = ["exclude_from", "exclude_terms", "after", "before", "folder"];
+	C.MATCH = ["all", "any"];
 	/* fields in the order of the chips and of the "add" list */
 	C.FIELDS = ["people", "people_match", "from", "to", "cc", "subject_terms", "body_terms", "keywords", "exclude_from", "exclude_terms",
 		"after", "before", "has_attachment", "unread", "flagged", "folder"];
@@ -40,7 +55,7 @@ var JtAiSearchCore = (function() {
 	C.has = has;
 
 	C.kind = function(field) {
-		return has(C.LISTS, field) ? "list" : has(C.DATES, field) ? "date" : has(C.TRI, field) ? "tri" : field === "folder" ? "folder"
+		return has(C.LISTS, field) ? "list" : has(C.CONCEPTS, field) ? "concept" : has(C.DATES, field) ? "date" : has(C.TRI, field) ? "tri" : field === "folder" ? "folder"
 			: field === "people_match" ? "match" : "";
 	};
 
@@ -60,7 +75,8 @@ var JtAiSearchCore = (function() {
 	/* empty criteria (every field present) */
 	C.blank = function() {
 		return { from: [], to: [], cc: [], people: [], people_match: "all", subject_terms: [], body_terms: [], keywords: [],
-			exclude_from: [], exclude_terms: [], after: "", before: "", has_attachment: "any", unread: "any", flagged: "any", folder: "any" };
+			exclude_from: [], exclude_terms: [], after: "", before: "", has_attachment: "any", unread: "any", flagged: "any", folder: "any",
+			match: "all" };
 	};
 
 	/* a clean copy: known fields only, right types, caps; anything else is dropped */
@@ -86,9 +102,89 @@ var JtAiSearchCore = (function() {
 			f = C.TRI[i];
 			o[f] = c[f] === "yes" || c[f] === "no" ? c[f] : "any";
 		}
+		for (i = 0; i < C.CONCEPTS.length; i++) {
+			f = C.CONCEPTS[i];
+			if (c[f] && typeof c[f].length === "number" && typeof c[f] !== "string") {
+				for (j = 0; j < c[f].length && o[f].length < C.MAX_CONCEPTS; j++) {
+					v = C.words(c[f][j]);
+					if (v.length && !C.hasConcept(o[f], v)) {
+						o[f].push(v);
+					}
+				}
+			}
+		}
 		o.folder = has(C.FOLDERS, c.folder) ? c.folder : "any";
 		o.people_match = c.people_match === "any" ? "any" : "all";
+		// match = any without a content criterion is refused by the server: then all
+		o.match = c.match === "any" && C.contentCount(o) > 0 ? "any" : "all";
 		return o;
+	};
+
+	/* the words of one concept: a string (one word, 1.1.1 lists) or a list; trimmed, at most 60 characters, each once, at most 6 */
+	C.words = function(v) {
+		var out = [], i, w, a = typeof v === "string" ? [v] : v && typeof v.length === "number" ? v : [];
+		for (i = 0; i < a.length && out.length < C.MAX_WORDS; i++) {
+			w = typeof a[i] === "string" ? C.trim(a[i]) : "";
+			if (w && w.length <= C.MAX_TERM && !has(out, w)) {
+				out.push(w);
+			}
+		}
+		return out;
+	};
+
+	C.hasConcept = function(list, words) {
+		for (var i = 0; i < list.length; i++) {
+			if (list[i].join("\n") === words.join("\n")) {
+				return true;
+			}
+		}
+		return false;
+	};
+
+	/* how many content criteria are set (a list counts once, a yes / no flag once) */
+	C.contentCount = function(c) {
+		var n = 0, i, f;
+		c = c || {};
+		for (i = 0; i < C.CONTENT.length; i++) {
+			f = C.CONTENT[i];
+			if (has(C.TRI, f) ? c[f] === "yes" || c[f] === "no" : c[f] && c[f].length > 0) {
+				n++;
+			}
+		}
+		return n;
+	};
+
+	/* the "Match all / Match any" choice is shown (and has an effect) with two or more content criteria */
+	C.showMatch = function(c) {
+		return C.contentCount(c) >= 2;
+	};
+
+	/* match = any in effect: the exclusions, dates and folder are then shown apart as "always applied" */
+	C.anyOf = function(c) {
+		return !!c && c.match === "any" && C.showMatch(c);
+	};
+
+	C.isAlways = function(field) {
+		return has(C.ALWAYS, field);
+	};
+
+	/* criteria with match changed; null for an unknown value */
+	C.setMatch = function(c, value) {
+		if (!has(C.MATCH, value)) {
+			return null;
+		}
+		var o = C.copy(c);
+		o.match = value === "any" && C.contentCount(o) > 0 ? "any" : "all";
+		return o;
+	};
+
+	/* the chips in two groups: content (the OR group with match = any) and always (exclusions, dates, folder) */
+	C.chipGroups = function(c) {
+		var all = C.chips(c), g = { content: [], always: [] }, i;
+		for (i = 0; i < all.length; i++) {
+			(C.isAlways(all[i].field) ? g.always : g.content).push(all[i]);
+		}
+		return g;
 	};
 
 	C.trim = function(s) {
@@ -115,7 +211,7 @@ var JtAiSearchCore = (function() {
 		for (i = 0; i < C.FIELDS.length; i++) {
 			f = C.FIELDS[i];
 			k = C.kind(f);
-			if (k === "list") {
+			if (k === "list" || k === "concept") {
 				for (j = 0; c[f] && j < c[f].length; j++) {
 					out.push({ field: f, index: j, kind: k, value: c[f][j] });
 				}
@@ -137,7 +233,7 @@ var JtAiSearchCore = (function() {
 	/* criteria without one value */
 	C.remove = function(c, field, index) {
 		var o = C.copy(c), k = C.kind(field);
-		if (k === "list") {
+		if (k === "list" || k === "concept") {
 			o[field].splice(index, 1);
 		} else if (k === "date") {
 			o[field] = "";
@@ -146,7 +242,7 @@ var JtAiSearchCore = (function() {
 		} else if (k) {
 			o[field] = "any";
 		}
-		return o;
+		return C.copy(o);   // match back to all when no content criterion is left
 	};
 
 	/*
@@ -171,6 +267,23 @@ var JtAiSearchCore = (function() {
 				o[field][index] = v;
 			}
 			return o;
+		}
+		if (k === "concept") {
+			v = C.words(value);
+			if (!v.length) {
+				return null;
+			}
+			if (index < 0 || index >= o[field].length) {
+				if (o[field].length >= C.MAX_CONCEPTS) {
+					return null;
+				}
+				if (!C.hasConcept(o[field], v)) {
+					o[field].push(v);
+				}
+			} else {
+				o[field][index] = v;
+			}
+			return C.copy(o);
 		}
 		if (k === "date") {
 			if (value === "" || value == null) {
@@ -213,7 +326,7 @@ var JtAiSearchCore = (function() {
 			if (f === "keywords") {
 				continue;   // only the fallback fills it; body text covers the same for the user
 			}
-			if ((k === "list" && c[f].length < C.maxCount(f)) || (k === "date" && !c[f]) || (k === "tri" && c[f] === "any")
+			if ((k === "list" && c[f].length < C.maxCount(f)) || (k === "concept" && c[f].length < C.MAX_CONCEPTS) || (k === "date" && !c[f]) || (k === "tri" && c[f] === "any")
 					|| (k === "folder" && c.folder === "any") || (k === "match" && c.people.length > 1 && c.people_match === "all")) {
 				out.push(f);
 			}
@@ -236,6 +349,9 @@ var JtAiSearchCore = (function() {
 		}
 		if (k === "folder") {
 			return t("s_f_folder") + t("colon") + t("s_folder_" + chip.value);
+		}
+		if (k === "concept") {
+			return t("s_f_" + chip.field) + t("colon") + C.words(chip.value).join(" " + C.trim(t("s_or")) + " ");
 		}
 		return t("s_f_" + chip.field) + t("colon") + chip.value;
 	};
@@ -298,7 +414,7 @@ var JtAiSearchCore = (function() {
 
 	/* the notes the server sends (dates_swapped ...) as text keys; unknown ones are left out */
 	C.NOTES = ["junk_not_asked", "trash_not_asked", "dates_swapped", "range_capped", "date_out_of_range", "terms_cleaned", "no_archive",
-		"terms_to_people", "exclude_capped"];
+		"terms_to_people", "exclude_capped", "match_not_asked", "match_same_field", "words_cleaned", "year_completed"];
 	C.noteKeys = function(notes) {
 		var out = [], i;
 		for (i = 0; notes && i < notes.length; i++) {
@@ -323,13 +439,82 @@ var JtAiSearchCore = (function() {
 	C.interpretBody = function(text, lang, tz) {
 		return { action: "submit", feature: "search", text: String(text).substring(0, C.MAX_TEXT), lang: lang, tz: tz || "" };
 	};
-	C.searchBody = function(c, offset, tz, first) {
+	C.searchBody = function(c, offset, tz, first, relax, sort) {
 		var off = Math.max(0, Math.min(C.MAX_OFFSET, offset || 0));
 		var b = { action: "search", criteria: C.copy(c), offset: off, limit: C.PAGE, tz: tz || "" };
 		if (first) {
 			b.first = true;   // the first search after the AI step: the server may move a person's name to the people
 		}
+		if (relax === "none") {
+			b.relax = "none";   // "Exact matches only"
+		} else if (relax && typeof relax.length === "number" && typeof relax !== "string") {
+			b.relax = C.steps(relax);   // the next page of a relaxed result: the same steps
+		}
+		if (has(C.SORTS, sort) && sort !== "dateDesc") {
+			b.sort = sort;
+		}
 		return b;
+	};
+
+	/* known relaxation steps, each once, in their order */
+	C.steps = function(a) {
+		var out = [], i;
+		for (i = 0; i < C.RELAX_STEPS.length; i++) {
+			if (a && has(a, C.RELAX_STEPS[i])) {
+				out.push(C.RELAX_STEPS[i]);
+			}
+		}
+		return out;
+	};
+
+	/* the fields a relaxation changed (their chips are marked) */
+	C.relaxedFields = function(steps) {
+		var s = C.steps(steps), out = [];
+		if (has(s, "split") || has(s, "any_word")) {
+			out = out.concat(["subject_terms", "body_terms", "keywords"]);
+		}
+		if (has(s, "direction")) {
+			out = out.concat(["from", "to", "cc"]);
+		}
+		if (has(s, "any_person")) {
+			out = out.concat(["people", "people_match"]);
+		}
+		return out;
+	};
+
+	/* "Nothing matched exactly; these results use relaxed criteria: any word, sender as correspondent" */
+	C.relaxText = function(steps, t) {
+		var s = C.steps(steps), names = [], i;
+		for (i = 0; i < s.length; i++) {
+			names.push(t("s_relax_" + s[i]));
+		}
+		return names.length ? t("s_relaxed", { 0: names.join(t("s_relaxSep")) }) : "";
+	};
+
+	/* a page with results (actions that need one are disabled otherwise) */
+	C.hasResults = function(p) {
+		return !!(p && p.results && p.results.length);
+	};
+
+	/* sort by a column: the same column toggles the direction; a new column starts with its usual direction */
+	C.sortFor = function(current, column) {
+		var asc = { date: "dateAsc", name: "nameAsc", subj: "subjAsc" }, desc = { date: "dateDesc", name: "nameDesc", subj: "subjDesc" };
+		if (!asc[column]) {
+			return current;
+		}
+		if (current === desc[column]) {
+			return asc[column];
+		}
+		if (current === asc[column]) {
+			return desc[column];
+		}
+		return column === "date" ? "dateDesc" : asc[column];
+	};
+
+	/* the column a sort order belongs to and its direction: ["date", "desc"] */
+	C.sortColumn = function(sort) {
+		var m = /^(date|name|subj)(Asc|Desc)$/.exec(has(C.SORTS, sort) ? sort : "dateDesc");
+		return [m[1], m[2] === "Asc" ? "asc" : "desc"];
 	};
 
 	/* the per-user settings of the search page (zimlet user property "searchPrefs", JSON): checked, never trusted */
@@ -342,8 +527,11 @@ var JtAiSearchCore = (function() {
 		}
 		o = o && typeof o === "object" ? o : {};
 		p.markRead = o.markRead === true || o.markRead === false ? o.markRead : null;   // null: follow the mail preference
-		p.syntax = o.syntax === "closed" ? "closed" : "open";
+		p.syntax = o.syntax === "open" ? "open" : "closed";   // 1.1.2: collapsed unless the user opened it
 		p.sash = typeof o.sash === "number" && o.sash >= 20 && o.sash <= 80 ? Math.round(o.sash) : 50;
+		p.sashBottom = typeof o.sashBottom === "number" && o.sashBottom >= 20 && o.sashBottom <= 80 ? Math.round(o.sashBottom) : 40;
+		p.pane = has(C.PANES, o.pane) ? o.pane : null;   // null: follow the mail preference
+		p.sort = has(C.SORTS, o.sort) ? o.sort : "dateDesc";
 		return p;
 	};
 

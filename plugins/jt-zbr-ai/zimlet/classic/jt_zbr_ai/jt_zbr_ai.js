@@ -1078,7 +1078,9 @@ JtZbrAi.mdInto = function(e, text) {
 JtZbrAi.prototype._button = function(cls, label, title, onclick, icon) {
 	var b = JtZbrAi.el("button", "JtZbrAi-btn " + cls);
 	if (icon) {
-		b.appendChild(JtZbrAi.el("span", "JtZbrAi-ico JtZbrAi-ico-" + icon));
+		// "Img..." is one of Zimbra's own images (its sprite classes), else one of ours (img/*.svg)
+		var ic = b.appendChild(JtZbrAi.el("span", /^Img[A-Za-z0-9]+$/.test(icon) ? icon + " JtZbrAi-zimg" : "JtZbrAi-ico JtZbrAi-ico-" + icon));
+		ic.setAttribute("aria-hidden", "true");
 	}
 	b.appendChild(JtZbrAi.el("span", "JtZbrAi-btnText", label));
 	b.type = "button";

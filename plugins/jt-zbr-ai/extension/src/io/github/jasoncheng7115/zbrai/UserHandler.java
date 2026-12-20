@@ -313,14 +313,20 @@ public class UserHandler extends ExtensionHttpHandler {
                 Anomalies.record("burst", Anomalies.WARN, acct.getName(), "", "", 60);
                 JSONObject r;
                 try {
-                    r = Search.run(acct, at, criteria, offset, limit, zone, body.optBoolean("first", false));
+                    r = Search.run(acct, at, criteria, offset, limit, zone, body.optBoolean("first", false),
+                        Search.Relax.parse(body.opt("relax")), Search.sortBy(body.opt("sort")));
                 } catch (SearchCriteria.Invalid e) {
                     throw new Http.Reject(400, "criteria");
                 } catch (Feature.UserError e) {
                     throw new Http.Reject(400, e.code);
                 }
+                org.json.JSONArray relaxed = r.optJSONArray("relaxed");
+                String steps = relaxed == null || relaxed.length() == 0 ? "" : relaxed.join("+").replace("\"", "");
                 Audit.user(acct.getName(), "search offset=" + offset + " results=" + r.getJSONArray("results").length()
-                    + (r.optBoolean("more") ? "+" : ""));
+                    + (r.optBoolean("more") ? "+" : "") + (steps.isEmpty() ? "" : " relaxed=" + steps));
+                if (!steps.isEmpty() && offset == 0) {
+                    Stats.relaxed(relaxed.getString(relaxed.length() - 1));   // the step that found the mails
+                }
                 Http.sendJson(resp, 200, r);
             } finally {
                 SEARCH_SLOTS.release();

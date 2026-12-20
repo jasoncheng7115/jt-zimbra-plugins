@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.1.1
+# jt-zbr-ai v1.1.2
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -42,7 +42,15 @@ AI 不會寄出或刪除郵件。
   - **搜尋語法**：條件下方顯示實際執行的 Zimbra 搜尋語法，可以複製。
   - **預覽窗格** (Classic)：按一下結果，郵件會以 Zimbra 自己的郵件檢視顯示在清單旁或下方，與郵件中相同；方向鍵可切換結果；
     「預覽時標為已讀」由使用者決定 (預設依郵件設定)。
-  - 所有條件都必須符合，字詞必須全部出現。
+  - **符合全部或任一條件**：所有條件都必須符合；描述用「或」連接不同種類的條件時 (「未讀或有附件的信」)，符合任一條件即可，
+    使用者可以在條件區切換。日期、資料夾與排除條件一律套用。
+  - **先理解意思** (1.1.2)：內文條件是「概念」，AI 把每個概念寫成這類郵件實際會出現的幾個短字詞 (相近用語、文件名稱、英文或
+    中文對應)；同一個概念符合任一字詞即可，每個概念都必須符合。標籤顯示為「內文：硬體 或 hardware」，字詞可以移除或新增。
+  - **找不到時自動放寬條件**：伺服器依序放寬再找 (拆開較長的字詞、內文符合任一字詞、寄件者與收件者不分方向、多個相關人時任一人
+    即可)，並在清單上方說明；排除條件、日期、資料夾與旗標等選擇不放寬。按「只看完全符合」可回到原本的結果。管理員可設定放寬的
+    次數 (0 到 4) 與方式。
+  - 「搜尋」旁的「使用說明」有簡短說明與範例。結果可依寄件者、主旨或日期排序 (由伺服器排序)；在 Classic 中，「檢視」可把閱讀
+    窗格放在下方、右方或關閉，與郵件相同。
 - **回信草稿**：選擇語氣 (正式、友善、簡潔)、語言 (與來信相同，或繁體中文、英文、日文)，再加一句指示
   (「婉拒，下週再談」)。內容可以修改，再用**「存成草稿：回覆寄件者」**或**「存成草稿：全部回覆」**存到草稿匣並開啟回覆視窗。
   在回覆視窗中，「AI 擬稿」會把內容寫在信件最上面。草稿跟著原信格式：回覆 HTML 郵件 (或使用者以 HTML 撰寫) 時以 HTML 撰寫，
@@ -187,7 +195,7 @@ AI 不會寄出或刪除郵件。
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.1.1/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.1.2/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁與 zimlet (Modern 只裝在 Network Edition)，
@@ -263,6 +271,7 @@ su - zimbra -c "zmprov fc zimlet"
 | 輸入字數上限 | 40000 | 每次請求送給 AI 的文字量 |
 | 整串判讀時 AI 讀幾封 | 10 | 固定規則一律檢查整串的每一封 |
 | 寄件者往來記錄 | 開啟 | 不需要 AI 伺服器；可限定 COS；每人每天最多查詢 300 次 |
+| AI 搜尋：找不到時自動放寬條件 | 4 次，全部方式 | 搜尋找不到郵件時，郵件伺服器依序放寬條件再搜尋：拆開長詞並略過籠統的詞、任一個詞符合即可、人員不分寄件或收件 (寄件者、收件者、副本)、多個人時任一人符合即可。最多 0 到 4 次 (0 表示關閉)；每種方式都可以個別關閉 |
 | AI 搜尋 | 開啟 | 管理員設定之前：使用第一個已開啟、且不是外部伺服器的郵件功能的 AI 伺服器與模型，思考關閉，所有 COS。在設定頁 (或命令列) 修改它的任一欄位即改為自行設定。每句話算一次 AI 請求；信箱搜尋 (換頁、修改條件) 不算，每人每天最多 2000 次 |
 
 統計依信箱伺服器分別存在 `/opt/zimbra/conf/jt-zbr-ai/stats.json` (只記次數，保留 120 天)。設定另有一份副本存在
@@ -293,6 +302,7 @@ jt-zbr-ai-config show > settings.json; jt-zbr-ai-config import settings.json   #
 | `allowExternal` | `true` / `false` |
 | `features.<名稱>.<鍵>` | `<名稱>`：`verdict`、`summary`、`translate`、`reply`、`search`，或 `*` 表示全部；`<鍵>`：`enabled`、`server`、`model`、`think` (空白、`none`、`low`、`medium`、`high`)、`maxTokens`、`timeoutSec`、`external`、`cos` (以逗號分隔) |
 | `history.enabled` / `history.cos` | 寄件者往來記錄開或關；COS 清單 (空白表示全部) |
+| `searchRelax.max` / `searchRelax.steps` | AI 搜尋找不到時：最多放寬 `0` 到 `4` 次 (`0` 表示關閉)；放寬方式，以逗號分隔：`split`、`any_word`、`direction`、`any_person` (空白表示都不用)。`unset searchRelax` (或 `.max`、`.steps`) 恢復預設 (4 次，全部方式) |
 | `limits.<鍵>` | `perUserDaily`、`maxConcurrent`、`maxInputChars`、`threadMessages` |
 
 `set` 會一次套用所有指定的值；只要有一個不合法就全部不儲存。API 金鑰不接受直接寫在命令列上 (會留在 shell 歷史記錄裡)：

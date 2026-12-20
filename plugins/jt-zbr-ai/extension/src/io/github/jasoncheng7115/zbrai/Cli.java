@@ -21,6 +21,7 @@ import org.json.JSONObject;
  *   show                          settings as JSON (API keys only as "hasKey")
  *   set KEY=VALUE [KEY=VALUE ...] change values, all at once (nothing is saved if one is invalid)
  *   unset servers.ID              remove an AI server
+ *   unset searchRelax[.max|.steps] back to the default (AI search that finds nothing: 4 relaxed searches, every way)
  *   import FILE                   replace all settings with a JSON file in the form "show" prints
  *   upgrade-signature --from V     (run by the installer) sign settings stored before 1.0.4, see upgradeSignature;
  *                                  --from none only shows stored settings that are not signed, for a review
@@ -53,7 +54,9 @@ public final class Cli {
             rc = run(args);
         } catch (Usage u) {
             System.err.println("jt-zbr-ai-config: " + u.getMessage());
-            System.err.println("usage: jt-zbr-ai-config show | set KEY=VALUE ... | unset servers.ID | import FILE | upgrade-signature --accept FINGERPRINT");
+            System.err.println("usage: jt-zbr-ai-config show | set KEY=VALUE ... | unset servers.ID | unset searchRelax[.max|.steps] | import FILE"
+                + " | upgrade-signature --accept FINGERPRINT");
+            System.err.println("  searchRelax.max=0..4 (0 = off)  searchRelax.steps=" + String.join(",", Settings.RELAX_STEPS) + " (any of them, empty = none)");
             rc = 2;
         } catch (IllegalArgumentException e) {
             System.err.println("jt-zbr-ai-config: invalid value: " + e.getMessage() + " (nothing was changed)");
@@ -97,21 +100,10 @@ public final class Cli {
                 }
                 break;
             case "unset":
-                if (args.length != 2 || !args[1].startsWith("servers.")) {
-                    throw new Usage("unset takes servers.ID");
+                if (args.length != 2) {
+                    throw new Usage("unset takes servers.ID or searchRelax[.max|.steps]");
                 }
-                JSONArray s = view.getJSONArray("servers");
-                int i = indexOf(s, args[1].substring(8));
-                if (i < 0) {
-                    throw new Usage("no server " + args[1].substring(8));
-                }
-                JSONArray rest = new JSONArray();
-                for (int k = 0; k < s.length(); k++) {
-                    if (k != i) {
-                        rest.put(s.get(k));
-                    }
-                }
-                view.put("servers", rest);
+                unset(view, args[1]);
                 break;
             case "import":
                 if (args.length != 2) {
@@ -178,6 +170,43 @@ public final class Cli {
         return v;
     }
 
+    /** unset servers.ID: remove the server; unset searchRelax, searchRelax.max, searchRelax.steps: back to the default. */
+    static void unset(JSONObject view, String key) throws Exception {
+        if (key.equals("searchRelax")) {
+            view.put("searchRelax", Settings.searchRelax(null));
+            return;
+        }
+        if (key.equals("searchRelax.max") || key.equals("searchRelax.steps")) {
+            relax(view).remove(key.substring(12));   // a missing part gets its default
+            return;
+        }
+        if (!key.startsWith("servers.")) {
+            throw new Usage("unset takes servers.ID or searchRelax[.max|.steps]");
+        }
+        JSONArray s = view.getJSONArray("servers");
+        int i = indexOf(s, key.substring(8));
+        if (i < 0) {
+            throw new Usage("no server " + key.substring(8));
+        }
+        JSONArray rest = new JSONArray();
+        for (int k = 0; k < s.length(); k++) {
+            if (k != i) {
+                rest.put(s.get(k));
+            }
+        }
+        view.put("servers", rest);
+    }
+
+    /** the view's searchRelax object (the defaults when the view has none) */
+    private static JSONObject relax(JSONObject view) throws Exception {
+        JSONObject r = view.optJSONObject("searchRelax");
+        if (r == null) {
+            r = Settings.searchRelax(null);
+            view.put("searchRelax", r);
+        }
+        return r;
+    }
+
     static void set(JSONObject v, String key, String value) throws Exception {
         String[] p = key.split("\\.", -1);
         if (p.length == 1 && p[0].equals("allowExternal")) {
@@ -202,6 +231,20 @@ public final class Cli {
                 v.put("history", h);
             }
             h.put(p[1], value(p[1], value));
+        } else if (p.length == 2 && p[0].equals("searchRelax") && p[1].equals("max")) {
+            String m = value.trim();
+            if (!m.matches("-?[0-9]{1,9}")) {   // the range is checked with the rest (Settings.merge)
+                throw new IllegalArgumentException("searchRelax.max");
+            }
+            relax(v).put("max", Integer.parseInt(m));
+        } else if (p.length == 2 && p[0].equals("searchRelax") && p[1].equals("steps")) {
+            JSONArray a = new JSONArray();
+            for (String x : value.split(",", -1)) {
+                if (!x.trim().isEmpty()) {
+                    a.put(x.trim());   // names and duplicates are checked with the rest (Settings.merge)
+                }
+            }
+            relax(v).put("steps", a);
         } else if (p.length == 2 && p[0].equals("limits") && LIMIT_KEYS.contains(p[1])) {
             v.getJSONObject("limits").put(p[1], value(p[1], value));
         } else if (p.length == 3 && p[0].equals("servers") && SERVER_KEYS.contains(p[2])) {
