@@ -415,6 +415,77 @@ var JtAiSearchCore = (function() {
 	/* the notes the server sends (dates_swapped ...) as text keys; unknown ones are left out */
 	C.NOTES = ["junk_not_asked", "trash_not_asked", "dates_swapped", "range_capped", "date_out_of_range", "terms_cleaned", "no_archive",
 		"terms_to_people", "exclude_capped", "match_not_asked", "match_same_field", "words_cleaned", "year_completed"];
+	/* 1.1.4: per-criterion hints from the server ({code, field, value}); codes only, texts from i18n */
+	C.HINTS = ["person_unknown", "role_word_dropped", "folder_inferred_dropped", "date_swapped", "date_dropped"];
+	C.hints = function(list) {
+		var out = [], i, h;
+		for (i = 0; list && i < list.length && out.length < 20; i++) {
+			h = list[i];
+			if (h && has(C.HINTS, h.code) && typeof h.field === "string" && typeof h.value === "string") {
+				out.push({ code: h.code, field: h.field, value: C.trim(h.value).substring(0, 100) });
+			}
+		}
+		return out;
+	};
+	/* 1.1.4: zero-result diagnosis: the criterion a hint offers to leave out (its label) and the criteria without it */
+	C.DIAG_FIELDS = ["folder", "has_attachment", "unread", "flagged", "dates", "to", "cc", "from", "people", "subject_terms", "body_terms"];
+	C.diagLabel = function(c, d, t) {
+		var f = d.field, sep = ", ";
+		if (f === "dates") {
+			return t("s_diagDates");
+		}
+		if (has(C.TRI, f) || f === "folder") {
+			return C.label({ field: f, kind: C.kind(f), value: c[f] }, t);
+		}
+		if (has(C.CONCEPTS, f)) {
+			return c[f][d.index] ? C.label({ field: f, kind: "concept", value: c[f][d.index] }, t) : "";
+		}
+		return c[f] && c[f].length ? t("s_f_" + f) + t("colon") + c[f].join(sep) : "";
+	};
+	C.diagApply = function(c, d) {
+		var o = C.copy(c), f = d && d.field;
+		if (!has(C.DIAG_FIELDS, f)) {
+			return null;
+		}
+		if (f === "dates") {
+			o.after = "";
+			o.before = "";
+		} else if (has(C.TRI, f) || f === "folder") {
+			o[f] = "any";
+		} else if (has(C.CONCEPTS, f)) {
+			if (typeof d.index !== "number" || !o[f][d.index]) {
+				return null;
+			}
+			o[f].splice(d.index, 1);
+		} else {
+			o[f] = [];
+			if (f === "people") {
+				o.people_match = "all";
+			}
+		}
+		return C.copy(o);
+	};
+	C.diagnosis = function(list) {
+		var out = [], i, d;
+		for (i = 0; list && i < list.length && out.length < 6; i++) {
+			d = list[i];
+			if (d && has(C.DIAG_FIELDS, d.field) && typeof d.count === "number" && d.count > 0) {
+				out.push({ field: d.field, index: typeof d.index === "number" ? d.index : 0, count: Math.min(d.count, 9999), more: !!d.more });
+			}
+		}
+		return out;
+	};
+
+	/* the hint that belongs to a chip (a person searched as a text word), or null */
+	C.chipHint = function(hints, chip) {
+		var v = chip && chip.value && typeof chip.value !== "string" ? chip.value[0] : chip && chip.value, i;
+		for (i = 0; hints && i < hints.length; i++) {
+			if (hints[i].code === "person_unknown" && hints[i].field === chip.field && hints[i].value === v) {
+				return hints[i];
+			}
+		}
+		return null;
+	};
 	C.noteKeys = function(notes) {
 		var out = [], i;
 		for (i = 0; notes && i < notes.length; i++) {
@@ -439,14 +510,17 @@ var JtAiSearchCore = (function() {
 	C.interpretBody = function(text, lang, tz) {
 		return { action: "submit", feature: "search", text: String(text).substring(0, C.MAX_TEXT), lang: lang, tz: tz || "" };
 	};
-	C.searchBody = function(c, offset, tz, first, relax, sort) {
+	C.searchBody = function(c, offset, tz, first, relax, sort, sentence) {
 		var off = Math.max(0, Math.min(C.MAX_OFFSET, offset || 0));
 		var b = { action: "search", criteria: C.copy(c), offset: off, limit: C.PAGE, tz: tz || "" };
 		if (first) {
 			b.first = true;   // the first search after the AI step: the server may move a person's name to the people
 		}
-		if (relax === "none") {
-			b.relax = "none";   // "Exact matches only"
+		if (typeof sentence === "string" && C.trim(sentence)) {
+			b.sentence = C.trim(sentence).substring(0, C.MAX_TEXT);   // 1.1.4: for the built-in style baseline query
+		}
+		if (relax === "none" || relax === "baseline") {
+			b.relax = relax;   // "Exact matches only", or the next page of a plain keyword result
 		} else if (relax && typeof relax.length === "number" && typeof relax !== "string") {
 			b.relax = C.steps(relax);   // the next page of a relaxed result: the same steps
 		}

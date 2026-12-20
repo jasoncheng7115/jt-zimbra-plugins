@@ -314,7 +314,8 @@ public class UserHandler extends ExtensionHttpHandler {
                 JSONObject r;
                 try {
                     r = Search.run(acct, at, criteria, offset, limit, zone, body.optBoolean("first", false),
-                        Search.Relax.parse(body.opt("relax")), Search.sortBy(body.opt("sort")));
+                        Search.Relax.parse(body.opt("relax")), Search.sortBy(body.opt("sort")),
+                        Search.sentence(body.opt("sentence") instanceof String ? (String) body.opt("sentence") : null));
                 } catch (SearchCriteria.Invalid e) {
                     throw new Http.Reject(400, "criteria");
                 } catch (Feature.UserError e) {

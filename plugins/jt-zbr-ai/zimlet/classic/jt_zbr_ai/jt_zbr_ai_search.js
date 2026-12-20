@@ -169,6 +169,7 @@ JtZbrAi.prototype._sRender = function() {
 	var main = this._sMain = root.appendChild(el("div", "JtZbrAiS-main"));
 	var col = this._sCol = main.appendChild(el("div", "JtZbrAiS-listCol"));
 	this._sNotice = col.appendChild(el("div", "JtZbrAiS-notice"));
+	this._sDiag = col.appendChild(el("div", "JtZbrAiS-diag"));
 	this._sList = col.appendChild(el("div", "JtZbrAiS-list"));
 	this._sList.tabIndex = 0;
 	this._sList.onkeydown = function(ev) {
@@ -240,6 +241,7 @@ JtZbrAi.prototype._sAsk = function() {
 	s.criteria = null;
 	s.editing = null;
 	s.relax = null;
+	s.hints = [];
 	s.view = { progress: "queued", elapsed: 0 };
 	this._sUpdate();
 	this._api(JtAiSearchCore.interpretBody(text, this._lang(), this._sTz()), function(status, data) {
@@ -278,6 +280,7 @@ JtZbrAi.prototype._sPolled = function(seq, status, d) {
 		s.job = null;
 		s.view = d;
 		s.interp = d.result;
+		s.hints = JtAiSearchCore.hints(d.result.hints);
 		s.criteria = JtAiSearchCore.copy(d.result.criteria);
 		this._sSearch(0, true);
 	} else if (d.state === "error") {
@@ -332,12 +335,13 @@ JtZbrAi.prototype._sSearch = function(offset, first, keepSel) {
 		this._sUpdate();
 		return;
 	}
-	var relax = s.relax === "none" ? "none" : offset > 0 && s.page && s.page.relaxed && s.page.relaxed.length ? s.page.relaxed : null;
+	var relax = s.relax === "none" ? "none" : offset > 0 && s.page && s.page.baseline ? "baseline"
+		: offset > 0 && s.page && s.page.relaxed && s.page.relaxed.length ? s.page.relaxed : null;
 	s.phase = "searching";
 	s.error = null;
 	s.status = 0;
 	this._sUpdate();
-	this._api(JtAiSearchCore.searchBody(s.criteria, offset, this._sTz(), first, relax, this._sPrefs.sort), function(status, d) {
+	this._api(JtAiSearchCore.searchBody(s.criteria, offset, this._sTz(), first, relax, this._sPrefs.sort, s.text), function(status, d) {
 		me._sSearched(seq, status, d, selId);
 	});
 };
@@ -351,6 +355,7 @@ JtZbrAi.prototype._sSearched = function(seq, status, d, selId) {
 	if (status === 200 && d && d.results) {
 		s.page = d;
 		s.criteria = JtAiSearchCore.copy(d.criteria);
+		s.hints = (s.hints || []).concat(JtAiSearchCore.hints(d.hints)).slice(0, 20);
 	} else {
 		s.page = null;
 		s.error = d && d.error ? d.error : (status ? "internal" : "network");
@@ -569,11 +574,15 @@ JtZbrAi.prototype._sChip = function(chip, relaxed) {
 	if (s.editing && s.editing.field === chip.field && s.editing.index === chip.index) {
 		return this._sEditor(chip);
 	}
+	var warn = JtAiSearchCore.chipHint(s.hints, chip);
 	var c = el("span", "JtZbrAiS-chip JtZbrAiS-chip-" + chip.field + (JtAiSearchCore.isExclusion(chip.field) ? " JtZbrAiS-chip-exclude" : "")
-		+ (relaxed ? " JtZbrAiS-chip-relaxed" : ""));
+		+ (relaxed ? " JtZbrAiS-chip-relaxed" : "") + (warn ? " JtZbrAiS-chip-warn" : ""));
+	if (warn) {
+		c.appendChild(el("span", "ImgWarning JtZbrAi-zimg JtZbrAiS-warnIcon")).setAttribute("aria-hidden", "true");
+	}
 	var label = c.appendChild(el("button", "JtZbrAiS-chipText", JtAiSearchCore.label(chip, function(k) { return me._t(k); })));
 	label.type = "button";
-	label.title = relaxed ? this._t("s_relaxedChip") : this._t("s_editTip");
+	label.title = warn ? this._t("s_hint_" + warn.code, { 0: warn.value }) : relaxed ? this._t("s_relaxedChip") : this._t("s_editTip");
 	label.onclick = function() {
 		if (chip.kind === "tri" || chip.kind === "folder" || chip.kind === "match") {
 			me._sOptionsMenu(chip, label, false);
@@ -676,6 +685,11 @@ JtZbrAi.prototype._sRenderInfo = function() {
 		box.appendChild(el("div", "JtZbrAi-muted", this._t("s_dates", { 0: p.dates.after || this._t("s_dateOpen"),
 			1: p.dates.before || this._t("s_dateOpen"), 2: p.tz || "" })));
 	}
+	for (i = 0; s.hints && i < s.hints.length; i++) {   // 1.1.4: what the server corrected, per criterion
+		var hl = box.appendChild(el("div", "JtZbrAi-hint JtZbrAiS-hintLine"));
+		hl.appendChild(el("span", "ImgWarning JtZbrAi-zimg")).setAttribute("aria-hidden", "true");
+		hl.appendChild(el("span", null, this._t("s_hint_" + s.hints[i].code, { 0: s.hints[i].value })));
+	}
 	var keys = JtAiSearchCore.noteKeys((s.interp && s.interp.notes || []).concat(p.notes || []));
 	for (i = 0; i < keys.length; i++) {
 		box.appendChild(el("div", "JtZbrAi-hint", this._t(keys[i])));
@@ -687,6 +701,7 @@ JtZbrAi.prototype._sRenderList = function() {
 	var notice = JtZbrAi.clear(this._sNotice);
 	this._sRows = [];
 	notice.style.display = "none";
+	this._sRenderDiag();
 	this._sCount.textContent = "";
 	this._sRenderResBar();
 	if (!p) {
@@ -699,6 +714,14 @@ JtZbrAi.prototype._sRenderList = function() {
 		notice.setAttribute("role", "status");
 		notice.appendChild(el("span", "ImgInformation JtZbrAi-zimg")).setAttribute("aria-hidden", "true");
 		notice.appendChild(el("span", "JtZbrAiS-noticeText", JtAiSearchCore.relaxText(p.relaxed, function(k, a) { return me._t(k, a); })));
+		notice.appendChild(this._button("JtZbrAiS-strict", this._t("s_btnStrict"), this._t("s_btnStrictTip"), function() { me._sSetRelax("none"); }, "ImgUndo"));
+	} else if (p.baseline) {
+		// 1.1.4: the AI's criteria found nothing; the plain keyword search (as typed into Zimbra's search box) did
+		notice.style.display = "";
+		notice.className = "JtZbrAiS-notice JtZbrAiS-relaxNote JtZbrAiS-baselineNote";
+		notice.setAttribute("role", "status");
+		notice.appendChild(el("span", "ImgInformation JtZbrAi-zimg")).setAttribute("aria-hidden", "true");
+		notice.appendChild(el("span", "JtZbrAiS-noticeText", this._t("s_baselineNote")));
 		notice.appendChild(this._button("JtZbrAiS-strict", this._t("s_btnStrict"), this._t("s_btnStrictTip"), function() { me._sSetRelax("none"); }, "ImgUndo"));
 	} else if (s.relax === "none" && !p.results.length && p.relaxable) {
 		notice.style.display = "";
@@ -794,6 +817,32 @@ JtZbrAi.prototype._sRenderResBar = function() {
 		"ImgOpenInNewWindow"));
 	this._sOpenBtn.setAttribute("aria-label", this._t("s_openTip"));
 	this._sUpdateOpen();
+};
+
+/* 1.1.4: nothing exact: which single criterion, left out, finds mail (buttons that leave it out; no AI) */
+JtZbrAi.prototype._sRenderDiag = function() {
+	var s = this._s, el = JtZbrAi.el, me = this, box = JtZbrAi.clear(this._sDiag), p = s.page;
+	var list = p ? JtAiSearchCore.diagnosis(p.diagnosis) : [], i;
+	box.style.display = list.length ? "" : "none";
+	if (!list.length) {
+		return;
+	}
+	box.appendChild(el("span", "JtZbrAiS-diagTitle", this._t("s_diagTitle")));
+	var t = function(k, a) {
+		return me._t(k, a);
+	};
+	for (i = 0; i < list.length; i++) {
+		var label = JtAiSearchCore.diagLabel(s.criteria, list[i], t);
+		if (!label) {
+			continue;
+		}
+		box.appendChild(this._button("JtZbrAiS-diagBtn", this._t("s_diag", { 0: label, 1: list[i].count + (list[i].more ? "+" : "") }), null,
+			(function(d) {
+				return function() {
+					me._sChange(JtAiSearchCore.diagApply(me._s.criteria, d));
+				};
+			})(list[i]), "ImgSearch"));
+	}
 };
 
 /* "Open the message": the selected result (with or without the pane); greyed out with the reason otherwise */

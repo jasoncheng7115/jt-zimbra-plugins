@@ -673,7 +673,7 @@ __SEARCH_CORE__
 		if (text.length > JtAiSearchCore.MAX_TEXT) { S.error = 'text'; sNotify(); return; }
 		var seq = ++S.seq;
 		S.phase = 'interpreting'; S.text = text; S.inputText = null; S.error = null; S.status = 0; S.interp = null; S.page = null;
-		S.criteria = null; S.editing = null; S.relax = null; S.view = { progress: 'queued', elapsed: 0 };
+		S.criteria = null; S.editing = null; S.relax = null; S.hints = []; S.view = { progress: 'queued', elapsed: 0 };
 		if (S.menu) { sCloseMenu(false); }
 		sNotify();
 		api(JtAiSearchCore.interpretBody(text, lang(), sTz())).then(function (r) {
@@ -691,6 +691,7 @@ __SEARCH_CORE__
 				if (r.status !== 200 || !d) { sFail(seq, d && d.error ? d.error : (r.status ? 'internal' : 'network'), 0); }
 				else if (d.state === 'done' && d.result && d.result.criteria) {
 					S.job = null; S.view = d; S.interp = d.result; S.criteria = JtAiSearchCore.copy(d.result.criteria);
+					S.hints = JtAiSearchCore.hints(d.result.hints);
 					sSearch(0, true);
 				} else if (d.state === 'error') { sFail(seq, d.error || 'internal', d.status); }
 				else if (d.state === 'cancelled') { S.job = null; S.phase = 'idle'; S.error = d.byAdmin ? 'admin_cancelled' : null; sNotify(); }
@@ -716,13 +717,17 @@ __SEARCH_CORE__
 		S.editing = null; S.bad = false; S.editWords = null;
 		if (S.menu) { sCloseMenu(false); }
 		if (!S.criteria || JtAiSearchCore.isEmpty(S.criteria)) { S.phase = 'done'; S.page = null; sNotify(); return; }
-		var relax = S.relax === 'none' ? 'none' : offset > 0 && S.page && S.page.relaxed && S.page.relaxed.length ? S.page.relaxed : null;
+		var relax = S.relax === 'none' ? 'none' : offset > 0 && S.page && S.page.baseline ? 'baseline'
+			: offset > 0 && S.page && S.page.relaxed && S.page.relaxed.length ? S.page.relaxed : null;
 		S.phase = 'searching'; S.error = null; S.status = 0;
 		sNotify();
-		api(JtAiSearchCore.searchBody(S.criteria, offset, sTz(), first, relax, sPrefs.sort)).then(function (r) {
+		api(JtAiSearchCore.searchBody(S.criteria, offset, sTz(), first, relax, sPrefs.sort, S.text)).then(function (r) {
 			if (S.seq !== seq) { return; }
 			S.phase = 'done';
-			if (r.status === 200 && r.data && r.data.results) { S.page = r.data; S.criteria = JtAiSearchCore.copy(r.data.criteria); }
+			if (r.status === 200 && r.data && r.data.results) {
+				S.page = r.data; S.criteria = JtAiSearchCore.copy(r.data.criteria);
+				S.hints = (S.hints || []).concat(JtAiSearchCore.hints(r.data.hints)).slice(0, 20);
+			}
 			else { S.page = null; S.error = r.data && r.data.error ? r.data.error : (r.status ? 'internal' : 'network'); }
 			sNotify();
 		});
@@ -863,9 +868,12 @@ __SEARCH_CORE__
 		var label = JtAiSearchCore.label(chip, function (k) { return t(k); });
 		var fixed = chip.kind === 'tri' || chip.kind === 'folder' || chip.kind === 'match';
 		var mid = 'jtzbrai-s-chip-' + chip.field + '-' + chip.index;
+		var warn = JtAiSearchCore.chipHint(S.hints, chip);
 		return h('span', { class: 'jtzbrai-s-chip jtzbrai-s-chip-' + chip.field + (JtAiSearchCore.isExclusion(chip.field) ? ' jtzbrai-s-chip-exclude' : '')
-			+ (props.relaxed ? ' jtzbrai-s-chip-relaxed' : '') },
-			h('button', { type: 'button', id: mid, class: 'jtzbrai-s-chipText', title: props.relaxed ? t('s_relaxedChip') : t('s_editTip'),
+			+ (props.relaxed ? ' jtzbrai-s-chip-relaxed' : '') + (warn ? ' jtzbrai-s-chip-warn' : '') },
+			warn ? h('span', { class: 'jtzbrai-ico jtzbrai-ico-warn', 'aria-hidden': 'true' }) : null,
+			h('button', { type: 'button', id: mid, class: 'jtzbrai-s-chipText',
+				title: warn ? t('s_hint_' + warn.code, { 0: warn.value }) : props.relaxed ? t('s_relaxedChip') : t('s_editTip'),
 				'aria-haspopup': fixed ? 'menu' : undefined,
 				onClick: function () {
 					if (fixed) { sOptionsMenu(chip, mid, false); } else { S.editing = { field: chip.field, index: chip.index }; sNotify(); }
@@ -1041,6 +1049,10 @@ __SEARCH_CORE__
 		if (p.dates && (p.dates.after || p.dates.before)) {
 			out.push(h('div', { key: 'd', class: 'jtzbrai-muted' }, t('s_dates', { 0: p.dates.after || t('s_dateOpen'), 1: p.dates.before || t('s_dateOpen'), 2: p.tz || '' })));
 		}
+		(S.hints || []).forEach(function (hn, i) {   // 1.1.4: what the server corrected, per criterion
+			out.push(h('div', { key: 'h' + i, class: 'jtzbrai-hint jtzbrai-s-hintLine' }, h('span', { class: 'jtzbrai-ico jtzbrai-ico-warn', 'aria-hidden': 'true' }),
+				h('span', null, t('s_hint_' + hn.code, { 0: hn.value }))));
+		});
 		JtAiSearchCore.noteKeys(((S.interp && S.interp.notes) || []).concat(p.notes || [])).forEach(function (k) {
 			out.push(h('div', { key: k, class: 'jtzbrai-hint' }, t(k)));
 		});
@@ -1084,6 +1096,11 @@ __SEARCH_CORE__
 				h('span', { class: 'jtzbrai-s-noticeText' }, JtAiSearchCore.relaxText(p.relaxed, function (k, a) { return t(k, a); })),
 				btn('jtzbrai-s-strict', t('s_btnStrict'), t('s_btnStrictTip'), function () { sSetRelax('none'); }, 'undo'));
 		}
+		if (p && p.baseline) {   // 1.1.4: the AI's criteria found nothing; the plain keyword search did
+			return h('div', { class: 'jtzbrai-s-notice jtzbrai-s-relaxNote jtzbrai-s-baselineNote', role: 'status' },
+				h('span', { class: 'jtzbrai-s-noticeText' }, t('s_baselineNote')),
+				btn('jtzbrai-s-strict', t('s_btnStrict'), t('s_btnStrictTip'), function () { sSetRelax('none'); }, 'undo'));
+		}
 		if (p && S.relax === 'none' && !p.results.length && p.relaxable) {
 			return h('div', { class: 'jtzbrai-s-notice jtzbrai-s-strictNote' },
 				h('span', { class: 'jtzbrai-s-noticeText' }, t('s_strictNote')),
@@ -1091,12 +1108,25 @@ __SEARCH_CORE__
 		}
 		return null;
 	}
+	/* 1.1.4: nothing exact: which single criterion, left out, finds mail (buttons that leave it out; no AI) */
+	function SDiag() {
+		var p = S.page, list = p ? JtAiSearchCore.diagnosis(p.diagnosis) : [];
+		var tt = function (k, a) { return t(k, a); };
+		var btns = list.map(function (d, i) {
+			var label = JtAiSearchCore.diagLabel(S.criteria, d, tt);
+			return label ? h('button', { key: 'd' + i, type: 'button', class: 'jtzbrai-btn jtzbrai-s-diagBtn',
+				onClick: function () { sChange(JtAiSearchCore.diagApply(S.criteria, d)); } },
+				h('span', { class: 'jtzbrai-ico jtzbrai-ico-search', 'aria-hidden': 'true' }),
+				h('span', null, t('s_diag', { 0: label, 1: d.count + (d.more ? '+' : '') }))) : null;
+		}).filter(function (x) { return x; });
+		return btns.length ? h('div', { class: 'jtzbrai-s-diag' }, h('span', { class: 'jtzbrai-s-diagTitle' }, t('s_diagTitle')), btns) : null;
+	}
 	function SList(props) {
 		var p = S.page, slugs = props.slugs;
 		if (!p) { return null; }
 		var r = JtAiSearchCore.range(p);
 		return h('div', { class: 'jtzbrai-s-list' },
-			h(SNotice, null),
+			h(SNotice, null), h(SDiag, null),
 			!p.results.length ? h('div', { class: 'jtzbrai-s-empty' }, t('s_noResults')) : [
 				h('div', { key: 'c', class: 'jtzbrai-muted jtzbrai-s-count' }, t(p.more ? 's_resultsMore' : 's_results', { 0: r[0], 1: r[1] })),
 				h('table', { key: 't', class: 'jtzbrai-s-table' },

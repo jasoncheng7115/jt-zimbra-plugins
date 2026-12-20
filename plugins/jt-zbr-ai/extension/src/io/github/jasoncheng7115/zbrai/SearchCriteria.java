@@ -79,6 +79,22 @@ final class SearchCriteria {
     Folder folder = Folder.ANY;
     /** what the server changed or left out (shown to the user): dates_swapped, range_capped, date_out_of_range, junk_not_asked, ... */
     final Set<String> notes = new LinkedHashSet<>();
+    /** 1.1.4: what the server changed, per criterion: {code, field, value} (codes, never free text), at most 20 */
+    final List<String[]> hints = new ArrayList<>();
+
+    void hint(String code, String field, String value) {
+        if (hints.size() < 20) {
+            hints.add(new String[] { code, field, value == null ? "" : value });
+        }
+    }
+
+    JSONArray hintsJson() throws JSONException {
+        JSONArray a = new JSONArray();
+        for (String[] h : hints) {
+            a.put(new JSONObject().put("code", h[0]).put("field", h[1]).put("value", h[2]));
+        }
+        return a;
+    }
 
     /** Invalid criteria: the reason (sent back to the model once, or a 400 for the browser). */
     static final class Invalid extends Exception {
@@ -586,10 +602,12 @@ final class SearchCriteria {
     void checkDates(LocalDate today) {
         LocalDate max = today.plusYears(1);
         if (after != null && (after.isBefore(MIN_DATE) || after.isAfter(max))) {
+            hint("date_dropped", "after", after.toString());
             after = null;
             notes.add("date_out_of_range");
         }
         if (before != null && (before.isBefore(MIN_DATE) || before.isAfter(max))) {
+            hint("date_dropped", "before", before.toString());
             before = null;
             notes.add("date_out_of_range");
         }
@@ -598,6 +616,7 @@ final class SearchCriteria {
             after = before;
             before = x;
             notes.add("dates_swapped");
+            hint("date_swapped", "after", after.toString());
         }
         if (after != null && before != null && after.plusDays(MAX_SPAN_DAYS).isBefore(before)) {
             after = before.minusDays(MAX_SPAN_DAYS);
@@ -842,7 +861,166 @@ final class SearchCriteria {
     private static final Pattern PARTICLE = Pattern.compile("(?<=[\\p{IsHan}\\p{IsKatakana}A-Za-z0-9])[的の](?=[\\p{IsHan}\\p{IsKatakana}A-Za-z0-9])");
 
     static boolean stop(String w) {
-        return STOP_WORDS.contains(w.toLowerCase(Locale.ROOT));
+        return STOP_WORDS.contains(w.toLowerCase(Locale.ROOT)) || isRole(w);
+    }
+
+    /**
+     * 1.1.4: role and generic person words: not a person to search for (no name, no address) and, as a text word, only
+     * when nothing else is asked ("主旨有客戶兩個字"). Documented in docs/PLAN.md section 23.
+     */
+    static final Set<String> ROLE_WORDS = Set.of(
+        // zh
+        "客戶", "客户", "顧客", "顾客", "廠商", "厂商", "供應商", "供应商", "經銷商", "经销商", "同事", "主管", "老闆", "老板", "上司", "部屬",
+        "部属", "老師", "老师", "朋友", "對方", "对方", "大家", "所有人", "某人", "經理", "经理", "業務", "業者", "會計", "会计", "甲方", "乙方",
+        "業務部", "业务部", "財務", "财务", "人資", "人资", "人事", "總務", "总务", "資訊室", "客人", "業主", "窗口", "承辦", "承辦人", "主任",
+        "老闆娘", "公司", "我方",
+        // en
+        "customer", "customers", "client", "clients", "vendor", "vendors", "supplier", "suppliers", "partner", "partners", "colleague",
+        "colleagues", "boss", "manager", "managers", "someone", "somebody", "everyone", "everybody", "team", "coworker", "coworkers",
+        "sales", "accounting", "hr", "finance", "legal", "support", "sales department", "accounting department", "the customer", "the client",
+        // ja
+        "お客様", "お客さま", "お客", "取引先", "仕入先", "同僚", "部下", "皆さん", "みなさん", "先方", "担当者", "部長", "課長",
+        "営業", "営業部", "経理", "総務");   // 顧客, 上司: above
+
+    static boolean isRole(String v) {
+        return v != null && ROLE_WORDS.contains(v.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /** the user, never a person to search for */
+    static final Set<String> SELF_WORDS = Set.of("me", "myself", "i", "user", "the user", "我", "我自己", "自己", "本人", "私", "自分", "わたし", "僕", "俺");
+
+    /**
+     * 1.1.4: person consistency (the AI's answer): the user is no person criterion (me, 我, 私 and the user's own name or
+     * addresses, selfNames); a name both left out and wanted stays wanted unless the sentence leaves it out explicitly;
+     * a name in from and in to / cc keeps the sentence's direction, else becomes "people".
+     */
+    void peopleConsistent(String sentence, Set<String> selfNames) {
+        String s = sentence == null ? "" : sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        String low = s.toLowerCase(Locale.ROOT);
+        removeSelf(selfNames);
+        for (String v : new ArrayList<>(excludeFrom)) {
+            boolean wanted = from.contains(v) || to.contains(v) || cc.contains(v) || people.contains(v);
+            if (wanted && !excludedInSentence(low, v.toLowerCase(Locale.ROOT))) {
+                excludeFrom.remove(v);
+                notes.add("terms_cleaned");
+            }
+        }
+        for (String v : new ArrayList<>(from)) {
+            if (!to.contains(v) && !cc.contains(v)) {
+                continue;
+            }
+            String vl = v.toLowerCase(Locale.ROOT);
+            boolean saysFrom = low.contains("from " + vl) || low.contains(vl + "寄") || low.contains(vl + " 寄") || low.contains(vl + "から")
+                || low.contains(vl + "さんから");
+            boolean saysTo = low.contains("to " + vl) || low.contains("給" + vl) || low.contains("給 " + vl) || low.contains(vl + "宛")
+                || low.contains(vl + "さん宛");
+            to.remove(v);
+            cc.remove(v);
+            if (saysFrom == saysTo) {
+                from.remove(v);
+                if (!people.contains(v) && people.size() < MAX_PEOPLE) {
+                    people.add(v);
+                }
+            } else if (saysTo) {
+                from.remove(v);
+                if (!to.contains(v)) {
+                    to.add(v);
+                }
+            }
+        }
+        if (people.size() < 2) {
+            peopleAny = false;
+        }
+    }
+
+    /** the user (me, 我, 私 ..., and the user's own name and addresses when known) is no person criterion */
+    void removeSelf(Set<String> selfNames) {
+        for (List<String> l : List.of(from, to, cc, people, excludeFrom)) {
+            l.removeIf(v -> SELF_WORDS.contains(v.toLowerCase(Locale.ROOT)) || selfNames != null && selfNames.contains(v.toLowerCase(Locale.ROOT)));
+        }
+        if (people.size() < 2) {
+            peopleAny = false;
+        }
+    }
+
+    private static final Pattern EXCL_BEFORE = Pattern.compile("(?:排除|不要|除了|不含|不包括|\\bnot|\\bexcept|\\bwithout|\\bexcluding|\\bno)\\s{0,3}(?:from\\s{1,3})?$");
+    private static final Pattern EXCL_AFTER = Pattern.compile("^\\s{0,3}(?:さん|様)?(?:から)?(?:の\\s{0,2}\\S{0,4}?)?(?:は)?\\s{0,2}(?:除く|除いて|以外)");
+
+    /** the sentence leaves this name out explicitly: 排除 / 不要 / 除了 X, not / except / without (from) X, X 以外 / X は除く */
+    private static boolean excludedInSentence(String low, String name) {
+        int i = low.indexOf(name);
+        while (i >= 0) {
+            String before = low.substring(Math.max(0, i - 12), i);
+            String after = low.substring(i + name.length(), Math.min(low.length(), i + name.length() + 12));
+            if (EXCL_BEFORE.matcher(before).find() || EXCL_AFTER.matcher(after).find()) {
+                return true;
+            }
+            i = low.indexOf(name, i + 1);
+        }
+        return false;
+    }
+
+    /** 1.1.4: role words are left out of from / to / cc / people / exclude_from (the AI's answer); a note says so */
+    void dropRoles() {
+        boolean any = false;
+        String[] fields = { "from", "to", "cc", "people", "exclude_from" };
+        List<List<String>> lists = List.of(from, to, cc, people, excludeFrom);
+        for (int i = 0; i < lists.size(); i++) {
+            for (String v : new ArrayList<>(lists.get(i))) {
+                if (isRole(v)) {
+                    lists.get(i).remove(v);
+                    hint("role_word_dropped", fields[i], v);
+                    any = true;
+                }
+            }
+        }
+        if (people.size() < 2) {
+            peopleAny = false;
+        }
+        if (any) {
+            notes.add("roles_dropped");
+        }
+    }
+
+    /** the user as the sender: 我寄的 / 我寄給 / 我發的 / 我回覆, I sent / my sent, 私が送った / 送信済み, 寄件備份 ... */
+    private static final Pattern SAYS_I_SENT = Pattern.compile("(?i)我[^，。,.]{0,6}?(?:寄|發(?!票)|发(?!票)|回覆|回复|回信|回|傳|传|轉寄|转寄|cc|副本)|寄件備份|已寄出|"
+        + "\\b(?:i|we)\\s+(?:have\\s+|had\\s+|just\\s+)?(?:sent|send|wrote|write|replied|reply|emailed|forwarded|mailed|cc'?d|ccd|copied)\\b|"
+        + "\\bmy\\s+(?:sent|replies|reply|answers?|response|forwards?|emails?\\s+to|mails?\\s+to|messages?\\s+to)\\b|\\bsent\\s+(?:items|folder)\\b|"
+        + "(?:私|わたし|自分|僕|俺)(?:が|の|から)?[^。、,.]{0,12}?(?:送|出し|返信|転送)|送信済み|送信したメール|送信トレイ");
+    /** the user as the RECIPIENT: 寄給我 / 給我的 / 發給我, sent to me / to me, 私宛 / 私に送 */
+    private static final Pattern SAYS_TO_ME = Pattern.compile("(?i)(?:寄|發|发|傳|传|轉|转|回)給我|給我的|\\b(?:sent|mailed|forwarded|addressed|written)\\s+to\\s+me\\b|"
+        + "\\bto\\s+me\\b|私宛|私あて|私に(?:送|届)|自分宛");
+
+    /** Japanese leaves the subject out: 「今月送信した…」 is the user; 「佐藤さんが（顧客に）送った」 names another sender (が before it) */
+    private static final Pattern JA_SENT = Pattern.compile("送信した|送った|送付した");
+
+    /**
+     * 1.1.4: folder "sent" only when the user is the sender. When the AI also names someone else as sender or
+     * correspondent (from / people) and the sentence has no first-person sending phrase, the folder goes back to all
+     * (with a note): 「freedom 寄給客戶的信」 is mail Freedom sent, not the user's sent folder.
+     */
+    void sentAsked(String sentence) {
+        if (folder != Folder.SENT) {
+            return;
+        }
+        String s0 = sentence == null ? "" : sentence;
+        if (SAYS_TO_ME.matcher(s0).find() && !SAYS_I_SENT.matcher(SAYS_TO_ME.matcher(s0).replaceAll(" ")).find()) {
+            folder = Folder.ANY;   // "invoices sent to me": the user received them
+            notes.add("sent_not_asked");
+            hint("folder_inferred_dropped", "folder", "sent");
+            return;
+        }
+        if (from.isEmpty() && people.isEmpty()) {
+            return;
+        }
+        String sx = sentence == null ? "" : sentence;
+        java.util.regex.Matcher ja = JA_SENT.matcher(sx);
+        boolean jaSelf = ja.find() && sx.substring(0, ja.start()).indexOf('が') < 0;
+        if (!SAYS_I_SENT.matcher(sx).find() && !jaSelf) {
+            folder = Folder.ANY;
+            notes.add("sent_not_asked");
+            hint("folder_inferred_dropped", "folder", "sent");
+        }
     }
 
     /**
@@ -1066,6 +1244,149 @@ final class SearchCriteria {
             }
         }
         return out;
+    }
+
+    /**
+     * 1.1.4: a name found nowhere (address books, GAL, the user's mail headers) is not used as a person: it becomes a text
+     * word (an excluded sender becomes an excluded word), with a hint. Returns false when nothing was changed.
+     */
+    boolean personToText(String name) {
+        boolean moved = false;
+        for (List<String> l : List.of(from, to, cc, people)) {
+            if (l.remove(name)) {
+                moved = true;
+            }
+        }
+        if (moved) {
+            if (bodyTerms.size() < MAX_CONCEPTS && !bodyTerms.contains(List.of(name))) {
+                bodyTerms.add(new ArrayList<>(List.of(name)));
+            }
+            hint("person_unknown", "body_terms", name);
+        }
+        if (excludeFrom.remove(name)) {
+            if (excludeTerms.size() < MAX_TERMS && !excludeTerms.contains(name)) {
+                excludeTerms.add(name);
+            }
+            hint("person_unknown", "exclude_terms", name);
+            moved = true;
+        }
+        if (people.size() < 2) {
+            peopleAny = false;
+        }
+        return moved;
+    }
+
+    /**
+     * 1.1.4: the built-in style query a user would type into Zimbra's search box: the names and the significant words
+     * (per concept a word of the sentence when one is there, else its first word; no filler or role words) as plain
+     * terms, the exclusions, nothing else (no direction, folder, flag or date). At most MAX_TERMS terms; empty: none.
+     */
+    List<String> baselineTerms(String sentence) {
+        String low = sentence == null ? "" : sentence.toLowerCase(Locale.ROOT);
+        List<String> out = new ArrayList<>();
+        for (List<String> l : List.of(from, to, cc, people)) {
+            for (String p : l) {
+                if (!isRole(p) && !out.contains(p)) {
+                    out.add(p);
+                }
+            }
+        }
+        for (List<String> c : concat(subjectTerms, bodyTerms)) {
+            String pick = null;
+            for (String w : c) {
+                if (!stop(w) && low.contains(w.toLowerCase(Locale.ROOT))) {
+                    pick = w;
+                    break;
+                }
+            }
+            if (pick == null && !c.isEmpty() && !stop(c.get(0))) {
+                pick = c.get(0);
+            }
+            if (pick != null && !out.contains(pick)) {
+                out.add(pick);
+            }
+        }
+        for (String k : keywords) {
+            if (!stop(k) && !out.contains(k)) {
+                out.add(k);
+            }
+        }
+        return out.size() > MAX_TERMS ? new ArrayList<>(out.subList(0, MAX_TERMS)) : out;
+    }
+
+    /** the baseline criteria: the terms as plain keywords, the exclusions; everything else left out */
+    SearchCriteria baseline(String sentence) {
+        SearchCriteria b = new SearchCriteria();
+        b.keywords.addAll(baselineTerms(sentence));
+        b.excludeFrom.addAll(excludeFrom);
+        b.excludeTerms.addAll(excludeTerms);
+        return b;
+    }
+
+    /**
+     * 1.1.4: the criteria a zero-result diagnosis may leave out, one at a time: {field, index}; never an exclusion. Order:
+     * the narrowing yes / no and folder choices, dates, directions, people, words.
+     */
+    List<String[]> removable() {
+        List<String[]> out = new ArrayList<>();
+        if (folder != Folder.ANY) {
+            out.add(new String[] { "folder", "0" });
+        }
+        for (String[] t : new String[][] { { "has_attachment", hasAttachment.name() }, { "unread", unread.name() }, { "flagged", flagged.name() } }) {
+            if (!t[1].equals("ANY")) {
+                out.add(new String[] { t[0], "0" });
+            }
+        }
+        if (after != null || before != null) {
+            out.add(new String[] { "dates", "0" });
+        }
+        for (String[] t : new String[][] { { "to", String.valueOf(to.size()) }, { "cc", String.valueOf(cc.size()) }, { "from", String.valueOf(from.size()) },
+                { "people", String.valueOf(people.size()) } }) {
+            if (!t[1].equals("0")) {
+                out.add(new String[] { t[0], "0" });   // the whole list (any of its values matched before)
+            }
+        }
+        for (int i = 0; i < subjectTerms.size(); i++) {
+            out.add(new String[] { "subject_terms", String.valueOf(i) });
+        }
+        for (int i = 0; i < bodyTerms.size(); i++) {
+            out.add(new String[] { "body_terms", String.valueOf(i) });
+        }
+        return out;
+    }
+
+    /** a copy without one removable criterion (a list field: the whole list; a concept field: that concept), or null */
+    SearchCriteria without(String field, int index) {
+        SearchCriteria c = copy();
+        switch (field) {
+            case "folder": c.folder = Folder.ANY; break;
+            case "has_attachment": c.hasAttachment = Tri.ANY; break;
+            case "unread": c.unread = Tri.ANY; break;
+            case "flagged": c.flagged = Tri.ANY; break;
+            case "dates": c.after = null; c.before = null; break;
+            case "to": c.to.clear(); break;
+            case "cc": c.cc.clear(); break;
+            case "from": c.from.clear(); break;
+            case "people": c.people.clear(); c.peopleAny = false; break;
+            case "subject_terms":
+                if (index < 0 || index >= c.subjectTerms.size()) {
+                    return null;
+                }
+                c.subjectTerms.remove(index);
+                break;
+            case "body_terms":
+                if (index < 0 || index >= c.bodyTerms.size()) {
+                    return null;
+                }
+                c.bodyTerms.remove(index);
+                break;
+            default:
+                return null;
+        }
+        if (c.matchAny && c.contentCount() == 0) {
+            c.matchAny = false;
+        }
+        return c;
     }
 
     /** The names (not addresses) of from / to / cc to look up, each once, at most max of them. */

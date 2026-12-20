@@ -330,3 +330,11 @@ th.JtZbrAiS-cDate { text-align: right; }
 	.JtZbrAiS-resBar .JtZbrAi-btn .JtZbrAi-btnText { display: none; }
 	.JtZbrAiS-resBar .JtZbrAiS-markReadText { display: inline-block; max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 }
+/* 1.1.4: a criterion the server corrected (a name found nowhere, searched as a text word) */
+.JtZbrAiS-chip.JtZbrAiS-chip-warn { border-color: #c08a00; background: #fff8e1; padding-left: 6px; }
+.JtZbrAiS-warnIcon { margin-right: 2px; }
+.JtZbrAiS-hintLine { display: flex; align-items: center; gap: 6px; color: #5c4400; }
+/* 1.1.4: zero-result diagnosis: leave one criterion out */
+.JtZbrAiS-diag { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px; border-bottom: 1px solid #d6d9e0; background: #f7f8fc; }
+.JtZbrAiS-diagTitle { color: #333; }
+.JtZbrAiS-diag .JtZbrAi-btn { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; }

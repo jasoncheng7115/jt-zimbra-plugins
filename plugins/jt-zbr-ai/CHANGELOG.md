@@ -2,6 +2,26 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.4
+
+- AI search: words for a role or for people in general (customer, client, vendor, colleague, boss, 客戶, 廠商, 同事, 主管,
+  お客様, 取引先, 上司 ...) are no longer searched as a sender or recipient, nor as a text word next to real ones; and
+  "Sent" is searched only when the user is the sender. 「freedom 寄給客戶 硬體相關的 mail」 used to search the user's Sent
+  folder for mail to someone called 客戶 and found nothing; it now finds Freedom's mails about hardware. The page says
+  when either correction was made.
+- AI search, never worse than Zimbra's own search: when the AI's criteria (also relaxed) find nothing, the mail server
+  runs the plain keyword search a user would type into Zimbra's search box (the names and the sentence's own words, the
+  exclusions, nothing else) and shows its results with a note; the search syntax shows that query. A name that is in
+  no address book, the GAL or any header of the user's mail is searched as a text word instead, its chip marked with a
+  warning. Each correction of the server (role word left out, Sent folder dropped, dates swapped or dropped, name
+  searched as a word) is shown as a line under the criteria. More guards: "Sent" stays for "my reply to …", "I cc'd …",
+  "我回覆 …" and is dropped for mail sent to the user ("invoices sent to me", 「寄給我的」); the user (me, 我, 私, the user's
+  own name and addresses) is never a person criterion; a name is not both wanted and left out; a name in from and to
+  keeps the sentence's direction (else either direction); more role words (會計, 甲方, 乙方, 部長, 業務部, 営業部, sales
+  department, accounting, HR ...). When nothing matches exactly, buttons offer to leave out
+  one criterion and say how many mails that finds ("Without "To: customer": 12 mails"). The server extension changes:
+  mailboxd restarts once.
+
 ## 1.1.3
 
 - AI search: a click anywhere in a column header (or Enter / Space on it) sorts, as in Mail; in Classic the count and **Open

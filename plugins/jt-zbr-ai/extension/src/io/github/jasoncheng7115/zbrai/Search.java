@@ -144,7 +144,12 @@ final class Search {
             + "- folder: \"inbox\" only when the request names the inbox (inbox, 收件匣, 收件箱, 受信トレイ); \"sent\" for "
             + "mail the user sent (寄件備份, 我寄的, 我寄給, 送信済み, 送信した); \"drafts\" (草稿, 下書き); \"archive\" (archive, "
             + "封存, アーカイブ); \"junk\" only when the request names junk or spam mail; \"trash\" only when it names "
-            + "deleted mail or the trash; otherwise \"any\" (also for mail the user received).\n"
+            + "deleted mail or the trash; otherwise \"any\" (also for mail the user received). \"sent\" only when the USER is "
+            + "the sender: when the request names someone else as the sender (\"Lisa 寄給廠商的…\", \"what Lisa sent to the client\", "
+            + "\"Lisa さんが取引先に送った…\"), that person goes into from and the folder is \"any\".\n"
+            + "- A role or a generic word for people (customer, client, vendor, colleague, boss, someone, 客戶, 廠商, 同事, 主管, 大家, "
+            + "お客様, 取引先, 同僚, 上司) is not a person: never put it into from, to, cc, people or exclude_from, and not into the "
+            + "concepts either (unless the request asks for that word itself, for example in the subject).\n"
             + "- unread: \"yes\" when the request asks for unread mail (unread, 未讀, 未読), \"no\" only when it asks for "
             + "mail already read (read, 已讀, 既読). flagged: \"yes\" when it asks for flagged, starred or marked mail (旗標, 標幟, 星號, "
             + "フラグ), \"no\" only when it asks for mail that is not flagged. Else both are \"not_mentioned\".\n"
@@ -208,11 +213,14 @@ final class Search {
             c = SearchCriteria.parse(r.answer, false);
             c.folderAsked(text);
             c.matchAsked(text);
+            c.dropRoles();
+            c.peopleConsistent(text, null);
             c.yearSaid(text);
             c.exclusionsSaid(text);
             c.subjectAsked(text);
             c.cleanWords();
             c.dedupe();
+            c.sentAsked(text);   // after dedupe: a person also in to / from is not counted twice
         } catch (LlmClient.LlmException e) {
             if (Thread.currentThread().isInterrupted() || "cancelled".equals(e.code)) {
                 throw new InterruptedException("cancelled");
@@ -225,7 +233,7 @@ final class Search {
             fallback = "invalid";
         }
         c.checkDates(today);
-        JSONObject out = new JSONObject().put("criteria", c.toJson()).put("notes", new JSONArray(c.notes))
+        JSONObject out = new JSONObject().put("criteria", c.toJson()).put("notes", new JSONArray(c.notes)).put("hints", c.hintsJson())
             .put("today", today.toString()).put("tz", zone.getId())
             .put("model", LlmClient.cleanModel(model, "?")).put("seconds", Math.round(secs * 10) / 10.0).put("empty", c.empty());
         if (fallback != null) {
@@ -258,6 +266,11 @@ final class Search {
 
         boolean late() {
             return System.nanoTime() > deadline;
+        }
+
+        /** 1.1.4: 80 % of the time budget is used: no more diagnosis counts */
+        boolean diagOver() {
+            return System.nanoTime() > deadline - TIME_BUDGET_MS * 200_000L;
         }
 
         /** 1.1.2: 60 % of the time budget is used: no more relaxed searches (the page answers within the budget) */
@@ -336,6 +349,8 @@ final class Search {
         static final Relax AUTO = new Relax("auto", null);
         final String mode;
         final List<String> steps;
+        /** 1.1.4: the next page of a result of the built-in style query */
+        boolean baseline;
 
         private Relax(String mode, List<String> steps) {
             this.mode = mode;
@@ -345,6 +360,11 @@ final class Search {
         static Relax parse(Object v) throws SearchCriteria.Invalid {
             if (v == null || v == JSONObject.NULL || "auto".equals(v)) {
                 return AUTO;
+            }
+            if ("baseline".equals(v)) {
+                Relax r = new Relax("baseline", null);
+                r.baseline = true;
+                return r;
             }
             if ("none".equals(v)) {
                 return new Relax("none", null);
@@ -392,6 +412,35 @@ final class Search {
         String query;
         JSONArray results = new JSONArray();
         boolean more, capped, excludeCapped;
+    }
+
+    static final int MAX_DIAG = 6, DIAG_LIMIT = 50;
+
+    /** 1.1.4: how many messages of the user's own mailbox a query finds, up to max (Junk and Trash as the query says) */
+    private static int count(Run run, String q, int max) {
+        int n = 0;
+        try (ZimbraQueryResults r = run.mbox.index.search(run.octxt, q, EnumSet.of(MailItem.Type.MESSAGE), SortBy.NONE, max)) {
+            while (r.hasNext() && n < max && !run.late()) {
+                MailItem it = r.getNext().getMailItem();
+                if (it instanceof Message && it.getMailboxId() == run.mbox.getId()) {
+                    n++;
+                }
+            }
+        } catch (ServiceException | java.io.IOException | RuntimeException e) {
+            return 0;
+        }
+        return n;
+    }
+
+    /** 1.1.4: the name is in a From / To / Cc header of the user's own mail (one hit is enough) */
+    private static boolean inHeaders(Run run, String name) {
+        String q = "(from:" + SearchCriteria.personQuote(name) + " OR to:" + SearchCriteria.personQuote(name) + " OR cc:"
+            + SearchCriteria.personQuote(name) + ")";
+        try (ZimbraQueryResults r = run.mbox.index.search(run.octxt, q, EnumSet.of(MailItem.Type.MESSAGE), SortBy.NONE, 1)) {
+            return r.hasNext();
+        } catch (Exception e) {
+            return true;   // not checked: the name stays a person
+        }
     }
 
     static String sortName(SortBy s) {
@@ -471,6 +520,12 @@ final class Search {
      */
     static JSONObject run(Account acct, AuthToken at, JSONObject criteria, int offset, int limit, ZoneId zone, boolean first,
                           Relax relax, SortBy sort) throws Exception {
+        return run(acct, at, criteria, offset, limit, zone, first, relax, sort, null);
+    }
+
+    /** @param sentence  1.1.4: the user's sentence (for the built-in style baseline query), or null */
+    static JSONObject run(Account acct, AuthToken at, JSONObject criteria, int offset, int limit, ZoneId zone, boolean first,
+                          Relax relax, SortBy sort, String sentence) throws Exception {
         SearchCriteria c = SearchCriteria.parse(criteria, true);
         LocalDate today = LocalDate.now(zone);
         c.checkDates(today);
@@ -515,6 +570,34 @@ final class Search {
             List<String> found = lookup(acct, at, octxt, p);
             resolved.put(p, found);
             names.put(new JSONObject().put("name", p).put("addresses", new JSONArray(found)));
+        }
+        // 1.1.4: the user's own name and addresses are no person criterion (the AI step does not know them)
+        if (first) {
+            Set<String> self = new HashSet<>();
+            self.add(acct.getName().toLowerCase(java.util.Locale.ROOT));
+            for (String a : acct.getMailAlias()) {
+                self.add(a.toLowerCase(java.util.Locale.ROOT));
+            }
+            String dn = acct.getDisplayName();
+            if (dn != null && !dn.trim().isEmpty()) {
+                self.add(dn.trim().toLowerCase(java.util.Locale.ROOT));
+            }
+            c.removeSelf(self);
+        }
+        // 1.1.4: the first search after the AI step: a name found nowhere (no address in the address books or the GAL, not
+        // in any header of the user's mail) is searched as a text word instead, with a hint
+        if (first) {
+            int checks = 0;
+            for (Map.Entry<String, List<String>> e : new ArrayList<>(resolved.entrySet())) {
+                if (!e.getValue().isEmpty() || checks >= MAX_LOOKUPS || run.halfway()) {
+                    continue;
+                }
+                checks++;
+                if (!inHeaders(run, e.getKey()) && c.personToText(e.getKey())) {
+                    resolved.remove(e.getKey());
+                    c.notes.add("person_unknown");
+                }
+            }
         }
         int archiveId = c.folder == SearchCriteria.Folder.ARCHIVE ? archiveFolder(mbox, octxt) : 0;
         if (c.folder == SearchCriteria.Folder.ARCHIVE && archiveId == 0) {
@@ -580,6 +663,46 @@ final class Search {
                 relaxable |= allowed.contains(step) && r.relax(step);
             }
         }
+        // 1.1.4: never 0 when Zimbra's plain keyword search would find mail: the built-in style query of the sentence's
+        // names and words (no direction, folder, flag or date) when the AI's criteria (also relaxed) found nothing
+        boolean baselineShown = false;
+        List<String> bterms = c.baselineTerms(sentence);
+        if (shown.results.length() == 0 && !"none".equals(relax.mode) && !bterms.isEmpty() && !run.late()
+                && (relax.steps == null || relax.baseline) && (off == 0 || relax.baseline)) {
+            SearchCriteria b = c.baseline(sentence);
+            if (!b.query(resolved, archiveId, zone).equals(strict.query)) {
+                Attempt a = attempt(run, b, resolved, archiveId, off, lim);
+                if (a.results.length() > 0 && !a.excludeCapped) {
+                    shown = a;
+                    applied.clear();
+                    baselineShown = true;
+                }
+            }
+        }
+        // 1.1.4: zero-result diagnosis: which single criterion, left out, finds mail (counts only, no AI, within the time
+        // budget, at most MAX_DIAG criteria; exclusions are not offered)
+        JSONArray diagnosis = new JSONArray();
+        if (strict.results.length() == 0 && off == 0) {
+            List<JSONObject> found = new ArrayList<>();
+            for (String[] cand : c.removable()) {
+                if (found.size() >= MAX_DIAG || run.diagOver()) {
+                    break;
+                }
+                SearchCriteria d = c.without(cand[0], Integer.parseInt(cand[1]));
+                if (d == null || d.empty()) {
+                    continue;
+                }
+                int n = count(run, d.query(resolved, archiveId, zone), DIAG_LIMIT + 1);
+                if (n > 0) {
+                    found.add(new JSONObject().put("field", cand[0]).put("index", Integer.parseInt(cand[1])).put("count", Math.min(n, DIAG_LIMIT))
+                        .put("more", n > DIAG_LIMIT));
+                }
+            }
+            found.sort((a, b) -> Integer.compare(b.optInt("count"), a.optInt("count")));
+            for (JSONObject o : found) {
+                diagnosis.put(o);
+            }
+        }
         if (shown.excludeCapped) {
             c.notes.add("exclude_capped");
         }
@@ -593,7 +716,8 @@ final class Search {
             .put("more", more).put("capped", capped).put("tz", zone.getId()).put("today", today.toString())
             .put("relaxed", new JSONArray(applied)).put("strictQuery", strict.query)
             .put("sort", sortName(run.sort))
-            .put("relaxable", shown == strict && strict.results.length() == 0 && relaxable);
+            .put("relaxable", shown == strict && strict.results.length() == 0 && relaxable)
+            .put("diagnosis", diagnosis).put("baseline", baselineShown).put("baselineTerms", new JSONArray(bterms)).put("hints", c.hintsJson());
     }
 
     private static JSONObject row(Run run, Message m) throws Exception {
