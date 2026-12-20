@@ -51,7 +51,7 @@ sent or deleted by the AI.
   and the time zone go to the AI server** — no mail content. When the AI's answer cannot be used, the user's words are
   searched as plain keywords and the page says so. Classic: its own **AI Search** tab; Modern: **AI Search** under
   Integrations. On for everyone who has the zimlet; the administrator can turn it off or limit it to COS.
-  - **People in either direction** ("mail with Leo", "跟 leo 有關"): mail from, to or copied to that person; several
+  - **People in either direction** ("mail with Ken", "跟 ken 有關"): mail from, to or copied to that person; several
     people must all be involved, or any of them when the request says "or".
   - **Exclusions** ("not Nextcloud notifications", "排除 Nextcloud 通知"): "Not from" and "Without" criteria in red.
   - **Search syntax**: the exact Zimbra query is shown under the criteria, with a Copy button.

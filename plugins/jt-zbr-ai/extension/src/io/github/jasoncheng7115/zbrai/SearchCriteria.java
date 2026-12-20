@@ -997,7 +997,7 @@ final class SearchCriteria {
     /**
      * 1.1.4: folder "sent" only when the user is the sender. When the AI also names someone else as sender or
      * correspondent (from / people) and the sentence has no first-person sending phrase, the folder goes back to all
-     * (with a note): 「freedom 寄給客戶的信」 is mail Freedom sent, not the user's sent folder.
+     * (with a note): 「amy 寄給客戶的信」 is mail Amy sent, not the user's sent folder.
      */
     void sentAsked(String sentence) {
         if (folder != Folder.SENT) {

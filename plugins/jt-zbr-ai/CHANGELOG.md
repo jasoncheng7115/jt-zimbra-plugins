@@ -6,8 +6,8 @@
 
 - AI search: words for a role or for people in general (customer, client, vendor, colleague, boss, 客戶, 廠商, 同事, 主管,
   お客様, 取引先, 上司 ...) are no longer searched as a sender or recipient, nor as a text word next to real ones; and
-  "Sent" is searched only when the user is the sender. 「freedom 寄給客戶 硬體相關的 mail」 used to search the user's Sent
-  folder for mail to someone called 客戶 and found nothing; it now finds Freedom's mails about hardware. The page says
+  "Sent" is searched only when the user is the sender. 「amy 寄給客戶 硬體相關的 mail」 used to search the user's Sent
+  folder for mail to someone called 客戶 and found nothing; it now finds Amy's mails about hardware. The page says
   when either correction was made.
 - AI search, never worse than Zimbra's own search: when the AI's criteria (also relaxed) find nothing, the mail server
   runs the plain keyword search a user would type into Zimbra's search box (the names and the sentence's own words, the
@@ -39,7 +39,7 @@ criteria, and a new look of the criteria box.
 - **Meaning first, then words**: text and subject criteria are now *concepts*. The AI first works out what the mail is
   about, then writes each concept as 1 to 6 short words such a mail would contain (the word, close synonyms, the usual
   document names and the English or Chinese equivalent of a technical word). Any word of a concept may match; every
-  concept must. "freedom 的硬體估算" and "freedom 硬體相關郵件，幫客戶規劃的" used to search for the copied phrases
+  concept must. "amy 的硬體估算" and "amy 硬體相關郵件，幫客戶規劃的" used to search for the copied phrases
   "硬體估算" / "幫客戶規劃" and found nothing; now they search for 硬體 (or hardware, 設備 ...). Filler and intent words
   (相關, 郵件, 估算, about, regarding, について, 件 ...) are left out by the server too, a word joined by 的 / の is split,
   and subject words are used only when the request speaks of the subject. A chip shows a concept as "Text: 硬體 or 規格";
@@ -65,7 +65,7 @@ criteria, and a new look of the criteria box.
   criteria; the user can switch it, and it is kept with the current search only. With "Match any", the exclusions, dates
   and folder are shown in a row of their own, "Always applied". Classic and Modern.
 - An "or" between two values of one criterion does not switch to "Match any": "from Peter or Mary" (one sender list,
-  either sender already matches), "Leo 或 Amy" (people, "any of these people"), "報價或估價單" (two words of the text;
+  either sender already matches), "Ken 或 Amy" (people, "any of these people"), "報價或估價單" (two words of the text;
   the words of one criterion must still all be in the mail, as before). The server checks this too: "Match any" from the
   AI is kept only when the request says "or" and that "or" does not just stand between two values of one criterion; the
   page then says why it searched with "Match all".
@@ -99,7 +99,7 @@ criteria, and a new look of the criteria box.
 
 AI search improvements, from use on a real mailbox.
 
-- **People in either direction**: "mail with Freedom", "跟 leo 有關", "Freedomさんとの" now finds mail from, to or copied
+- **People in either direction**: "mail with Amy", "跟 ken 有關", "Amyさんとの" now finds mail from, to or copied
   to that person (a new criterion "With", chips in the same colour as From/To). Several people must all be involved, or
   any of them when the request says "or". A word the AI kept as text but that is the name of someone the user writes with
   (found in the user's contacts, the GAL or the emailed contacts) is moved to the people on the first search.
@@ -123,7 +123,7 @@ AI search improvements, from use on a real mailbox.
   labels for screen readers (no emoji).
 - **Fixes**: names in encoded form (RFC 2047, for example `=?utf-8?B?...?=`) are decoded in the list; dates in the list
   are in the user's Zimbra time zone; a full Chinese name such as 王小明 is found in the contacts through the given name.
-- Names are matched whole: autocomplete matches the start of a name, so "Leo" also brought Leonard and Leona; now only
+- Names are matched whole: autocomplete matches the start of a name, so "Ken" also brought Kenneth and Kendra; now only
   the entries carrying that name are used for people, senders and exclusions.
 - Reading pane and read receipts: a read receipt is sent or asked about only when the preview really marks the message
   read, as in Mail (with "Mark as read when previewing" off, previewing never triggers one).
