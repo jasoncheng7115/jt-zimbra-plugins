@@ -976,17 +976,26 @@ var JtKanban = (function () {
         return key;
     }
 
-    // date ticks per scale and the weekend bands
+    // date ticks per scale and the weekend bands. A period (week, month) cut by the start or the end of the timeline
+    // gets a narrower tick that still carries the period's own date (its Monday / first day): an explicit range
+    // ("recent" = today -14 days) usually starts in the middle of a month, and that month must get a header cell too.
     function ganttAxis(span) {
-        var ticks = [], weekends = [], from = span.from, to = span.to, dw = span.dw, n, w;
+        var ticks = [], weekends = [], from = span.from, to = span.to, dw = span.dw, n, w, p;
         for (n = from; n <= to; n++) {
             if (span.scale === "day") {
                 ticks.push({ date: ymdOf(n), x: (n - from) * dw, w: dw });
             } else if (span.scale === "week") {
-                if (weekdayOf(n) === 1) { ticks.push({ date: ymdOf(n), x: (n - from) * dw, w: 7 * dw }); }
-            } else if (n === monthStart(n)) {
-                w = Math.min(monthEnd(n), to) - n + 1;
-                ticks.push({ date: ymdOf(n), x: (n - from) * dw, w: w * dw });
+                p = mondayOf(n);
+                if (n === p || n === from) {
+                    w = Math.min(p + 6, to) - n + 1;
+                    ticks.push({ date: ymdOf(p), x: (n - from) * dw, w: w * dw });
+                }
+            } else {
+                p = monthStart(n);
+                if (n === p || n === from) {
+                    w = Math.min(monthEnd(n), to) - n + 1;
+                    ticks.push({ date: ymdOf(p), x: (n - from) * dw, w: w * dw });
+                }
             }
             if (weekdayOf(n) === 6) { weekends.push({ x: (n - from) * dw, w: (n + 1 <= to ? 2 : 1) * dw }); }
             else if (weekdayOf(n) === 0 && n === from) { weekends.push({ x: 0, w: dw }); }

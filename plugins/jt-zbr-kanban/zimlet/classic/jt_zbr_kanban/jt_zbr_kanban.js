@@ -155,9 +155,12 @@ JtKb.closest = function(e, cls, stop) {
 	return null;
 };
 
-/* Zimbra Classic blocks text selection outside input fields: the zimlet's view cancels mousedown, the page cancels
-   selectstart and the browser's context menu. Inside el these events stop here, so its text can be selected and
-   copied (mouse or right-click menu). Listeners on the way down (capture) still run. */
+/* Keeps text selection possible inside el: mousedown, selectstart and contextmenu stop bubbling here, so its text can
+   be selected and copied (mouse or right-click menu). Listeners on the way down (capture) still run.
+   Needed in the Classic web client, which blocks text selection outside input fields (the zimlet's view cancels
+   mousedown, the page cancels selectstart and the browser's context menu). build.py compiles this script into the
+   Modern zimlet as well and the panel calls it there too; the Modern client does not block selection, so there it is
+   not needed and only stops these three events from bubbling out of el. */
 JtKb.allowSelect = function(el) {
 	var keep = function(ev) {
 		ev = ev || window.event;

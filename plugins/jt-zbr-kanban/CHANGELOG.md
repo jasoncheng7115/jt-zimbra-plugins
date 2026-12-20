@@ -2,6 +2,16 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.4
+
+- Gantt chart, Month scale: the month the period starts in now has its own cell in the date header. The default
+  period (Current: 2 weeks back, 3 months ahead) mostly starts in the middle of a month, and that first month had no
+  month label at all: in the middle of December the header showed no December and only the next year. The same applied
+  to the first, cut-off week on the Week scale. A cut-off week or month is now labelled by its first visible day, and a
+  label that does not fit a narrow cell is left out (shown as a tooltip) instead of being cut. Classic and Modern web
+  clients.
+- Only the zimlets are updated; mailboxd does not need a restart.
+
 ## 1.2.3
 
 - Classic web client: the text in the task's side panel (progress log, description) can be selected and copied again,

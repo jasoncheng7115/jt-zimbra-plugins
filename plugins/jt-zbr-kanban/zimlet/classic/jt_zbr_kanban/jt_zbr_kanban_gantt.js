@@ -341,13 +341,17 @@ JtKb.prototype._monthName = function(year, month) {   // "2026 \u5e74 12 \u6708"
 
 /*
  * Two header rows: day scale = month / day number; week scale = month (of the week's Monday) / Monday date + ISO
- * week; month scale = year / month. Small parts are left out when a cell is too narrow.
+ * week; month scale = year / month. A week or month cut by the start of the period (the default period starts two
+ * weeks back, mostly in the middle of a month) is labelled by its first visible day, so the current month always has
+ * its cell. Small parts are left out when a cell is too narrow; a label that still does not fit is left out (tooltip).
  */
 JtKb.prototype._gHeader = function(ht, G, scale) {
-	var groups = [], i, tk, key, m, cur = null, today = this._today, shortM = this._m("monthsShort").split("|");
+	var groups = [], i, tk, key, m, vis, cur = null, today = this._today, shortM = this._m("monthsShort").split("|");
+	var cells = [];
 	for (i = 0; i < G.ticks.length; i++) {
 		tk = G.ticks[i];
-		m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tk.date);
+		vis = tk.date < G.from ? G.from : tk.date;   // first visible day of the cell
+		m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(vis);
 		key = scale === "month" ? m[1] : m[1] + "-" + m[2];
 		if (!cur || cur.key !== key) {
 			cur = { key: key, x: tk.x, w: 0, label: scale === "month" ? m[1] : this._monthName(+m[1], +m[2]) };
@@ -355,14 +359,14 @@ JtKb.prototype._gHeader = function(ht, G, scale) {
 		}
 		cur.w += tk.w;
 		var cls = "JtKb-gTick", text = "", small = "";
-		var dd = JtKb.parseYmd(tk.date), wd = dd.getUTCDay();
+		var dd = JtKb.parseYmd(vis), wd = dd.getUTCDay();
 		if (scale === "day") {
 			text = String(+m[3]);
 			if (wd === 0 || wd === 6) { cls += " JtKb-gTickWeekend"; }
 			if (tk.date === today) { cls += " JtKb-gTickToday"; }
 		} else if (scale === "week") {
 			text = (+m[2]) + "/" + (+m[3]);
-			small = "W" + JtKb.isoWeek(tk.date);
+			small = "W" + JtKb.isoWeek(vis);
 			if (today >= tk.date && today <= JtKb.addDays(tk.date, 6)) { cls += " JtKb-gTickToday"; }
 		} else {
 			text = this._f("monthShort", [+m[2], shortM[+m[2] - 1]]);
@@ -376,12 +380,47 @@ JtKb.prototype._gHeader = function(ht, G, scale) {
 		if (small && tk.w >= 44) {   // only when the week cell has room for both
 			JtKb.add(te, JtKb.el("span", "JtKb-gTickSmall", small));
 		}
+		cells.push({ el: te, label: small ? text + " " + small : text });
 	}
 	for (i = 0; i < groups.length; i++) {
 		var ge = JtKb.add(ht, JtKb.el("div", "JtKb-gTickTop", groups[i].w >= 40 ? groups[i].label : ""));
 		ge.style.left = groups[i].x + "px";
 		ge.style.width = groups[i].w + "px";
 		ge.setAttribute("data-group", groups[i].key);
+		cells.push({ el: ge, label: groups[i].label });
+	}
+	// labels that do not fit (a narrow cut-off cell, a long month name): first drop the week number, then the label
+	// (kept as tooltip). Sizes are read in one pass before anything changes (one layout per pass).
+	var over = JtKb.gOverflowing(cells), again = [];
+	for (i = 0; i < over.length; i++) {
+		var sm = over[i].el.childNodes[1];
+		if (sm) {
+			over[i].el.removeChild(sm);
+			again.push(over[i]);
+		} else {
+			JtKb.gClearLabel(over[i]);
+		}
+	}
+	over = JtKb.gOverflowing(again);
+	for (i = 0; i < over.length; i++) {
+		JtKb.gClearLabel(over[i]);
+	}
+};
+
+JtKb.gOverflowing = function(cells) {
+	var res = [], i;
+	for (i = 0; i < cells.length; i++) {
+		if (cells[i].el.scrollWidth > cells[i].el.clientWidth + 1) {
+			res.push(cells[i]);
+		}
+	}
+	return res;
+};
+
+JtKb.gClearLabel = function(cell) {
+	cell.el.title = cell.label;
+	while (cell.el.firstChild) {
+		cell.el.removeChild(cell.el.firstChild);
 	}
 };
 
