@@ -1,4 +1,4 @@
-# jt-zbr-dir v0.8.0
+# jt-zbr-dir v0.8.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -194,7 +194,7 @@ Outlook、Thunderbird 能收發信，卻查不到同事的地址。jt-zbr-dir �
 安裝程式。請以 **root** 執行。
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.0/jt-zbr-dir-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.1/jt-zbr-dir-install.sh
 ```
 
 ### 1. Zimbra 端 (每一台信箱伺服器)

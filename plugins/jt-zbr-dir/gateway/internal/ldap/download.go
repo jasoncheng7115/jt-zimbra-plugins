@@ -76,25 +76,42 @@ func (s *Server) download(c *conn, m *Message, st *dir.State, tgt dir.Target, f 
 		tm.Stop()
 		return false
 	}
-	defer func() { <-s.dlSem }()
+	// The slot and the "in progress" marks are given back before the answer is written: a client that sends its
+	// next search as soon as it has the answer must not find its own finished download still running.
+	slot, active := true, false
+	release := func() {
+		if active {
+			active = false
+			s.downloadEnd(c)
+		}
+		if slot {
+			slot = false
+			<-s.dlSem
+		}
+	}
+	defer release()
 	// One download at a time per person and per /24 or /48: many connections cannot multiply the slots.
 	if !s.downloadBegin(c) {
 		s.Stats.Inc("download_busy", 1)
+		release()
 		return done(Busy, "download in progress")
 	}
-	defer s.downloadEnd(c)
+	active = true
 
 	day := s.now().Unix() / 86400
 	reason, usedA, usedN := s.reserveDownload(c, cfg, day)
 	switch reason {
 	case "":
 	case "store":
+		release()
 		return done(Unavailable, "")
 	case "busy":
 		s.Stats.Inc("download_busy", 1)
+		release()
 		return done(Busy, "server busy")
 	default:
 		s.downloadRefused(c, reason)
+		release()
 		return done(UnwillingToPerform, "download limit reached")
 	}
 	if usedA == int64(cfg.DownloadPerAccount) {
@@ -154,6 +171,7 @@ func (s *Server) download(c *conn, m *Message, st *dir.State, tgt dir.Target, f 
 		s.unreserveDownload(c, day)
 	}
 	s.downloaded(c, f, n, s.now().Sub(start), end)
+	release()
 	return done(code, diag)
 }
 

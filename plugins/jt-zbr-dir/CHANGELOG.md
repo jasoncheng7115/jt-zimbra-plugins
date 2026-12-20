@@ -2,6 +2,36 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.1
+
+- **Gateway: users from new networks are no longer kept out by one known address** (low, availability). A newcomer
+  from a network with a recent successful sign-in could take the slot of an unsigned connection from an unknown
+  network at any age, and the gateway preferred connections still in their TLS handshake. One such address (a NAT
+  or CGNAT neighbour of any user is enough) that opened and dropped bare TCP connections while the unsigned slots
+  were taken kept every user from a new network out: in a test with a 100 ms handshake, 0 of 10 such users signed in
+  (10 of 10 now). Now an unsigned connection younger than 0.5 seconds goes only when no older one can, and older idle
+  connections go first, as before. From one known address (IPv4) or /64 network (IPv6), at most 10 such young
+  connections a minute are taken by newcomers that do not sign in afterwards; a newcomer that signs in is not
+  counted. Returning users who sign in are admitted however often they connect, also while a flood keeps every
+  unsigned slot young.
+- **Gateway: a refused or finished download no longer answers the next one with "busy"**: the download slot and the
+  "download in progress" mark of the person and network are now given back before the answer is written. Before, a
+  mail program that asked again right after the answer could get "server busy" (code 51, "download in progress")
+  instead of the real answer, for example the interval or limit refusal.
+- **Administration Console**: the code that reads and writes the settings by path ("limits.max_results") checks each
+  key right before it is used, in the form that code scanning recognises (CodeQL `js/prototype-polluting-assignment`,
+  closed as a false positive in 0.8.0). The behaviour is unchanged: keys that reach an object's prototype
+  (`__proto__`, `constructor`, `prototype`) are skipped and only own properties are read.
+- **Installer: program files and the extension jar are replaced in one step**: the extension jar, the gateway program
+  and the Linux AD exporter program are copied to a temporary file in the same directory with their final mode and
+  owner and then renamed over the old file. The final path holds either the complete old file or the complete new
+  one, never a missing or half-written file, also when the installation is interrupted (the temporary file is then
+  removed). A running process, such as a mailboxd that is not restarted yet, keeps reading its old file. A directory
+  in place of one of these files stops the installation.
+- **Upgrade**: the installer restarts the gateway (new binary) and redeploys the administration zimlet. The Zimbra
+  extension's code did not change, but its jar carries the new version number, so the installer replaces it and
+  restarts mailboxd as in every upgrade (it asks first).
+
 ## 0.8.0
 
 - **Upgrade note (from 0.1.x): downloads of the whole address book are now off by default and are turned off on

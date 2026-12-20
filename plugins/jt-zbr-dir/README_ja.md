@@ -1,4 +1,4 @@
-# jt-zbr-dir v0.8.0
+# jt-zbr-dir v0.8.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -214,7 +214,7 @@ Zimbra サーバーは多く、Outlook や Thunderbird でメールの送受信�
 指定したオプションでパッケージ内のインストーラーを実行します。**root** で実行してください。
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.0/jt-zbr-dir-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.1/jt-zbr-dir-install.sh
 ```
 
 ### 1. Zimbra 側（すべてのメールボックスサーバー）

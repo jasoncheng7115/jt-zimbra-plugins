@@ -93,6 +93,25 @@ zm() { setsid -w su - zimbra -c "$*"; }
 asz() { setsid -w runuser -u zimbra -- "$@"; }
 asgw() { setsid -w runuser -u "$GW_USER" -- "$@"; }
 nolink() { local p; for p in "$@"; do if [ -L "$p" ]; then die "refusing to use $p: it is a symbolic link"; fi; done; }
+# Program files and the extension jar: put_file copies to a temporary file in the same directory with the final mode
+# and owner and renames it over the old one in one step, so the final path holds either the complete old file or the
+# complete new one (never a missing or half-written file, also when the installer is interrupted). TMPF is removed when
+# the installer stops before the rename.
+TMPF=""
+cleanup_tmp() { if [ -n "$TMPF" ]; then rm -f -- "$TMPF"; TMPF=""; fi; }
+trap cleanup_tmp EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+put_file() {  # put_file MODE OWNER GROUP SRC DEST
+    local dst=$5
+    nolink "$dst"
+    [ ! -d "$dst" ] || die "refusing to replace $dst: it is a directory"
+    TMPF=$(mktemp "$(dirname -- "$dst")/.$(basename -- "$dst").XXXXXXXX") || die "cannot create a temporary file next to $dst"
+    install -m "$1" -o "$2" -g "$3" "$4" "$TMPF" || die "cannot copy $4 to $TMPF"
+    mv -fT -- "$TMPF" "$dst" || die "cannot rename $TMPF to $dst"
+    TMPF=""
+}
 IP4_RE='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
 IP6_RE='^[0-9A-Fa-f:]+$'
 valid_ip() { local a=$1; [[ "$a" =~ $IP4_RE ]] && return 0; [[ "$a" =~ $IP6_RE && "$a" == *:* ]] && return 0; return 1; }
@@ -182,13 +201,17 @@ PY
     install -d -m 0750 -o root -g "$GW_USER" "$GW_ETC"
     install -d -m 0700 -o "$GW_USER" -g "$GW_USER" "$GW_DATA"
     # Upgrade: the new program must accept the existing configuration before the running gateway is stopped.
-    install -m 0755 -o root -g root "$HERE/jt-zbr-dir-gw" "$GW_HOME/bin/jt-zbr-dir-gw.new"
-    if [ -f "$GW_ETC/gw.json" ] && ! asgw "$GW_HOME/bin/jt-zbr-dir-gw.new" check -c "$GW_ETC/gw.json" >/dev/null; then
-        rm -f "$GW_HOME/bin/jt-zbr-dir-gw.new"
+    nolink "$GW_HOME/bin/jt-zbr-dir-gw" "$GW_HOME/bin/jt-zbr-dir-gw.new"
+    [ ! -d "$GW_HOME/bin/jt-zbr-dir-gw" ] && [ ! -d "$GW_HOME/bin/jt-zbr-dir-gw.new" ] || die "refusing to replace the gateway program: a directory is in the way"
+    TMPF="$GW_HOME/bin/jt-zbr-dir-gw.new"   # (removed on any failure before the rename below)
+    install -m 0755 -o root -g root "$HERE/jt-zbr-dir-gw" "$TMPF" || die "cannot copy the gateway program to $TMPF"
+    if [ -f "$GW_ETC/gw.json" ] && ! asgw "$TMPF" check -c "$GW_ETC/gw.json" >/dev/null; then
         die "the new gateway program does not accept $GW_ETC/gw.json: nothing changed, the running gateway stays as it is"
     fi
     systemctl stop jt-zbr-dir-gw 2>/dev/null || true
-    mv -f "$GW_HOME/bin/jt-zbr-dir-gw.new" "$GW_HOME/bin/jt-zbr-dir-gw"
+    mv -fT -- "$TMPF" "$GW_HOME/bin/jt-zbr-dir-gw" || { systemctl start jt-zbr-dir-gw 2>/dev/null || true
+        die "cannot rename $TMPF to $GW_HOME/bin/jt-zbr-dir-gw (the old gateway program was started again)"; }
+    TMPF=""
     printf '%s\n' "$VERSION" > "$GW_HOME/VERSION"
     chmod 0644 "$GW_HOME/VERSION"
 
@@ -328,7 +351,7 @@ install_zimbra() {
         nolink "$EXT" "$EXT/jt-zbr-dir.jar"
         # lib/ext is root's: the extension is installed root-owned and read-only for zimbra.
         install -d -m 0755 -o root -g root "$EXT"
-        install -m 0644 -o root -g root "$HERE/jt-zbr-dir.jar" "$EXT/jt-zbr-dir.jar"
+        put_file 0644 root root "$HERE/jt-zbr-dir.jar" "$EXT/jt-zbr-dir.jar"
         changed=1
     fi
     install_zimlets
@@ -426,10 +449,10 @@ pair_local() {
     pub=${vals% *}
     pin=${vals#* }
     systemctl stop jt-zbr-dir-gw
-    trap 'systemctl start jt-zbr-dir-gw' EXIT # the gateway is started again whatever happens below
+    trap 'systemctl start jt-zbr-dir-gw; cleanup_tmp' EXIT # the gateway is started again whatever happens below
     asgw "$GW_HOME/bin/jt-zbr-dir-gw" pair -c "$GW_ETC/gw.json" --sign-key "$pub" --client-pin "$pin" >/dev/null
     systemctl start jt-zbr-dir-gw
-    trap - EXIT
+    trap cleanup_tmp EXIT
     gpin=$(asgw "$GW_HOME/bin/jt-zbr-dir-gw" pin -c "$GW_ETC/gw.json" | awk '{print $NF}')
     [[ "$gpin" =~ ^[0-9a-f]{64}$ ]] || die "could not read the gateway pin"
     local cfg=$ZCONF/config.json gport
@@ -467,7 +490,7 @@ install_adexport() {
     install -d -m 0755 -o root -g root "$AX_HOME" "$AX_HOME/bin"
     install -d -m 0750 -o root -g "$AX_USER" "$AX_ETC"
     install -d -m 0700 -o "$AX_USER" -g "$AX_USER" /var/lib/jt-zbr-dir-adexport
-    install -m 0755 -o root -g root "$HERE/jt-zbr-dir-adexport" "$AX_HOME/bin/jt-zbr-dir-adexport"
+    put_file 0755 root root "$HERE/jt-zbr-dir-adexport" "$AX_HOME/bin/jt-zbr-dir-adexport"
     if [ ! -f "$AX_ETC/adexport.json" ]; then
         local hn
         hn=$(hostname -s | tr -cd 'A-Za-z0-9._-' | cut -c1-40)

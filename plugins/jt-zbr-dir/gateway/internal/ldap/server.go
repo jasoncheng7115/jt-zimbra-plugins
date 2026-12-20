@@ -59,13 +59,22 @@ const (
 	FailLogAllPerMin    = 600                    // ... in total per minute
 	UnboundPerNet       = 3                      // unsigned connections per /32 or /64
 	UnboundPerWide      = 10                     // unsigned connections per /24 or /48
-	MinUnboundAge       = 500 * time.Millisecond // an unsigned connection is never evicted younger than this
+	MinUnboundAge       = 500 * time.Millisecond // an unsigned connection is not evicted younger than this (see YoungEvictPerMin)
 	PreTLSTimeout       = 5 * time.Second        // TLS handshake deadline
 	SearchWait          = 2 * time.Second        // longest wait for a search slot
 	AnonLogAllPerMin    = 60                     // anonymous and SASL bind lines in total per minute
 	BindsPerKeyPerMin   = 60                     // hashed bind attempts per account name and network per minute (any outcome)
 	EventsPerCredMin    = 60                     // search and quota lines per credential per minute
 	WideConnFactor      = 4                      // connections per /24 or /48 = MaxConnsPerIP * this
+	// A newcomer from a known network may evict an unknown network's unsigned connection younger than MinUnboundAge
+	// (a churning flood keeps every slot young), but only when no older one can go, and per known /32 or /64 at most
+	// YoungEvictPerMin times a minute WITHOUT signing in afterwards: an eviction is refunded when the newcomer signs in
+	// within the same minute, so returning users are admitted however often they connect, while a known address that
+	// opens and drops bare TCP connections cannot keep evicting clients that are still in their TLS handshake.
+	// YoungEvictMaxKeys bounds the per-minute table (a network that would be a new key once it is full gets no young
+	// evictions that minute; older connections can still go).
+	YoungEvictPerMin  = 10
+	YoungEvictMaxKeys = 50000
 	// Whole address book downloads (Config.AllowDownload): a few at a time in the whole gateway, each one ended after
 	// DownloadMaxTime however slowly its client reads, written in batches of about DownloadFlush bytes.
 	DownloadSlots     = 4
@@ -131,6 +140,8 @@ type Server struct {
 	boundN      int                 // counted signed-in connections in all
 	tenants     *tenantInfo         // domain -> tenant of the current configuration
 	knownNewDay int64
+	youngMin    int64          // minute of youngUse (unix minutes)
+	youngUse    map[string]int // known network -> unrefunded evictions of young unsigned connections in youngMin (at most YoungEvictMaxKeys keys)
 	searchSem   chan struct{}
 	dlSem       chan struct{}    // download slots (DownloadSlots)
 	dlLast      map[string]int64 // person -> start of their last download (unix seconds), for download_interval_min
@@ -161,6 +172,8 @@ type conn struct {
 	start       time.Time
 	hard        time.Time // must be signed in before this
 	tlsDone     bool      // handshake finished (guarded by Server.mu)
+	youngKey    string    // budget charged when this newcomer evicted a young connection (refunded at sign-in; Server.mu)
+	youngMin    int64     // the minute of that charge
 	binding     bool      // inside bind(): never evicted (guarded by Server.mu)
 	unsignedOps int       // operations while not signed in (see MaxUnsignedOps)
 	known       bool      // from a network with a recent successful sign-in (eviction priority)
@@ -414,9 +427,11 @@ func (s *Server) register(c *conn, cfg *dir.Config) bool {
 	// network; the global caps anywhere (one victim can serve both).
 	sameNet := func(x *conn) bool { return x.net == c.net }
 	sameWide := func(x *conn) bool { return x.wide == c.wide }
+	yk := youngKey(c)
+	youngOK := c.known && s.youngBudgetLocked(yk)
 	var victims []*conn
 	if s.perNet[c.net] >= cfg.MaxConnsPerIP || s.ubNet[c.net] >= UnboundPerNet {
-		v := s.pickUnboundLocked(sameNet, nil, c.known)
+		v := s.pickUnboundLocked(sameNet, nil, c.known, youngOK)
 		if v == nil {
 			s.Agg.Add("conn_limit_ip", c.wide.String())
 			s.Stats.Inc("conn_limit", 1)
@@ -426,7 +441,7 @@ func (s *Server) register(c *conn, cfg *dir.Config) bool {
 	}
 	wideFull := s.perWide[c.wide] >= cfg.MaxConnsPerIP*WideConnFactor || s.ubWide[c.wide] >= UnboundPerWide
 	if wideFull && len(victims) == 0 { // a victim of the same /32|/64 also frees its /24|/48
-		v := s.pickUnboundLocked(sameWide, nil, c.known)
+		v := s.pickUnboundLocked(sameWide, nil, c.known, youngOK)
 		if v == nil {
 			s.Agg.Add("conn_limit_net", c.wide.String())
 			s.Stats.Inc("conn_limit", 1)
@@ -438,7 +453,7 @@ func (s *Server) register(c *conn, cfg *dir.Config) bool {
 	if globalFull && len(victims) == 0 {
 		// Signed-in connections are never evicted: per person (PersonConnCap) and per tenant (tenantAllowedLocked)
 		// limits keep a few password holders, or one tenant, from filling the server.
-		v := s.pickUnboundLocked(nil, nil, c.known)
+		v := s.pickUnboundLocked(nil, nil, c.known, youngOK)
 		if v == nil {
 			s.Agg.Add("conn_limit_total", c.wide.String())
 			s.Stats.Inc("conn_limit", 1)
@@ -447,6 +462,9 @@ func (s *Server) register(c *conn, cfg *dir.Config) bool {
 		victims = append(victims, v)
 	}
 	for _, v := range victims {
+		if v.start.After(time.Now().Add(-MinUnboundAge)) {
+			s.useYoungLocked(c, yk)
+		}
 		s.evictLocked(v)
 	}
 	s.conns[c] = struct{}{}
@@ -499,34 +517,90 @@ func (s *Server) delUnboundLocked(c *conn) {
 
 // pickUnboundLocked chooses the eviction victim without evicting it.
 //
-// A newcomer from a known network (a successful sign-in from that /32 or /64
-// in the last KnownNetDays) may replace an unsigned connection from an unknown
-// network at any age, and is never replaced by a newcomer from an unknown
-// network: a flood that churns connections faster than anyone else cannot keep
-// returning users out, and only a correct password makes a network known.
-func (s *Server) pickUnboundLocked(match func(*conn) bool, skip *conn, newcomerKnown bool) *conn {
+// Nobody evicts a connection in its pool turn (binding), and a newcomer from
+// an unknown network never evicts a known connection while it signs in (a
+// bind, or its first KnownProtect). A connection younger than MinUnboundAge is
+// evicted only by a newcomer from a known network (a successful sign-in from
+// that /32 or /64 in the last KnownNetDays), only when it is itself unknown,
+// and only within that newcomer's YoungEvictPerMin budget (youngOK): a flood
+// that churns connections faster than anyone else cannot keep returning users
+// out, and one known address cannot keep evicting first-time users while they
+// are still one round trip into their TLS handshake. Victims, in this order:
+// unprotected before protected, older than MinUnboundAge before younger; among
+// the older ones a connection still without TLS first (a slow or idle
+// handshake), then the oldest; among the younger ones the oldest.
+func (s *Server) pickUnboundLocked(match func(*conn) bool, skip *conn, newcomerKnown, youngOK bool) *conn {
 	var victim *conn
-	cut := time.Now().Add(-MinUnboundAge)
+	var vkp, vyoung bool
+	now := time.Now()
+	cut, pcut := now.Add(-MinUnboundAge), now.Add(-KnownProtect)
 	for c := range s.unbound {
 		if c == skip || (match != nil && !match(c)) || c.binding {
 			continue
 		}
 		// A known connection is protected while it is signing in (a bind in progress, or its first
 		// KnownProtect after connecting); idle ones from known networks cannot hold slots against everyone.
-		kp := c.known && (c.inBind || c.start.After(time.Now().Add(-KnownProtect)))
+		kp := c.known && (c.inBind || c.start.After(pcut))
 		if kp && !newcomerKnown {
 			continue
 		}
-		if c.start.After(cut) && !(newcomerKnown && !kp) {
+		young := c.start.After(cut)
+		if young && (kp || !newcomerKnown || !youngOK) {
 			continue
 		}
-		vkp := victim != nil && victim.known && (victim.inBind || victim.start.After(time.Now().Add(-KnownProtect)))
-		if victim == nil || (!kp && vkp) || (kp == vkp && ((!c.tlsDone && victim.tlsDone) ||
-			(c.tlsDone == victim.tlsDone && c.start.Before(victim.start)))) {
-			victim = c
+		better := victim == nil
+		if !better {
+			switch {
+			case kp != vkp:
+				better = !kp
+			case young != vyoung:
+				better = !young
+			case young:
+				better = c.start.Before(victim.start)
+			default:
+				better = (!c.tlsDone && victim.tlsDone) || (c.tlsDone == victim.tlsDone && c.start.Before(victim.start))
+			}
+		}
+		if better {
+			victim, vkp, vyoung = c, kp, young
 		}
 	}
 	return victim
+}
+
+// youngKey is the YoungEvictPerMin budget of a newcomer: its own /32 or /64 (a neighbour behind the same NAT shares it
+// on that network only, never a user's budget on their other networks).
+func youngKey(c *conn) string { return "n:" + c.net.String() }
+
+// youngBudgetLocked reports whether k may still evict a young unsigned connection this minute.
+func (s *Server) youngBudgetLocked(k string) bool {
+	if m := s.now().Unix() / 60; m != s.youngMin || s.youngUse == nil {
+		s.youngMin, s.youngUse = m, map[string]int{}
+	}
+	if n, ok := s.youngUse[k]; ok {
+		return n < YoungEvictPerMin
+	}
+	return len(s.youngUse) < YoungEvictMaxKeys
+}
+
+// useYoungLocked charges k for newcomer c's eviction of a young unsigned connection (after youngBudgetLocked in the
+// same register) and remembers it on c, so that c's sign-in refunds it (youngRefundLocked).
+func (s *Server) useYoungLocked(c *conn, k string) {
+	if s.youngUse != nil {
+		s.youngUse[k]++
+		c.youngKey, c.youngMin = k, s.youngMin
+	}
+}
+
+// youngRefundLocked returns c's young-eviction charge when c signs in within the minute of the charge: only evictions
+// by newcomers that never sign in count against the network's budget.
+func (s *Server) youngRefundLocked(c *conn) {
+	if c.youngKey != "" && c.youngMin == s.youngMin && s.youngUse != nil {
+		if s.youngUse[c.youngKey]--; s.youngUse[c.youngKey] <= 0 {
+			delete(s.youngUse, c.youngKey)
+		}
+	}
+	c.youngKey, c.youngMin = "", 0
 }
 
 // netKnownLocked reports a successful sign-in from n in the last KnownNetDays.
@@ -1285,6 +1359,7 @@ func (s *Server) attach(c *conn, e *dir.Entry, cr *dir.Credential) bool {
 	}
 	c.counted = true
 	s.delUnboundLocked(c)
+	s.youngRefundLocked(c)
 	c.bound, c.credID, c.credRev, c.owner, c.account, c.device, c.credHash = true, cr.ID, cr.Rev, e.ID, e.Mail, cr.Device, cr.HashBytes
 	s.byOwner[e.ID]++
 	if s.byTenant == nil {
