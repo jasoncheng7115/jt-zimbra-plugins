@@ -247,10 +247,11 @@ button.JtZbrAi-pill { cursor: pointer; }
 .JtZbrAiS-wordInput { min-width: 100px; width: 120px; }
 .JtZbrAiS-conceptEdit .JtZbrAi-btn { padding: 1px 8px; }
 /* sortable column headers, as in Mail */
-.JtZbrAiS-sortBtn { font: inherit; font-weight: 600; color: #555; border: 0; background: transparent; padding: 0; cursor: pointer;
-	display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
-.JtZbrAiS-sortBtn:hover { color: #222; text-decoration: underline; }
-.JtZbrAiS-sorted .JtZbrAiS-sortBtn { color: #222; }
+.JtZbrAiS-table th.JtZbrAiS-sortable { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.JtZbrAiS-table th.JtZbrAiS-sortable:hover { background: #e9ebf2; color: #222; }
+.JtZbrAiS-table th.JtZbrAiS-sortable:focus { outline: 1px dotted #6b6fd0; outline-offset: -2px; }
+.JtZbrAiS-sortBtn { font-weight: 600; color: inherit; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: middle; }
+.JtZbrAiS-sorted { color: #222; }
 .JtZbrAiS-sortArrow { display: inline-block; flex: none; }
 /* the help dialog */
 .JtZbrAiS-help { max-width: 640px; max-height: 60vh; overflow: auto; font-size: 13px; line-height: 1.55; color: #222; }
@@ -275,12 +276,16 @@ button.JtZbrAi-pill { cursor: pointer; }
 .JtZbrAiS-syntaxText { margin-top: 4px; padding: 6px 8px; border: 1px solid #d6d9e0; border-radius: 4px; background: #fff;
 	font-family: Consolas, Menlo, "DejaVu Sans Mono", monospace; font-size: 12px; white-space: pre-wrap; word-break: break-all;
 	user-select: text; -webkit-user-select: text; cursor: text; color: #222; }
-.JtZbrAiS-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin-top: 8px; border-top: 1px solid #d6d9e0; }
+.JtZbrAiS-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid #d6d9e0; }
 .JtZbrAiS-main-right { flex-direction: row; }
 .JtZbrAiS-listCol { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .JtZbrAiS-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0; outline: none; }
 .JtZbrAiS-list:focus .JtZbrAiS-sel { outline: 1px dotted #6b6fd0; outline-offset: -1px; }
-.JtZbrAiS-count { padding: 4px 12px; }
+.JtZbrAiS-count { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 1.1.3: the results toolbar (count, "Open the message") over list and pane, the height of the former count row */
+.JtZbrAiS-resBar { flex: none; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; box-sizing: border-box;
+	border-top: 1px solid #d6d9e0; margin-top: 8px; }
+.JtZbrAiS-resBar .JtZbrAi-btn { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; line-height: 18px; white-space: nowrap; }
 .JtZbrAiS-empty { padding: 16px 12px; color: #555; }
 .JtZbrAiS-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .JtZbrAiS-table th { text-align: left; font-weight: 600; color: #555; padding: 4px 6px; border-bottom: 1px solid #d6d9e0; }
@@ -310,7 +315,18 @@ th.JtZbrAiS-cDate { text-align: right; }
 .JtZbrAiS-main-bottom > .JtZbrAiS-sash { height: 5px; cursor: row-resize; }
 .JtZbrAiS-sash:hover { background: #8a8fd8; }
 .JtZbrAiS-pane { flex: 1 1 auto; min-width: 0; min-height: 0; position: relative; display: flex; flex-direction: column; }
-.JtZbrAiS-paneBar { flex: none; display: flex; justify-content: flex-end; padding: 4px 8px; }
-.JtZbrAiS-paneBar:empty { display: none; }
 .JtZbrAiS-paneHost { flex: 1 1 auto; position: relative; min-height: 0; overflow: hidden; }
 .JtZbrAiS-paneEmpty { position: absolute; top: 50%; left: 0; right: 0; text-align: center; }
+/* 1.1.3: compact criteria box: the title starts the chip row; one thin line for the search syntax and the names found */
+.JtZbrAiS-critTitle { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; white-space: nowrap; }
+.JtZbrAiS-syntax { margin-top: 6px; padding-top: 4px; }
+.JtZbrAiS-syntaxHead { min-height: 24px; flex-wrap: nowrap; min-width: 0; }
+.JtZbrAiS-syntaxHead .JtZbrAi-btn { padding-top: 1px; padding-bottom: 1px; }
+.JtZbrAiS-sep { color: #888; }
+.JtZbrAiS-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.JtZbrAiS-resBar .JtZbrAiS-markRead { font-size: 12px; }
+/* a narrow tab: the toolbar buttons show their icons only, the check box its short form (title and aria-label stay) */
+@media (max-width: 1150px) {
+	.JtZbrAiS-resBar .JtZbrAi-btn .JtZbrAi-btnText { display: none; }
+	.JtZbrAiS-resBar .JtZbrAiS-markReadText { display: inline-block; max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+}

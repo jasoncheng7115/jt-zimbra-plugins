@@ -162,6 +162,10 @@ JtZbrAi.prototype._sRender = function() {
 	this._sStatus = top.appendChild(el("div", "JtZbrAiS-status"));
 	this._sCrit = top.appendChild(el("div", "JtZbrAiS-crit"));
 	this._sInfo = top.appendChild(el("div", "JtZbrAiS-info"));
+	// 1.1.3: one toolbar row over the whole results area (list and pane): the count on the left, "Open the message" on
+	// the right; the pane starts with the message itself
+	this._sResBar = root.appendChild(el("div", "JtZbrAiS-resBar"));
+	this._sCount = el("span", "JtZbrAi-muted JtZbrAiS-count");
 	var main = this._sMain = root.appendChild(el("div", "JtZbrAiS-main"));
 	var col = this._sCol = main.appendChild(el("div", "JtZbrAiS-listCol"));
 	this._sNotice = col.appendChild(el("div", "JtZbrAiS-notice"));
@@ -426,39 +430,13 @@ JtZbrAi.prototype._sRenderCriteria = function() {
 		return;
 	}
 	box.style.display = "";
-	var head = box.appendChild(el("div", "JtZbrAiS-critHead"));
-	head.appendChild(el("span", "JtZbrAi-h", this._t("s_criteria")));
-	var info = head.appendChild(el("span", "ImgInformation JtZbrAiS-infoIcon"));
+	// 1.1.3: the title and its info icon start the chip row (no header row of their own)
+	var chips = box.appendChild(el("div", "JtZbrAiS-chips"));
+	var title = chips.appendChild(el("span", "JtZbrAiS-critTitle"));
+	title.appendChild(el("span", "JtZbrAi-h", this._t("s_criteria")));
+	var info = title.appendChild(el("span", "ImgInformation JtZbrAiS-infoIcon"));
 	info.title = this._t("s_scope") + " " + this._t("s_disclaimer") + " " + this._t("s_andNote");
 	info.setAttribute("aria-label", info.title);
-	head.appendChild(el("span", "JtZbrAiS-grow"));
-	if (this._sPaneLoc !== "off") {
-		var lab = head.appendChild(el("label", "JtZbrAiS-markRead"));
-		var cb = lab.appendChild(document.createElement("input"));
-		cb.type = "checkbox";
-		cb.className = "JtZbrAiS-markReadBox";
-		cb.checked = this._sMarkReadOn();
-		cb.onclick = function() {
-			me._sSetPref("markRead", !!cb.checked);
-		};
-		lab.appendChild(el("span", null, this._t("s_markRead")));
-	}
-	var paneIcon = { bottom: "ImgSplitPane", right: "ImgSplitPaneVertical", off: "ImgSplitPaneOff" }[this._sPaneLoc];
-	var viewLabel = typeof ZmMsg !== "undefined" && ZmMsg.view ? ZmMsg.view : this._t("s_view");
-	var view = head.appendChild(this._button("JtZbrAiS-view", viewLabel, this._t("s_viewTip"), function() { me._sViewMenu(view, false); }, paneIcon));
-	view.setAttribute("aria-haspopup", "true");
-	view.onkeydown = function(ev) {
-		ev = ev || window.event;
-		if (ev.keyCode === 40) {
-			me._sViewMenu(view, true);
-			return false;
-		}
-		return true;
-	};
-	var open = head.appendChild(this._button("JtZbrAiS-openInMail", this._t("s_btnOpenInMail"), this._t("s_btnOpenInMailTip"), function() { me._sOpenInMail(); },
-		"ImgMailApp"));
-	this._sSetEnabled(open, JtAiSearchCore.hasResults(s.page) && !!s.page.query, this._t("s_btnOpenInMailTip"), this._t("s_noResultsTip"));
-	var chips = box.appendChild(el("div", "JtZbrAiS-chips"));
 	var list = JtAiSearchCore.chips(s.criteria);
 	// 1.1.2: "Match all / Match any" with two or more content criteria; with any, the exclusions, dates and folder are
 	// shown in a row of their own as always applied
@@ -534,6 +512,17 @@ JtZbrAi.prototype._sRenderSyntax = function(box) {
 		function() { me._sSetPref("syntax", open ? "closed" : "open"); me._sRenderCriteria(); me._sSizeSoon(); }, open ? "collapse" : "expand"));
 	tog.setAttribute("aria-expanded", open ? "true" : "false");
 	var copy = row.appendChild(this._button("JtZbrAiS-copy", this._t("btnCopy"), null, function() { me._sCopy(q, copy); }, "copy"));
+	// 1.1.3: the addresses also searched for a name share this line
+	var p = s.page, i, names = [];
+	for (i = 0; p.names && i < p.names.length; i++) {
+		if (p.names[i].addresses && p.names[i].addresses.length) {
+			names.push(this._t("s_names", { 0: p.names[i].name, 1: p.names[i].addresses.join(", ") }));
+		}
+	}
+	if (names.length) {
+		row.appendChild(el("span", "JtZbrAiS-sep", "\u00b7")).setAttribute("aria-hidden", "true");
+		row.appendChild(el("span", "JtZbrAi-muted JtZbrAiS-names", names.join("; "))).title = names.join("; ");
+	}
 	if (open) {
 		wrap.appendChild(el("div", "JtZbrAiS-syntaxText", q));
 	}
@@ -683,11 +672,6 @@ JtZbrAi.prototype._sRenderInfo = function() {
 	if (!p) {
 		return;
 	}
-	for (i = 0; p.names && i < p.names.length; i++) {
-		if (p.names[i].addresses && p.names[i].addresses.length) {
-			box.appendChild(el("div", "JtZbrAi-muted", this._t("s_names", { 0: p.names[i].name, 1: p.names[i].addresses.join(", ") })));
-		}
-	}
 	if (p.dates && (p.dates.after || p.dates.before)) {
 		box.appendChild(el("div", "JtZbrAi-muted", this._t("s_dates", { 0: p.dates.after || this._t("s_dateOpen"),
 			1: p.dates.before || this._t("s_dateOpen"), 2: p.tz || "" })));
@@ -703,6 +687,8 @@ JtZbrAi.prototype._sRenderList = function() {
 	var notice = JtZbrAi.clear(this._sNotice);
 	this._sRows = [];
 	notice.style.display = "none";
+	this._sCount.textContent = "";
+	this._sRenderResBar();
 	if (!p) {
 		return;
 	}
@@ -724,7 +710,7 @@ JtZbrAi.prototype._sRenderList = function() {
 		box.appendChild(el("div", "JtZbrAiS-empty", this._t("s_noResults")));
 	} else {
 		var r = JtAiSearchCore.range(p);
-		box.appendChild(el("div", "JtZbrAi-muted JtZbrAiS-count", this._t(p.more ? "s_resultsMore" : "s_results", { 0: r[0], 1: r[1] })));
+		this._sCount.textContent = this._t(p.more ? "s_resultsMore" : "s_results", { 0: r[0], 1: r[1] });
 		var table = box.appendChild(el("table", "JtZbrAiS-table"));
 		var hr = table.appendChild(el("thead")).appendChild(el("tr"));
 		hr.appendChild(el("th", "JtZbrAiS-cIcons"));
@@ -750,6 +736,71 @@ JtZbrAi.prototype._sRenderList = function() {
 	}
 	if (s.sel >= 0 && this._sRows[s.sel]) {
 		this._sRows[s.sel].className += " JtZbrAiS-sel";
+	}
+	this._sUpdateOpen();
+	if (this._sFocusHead && s.phase === "done") {
+		var head = this._sList.querySelector("th[data-column='" + this._sFocusHead + "']");
+		this._sFocusHead = null;
+		if (head) {
+			try {
+				head.focus();
+			} catch (e) {
+				// not shown
+			}
+		}
+	}
+};
+
+/*
+ * 1.1.3: the results toolbar over list and pane: the count on the left; on the right "Mark as read when previewing" (with a
+ * pane), View, Open in Mail and Open the message. Narrow: the buttons show their icon only (title and aria-label stay).
+ */
+JtZbrAi.prototype._sRenderResBar = function() {
+	var s = this._s, el = JtZbrAi.el, me = this, bar = JtZbrAi.clear(this._sResBar);
+	bar.style.display = s.page ? "" : "none";
+	bar.appendChild(this._sCount);
+	bar.appendChild(el("span", "JtZbrAiS-grow"));
+	if (this._sPaneLoc !== "off") {
+		var lab = bar.appendChild(el("label", "JtZbrAiS-markRead"));
+		var cb = lab.appendChild(document.createElement("input"));
+		cb.type = "checkbox";
+		cb.className = "JtZbrAiS-markReadBox";
+		cb.checked = this._sMarkReadOn();
+		cb.setAttribute("aria-label", this._t("s_markRead"));
+		cb.onclick = function() {
+			me._sSetPref("markRead", !!cb.checked);
+		};
+		lab.title = this._t("s_markRead");
+		lab.appendChild(el("span", "JtZbrAiS-markReadText", this._t("s_markRead")));
+	}
+	var paneIcon = { bottom: "ImgSplitPane", right: "ImgSplitPaneVertical", off: "ImgSplitPaneOff" }[this._sPaneLoc];
+	var viewLabel = typeof ZmMsg !== "undefined" && ZmMsg.view ? ZmMsg.view : this._t("s_view");
+	var view = bar.appendChild(this._button("JtZbrAiS-view", viewLabel, this._t("s_viewTip"), function() { me._sViewMenu(view, false); }, paneIcon));
+	view.setAttribute("aria-haspopup", "true");
+	view.setAttribute("aria-label", viewLabel);
+	view.onkeydown = function(ev) {
+		ev = ev || window.event;
+		if (ev.keyCode === 40) {
+			me._sViewMenu(view, true);
+			return false;
+		}
+		return true;
+	};
+	var open = bar.appendChild(this._button("JtZbrAiS-openInMail", this._t("s_btnOpenInMail"), this._t("s_btnOpenInMailTip"), function() { me._sOpenInMail(); },
+		"ImgMailApp"));
+	open.setAttribute("aria-label", this._t("s_btnOpenInMail"));
+	this._sSetEnabled(open, JtAiSearchCore.hasResults(s.page) && !!s.page.query, this._t("s_btnOpenInMailTip"), this._t("s_noResultsTip"));
+	this._sOpenBtn = bar.appendChild(this._button("JtZbrAiS-openMsg", this._t("s_openTip"), this._t("s_openDblTip"), function() { me._sOpenSelected(); },
+		"ImgOpenInNewWindow"));
+	this._sOpenBtn.setAttribute("aria-label", this._t("s_openTip"));
+	this._sUpdateOpen();
+};
+
+/* "Open the message": the selected result (with or without the pane); greyed out with the reason otherwise */
+JtZbrAi.prototype._sUpdateOpen = function() {
+	var p = this._s.page, on = JtAiSearchCore.hasResults(p) && this._s.sel >= 0 && !!p.results[this._s.sel];
+	if (this._sOpenBtn) {
+		this._sSetEnabled(this._sOpenBtn, on, this._t("s_openDblTip"), this._t(JtAiSearchCore.hasResults(p) ? "s_openNoSel" : "s_noResultsTip"));
 	}
 };
 
@@ -855,6 +906,7 @@ JtZbrAi.prototype._sSelect = function(index) {
 	if (this._sPaneLoc !== "off") {
 		this._sPreview(p.results[index]);
 	}
+	this._sUpdateOpen();
 };
 
 /* up / down: the previous / next result in the pane; Enter: open it in Mail */
@@ -928,7 +980,6 @@ JtZbrAi.prototype._sPreview = function(m) {
 	var seq = this._sPaneSeq = (this._sPaneSeq || 0) + 1;
 	window.clearTimeout(this._sMarkTimer);
 	this._sPaneEmpty.style.display = "none";
-	this._sPaneOpen.style.display = "";
 	try {
 		var view = this._sPaneView();
 		var msg = new ZmMailMsg(id, new ZmMailList(ZmItem.MSG));   // a list: Zimbra's read-receipt flagging needs one
@@ -974,7 +1025,6 @@ JtZbrAi.prototype._sClearPane = function() {
 	if (this._sPaneEmpty) {
 		this._sPaneEmpty.style.display = "";
 		this._sPaneEmpty.textContent = this._t("s_paneEmpty");
-		this._sPaneOpen.style.display = "none";
 	}
 };
 
@@ -1101,7 +1151,7 @@ JtZbrAi.prototype._sBuildPane = function(loc) {
 	if (this._sPane && this._sPane.parentNode) {
 		this._sPane.parentNode.removeChild(this._sPane);
 	}
-	this._sSash = this._sPane = this._sPaneHost = this._sPaneEmpty = this._sPaneOpen = null;
+	this._sSash = this._sPane = this._sPaneHost = this._sPaneEmpty = null;
 	this._sPaneLoc = loc;
 	main.className = "JtZbrAiS-main JtZbrAiS-main-" + loc;
 	// the footer: under the list (right, off), at the bottom of the tab (bottom: not between list and pane)
@@ -1112,10 +1162,6 @@ JtZbrAi.prototype._sBuildPane = function(loc) {
 			return me._sSashDown(ev || window.event);
 		};
 		var pane = this._sPane = main.appendChild(el("div", "JtZbrAiS-pane"));
-		var bar = pane.appendChild(el("div", "JtZbrAiS-paneBar"));
-		this._sPaneOpen = bar.appendChild(this._button("", this._t("s_openTip"), this._t("s_openDblTip"), function() { me._sOpenSelected(); },
-			"ImgOpenInNewWindow"));
-		this._sPaneOpen.style.display = "none";
 		this._sPaneHost = pane.appendChild(el("div", "JtZbrAiS-paneHost"));
 		this._sPaneEmpty = pane.appendChild(el("div", "JtZbrAi-muted JtZbrAiS-paneEmpty", this._t("s_paneEmpty")));
 		if (this._sView && !this._sView.isDisposed()) {
@@ -1149,7 +1195,7 @@ JtZbrAi.prototype._sViewMenu = function(btn, kb) {
 		if (v !== me._sPaneLoc) {
 			me._sSetPref("pane", v);
 			me._sBuildPane(v);
-			me._sRenderCriteria();
+			me._sRenderResBar();
 		}
 	}, kb);
 };
@@ -1458,19 +1504,40 @@ JtZbrAi.prototype._sConceptEditor = function(chip) {
 
 JtZbrAi.prototype._sHead = function(cls, label, column) {
 	var el = JtZbrAi.el, me = this, cur = JtAiSearchCore.sortColumn(this._sPrefs.sort), on = cur[0] === column;
+	// 1.1.3: the whole header cell is the target (as in Zimbra's mail list): click, or Enter / Space when focused
 	var th = el("th", cls + " JtZbrAiS-sortable" + (on ? " JtZbrAiS-sorted" : ""));
 	th.setAttribute("aria-sort", on ? (cur[1] === "asc" ? "ascending" : "descending") : "none");
-	var b = th.appendChild(el("button", "JtZbrAiS-sortBtn"));
-	b.type = "button";
-	b.title = this._t("s_sortTip");
+	th.tabIndex = 0;
+	th.title = this._t("s_sortTip");
+	var b = th.appendChild(el("span", "JtZbrAiS-sortBtn"));
 	b.appendChild(el("span", null, label));
 	if (on) {
 		b.appendChild(el("span", (cur[1] === "asc" ? "ImgColumnUpArrow" : "ImgColumnDownArrow") + " JtZbrAiS-sortArrow")).setAttribute("aria-hidden", "true");
 	}
-	b.onclick = function() {
+	var sort = function(kb) {
 		me._sSetPref("sort", JtAiSearchCore.sortFor(me._sPrefs.sort, column));
+		me._sFocusHead = kb ? column : null;   // the keyboard stays on this column's header after the list is drawn again
 		me._sSearch(0, false, true);
 	};
+	th.onclick = function() {
+		sort(false);
+	};
+	th.onkeydown = function(ev) {
+		ev = ev || window.event;
+		if (ev.keyCode === 13 || ev.keyCode === 32) {
+			if (ev.stopPropagation) {
+				ev.stopPropagation();   // not also the list's Enter (open the message)
+			}
+			ev.cancelBubble = true;
+			if (ev.preventDefault) {
+				ev.preventDefault();
+			}
+			sort(true);
+			return false;
+		}
+		return true;
+	};
+	th.setAttribute("data-column", column);
 	return th;
 };
 

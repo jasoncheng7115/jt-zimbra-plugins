@@ -2,6 +2,15 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.3
+
+- AI search: a click anywhere in a column header (or Enter / Space on it) sorts, as in Mail; in Classic the count and **Open
+  the message** share one toolbar row over the list and the pane (the pane starts with the message; the button opens the
+  selected message, also with the pane off, and is greyed out until one is selected).
+- AI search, a more compact page (Classic): "Search criteria" starts the chip row; "Mark as read when previewing", **View**,
+  **Open in Mail** and **Open the message** sit on the results toolbar (icons only on a narrow tab); the search syntax and the
+  addresses also searched share one line. Modern: the title starts the chip row and the syntax line holds the addresses too.
+
 ## 1.1.2
 
 AI search: understands what a request means, finds mail with other words, relaxes when nothing is found, "or" across

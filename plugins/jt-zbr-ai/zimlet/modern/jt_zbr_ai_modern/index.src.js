@@ -990,11 +990,12 @@ __SEARCH_CORE__
 		var nf = S.editing && S.editing.index < 0 ? S.editing.field : null, nfAlways = !!nf && anyOf && JtAiSearchCore.isAlways(nf);
 		var editor = nf ? h(SEditor, { key: 'new:' + nf, chip: { field: nf, index: -1, kind: JtAiSearchCore.kind(nf), value: '' } }) : null;
 		var chip = function (c) { return h(SChip, { key: c.field + ':' + c.index, chip: c, relaxed: relaxed.indexOf(c.field) >= 0 && !JtAiSearchCore.isAlways(c.field) }); };
+		// 1.1.3: the title and its info icon start the chip row
 		return h('div', { class: 'jtzbrai-s-crit' },
-			h('div', { class: 'jtzbrai-s-critHead' }, h('span', { class: 'jtzbrai-h' }, t('s_criteria')),
-				h('span', { class: 'jtzbrai-s-infoIcon', title: t('s_scope') + ' ' + t('s_disclaimer') + ' ' + t('s_andNote'),
-					'aria-label': t('s_scope') + ' ' + t('s_disclaimer') + ' ' + t('s_andNote'), role: 'img' })),
 			h('div', { class: 'jtzbrai-s-chips' },
+				h('span', { key: 'title', class: 'jtzbrai-s-critTitle' }, h('span', { class: 'jtzbrai-h' }, t('s_criteria')),
+					h('span', { class: 'jtzbrai-s-infoIcon', title: t('s_scope') + ' ' + t('s_disclaimer') + ' ' + t('s_andNote'),
+						'aria-label': t('s_scope') + ' ' + t('s_disclaimer') + ' ' + t('s_andNote'), role: 'img' })),
 				JtAiSearchCore.showMatch(S.criteria) ? h(SMatch, { key: 'match' }) : null,
 				groups.content.map(chip),
 				anyOf ? null : groups.always.map(chip),
@@ -1014,6 +1015,8 @@ __SEARCH_CORE__
 		var q = S.page && S.page.query;
 		if (!q) { return null; }
 		var open = sPrefs.syntax === 'open', copyBtn = null;   // 1.1.2: collapsed unless the user opened it
+		var names = (S.page.names || []).filter(function (n) { return n.addresses && n.addresses.length; })
+			.map(function (n) { return t('s_names', { 0: n.name, 1: n.addresses.join(', ') }); });
 		var copy = function () {
 			var done = function () {
 				if (copyBtn) { copyBtn.lastChild.textContent = t('copied'); setTimeout(function () { if (copyBtn) { copyBtn.lastChild.textContent = t('btnCopy'); } }, 1500); }
@@ -1026,15 +1029,15 @@ __SEARCH_CORE__
 					title: t(open ? 'btnCollapse' : 'btnExpand'), onClick: function () { sSetPref('syntax', open ? 'closed' : 'open'); sNotify(); } },
 					h('span', { class: 'jtzbrai-ico jtzbrai-ico-' + (open ? 'collapse' : 'expand'), 'aria-hidden': 'true' }), h('span', null, t('s_syntax'))),
 				h('button', { type: 'button', class: 'jtzbrai-btn jtzbrai-s-copy', onClick: copy, ref: function (e) { copyBtn = e; } },
-					h('span', { class: 'jtzbrai-ico jtzbrai-ico-copy', 'aria-hidden': 'true' }), h('span', null, t('btnCopy')))),
+					h('span', { class: 'jtzbrai-ico jtzbrai-ico-copy', 'aria-hidden': 'true' }), h('span', null, t('btnCopy'))),
+				// 1.1.3: the addresses also searched for a name share this line
+				names.length ? h('span', { class: 'jtzbrai-s-sep', 'aria-hidden': 'true' }, '\u00b7') : null,
+				names.length ? h('span', { class: 'jtzbrai-muted jtzbrai-s-names', title: names.join('; ') }, names.join('; ')) : null),
 			open ? h('div', { class: 'jtzbrai-s-syntaxText' }, q) : null);
 	}
 	function SInfo() {
 		var p = S.page, out = [];
 		if (!p) { return null; }
-		(p.names || []).forEach(function (n, i) {
-			if (n.addresses && n.addresses.length) { out.push(h('div', { key: 'n' + i, class: 'jtzbrai-muted' }, t('s_names', { 0: n.name, 1: n.addresses.join(', ') }))); }
-		});
 		if (p.dates && (p.dates.after || p.dates.before)) {
 			out.push(h('div', { key: 'd', class: 'jtzbrai-muted' }, t('s_dates', { 0: p.dates.after || t('s_dateOpen'), 1: p.dates.before || t('s_dateOpen'), 2: p.tz || '' })));
 		}
@@ -1065,10 +1068,12 @@ __SEARCH_CORE__
 	/* a sortable column header: click sorts by it, again for the other direction; aria-sort; the same criteria, page 1 */
 	function SHead(props) {
 		var cur = JtAiSearchCore.sortColumn(sPrefs.sort), on = cur[0] === props.column;
-		return h('th', { class: props.cls + ' jtzbrai-s-sortable' + (on ? ' jtzbrai-s-sorted' : ''),
-			'aria-sort': on ? (cur[1] === 'asc' ? 'ascending' : 'descending') : 'none' },
-			h('button', { type: 'button', class: 'jtzbrai-s-sortBtn', title: t('s_sortTip'),
-				onClick: function () { sSetPref('sort', JtAiSearchCore.sortFor(sPrefs.sort, props.column)); sSearch(0); } },
+		// 1.1.3: the whole header cell is the target: click, or Enter / Space when focused
+		var sort = function () { sSetPref('sort', JtAiSearchCore.sortFor(sPrefs.sort, props.column)); sSearch(0); };
+		return h('th', { class: props.cls + ' jtzbrai-s-sortable' + (on ? ' jtzbrai-s-sorted' : ''), tabIndex: 0, title: t('s_sortTip'),
+			'aria-sort': on ? (cur[1] === 'asc' ? 'ascending' : 'descending') : 'none', onClick: sort,
+			onKeyDown: function (e) { if (e.keyCode === 13 || e.keyCode === 32) { e.preventDefault(); sort(); } } },
+			h('span', { class: 'jtzbrai-s-sortBtn' },
 				h('span', null, props.label),
 				on ? h('span', { class: 'jtzbrai-ico jtzbrai-ico-' + (cur[1] === 'asc' ? 'sortUp' : 'sortDown'), 'aria-hidden': 'true' }) : null));
 	}
