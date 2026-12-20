@@ -55,6 +55,15 @@ zimlet(function (context) {
 	var SENDER_RE = /^(\*|[a-z0-9._%+\-]{1,64})@[a-z0-9\-]+(\.[a-z0-9\-]+)+$/;
 	var BADGE_FIRST_MS = 8000, BADGE_POLL_MS = 10 * 60 * 1000, DEFAULT_SEEN_AGE = 7 * 86400;
 	var LOAD_TIMEOUT_MS = 30000;
+	// 1.1.4: the quarantine in a tab of its own, served by the extension (outside the Modern client and its CSP)
+	var TAB_PAGE = ENDPOINT + '/tab';
+	var TAB_HANDOFF_KEY = 'jtzbrpmg-tab';   // one-time hand-off for that page: {n, ts}, taken out by the page at once
+	// README section on the Modern web client's Content Security Policy (frame-src), per UI language (GitHub anchors)
+	var CSP_HELP = {
+		en: 'README.md#modern-web-client-on-zimbra-10123-content-security-policy',
+		zh_TW: 'README_zh-TW.md#zimbra-10123-%E7%9A%84-modern-%E7%B6%B2%E9%A0%81%E7%89%88content-security-policy',
+		ja: 'README_ja.md#zimbra-10123-%E3%81%AE-modern-web-%E3%82%AF%E3%83%A9%E3%82%A4%E3%82%A2%E3%83%B3%E3%83%88content-security-policy'
+	};
 	var PRELOAD_DELAY_MS = 5000;   // sign in to PMG in the background this long after login
 	var SUBJECT_TAGS = [
 		{ re: /\[SPAM\]:/i, key: 'tagSpam', sev: 'bad' },
@@ -630,9 +639,10 @@ zimlet(function (context) {
 	 * and hidden otherwise; PMG renews its own ticket while loaded. Signed in in the background after login.
 	 */
 	var pmg = { box: null, frame: null, step: 'idle', err: '', theme: null, busy: false, timer: 0, loadedAt: 0, base: null, baseSince: 0, listeners: [],
-		shown: false, signedOut: false, keep: false, keepTries: 0, keepTimer: 0, keepLastTry: 0, keepStopped: false, keepWanted: false };
-	function pmgState(step, err) {
-		pmg.step = step; pmg.err = err || '';
+		shown: false, signedOut: false, keep: false, keepTries: 0, keepTimer: 0, keepLastTry: 0, keepStopped: false, keepWanted: false,
+		attempt: null, blocked: false, offerTab: false };
+	function pmgState(step, err, offerTab) {
+		pmg.step = step; pmg.err = err || ''; pmg.offerTab = !!offerTab || step === 'blocked';
 		if (step === 'done') { keepEnd(); pmg.keepStopped = false; pmg.keepWanted = false; }   // signed in: the keep-alive starts over
 		pmg.listeners.forEach(function (f) { f(); });
 	}
@@ -658,8 +668,72 @@ zimlet(function (context) {
 		});
 		pmg.box.appendChild(pmg.frame);
 		document.body.appendChild(pmg.box);
+		if (!pmg.cspWatch) {   // once per page (the box lives as long as the page)
+			pmg.cspWatch = true;
+			window.addEventListener('securitypolicyviolation', onCspViolation);
+		}
 		return pmg.box;
 	}
+
+	/*
+	 * 1.1.4: the web client's Content Security Policy may forbid PMG in a frame (Zimbra 10.1.23 Modern:
+	 * zimbraReverseProxyModernCSP=enforce, default frame-src 'self'). The browser then reports a violation for the
+	 * PMG address; the policy is fixed for the page, so no further frame attempts are made until the page is
+	 * reloaded, and the page offers the quarantine in a new tab instead. A frame that neither loads nor reports a
+	 * violation within LOAD_TIMEOUT_MS gets the same offer (with a retry).
+	 * The new tab cannot simply open the SSO address: PMG accepts its one-time codes only inside a frame
+	 * (Sec-Fetch-Dest: iframe, so that a code passed on as a link signs nobody in). It opens the extension's tab page
+	 * instead (TabPage.java, tab.js), outside the Modern client, which gets a fresh code itself and frames PMG. The
+	 * blocked frame's code is never reused: the browser blocked it before sending it, and it expires unused.
+	 */
+	function originOf(u) { var m = /^(https?:\/\/[^\/?#]+)/i.exec(String(u || '')); return m ? m[1].toLowerCase() : ''; }
+	function hostOf(o) { return String(o || '').replace(/^https?:\/\//i, '').replace(/:\d+$/, ''); }
+	function onCspViolation(e) {
+		var a = pmg.attempt;
+		// report-only: nothing blocked; an event made by a script (isTrusted false) proves nothing
+		if (!a || pmg.blocked || !e || e.isTrusted === false || (e.disposition && e.disposition !== 'enforce')) { return; }
+		var dir = String(e.effectiveDirective || e.violatedDirective || '').split(' ')[0];
+		if (dir !== 'frame-src' && dir !== 'child-src' && dir !== 'default-src') { return; }
+		var bo = originOf(e.blockedURI);
+		if (!bo || hostOf(bo) !== a.host) { return; }   // not about our PMG
+		if (pmg.step !== 'load' && !(pmg.step === 'done' && Date.now() - a.at < LOAD_TIMEOUT_MS)) { return; }
+		pmg.blocked = true;
+		clearTimeout(pmg.timer);
+		pmg.loadedAt = 0;   // nothing to keep signed in
+		keepEnd(); pmg.keepStopped = true;
+		try { pmg.frame.src = 'about:blank'; } catch (err) { /* keep going */ }
+		pmgState('blocked', t('frameBlocked'));
+	}
+	// the SSO answer as the quarantine address (language and theme added), or '' (then an error text for r)
+	function ssoTarget(r, dark) {
+		var url = r && r.data && r.data.url;
+		if (!r || r.status !== 200 || !url || !SSO_URL_RE.test(url)) { return ''; }
+		var loc = pmgLocale();
+		if (/^[a-z]{2,3}(_[A-Z]{2,3})?$/.test(loc)) { url += '&l=' + loc; }
+		return url + '&t=' + (dark ? 'proxmox-dark' : 'crisp');
+	}
+	function ssoError(r) {
+		var st = r && r.status;
+		var key = st === 401 ? 'errSession' : st === 403 && r.data && r.data.error === 'domain' ? 'errDomain'
+			: st === 403 ? 'errDenied' : st === 429 ? 'errRate' : st === 502 ? 'errPmg' : 'errGeneric';
+		return t(key) + (st ? ' (' + st + ')' : '');
+	}
+	// "Open quarantine in a new tab": the extension's tab page with the PMG language and theme. No code and no token
+	// leave this page: a random one-time hand-off (128 bits) goes to localStorage and in the address fragment; the
+	// page takes it out at once and runs only when both match and it is fresh (other sites cannot start it).
+	function openInTab() {
+		var q = [], loc = pmgLocale(), n = '', b, i;
+		try {
+			b = new Uint8Array(16);
+			window.crypto.getRandomValues(b);
+			for (i = 0; i < b.length; i++) { n += (b[i] < 16 ? '0' : '') + b[i].toString(16); }
+			window.localStorage.setItem(TAB_HANDOFF_KEY, JSON.stringify({ n: n, ts: Date.now() }));
+		} catch (e) { n = ''; }   // the page then asks to open it again from the tab
+		if (/^[a-z]{2,3}(_[A-Z]{2,3})?$/.test(loc)) { q.push('l=' + loc); }
+		q.push('t=' + (isDark() ? 'proxmox-dark' : 'crisp'));
+		window.open(TAB_PAGE + '?' + q.join('&') + (n ? '#' + n : ''), '_blank', 'noopener,noreferrer');
+	}
+
 	// Out of sight but laid out at a normal size: PMG's GUI (ExtJS) does not load its lists while display:none.
 	// inert while parked: the unseen PMG page can take no keyboard focus, clicks or screen-reader attention.
 	function parkBox(box) {
@@ -679,6 +753,7 @@ zimlet(function (context) {
 		});
 	}
 	function pmgConnect() {
+		if (pmg.blocked) { pmgState('blocked', t('frameBlocked')); return; }   // the page's policy does not change: no frame attempt
 		if (pmg.busy) { return; }
 		pmg.busy = true;
 		pmgBox();
@@ -686,21 +761,23 @@ zimlet(function (context) {
 		api({ action: 'sso' }).then(function (r) {
 			pmg.busy = false;
 			if (pmg.signedOut) { return; }   // the page is being left / signed out meanwhile: no new PMG sign-in
-			var url = r.data && r.data.url;
-			if (r.status !== 200 || !url || !SSO_URL_RE.test(url)) {
-				var key = r.status === 401 ? 'errSession' : r.status === 403 && r.data && r.data.error === 'domain' ? 'errDomain'
-					: r.status === 403 ? 'errDenied' : r.status === 429 ? 'errRate' : r.status === 502 ? 'errPmg' : 'errGeneric';
-				pmgState('error', t(key) + (r.status ? ' (' + r.status + ')' : ''));
+			var dark = isDark(), url = ssoTarget(r, dark);
+			if (!url) {
+				pmgState('error', ssoError(r));
 				keepFailed(r.status);
 				return;
 			}
-			var loc = pmgLocale();
-			if (/^[a-z]{2,3}(_[A-Z]{2,3})?$/.test(loc)) { url += '&l=' + loc; }
-			pmg.theme = isDark();
-			url += '&t=' + (pmg.theme ? 'proxmox-dark' : 'crisp');
+			pmg.theme = dark;
+			var o = originOf(url);
+			pmg.attempt = { url: url, origin: o, host: hostOf(o), at: Date.now() };
 			pmgState('load');
 			clearTimeout(pmg.timer);
-			pmg.timer = setTimeout(function () { if (pmg.step === 'load') { pmgState('error', t('errPmg')); keepFailed(0); } }, LOAD_TIMEOUT_MS);
+			pmg.timer = setTimeout(function () {
+				if (pmg.step === 'load') {
+					pmgState('error', t('frameTimeout'), true);
+					keepFailed(0);
+				}
+			}, LOAD_TIMEOUT_MS);
 			pmg.frame.src = url;
 		});
 	}
@@ -724,7 +801,7 @@ zimlet(function (context) {
 	var KEEP_RETRY_MS = 30000, KEEP_RATE_RETRY_MS = 65000, KEEP_RETRIES = 5;
 	function pmgRenew(hiddenOnly) {
 		var now = Date.now();
-		if (!pmg.loadedAt || pmg.signedOut || pmg.keepStopped || pmg.keep || pmg.busy || pmg.step === 'load' || pmg.step === 'auth'
+		if (!pmg.loadedAt || pmg.signedOut || pmg.blocked || pmg.keepStopped || pmg.keep || pmg.busy || pmg.step === 'load' || pmg.step === 'auth'
 			|| now - pmg.loadedAt * 1000 < KEEP_RECENT_MS) { return; }   // not loaded, refused before, running, or just loaded
 		if (hiddenOnly && pmg.shown) { pmg.keepWanted = true; return; }   // done the next time the tab is opened
 		pmg.keep = true; pmg.keepHiddenOnly = hiddenOnly; pmg.keepTries = 0; pmg.keepLastTry = now;
@@ -779,7 +856,7 @@ zimlet(function (context) {
 			var rerender = function () { setTick(function (n) { return n + 1; }); };
 			pmg.listeners.push(rerender);
 			pmg.shown = true;
-			if (pmg.step === 'idle' || pmg.step === 'error' || pmg.keepWanted || (pmg.step === 'done' && pmg.theme !== isDark())) {
+			if (pmg.step === 'idle' || pmg.step === 'error' || pmg.step === 'blocked' || pmg.keepWanted || (pmg.step === 'done' && pmg.theme !== isDark())) {
 				pmg.keepWanted = false;
 				pmgConnect();
 			} else if (pmg.step === 'done' && pmg.loadedAt) {
@@ -823,14 +900,18 @@ zimlet(function (context) {
 				parkBox(box);   // out of sight, not removed: it stays signed in
 			};
 		}, []);
-		var step = pmg.step === 'idle' ? 'auth' : pmg.step, err = pmg.err;
-		var overlay = h('div', { class: 'jtzbrpmg-overlay' + (step === 'done' ? ' jtzbrpmg-hidden' : '') + (step === 'error' ? ' jtzbrpmg-failed' : '') },
-			step === 'error' ? null : h('div', { class: 'jtzbrpmg-spinner', 'aria-hidden': 'true' }),
-			h('ul', { class: 'jtzbrpmg-steps' },
+		var step = pmg.step === 'idle' ? 'auth' : pmg.step, err = pmg.err, failed = step === 'error' || step === 'blocked';
+		var overlay = h('div', { class: 'jtzbrpmg-overlay' + (step === 'done' ? ' jtzbrpmg-hidden' : '') + (failed ? ' jtzbrpmg-failed' : '') },
+			failed ? null : h('div', { class: 'jtzbrpmg-spinner', 'aria-hidden': 'true' }),
+			step === 'blocked' ? null : h('ul', { class: 'jtzbrpmg-steps' },
 				h('li', { class: step === 'auth' ? 'jtzbrpmg-active' : (step === 'load' || step === 'done') ? 'jtzbrpmg-done' : '' }, t('stepAuth')),
 				h('li', { class: step === 'load' ? 'jtzbrpmg-active' : step === 'done' ? 'jtzbrpmg-done' : '' }, t('stepLoad'))),
 			err ? h('div', { class: 'jtzbrpmg-err', role: 'alert' }, err) : null,
-			step === 'error' ? h('button', { type: 'button', class: 'jtzbrpmg-btn', onClick: pmgConnect }, t('retry')) : null);
+			failed && pmg.offerTab ? h('button', { type: 'button', class: 'jtzbrpmg-btn jtzbrpmg-newtab', onClick: openInTab },
+				h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-newtab', 'aria-hidden': 'true' }), t('openNewTab')) : null,
+			step === 'error' ? h('button', { type: 'button', class: 'jtzbrpmg-btn' + (pmg.offerTab ? ' jtzbrpmg-btn2' : ''), onClick: pmgConnect }, t('retry')) : null,
+			failed && pmg.offerTab ? h('div', { class: 'jtzbrpmg-hint' }, t('frameAdminHint') + ' ',
+				h('a', { href: SOURCE_URL.replace('/tree/', '/blob/') + '/' + (CSP_HELP[lang()] || CSP_HELP.en), target: '_blank', rel: 'noopener noreferrer' }, t('frameAdminLink'))) : null);
 		return h('div', { class: 'jtzbrpmg-page' },
 			h('div', { class: 'jtzbrpmg-toolbar' },
 				h('button', { type: 'button', class: 'jtzbrpmg-tbtn', onClick: pmgConnect, title: t('reloadTooltip') }, h('span', { class: 'jtzbrpmg-ico jtzbrpmg-ico-reload', 'aria-hidden': 'true' }), t('reload')),
@@ -1065,7 +1146,8 @@ zimlet(function (context) {
 	var exports = {};
 	// for tools/zimlet_parse_test.js and tests/modern_zimlet_test.js (node): the header parsers on their own, the slots
 	exports.__test = { parseReceived: parseReceived, viaPmg: viaPmg, pickInfo: pickInfo, parseSpamLevel: parseSpamLevel, once: once,
-		spamLevels: spamLevels, scoreLevel: scoreLevel, fmtScore: fmtScore, guard: guard, slots: SLOTS, pmg: pmg };
+		spamLevels: spamLevels, scoreLevel: scoreLevel, fmtScore: fmtScore, guard: guard, slots: SLOTS, pmg: pmg,
+		pmgConnect: pmgConnect, openInTab: openInTab, onCspViolation: onCspViolation, QuarantinePage: QuarantinePage };
 	exports.init = function () {
 		var plugins = context.plugins;
 		// fail closed: without preact (h, hooks) or the plugin registry this client is not one we know; add nothing

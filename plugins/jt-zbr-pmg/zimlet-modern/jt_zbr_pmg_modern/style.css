@@ -30,6 +30,15 @@ html.jtzbrpmg-dark .jtzbrpmg-persist { background: #1e1f22; }
 .jtzbrpmg-steps li.jtzbrpmg-done::before { background: #2e7d32; }
 .jtzbrpmg-err { color: #b42318; max-width: 420px; text-align: center; }
 .jtzbrpmg-btn { border: 1px solid #e57000; background: #e57000; color: #fff; border-radius: 6px; padding: 6px 16px; font: inherit; cursor: pointer; }
+/* 1.1.4: framing blocked by the web client's Content Security Policy: open the quarantine in a new tab */
+.jtzbrpmg-newtab { display: inline-flex; align-items: center; gap: 8px; font-weight: bold; }
+.jtzbrpmg-ico-newtab { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M9.5 2.5h4v4M13.5 2.5 7.5 8.5' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.jtzbrpmg-btn2 { background: transparent; color: #e57000; }
+.jtzbrpmg-hint { max-width: 460px; text-align: center; font-size: 12px; color: #777; line-height: 1.5; }
+.jtzbrpmg-hint a { color: #1a73e8; }
+html.jtzbrpmg-dark .jtzbrpmg-hint { color: #9aa0a6; }
+html.jtzbrpmg-dark .jtzbrpmg-hint a { color: #8ab4f8; }
+html.jtzbrpmg-dark .jtzbrpmg-err { color: #f28b82; }
 
 /* verdict bar */
 .jtzbrpmg-v { margin: 0 8px 10px; padding: 6px 10px; border: 1px solid #d9dee5; border-left: 4px solid #2e7d32; border-radius: 6px; background: #f7f9fb; font-size: 13px; color: #333; }

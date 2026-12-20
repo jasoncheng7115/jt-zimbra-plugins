@@ -2,6 +2,24 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 1.1.4
+
+- Modern 網頁版：網頁版的 Content Security Policy 不允許在 Proxmox MG 頁籤內顯示 PMG 隔離區頁面時 (Zimbra 10.1.23
+  以後的版本使用預設的 `frame-src 'self'`)，頁籤現在會說明原因，不再顯示空白或錯誤的頁面，並提供「**在新分頁開啟隔離區**」按鈕。
+  新分頁會開啟由擴充元件在 Modern 網頁版之外提供的一個小頁面 (`/service/extension/jt-zbr-pmg/tab`，使用嚴格的
+  Content Security Policy)，以和頁籤相同的方式、用新的一次性登入碼登入 PMG。這個頁面只有從這個按鈕開啟時才會執行
+  (一次性的交接資料；網址中沒有登入碼或權杖)，Zimbra 的登入工作階段結束時，也會一併登出 PMG。另有一行給管理員的說明，
+  連到 README 中在 `frame-src` 允許 PMG 位址的段落，設定後隔離區就會再次顯示在頁籤內。PMG 頁面在 30 秒內既沒有載入
+  也沒有被封鎖時，頁籤也會在「重試」旁提供新分頁的選項。Classic 網頁版不受影響。
+- 服務類別 (COS) 只有 Modern zimlet 的帳號，現在也能使用 Proxmox MG 頁籤 (原本擴充元件登入時要求要有 Classic zimlet)。
+  在帳號自己的清單或它的 COS 清單中，Classic zimlet 已啟用 (`+` 或 `!`)，或 Modern zimlet 已啟用且 Classic zimlet 沒有設為 `-`，
+  而且該 zimlet 在伺服器上已啟用時，才允許登入。要撤銷這個外掛，請移除兩個 zimlet，或設定 `-jt_zbr_pmg` (見 README)。
+  安裝程式現在會處理 COS 中兩個 zimlet 的 `+`、`!` 與 `-` 形式。
+- 安裝程式：擴充元件、PMG 程式 (每個 PMG 連線都會啟動它) 與它的 systemd 單元檔，現在以不可分割的方式替換 (先寫到旁邊的暫存檔，
+  再改名蓋過舊檔)，升級期間不會執行到寫到一半的檔案；目的地是符號連結時會拒絕。
+- PMG 端只有版本號變更。照常先升級 PMG，再升級每一台 Zimbra 伺服器。
+- 擴充元件有變更 (新分頁的頁面)，所以安裝程式會重新啟動 mailboxd (會先詢問；加上 `--yes` 則直接重新啟動)。
+
 ## 1.1.3
 
 - Modern 網頁版：Modern zimlet 可以在 Zimbra 10.1.23 以後的版本 (Modern UI 5.0.0) 載入。原本只宣告相容 Modern UI 4.x，

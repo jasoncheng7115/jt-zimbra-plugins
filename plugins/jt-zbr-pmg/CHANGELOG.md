@@ -2,6 +2,29 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.4
+
+- Modern web client: when the web client's Content Security Policy does not allow the PMG quarantine page inside the
+  Proxmox MG tab (Zimbra 10.1.23 and later with the default `frame-src 'self'`), the tab now says so instead of
+  showing an empty or broken page, and offers an **Open quarantine in a new tab** button. The new tab opens a small
+  page served by the extension outside the Modern web client (`/service/extension/jt-zbr-pmg/tab`, with a strict
+  Content Security Policy), which signs in to PMG like the tab does, with a fresh one-time sign-in code. It runs only
+  when opened by that button (a one-time hand-off; no code or token in the address), and when the Zimbra session ends
+  it signs out of PMG as well. A line for administrators links to the README section on allowing the PMG addresses in `frame-src`, which shows
+  the quarantine inside the tab again. When the PMG page neither loads nor is blocked within 30 seconds, the tab offers
+  the new tab as well, next to Retry. The Classic web client is not affected.
+- The Proxmox MG tab now also works for accounts whose class of service has only the Modern zimlet (until now the
+  extension required the Classic zimlet for the sign-in). Sign-in is allowed when the Classic zimlet is enabled
+  (`+` or `!`), or the Modern zimlet is enabled and the Classic one is not set to `-`, on the account's own list or
+  its COS's, and that zimlet is enabled on the server. To revoke the plugin, remove both zimlets or set `-jt_zbr_pmg`
+  (see the README). The installer now handles the `+`, `!` and `-` forms of both zimlets in a COS.
+- Installer: the extension, the PMG program (started for every PMG connection) and its systemd units are now replaced
+  atomically (written to a temporary file next to them, then renamed over the old one), so nothing ever runs a
+  half-written file during an upgrade; a symbolic link in their place is refused.
+- The PMG side changes only its version number. As usual, upgrade PMG first, then every Zimbra server.
+- The extension changed (the new-tab page), so the installer restarts mailboxd (it asks first; `--yes` restarts without
+  asking).
+
 ## 1.1.3
 
 - Modern web client: the Modern zimlet now loads on Zimbra 10.1.23 and later (Modern UI 5.0.0). It declared

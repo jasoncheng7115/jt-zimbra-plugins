@@ -66,6 +66,13 @@ public class SsoHandler extends ExtensionHttpHandler {
 
     @Override
     public void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException, ServletException {
+        // 1.1.4: the quarantine in a tab of its own (static page, see TabPage); everything else is POST only
+        String uri = req.getRequestURI();
+        String marker = "/service/extension/" + JtZbrPmgExtension.NAME;
+        int i = uri == null ? -1 : uri.indexOf(marker);
+        if (i >= 0 && TabPage.serve(uri.substring(i + marker.length()), resp)) {
+            return;
+        }
         resp.setHeader("Allow", "POST");
         sendJson(resp, 405, "{\"error\":\"method\"}");
     }
@@ -112,7 +119,8 @@ public class SsoHandler extends ExtensionHttpHandler {
             sendJson(resp, 403, "{\"error\":\"account\"}");
             return;
         }
-        if (!zimletEnabled(acct, cfg.zimletName)) {
+        // the Classic or the Modern zimlet (1.1.4: a class of service may have only the Modern one), see access()
+        if (!access(acct.getMultiAttr(Provisioning.A_zimbraZimletAvailableZimlets), cfg.zimletName, SsoHandler::zimletOn)) {
             Anomalies.record("not_enabled", Anomalies.WARN, acct.getName(), ip, "", 3);
             sendJson(resp, 403, "{\"error\":\"not_enabled\"}");
             return;
@@ -308,14 +316,59 @@ public class SsoHandler extends ExtensionHttpHandler {
         }
     }
 
-    private static boolean zimletEnabled(Account acct, String zimlet) {
-        String[] vals = acct.getMultiAttr(Provisioning.A_zimbraZimletAvailableZimlets);
-        for (String v : vals) {
+    /**
+     * Whether the account may use the plugin, from its effective zimlet list (the account's own list, else its COS's:
+     * Zimbra hands over whichever applies). Each name is enabled ("+name" or "!name", "!" = mandatory), disabled
+     * ("-name") or absent. Allowed when the Classic zimlet is enabled, or the Modern zimlet is enabled and the Classic
+     * one is not disabled on purpose ("-jt_zbr_pmg" revokes both). The zimlet that grants access must also be enabled
+     * server-wide (zimbraZimletEnabled). Anything else is refused.
+     */
+    static boolean access(String[] effective, String classic, java.util.function.Predicate<String> serverOn) {
+        char c = state(effective, classic), m = state(effective, classic + "_modern");
+        if (c == '+') {
+            return serverOn.test(classic);
+        }
+        return c != '-' && m == '+' && serverOn.test(classic + "_modern");
+    }
+
+    /** '+' enabled ("+name" or "!name"), '-' disabled ("-name"), '0' absent; a "-" anywhere wins */
+    static char state(String[] vals, String zimlet) {
+        char st = '0';
+        for (String v : vals == null ? new String[0] : vals) {
+            if (v == null) {
+                continue;
+            }
+            if (v.equals("-" + zimlet)) {
+                return '-';
+            }
             if (v.equals(zimlet) || v.equals("+" + zimlet) || v.equals("!" + zimlet)) {
-                return true;
+                st = '+';
             }
         }
-        return false;
+        return st;
+    }
+
+    /** zimbraZimletEnabled of a deployed zimlet, cached for a minute (two names at most: Classic and Modern) */
+    private static final Map<String, long[]> ZIMLET_ON = new ConcurrentHashMap<>();
+    private static final long ZIMLET_ON_MS = 60_000;
+
+    private static boolean zimletOn(String name) {
+        long now = System.currentTimeMillis();
+        long[] e = ZIMLET_ON.get(name);
+        if (e != null && now - e[0] < ZIMLET_ON_MS) {
+            return e[1] == 1;
+        }
+        boolean on;
+        try {
+            com.zimbra.cs.account.Zimlet z = Provisioning.getInstance().getZimlet(name);
+            on = z != null && z.isEnabled();
+        } catch (Exception ex) {
+            on = false;
+        }
+        if (ZIMLET_ON.size() < 8 || ZIMLET_ON.containsKey(name)) {   // only our two names ever get here: bounded anyway
+            ZIMLET_ON.put(name, new long[] { now, on ? 1 : 0 });
+        }
+        return on;
     }
 
     private static String clip(String s) {

@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.1.3
+# jt-zbr-pmg v1.1.4
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -107,7 +107,7 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 #### Zimbra 10.1.23 の Modern Web クライアント：Content Security Policy
 
-Zimbra 10.1.23 は Modern Web クライアントに Content Security Policy を付けて送ります（グローバル設定 `zimbraReverseProxyModernCSP` = `enforce`、ポリシー本体は `zimbraReverseProxyModernCSPPolicy`）。既定の `frame-src 'self'` は **Proxmox MG** タブ内の PMG 隔離エリア画面をブロックします。タブ自体と閲覧ウィンドウの判定バーは引き続き動作します。Classic Web クライアントには影響ありません。
+Zimbra 10.1.23 は Modern Web クライアントに Content Security Policy を付けて送ります（グローバル設定 `zimbraReverseProxyModernCSP` = `enforce`、ポリシー本体は `zimbraReverseProxyModernCSPPolicy`）。既定の `frame-src 'self'` は **Proxmox MG** タブ内の PMG 隔離エリア画面をブロックします。タブ自体と閲覧ウィンドウの判定バーは引き続き動作します。Classic Web クライアントには影響ありません。1.1.4 以降、タブはこの状態を検出し、代わりに「新しいタブで隔離を開く」ボタンを表示します（Modern Web クライアントの外にある `/service/extension/jt-zbr-pmg/tab` で PMG にサインインします）。以下の設定を行うと、隔離エリアは再びタブ内に直接表示されます。
 
 タブが使う PMG のアドレスを**両方とも** `frame-src` に追加します：ポート 8007 のワンタイムのサインインリダイレクト（`sso.baseUrl`）と、ポート 8006 の隔離エリア画面（PMG の `redirect_url`）です。ポリシーのほかの部分は変更しません。zimbra ユーザー（`su - zimbra`）で実行します：
 
@@ -126,14 +126,14 @@ zmproxyctl restart                                         # すべてのプロ�
 
 **1. PMG ホストで**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.4/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 PMG 側コンポーネントをインストールし、`jt-zbr-pmg check`（[PMG の前提条件](#pmg-の前提条件)を参照）を実行して、手順 2 で実行するコマンド（1 時間有効なワンタイムトークン付き）を表示します。
 
 **2. Zimbra サーバーで**：手順 1 で表示されたコマンドを貼り付けます。例：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.4/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <フィンガープリント> --all-cos
 ```
 まずフィンガープリント（`--pmg-fp`）で PMG の証明書を確認し、このサーバーの鍵を作成し（秘密鍵はサーバーの外に出ません）、トークンでこのサーバーのメールドメインとともに PMG に登録し、extension と zimlet をインストールして、すべての COS（または `--cos <名前>` のみ）で zimlet を有効にします。mailboxd を再起動する前に確認します（Webmail、IMAP、ActiveSync が 1〜2 分停止します）。
@@ -410,9 +410,13 @@ systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
   ```
   su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg"           # Classic Web クライアント
   su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"    # Modern Web クライアント（Network Edition）
-  su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"           # COS から外す
+  su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"           # COS から外す：両方の zimlet
+  su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"    #   を外す（! 形式も同様）
+  su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets -jt_zbr_pmg"           # またはブロック：「-jt_zbr_pmg」で両方を取り消し
   ```
-  ユーザーが Web クライアントを再読み込みすると反映されます。自身の zimlet リストを持つアカウントは COS のリストを使いません。[ユーザーにプラグインが表示されない](#ユーザーにプラグインが表示されない)を参照してください。
+  プラグインの利用を取り消すには、**両方の** zimlet を外すか、`-jt_zbr_pmg` を設定します。拡張機能は、Classic zimlet が有効
+  （`+` または `!`）な場合、または Modern zimlet が有効で Classic zimlet が `-` に設定されていない場合に、ユーザーを PMG に
+  サインインさせます。アカウント自身のリストにも同じ規則が適用されます。ユーザーが Web クライアントを再読み込みすると反映されます。自身の zimlet リストを持つアカウントは COS のリストを使いません。[ユーザーにプラグインが表示されない](#ユーザーにプラグインが表示されない)を参照してください。
 
 ## セキュリティ
 

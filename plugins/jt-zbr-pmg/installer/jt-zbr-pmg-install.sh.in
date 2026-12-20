@@ -43,6 +43,23 @@ PKG_URL="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/j
 say()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[33mWARNING:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+# Files a running process may have open or start at any moment (the extension jar in mailboxd, the PMG program that every PMG connection starts, the systemd units) are never written in place: put_file copies
+# to a temporary file in the same directory (a name without .jar, so it is never loaded) with the final mode and
+# owner and renames it over the old one (one atomic step, a new inode; a running process keeps the old file until it
+# ends). TMPF is removed when the installer stops before the rename.
+TMPF=""
+cleanup_tmp() { if [ -n "$TMPF" ]; then rm -f -- "$TMPF"; TMPF=""; fi; }
+trap cleanup_tmp EXIT
+trap 'exit 130' INT TERM HUP
+put_file() {  # put_file MODE OWNER GROUP SRC DEST  (every step checked: also safe inside if / || where set -e is off)
+    local dst=$5
+    if [ -L "$dst" ]; then die "refusing to replace $dst: it is a symbolic link"; fi
+    if [ -d "$dst" ]; then die "refusing to replace $dst: it is a directory"; fi
+    TMPF=$(mktemp "$(dirname -- "$dst")/.$(basename -- "$dst").XXXXXXXX") || die "could not create a temporary file next to $dst"
+    install -m "$1" -o "$2" -g "$3" -- "$4" "$TMPF" || die "could not write $dst"
+    mv -fT -- "$TMPF" "$dst" || die "could not replace $dst"
+    TMPF=""
+}
 # a server answer, safe to print: control characters (terminal escapes) removed, at most 500 characters
 safe() { printf '%s' "$1" | tr -d '\000-\010\013-\037\177' | cut -c1-500; }
 # curl TLS options for PMG (sets CURL_TLS): nothing for a publicly trusted certificate; the saved trust anchor
@@ -140,7 +157,7 @@ client_post() {  # client_post <url> <json> → prints the response body
 [ "$(id -u)" -eq 0 ] || die "run as root"
 # root's private temporary directory (key copy, curl options, trust anchor); removed on exit
 RTMP=$(umask 077; mktemp -d /tmp/jt-zbr-pmg-root.XXXXXX); chmod 0700 "$RTMP"
-trap 'rm -rf "$RTMP"' EXIT
+trap 'cleanup_tmp; rm -rf "$RTMP"' EXIT
 CURL_BIN=$(command -v curl) || die "curl is not installed"
 [[ "$CURL_BIN" =~ ^/(usr/)?(local/)?bin/curl$ ]] || die "unexpected curl: $CURL_BIN"
 if [ -d /etc/pmg ] && command -v pmgversion >/dev/null 2>&1; then MODE=pmg
@@ -280,7 +297,7 @@ fi
 
 # ---------------------------------------------------------------- package
 WORK=$(mktemp -d /tmp/jt-zbr-pmg-install.XXXXXX)
-trap 'rm -rf "$WORK" "$RTMP"' EXIT
+trap 'cleanup_tmp; rm -rf "$WORK" "$RTMP"' EXIT
 chmod 755 "$WORK"
 if [ -z "$PACKAGE" ]; then
     say "Downloading jt-zbr-pmg $VERSION"
@@ -300,16 +317,19 @@ chmod -R a+rX "$PKG"
 # ================================================================ PMG host
 if [ "$MODE" = pmg ]; then
     say "Proxmox Mail Gateway: $(hostname -f)"
-    install -m 0755 -o root -g root "$PKG/pmg/jt-zbr-pmg" /usr/local/sbin/jt-zbr-pmg
+    # socket-activated: a connection during the upgrade starts either the old or the new program, never a half-written one
+    put_file 0755 root root "$PKG/pmg/jt-zbr-pmg" /usr/local/sbin/jt-zbr-pmg
     # 1.0: one socket per port (8007 sign-in, 8008 API), each with its own address filter, in a resource-limited slice
     if [ -f /etc/systemd/system/jt-zbr-pmg.socket ]; then
         systemctl disable --now jt-zbr-pmg.socket >/dev/null 2>&1 || true
         rm -f /etc/systemd/system/jt-zbr-pmg.socket /etc/systemd/system/jt-zbr-pmg@.service
         say "Replaced the shared socket of earlier versions by jt-zbr-pmg-sso.socket (8007) and jt-zbr-pmg-api.socket (8008)"
     fi
-    install -m 0644 "$PKG/pmg/jt-zbr-pmg-sso.socket" "$PKG/pmg/jt-zbr-pmg-api.socket" "$PKG/pmg/jt-zbr-pmg.slice" /etc/systemd/system/
-    install -m 0644 "$PKG/pmg/jt-zbr-pmg@.service" /etc/systemd/system/jt-zbr-pmg-sso@.service
-    install -m 0644 "$PKG/pmg/jt-zbr-pmg@.service" /etc/systemd/system/jt-zbr-pmg-api@.service
+    for u in jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket jt-zbr-pmg.slice; do
+        put_file 0644 root root "$PKG/pmg/$u" "/etc/systemd/system/$u"
+    done
+    put_file 0644 root root "$PKG/pmg/jt-zbr-pmg@.service" /etc/systemd/system/jt-zbr-pmg-sso@.service
+    put_file 0644 root root "$PKG/pmg/jt-zbr-pmg@.service" /etc/systemd/system/jt-zbr-pmg-api@.service
     install -d -m 0755 /etc/jt-zbr-pmg
     install -d -m 0700 /var/lib/jt-zbr-pmg
     CONF=/etc/jt-zbr-pmg/jt-zbr-pmg.conf
@@ -465,8 +485,9 @@ print(next((l.split(":", 1)[1].strip() for l in m.splitlines() if l.startswith("
 NEED_RESTART=0
 NEWV=$(jarver "$PKG/zimbra/jt-zbr-pmg.jar"); OLDV=$(jarver "$EXT/jt-zbr-pmg.jar")
 if [ "$NEWV" != "$OLDV" ]; then
-    rm -f "$EXT/jt-zbr-pmg.jar"   # never write through a file left there by an older (zimbra-owned) directory
-    install -o root -g root -m 0644 "$PKG/zimbra/jt-zbr-pmg.jar" "$EXT/jt-zbr-pmg.jar"
+    # a new file renamed over the old one: never written through a file or link left there by an older (zimbra-owned)
+    # directory, and mailboxd never sees a half-written jar
+    put_file 0644 root root "$PKG/zimbra/jt-zbr-pmg.jar" "$EXT/jt-zbr-pmg.jar"
     NEED_RESTART=1
     if [ -z "$OLDV" ]; then say "Installed the extension"; else say "Installed the new extension"; fi
 else
@@ -481,7 +502,24 @@ while IFS= read -r c; do
     if [[ "$c" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then ALLCOS+="$c"$'\n'
     else warn "skipping a COS with an unusual name: $(printf '%q' "$c")"; fi
 done <<< "$(zm "zmprov -l gac")"
-had_cos() { zm "zmprov -l gc $1 zimbraZimletAvailableZimlets" | grep -q "[+!-]\\?${2:-jt_zbr_pmg}\$"; }   # had_cos <cos> [zimlet]
+# A zimlet in a COS list is "+name" or "name" (enabled), "!name" (enabled, mandatory) or "-name" (disabled on purpose).
+cos_forms() { zm "zmprov -l gc $1 zimbraZimletAvailableZimlets" | sed -n -E "s/^zimbraZimletAvailableZimlets: ([+!-]?${2:-jt_zbr_pmg})\$/\\1/p"; }   # cos_forms <cos> [zimlet]
+had_cos() { cos_forms "$1" "${2:-jt_zbr_pmg}" | grep -q '^[+!]\?[a-z]'; }   # had_cos <cos> [zimlet]: enabled there (+, ! or plain)
+# cos_on <cos> <zimlet>: enabled; a "-name" there is taken out first (the COS was named on purpose)
+cos_on() {
+    local v
+    for v in $(cos_forms "$1" "$2"); do
+        case "$v" in -*) zm "zmprov mc $1 -zimbraZimletAvailableZimlets '$v'" || return 1 ;; esac
+    done
+    had_cos "$1" "$2" || zm "zmprov mc $1 +zimbraZimletAvailableZimlets +$2"
+}
+# cos_off <cos> <zimlet>: not enabled any more: every enabling form ("+name", "!name", "name") removed; a "-name" stays
+cos_off() {
+    local v
+    for v in $(cos_forms "$1" "$2"); do
+        case "$v" in -*) ;; *) zm "zmprov mc $1 -zimbraZimletAvailableZimlets '$v'" || return 1 ;; esac
+    done
+}
 BEFORE=(); for c in $ALLCOS; do had_cos "$c" && BEFORE+=("$c"); done
 cp "$PKG/zimbra/jt_zbr_pmg.zip" "$WORK/jt_zbr_pmg.zip"; chmod 0644 "$WORK/jt_zbr_pmg.zip"
 zm "zmzimletctl deploy $WORK/jt_zbr_pmg.zip" >/dev/null 2>&1 || die "zimlet deployment failed"
@@ -491,8 +529,8 @@ elif [ ${#COS_LIST[@]} -gt 0 ]; then WANT=("${COS_LIST[@]}")
 else WANT=("${BEFORE[@]}"); fi
 for c in $ALLCOS; do
     on=0; for w in "${WANT[@]}"; do [ "$w" = "$c" ] && on=1; done
-    if [ $on = 1 ]; then had_cos "$c" || zm "zmprov mc $c +zimbraZimletAvailableZimlets +jt_zbr_pmg"
-    else had_cos "$c" && zm "zmprov mc $c -zimbraZimletAvailableZimlets +jt_zbr_pmg"; fi
+    if [ $on = 1 ]; then cos_on "$c" jt_zbr_pmg || die "could not enable the zimlet for COS $c"
+    else cos_off "$c" jt_zbr_pmg || die "could not remove the zimlet from COS $c"; fi
 done
 if [ ${#WANT[@]} -gt 0 ]; then say "Zimlet $VERSION enabled for COS: ${WANT[*]}"
 else warn "zimlet deployed but enabled for no COS — re-run with --all-cos or --cos <name>"; fi
@@ -507,8 +545,8 @@ elif [ -d "$MODERN_DIR" ] && [ -f "$PKG/zimbra/jt_zbr_pmg_modern.zip" ]; then
     if zm "zmzimletctl deploy $WORK/jt_zbr_pmg_modern.zip" >/dev/null 2>&1; then
         for c in $ALLCOS; do   # the same COS as the Classic zimlet
             on=0; for w in "${WANT[@]}"; do [ "$w" = "$c" ] && on=1; done
-            if [ $on = 1 ]; then had_cos "$c" jt_zbr_pmg_modern || zm "zmprov mc $c +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern" || true
-            else had_cos "$c" jt_zbr_pmg_modern && { zm "zmprov mc $c -zimbraZimletAvailableZimlets +jt_zbr_pmg_modern" || true; }; fi
+            if [ $on = 1 ]; then cos_on "$c" jt_zbr_pmg_modern || warn "could not enable the Modern zimlet for COS $c"
+            else cos_off "$c" jt_zbr_pmg_modern || warn "could not remove the Modern zimlet from COS $c"; fi
         done
         say "Modern web client: zimlet $VERSION enabled for the same COS"
     else

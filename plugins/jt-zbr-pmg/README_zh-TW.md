@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.1.3
+# jt-zbr-pmg v1.1.4
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -106,7 +106,7 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 #### Zimbra 10.1.23 的 Modern 網頁版：Content Security Policy
 
-Zimbra 10.1.23 的 Modern 網頁版會送出 Content Security Policy (全域設定 `zimbraReverseProxyModernCSP` = `enforce`，政策內容在 `zimbraReverseProxyModernCSPPolicy`)。預設的 `frame-src 'self'` 會封鎖 **Proxmox MG** 頁籤內的 PMG 隔離區頁面；頁籤本身與閱讀窗格的判定資訊列仍可正常使用。Classic 網頁版不受影響。
+Zimbra 10.1.23 的 Modern 網頁版會送出 Content Security Policy (全域設定 `zimbraReverseProxyModernCSP` = `enforce`，政策內容在 `zimbraReverseProxyModernCSPPolicy`)。預設的 `frame-src 'self'` 會封鎖 **Proxmox MG** 頁籤內的 PMG 隔離區頁面；頁籤本身與閱讀窗格的判定資訊列仍可正常使用。Classic 網頁版不受影響。從 1.1.4 起，頁籤會偵測到這種情況，改為提供「在新分頁開啟隔離區」按鈕 (在 Modern 網頁版之外的 `/service/extension/jt-zbr-pmg/tab` 登入 PMG)；依下列方式設定後，隔離區會再次直接顯示在頁籤內。
 
 請把頁籤用到的**兩個** PMG 位址都加到 `frame-src`：連接埠 8007 的一次性登入轉址 (`sso.baseUrl`) 與連接埠 8006 的隔離區頁面 (PMG 的 `redirect_url`)，政策的其他部分維持不變。以 zimbra 使用者 (`su - zimbra`) 執行：
 
@@ -125,14 +125,14 @@ zmproxyctl restart                                         # 每台 proxy 伺服
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.4/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.4/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記 (連同這台伺服器的郵件網域)、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。
@@ -404,9 +404,12 @@ systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
   ```
   su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg"           # Classic 網頁版
   su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"    # Modern 網頁版 (Network Edition)
-  su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"           # 從 COS 移除
+  su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"           # 從 COS 移除：兩個 zimlet
+  su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"    #   都要移除 (或它們的 ! 形式)
+  su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets -jt_zbr_pmg"           # 或直接封鎖：「-jt_zbr_pmg」兩者都撤銷
   ```
-  使用者重新載入網頁版後生效。有自己 zimlet 清單的帳號不會使用 COS 的清單，見[使用者看不到外掛](#使用者看不到外掛)。
+  要撤銷這個外掛，請移除**兩個** zimlet，或設定 `-jt_zbr_pmg`：Classic zimlet 已啟用 (`+` 或 `!`) 時，或 Modern zimlet 已啟用、
+  且 Classic zimlet 沒有設為 `-` 時，擴充元件就會讓使用者登入 PMG。帳號自己的清單也適用相同的規則。使用者重新載入網頁版後生效。有自己 zimlet 清單的帳號不會使用 COS 的清單，見[使用者看不到外掛](#使用者看不到外掛)。
 
 ## 安全性
 

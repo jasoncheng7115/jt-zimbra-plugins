@@ -11,6 +11,7 @@ elif [ -d /opt/zimbra/lib/jars ]; then CP="/opt/zimbra/lib/jars/*"
 else echo "no Zimbra jars: run this on a Zimbra server, or copy them into $(pwd)/lib-compile/" >&2; exit 1; fi
 rm -rf build && mkdir -p build/classes ../dist
 "$JAVAC" --release 17 -encoding UTF-8 -nowarn -cp "$CP" -d build/classes $(find src -name '*.java')
+if [ -d res ]; then cp -R res/. build/classes/; fi   # the tab page (TabPage): html, js, css
 "$JAR" cfm ../dist/jt-zbr-pmg.jar MANIFEST.MF -C build/classes .
 rm -rf build
 echo "built $(cd ../dist && pwd)/jt-zbr-pmg.jar"

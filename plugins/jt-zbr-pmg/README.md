@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.1.3
+# jt-zbr-pmg v1.1.4
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -132,7 +132,9 @@ registered (see [Domains of each Zimbra server](#domains-of-each-zimbra-server))
 Zimbra 10.1.23 sends a Content Security Policy with the Modern web client (global setting `zimbraReverseProxyModernCSP`
 = `enforce`, the policy itself in `zimbraReverseProxyModernCSPPolicy`). Its default `frame-src 'self'` blocks the PMG
 quarantine page inside the **Proxmox MG** tab; the tab itself and the verdict bar in the reading pane still work. The
-Classic web client is not affected.
+Classic web client is not affected. From 1.1.4 the tab detects this and offers an **Open quarantine in a new tab** button
+instead (it signs in to PMG on `/service/extension/jt-zbr-pmg/tab`, outside the Modern web client); with the
+setting below the quarantine shows inside the tab again.
 
 Add **both** PMG addresses the tab uses to `frame-src`: the one-time sign-in redirect on port 8007 (`sso.baseUrl`) and
 the quarantine page on port 8006 (PMG's `redirect_url`). Keep the rest of the policy unchanged. As the zimbra user
@@ -158,7 +160,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.4/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -166,7 +168,7 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.3/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.4/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <fingerprint> --all-cos
 ```
 It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key stays
@@ -525,9 +527,13 @@ and then `sso.baseUrl` and `pmg.api.url` on every Zimbra server.
   ```
   su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg"           # Classic web client
   su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"    # Modern web client (Network Edition)
-  su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"           # remove from the COS
+  su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg"           # remove from the COS: both
+  su - zimbra -c "zmprov mc sales -zimbraZimletAvailableZimlets +jt_zbr_pmg_modern"    #   zimlets (or their ! form)
+  su - zimbra -c "zmprov mc sales +zimbraZimletAvailableZimlets -jt_zbr_pmg"           # or block it: "-jt_zbr_pmg" revokes both
   ```
-  Users see the change after reloading the web client. An account with its own zimlet list does not use the COS list:
+  To revoke the plugin, remove **both** zimlets, or set `-jt_zbr_pmg`: the extension signs a user in to PMG when the
+  Classic zimlet is enabled (`+` or `!`), or when the Modern zimlet is enabled and the Classic one is not set to `-`.
+  The same rules apply to an account's own list. Users see the change after reloading the web client. An account with its own zimlet list does not use the COS list:
   see [Users do not see the plugin](#users-do-not-see-the-plugin).
 
 ## Security
