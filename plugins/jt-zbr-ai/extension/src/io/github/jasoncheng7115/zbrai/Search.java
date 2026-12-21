@@ -255,6 +255,7 @@ final class Search {
             c.exclusionsSaid(kept);
             c.subjectAsked(kept);
             c.domainsTyped(kept);
+            c.companyTyped(kept);   // 1.2.1: a company the sentence names plainly is never lost
             c.companyDirection(kept);
             c.cleanWords(kept);
             c.prunePurpose(kept);
@@ -648,7 +649,8 @@ final class Search {
                     break;
                 }
                 checks++;
-                boolean found = inHeaders(run, v) || !SearchCriteria.isDomain(v) && (inSubject(run, v) || knownOrg(acct, at, octxt, v));
+                boolean found = inHeaders(run, v) || !SearchCriteria.isDomain(v) && (inSubject(run, v) || knownOrg(acct, at, octxt, v)
+                    || orgInContacts(run, v));
                 if (found) {
                     ok.add(v);
                     if (SearchCriteria.isDomain(v)) {
@@ -657,8 +659,7 @@ final class Search {
                     }
                 }
             }
-            if (ok.isEmpty() && first && complete) {
-                c.companyToText(i);
+            if (ok.isEmpty() && first && complete && c.companyToText(i)) {
                 c.notes.add("company_unknown");
                 i--;
                 continue;
@@ -672,6 +673,30 @@ final class Search {
             }
             c.companies.set(i, keep);
         }
+    }
+
+    /** 1.2.1: a contact in the user's address books has this company in its company field (宏遠科技 for 宏遠) */
+    private static boolean orgInContacts(Run run, String name) {
+        String k = name.toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", "");
+        if (k.length() < 2 || k.length() > 60) {
+            return false;
+        }
+        try (ZimbraQueryResults r = run.mbox.index.search(run.octxt, SearchCriteria.quote(name) + " -underid:" + Mailbox.ID_FOLDER_TRASH,
+                EnumSet.of(MailItem.Type.CONTACT), SortBy.NONE, 20)) {
+            int read = 0;
+            while (r.hasNext() && read++ < 20) {
+                MailItem it = r.getNext().getMailItem();
+                if (it instanceof com.zimbra.cs.mailbox.Contact && it.getMailboxId() == run.mbox.getId() && it.getFolderId() != Mailbox.ID_FOLDER_TRASH) {
+                    String co = ((com.zimbra.cs.mailbox.Contact) it).get(com.zimbra.common.mailbox.ContactConstants.A_company);
+                    if (co != null && co.length() <= 120 && co.toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", "").contains(k)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (ServiceException | java.io.IOException | RuntimeException e) {
+            return false;
+        }
+        return false;
     }
 
     /** 1.2.0: the name is in the subject of one of the user's messages (a company or brand the user's mail talks about) */
@@ -854,6 +879,15 @@ final class Search {
             c.dedupe();
         }
 
+        // 1.2.0: a company's other names and domains are used only when they are found (mail headers, contacts, GAL);
+        // 1.2.1: before the names, so that a person at that company is looked for with its verified names and domains
+        if (first && sentence != null) {
+            namesJoined(run, acct, at, octxt, c, sentence);   // 1.2.1: 「建宏 ken」 read as two names: one person when a contact has both
+        }
+        if (first && sentence != null) {
+            companiesVerified(run, acct, at, octxt, c, sentence);   // 1.2.1: a typed company the AI left out, when its person is there
+        }
+        verifyCompanies(run, acct, at, octxt, c, first);
         // names -> addresses from the user's own address books and the GAL (as autocomplete would show them)
         Map<String, List<String>> resolved = new LinkedHashMap<>();
         JSONArray names = new JSONArray();
@@ -861,7 +895,8 @@ final class Search {
             if (run.halfway()) {
                 break;
             }
-            List<String> found = lookup(acct, at, octxt, p);
+            List<String> found = splitName(p) || !c.companies.isEmpty() && !c.excludeFrom.contains(p)
+                ? resolveName(run, acct, at, octxt, c, p) : lookup(acct, at, octxt, p);
             resolved.put(p, found);
             names.put(new JSONObject().put("name", p).put("addresses", new JSONArray(found)));
         }
@@ -887,14 +922,15 @@ final class Search {
                     continue;
                 }
                 checks++;
+                if (splitName(e.getKey()) && c.nameParts.containsKey(e.getKey())) {
+                    continue;   // 1.2.1: a name of several parts with parts in the mail stays a person (its parts), never a text word
+                }
                 if (!inHeaders(run, e.getKey()) && c.personToText(e.getKey())) {
                     resolved.remove(e.getKey());
                     c.notes.add("person_unknown");
                 }
             }
         }
-        // 1.2.0: a company's other names and domains are used only when they are found (mail headers, contacts, GAL)
-        verifyCompanies(run, acct, at, octxt, c, first);
         // 1.2.0: words of the user's own signature: results are checked again without the signature lines
         if (!c.bodyTerms.isEmpty() || !c.keywords.isEmpty() || sentence != null) {
             run.sig = Signatures.of(acct);
@@ -1143,6 +1179,406 @@ final class Search {
         return SearchCriteria.addresses(emails, ADDRESSES_PER_NAME);
     }
 
+    /** 1.2.1: at most this many address-book and header entries are compared with a name */
+    static final int MAX_CANDIDATES = 40;
+    /** 1.2.1: at most this many contacts and messages are read per name */
+    static final int MAX_READ = 50;
+
+    /**
+     * 1.2.1: the addresses of a person given as several parts (建宏ken, Ken Wu) or at a company the sentence names:
+     * candidates from autocomplete (contacts, shared address books, GAL, emailed contacts), from a contact search over all
+     * the user's address books (Emailed Contacts and synced books included) and from the From / To headers of the user's
+     * mail; an entry is kept when every part matches its names or the part of its address before the @. With companies,
+     * the entries at a company (domain, company field, name) are kept when there are any: the bare name is then not
+     * searched (other Kens) and that company is met by these addresses. A name of several parts that no entry has is
+     * searched as the parts found in the headers (from:"a" from:"b"), with a hint for the others. Never content:.
+     */
+    static List<String> resolveName(Run run, Account acct, AuthToken at, OperationContext octxt, SearchCriteria c, String name) {
+        List<String> parts = NameMatch.parts(name);
+        if (parts.isEmpty() || SearchCriteria.isAddress(name) || parts.size() > 1 && !splitName(name)) {
+            return lookup(acct, at, octxt, name);
+        }
+        Map<String, Hit> pool = candidates(run, acct, at, octxt, name, parts);
+        List<Hit> strong = new ArrayList<>(), weak = new ArrayList<>();
+        for (Hit h : pool.values()) {
+            int m = h.isNamed(name) ? 2 : NameMatch.matches(parts, h.address, h.names);
+            if (m == 2) {
+                strong.add(h);
+            } else if (m == 1) {
+                weak.add(h);
+            }
+        }
+        // a single CJK part only inside a name (建宏 in 吳建宏): only as the one candidate (after the company filter)
+        List<Hit> chosen = new ArrayList<>(strong);
+        int companyIndex = -1;
+        for (int i = 0; i < c.companies.size() && companyIndex < 0; i++) {
+            List<String> co = c.companies.get(i);
+            List<Hit> at1 = new ArrayList<>();
+            for (Hit h : strong) {
+                if (NameMatch.atCompany(h.address, companyNames(h), co)) {
+                    at1.add(h);
+                }
+            }
+            List<Hit> weakAt = new ArrayList<>();
+            for (Hit h : weak) {
+                if (NameMatch.atCompany(h.address, companyNames(h), co)) {
+                    weakAt.add(h);
+                }
+            }
+            if (at1.isEmpty() && weakAt.size() == 1) {
+                at1.add(weakAt.get(0));
+            }
+            if (!at1.isEmpty()) {
+                chosen = at1;
+                companyIndex = i;
+            }
+        }
+        if (companyIndex < 0 && chosen.isEmpty() && weak.size() == 1) {
+            chosen.add(weak.get(0));
+        }
+        List<String> emails = new ArrayList<>();
+        for (Hit h : chosen) {
+            emails.add(h.address);
+        }
+        List<String> out = SearchCriteria.addresses(emails, ADDRESSES_PER_NAME);
+        if (!out.isEmpty()) {
+            if (companyIndex >= 0) {
+                // the company's mail domains seen on these people (contoso.example): the name-and-company search also
+                // matches them in the headers (Zimbra matches a whole domain, not the word contoso inside an address)
+                List<String> co = c.companies.get(companyIndex);
+                for (String a : out) {
+                    String dom = a.substring(a.indexOf('@') + 1);
+                    if (co.size() <= SearchCriteria.MAX_VARIANTS && !co.contains(dom) && SearchCriteria.isDomain(dom)
+                            && NameMatch.atCompany(a, List.of(), co)) {
+                        co.add(dom);
+                    }
+                }
+                c.companiesApplied.add(companyIndex);
+                c.personCompany.put(name, companyIndex);   // the bare name only together with the company (other Kens)
+                c.hint("person_at_company", "companies", c.companies.get(companyIndex).get(0));
+            }
+            return out;
+        }
+        if (parts.size() > 1) {
+            // no entry has every part: the parts that some entry or header has, as the person (direction kept)
+            List<String> found = new ArrayList<>();
+            for (String p : parts) {
+                boolean seen = false;
+                for (Hit h : pool.values()) {
+                    if (NameMatch.partMatches(p, h.address, h.names)) {
+                        seen = true;
+                        break;
+                    }
+                }
+                if (seen || !run.halfway() && inHeaders(run, p)) {
+                    found.add(p);
+                } else {
+                    c.hint("name_part_unknown", "from", p);
+                }
+            }
+            if (!found.isEmpty()) {
+                c.nameParts.put(name, found);
+            }   // no part found anywhere: as in 1.2.0 (the name, and a text word when it is no person: Project Phoenix)
+        }
+        return lookup(acct, at, octxt, name);
+    }
+
+    /** 1.2.1: the address-book and header entries that may be this name (autocomplete, contact search, headers) */
+    private static Map<String, Hit> candidates(Run run, Account acct, AuthToken at, OperationContext octxt, String name, List<String> parts) {
+        Map<String, Hit> pool = new LinkedHashMap<>();
+        addHits(pool, hits(acct, at, octxt, name));
+        if (parts.size() > 1) {
+            for (String p : parts) {
+                if (run.halfway()) {
+                    break;
+                }
+                addHits(pool, hits(acct, at, octxt, p));
+            }
+        }
+        if (!run.halfway()) {
+            addHits(pool, contactHits(run, parts));
+        }
+        if (!run.halfway()) {
+            addHits(pool, headerHits(run, parts));
+        }
+        return pool;
+    }
+
+    /**
+     * 1.2.1: two names of one list that the sentence writes side by side (「建宏 ken」 read as 建宏 and ken) are one person
+     * when an entry has both: they become that one name (as the sentence writes it); otherwise they stay two names.
+     */
+    static void namesJoined(Run run, Account acct, AuthToken at, OperationContext octxt, SearchCriteria c, String sentence) {
+        String low = sentence.length() > 2000 ? sentence.substring(0, 2000).toLowerCase(java.util.Locale.ROOT) : sentence.toLowerCase(java.util.Locale.ROOT);
+        int tries = 0;
+        for (List<String> l : List.of(c.from, c.to, c.cc, c.people)) {
+            for (int i = 0; i < l.size() && tries < 3; i++) {
+                for (int j = 0; j < l.size() && tries < 3; j++) {
+                    String a = l.get(i), b = l.get(j);
+                    if (i == j || !NAME_LIKE.matcher(a).matches() || !NAME_LIKE.matcher(b).matches() || a.length() > 30 || b.length() > 30) {
+                        continue;
+                    }
+                    String typed = null;
+                    for (String form : new String[] { a + " " + b, a + b }) {
+                        int k = low.indexOf(form.toLowerCase(java.util.Locale.ROOT));
+                        if (k >= 0) {
+                            typed = sentence.substring(k, k + form.length());
+                            break;
+                        }
+                    }
+                    if (typed == null || run.halfway()) {
+                        continue;
+                    }
+                    tries++;
+                    List<String> parts = NameMatch.parts(typed);
+                    boolean one = false;
+                    for (Hit h : candidates(run, acct, at, octxt, typed, parts).values()) {
+                        if (NameMatch.matches(parts, h.address, h.names) == 2) {
+                            one = true;
+                            break;
+                        }
+                    }
+                    if (one) {
+                        l.set(i, typed);
+                        l.remove(j);
+                        c.notes.add("names_joined");
+                        return;
+                    }
+                }
+            }
+        }
+        // 「建宏 ken」 read as the company 建宏 and the person ken: one person when a contact has both (the company goes)
+        for (int ci = 0; ci < c.companies.size() && tries < 3; ci++) {
+            String co = c.companies.get(ci).get(0);
+            if (!NAME_LIKE.matcher(co).matches() || co.length() > 30) {
+                continue;
+            }
+            for (List<String> l : List.of(c.from, c.to, c.cc, c.people)) {
+                for (int i = 0; i < l.size() && tries < 3; i++) {
+                    String p = l.get(i);
+                    if (!NAME_LIKE.matcher(p).matches() || p.length() > 30) {
+                        continue;
+                    }
+                    String typed = null;
+                    for (String form : new String[] { co + " " + p, co + p, p + " " + co, p + co }) {
+                        int k = low.indexOf(form.toLowerCase(java.util.Locale.ROOT));
+                        if (k >= 0) {
+                            typed = sentence.substring(k, k + form.length());
+                            break;
+                        }
+                    }
+                    if (typed == null || run.halfway()) {
+                        continue;
+                    }
+                    tries++;
+                    List<String> parts = NameMatch.parts(typed);
+                    for (Hit h : candidates(run, acct, at, octxt, typed, parts).values()) {
+                        if (NameMatch.matches(parts, h.address, h.names) == 2) {
+                            for (List<String> m : List.of(c.from, c.to, c.cc, c.people)) {
+                                for (int x = 0; x < m.size(); x++) {
+                                    if (m.get(x).equalsIgnoreCase(p)) {
+                                        m.set(x, typed);
+                                    }
+                                }
+                            }
+                            c.companies.remove(ci);
+                            c.dedupe();
+                            c.notes.add("names_joined");
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 1.2.1: a company the sentence writes in a strict form (「宏遠公司 ken」, 「contoso 的 ken」, "ken at contoso") that the AI
+     * gave nowhere is added only when an address-book or header entry of a person of the criteria is at that company (a whole
+     * domain label, the company field or a whole word of a name): evidence, not a guess. Otherwise the AI's answer stays.
+     */
+    static void companiesVerified(Run run, Account acct, AuthToken at, OperationContext octxt, SearchCriteria c, String sentence) {
+        List<String> typed = c.typedCompaniesNotGiven(sentence);
+        if (typed.isEmpty()) {
+            return;
+        }
+        List<String> persons = new ArrayList<>();
+        for (List<String> l : List.of(c.from, c.to, c.cc, c.people)) {
+            for (String p : l) {
+                if (persons.size() < 3 && !SearchCriteria.isAddress(p) && NAME_LIKE.matcher(p).matches() && !persons.contains(p)) {
+                    persons.add(p);
+                }
+            }
+        }
+        for (String co : typed) {
+            if (c.companies.size() >= SearchCriteria.MAX_COMPANIES || run.halfway()) {
+                return;
+            }
+            boolean evidence = false;
+            for (String p : persons) {
+                if (evidence || run.halfway()) {
+                    break;
+                }
+                List<String> parts = NameMatch.parts(p);
+                for (Hit h : candidates(run, acct, at, octxt, p, parts).values()) {
+                    if ((h.isNamed(p) || NameMatch.matches(parts, h.address, h.names) > 0)
+                            && NameMatch.atCompanyStrict(h.address, h.names, h.company, co)) {
+                        evidence = true;
+                        break;
+                    }
+                }
+            }
+            if (evidence) {
+                c.companies.add(new ArrayList<>(List.of(co)));
+                c.notes.add("company_added");
+            }
+        }
+    }
+
+    /** the names an entry is known by, with its company field (for the company check only) */
+    private static List<String> companyNames(Hit h) {
+        if (h.company == null || h.company.isEmpty()) {
+            return h.names;
+        }
+        List<String> out = new ArrayList<>(h.names);
+        out.add(h.company);
+        return out;
+    }
+
+    private static void addHits(Map<String, Hit> pool, List<Hit> hits) {
+        for (Hit h : hits) {
+            if (pool.size() >= MAX_CANDIDATES) {
+                return;
+            }
+            if (h.address == null || !SearchCriteria.isAddress(h.address)) {
+                continue;
+            }
+            String k = h.address.toLowerCase(java.util.Locale.ROOT);
+            Hit had = pool.get(k);
+            if (had == null) {
+                pool.put(k, h);
+            } else {
+                for (String n : h.names) {
+                    if (had.names.size() < 12 && !had.names.contains(n)) {
+                        had.names.add(n);
+                    }
+                }
+                if (had.company == null) {
+                    had.company = h.company;
+                }
+            }
+        }
+    }
+
+    private static final Pattern LATIN_PART = Pattern.compile("^[a-z0-9]{2,40}$");
+
+    /** 1.2.1: contacts in all the user's address books (not the Trash) that carry one of the parts */
+    private static List<Hit> contactHits(Run run, List<String> parts) {
+        List<String> q = new ArrayList<>();
+        for (String p : parts) {
+            if (LATIN_PART.matcher(p).matches()) {
+                q.add(p + "*");   // ken also finds ken1234.wu
+            } else if (NameMatch.isCjk(p) && p.codePointCount(0, p.length()) >= 2) {
+                q.add(SearchCriteria.quote(p));
+            }
+        }
+        List<Hit> out = new ArrayList<>();
+        if (q.isEmpty()) {
+            return out;
+        }
+        String query = (q.size() == 1 ? q.get(0) : "(" + String.join(" OR ", q) + ")") + " -underid:" + Mailbox.ID_FOLDER_TRASH;
+        try (ZimbraQueryResults r = run.mbox.index.search(run.octxt, query, EnumSet.of(MailItem.Type.CONTACT), SortBy.NONE, MAX_READ)) {
+            int read = 0;
+            while (r.hasNext() && read++ < MAX_READ && !run.halfway()) {
+                MailItem it = r.getNext().getMailItem();
+                if (!(it instanceof com.zimbra.cs.mailbox.Contact) || it.getMailboxId() != run.mbox.getId()
+                        || it.getFolderId() == Mailbox.ID_FOLDER_TRASH) {
+                    continue;
+                }
+                com.zimbra.cs.mailbox.Contact ct = (com.zimbra.cs.mailbox.Contact) it;
+                List<String> ns = new ArrayList<>();
+                String first = ct.get(com.zimbra.common.mailbox.ContactConstants.A_firstName);
+                String last = ct.get(com.zimbra.common.mailbox.ContactConstants.A_lastName);
+                for (String n : new String[] { ct.get(com.zimbra.common.mailbox.ContactConstants.A_fullName), first, last,
+                        ct.get(com.zimbra.common.mailbox.ContactConstants.A_nickname), join(first, last), join(last, first) }) {
+                    if (n != null && !n.trim().isEmpty() && n.length() <= 120 && !ns.contains(n)) {
+                        ns.add(n);
+                    }
+                }
+                String company = ct.get(com.zimbra.common.mailbox.ContactConstants.A_company);
+                int k = 0;
+                for (String e : ct.getEmailAddresses()) {
+                    if (k++ >= 3 || out.size() >= MAX_CANDIDATES) {
+                        break;
+                    }
+                    Hit h = new Hit(e == null ? null : e.trim().toLowerCase(java.util.Locale.ROOT));
+                    h.names.addAll(ns);
+                    h.company = company == null || company.length() > 120 ? null : company;
+                    out.add(h);
+                }
+            }
+        } catch (ServiceException | java.io.IOException | RuntimeException e) {
+            ZimbraLog.extensions.debug("%s: contact search failed: %s", JtZbrAiExtension.NAME, e.getClass().getSimpleName());
+        }
+        return out;
+    }
+
+    /** 1.2.1: the From / To addresses (with their names) of the user's recent mail that carry the Latin parts of a name */
+    private static List<Hit> headerHits(Run run, List<String> parts) {
+        List<String> q = new ArrayList<>();
+        for (String p : parts) {
+            if (LATIN_PART.matcher(p).matches()) {
+                q.add("(from:" + SearchCriteria.personQuote(p) + " OR to:" + SearchCriteria.personQuote(p) + ")");
+            }
+        }
+        List<Hit> out = new ArrayList<>();
+        if (q.isEmpty()) {
+            return out;
+        }
+        // never Junk or Trash: a forged sender there must not become the address searched
+        String query = String.join(" ", q) + " -underid:" + Mailbox.ID_FOLDER_SPAM + " -underid:" + Mailbox.ID_FOLDER_TRASH;
+        try (ZimbraQueryResults r = run.mbox.index.search(run.octxt, query, EnumSet.of(MailItem.Type.MESSAGE),
+                SortBy.DATE_DESC, MAX_READ)) {
+            int read = 0;
+            while (r.hasNext() && read++ < MAX_READ && out.size() < MAX_CANDIDATES && !run.halfway()) {
+                MailItem it = r.getNext().getMailItem();
+                if (!(it instanceof Message) || it.getMailboxId() != run.mbox.getId()) {
+                    continue;
+                }
+                Message m = (Message) it;
+                for (String header : new String[] { m.getSender(), m.getRecipients() }) {
+                    if (header == null || header.length() > 4096) {
+                        continue;
+                    }
+                    InternetAddress[] as;
+                    try {
+                        as = InternetAddress.parseHeader(header, false);
+                    } catch (javax.mail.MessagingException e) {
+                        continue;
+                    }
+                    for (int i = 0; i < as.length && i < 10; i++) {
+                        Hit h = new Hit(as[i].getAddress() == null ? null : as[i].getAddress().trim().toLowerCase(java.util.Locale.ROOT));
+                        if (as[i].getPersonal() != null) {
+                            String n = decodeWords(as[i].getPersonal());
+                            if (n != null && n.length() <= 120) {
+                                h.names.add(n);
+                            }
+                        }
+                        out.add(h);
+                    }
+                }
+            }
+        } catch (ServiceException | java.io.IOException | RuntimeException e) {
+            ZimbraLog.extensions.debug("%s: header search failed: %s", JtZbrAiExtension.NAME, e.getClass().getSimpleName());
+        }
+        return out;
+    }
+
+    /** 1.2.1: a name of several parts (建宏ken, Ken Wu): letters and spaces, dots, hyphens only, at least two parts */
+    static boolean splitName(String name) {
+        return name != null && NAME_LIKE.matcher(name).matches() && NameMatch.parts(name).size() > 1;
+    }
+
     static final int MAX_TERM_CHECKS = 3;
     /** a word that can be a name: letters (and spaces, dots, hyphens), at most 40 characters */
     private static final Pattern NAME_LIKE = Pattern.compile("^[\\p{L}][\\p{L} .'-]{0,39}$");
@@ -1162,6 +1598,8 @@ final class Search {
     static final class Hit {
         final String address;
         final List<String> names = new ArrayList<>();
+        /** 1.2.1: the contact's company field (contacts only), or null */
+        String company;
 
         Hit(String address) {
             this.address = address;

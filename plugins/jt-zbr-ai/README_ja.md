@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.2.0
+# jt-zbr-ai v1.2.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -221,14 +221,14 @@
     どれも起動しません。[Modern Web クライアント：Zimbra 10.1.23 で Modern zimlet がどれも動かない](#modern-web-クライアントzimbra-10123-で-modern-zimlet-がどれも動かない)を参照してください。
 - **OpenAI 互換 API の AI サーバー**（`/v1/chat/completions`、`/v1/models`）：オンプレミスの Ollama、vLLM、llama.cpp server、LM Studio、
   またはクラウドサービス。**Ollama** と **gemma4:26b** でテスト済み。
-- **ネットワーク**：すべてのメールボックスサーバーから AI サーバーに接続できること（Ollama は TCP 11434）。ユーザーのブラウザからは不要です。
+- **ネットワーク**：すべてのメールボックスサーバーから AI サーバーに接続できること（AI サーバーの API ポート：Ollama は TCP 11434、vLLM は 8000、llama.cpp server は 8080、LM Studio は 1234、LiteLLM は 4000、クラウドサービスやリバースプロキシは HTTPS 443。その他の OpenAI 互換サーバーは URL のポート）。ユーザーのブラウザからは不要です。
 - サーバーが対応していれば構造化回答（`response_format` json_schema）を使い、対応していなければ通常の JSON を使います。
 
 ## インストール
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.0/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.1/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、zimlet

@@ -9,6 +9,8 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -87,6 +89,14 @@ final class SearchCriteria {
     final List<List<String>> companies = new ArrayList<>();
     /** 1.2.0: the AI says the request is not about finding mail (checked again on the server: {@link #notASearch}) */
     boolean notSearch;
+    /** 1.2.1, per search (never sent to the browser): a person found at the company named (index into companies): searched as
+     *  the addresses found there, or the name together with that company (other people of the name at other companies are not
+     *  matched; the person's own other addresses still are when the mail involves the company) */
+    final Map<String, Integer> personCompany = new HashMap<>();
+    /** 1.2.1, per search: a name of several parts no contact has: searched as every part found in the headers (from:"a" from:"b") */
+    final Map<String, List<String>> nameParts = new HashMap<>();
+    /** 1.2.1, per search: companies whose people were found at that company: the person's addresses are the company criterion */
+    final Set<Integer> companiesApplied = new HashSet<>();
     /** 1.1.4: what the server changed, per criterion: {code, field, value} (codes, never free text), at most 20 */
     final List<String[]> hints = new ArrayList<>();
 
@@ -797,6 +807,7 @@ final class SearchCriteria {
     /** a bare 前 / 後 binds the date only at the end, before 的 / の, a sending verb, punctuation or a space (not 前半, 前三季, 前後) */
     private static final String BARE_END = "(?=$|[的の寄發发收送，,。.、！!？?\\s])";
     private static final Pattern POST_BEFORE = Pattern.compile("^[\\s的の]{0,2}(?:之前|以前|より前|前" + BARE_END + ")");
+    private static final Pattern POSSESSIVE = Pattern.compile("^(?:the\\s)?[a-z]{1,30}['\u2019]s(?![a-z])");
     private static final Pattern POST_OF = Pattern.compile("(?i)^\\s+of\\s");
     private static final Pattern PRE_AROUND = Pattern.compile("(?i)\\b(?:around|about|approximately|roughly|circa)\\s{1,2}(?:the\\s)?$|(?:大約|大约|約|约)\\s{0,2}$");
     private static final Pattern POST_AROUND = Pattern.compile("^[\\s的の]{0,2}(?:前後|前后|左右|ごろ|頃|ころ|前後に)|(?i)^\\s{1,2}(?:or\\s+so|give\\s+or\\s+take)\\b");
@@ -837,6 +848,9 @@ final class SearchCriteria {
             // unless they lie wholly outside that period (the wrong year): then the whole period (broader than the part asked)
             java.util.regex.Matcher om = POST_OF.matcher(s.substring(en));
             String rest = om.find() ? s.substring(en + om.end(), Math.min(s.length(), en + om.end() + 60)) : "";
+            if (POSSESSIVE.matcher(rest).lookingAt()) {
+                rest = "";   // "the last week of Jan's vacation": a person's, not a month
+            }
             DateResolver.Range w = rest.isEmpty() ? null : DateResolver.resolve("in " + rest, today);   // "in november"
             if (w != null && w.start <= 7 && !w.expr.contains(" .. ") && (after != null && after.isAfter(w.before) || before != null && before.isBefore(w.after))) {
                 after = w.after;
@@ -938,6 +952,17 @@ final class SearchCriteria {
      * model sometimes puts them in both places, which would make the search miss mail).
      */
     void dedupe() {
+        // 1.2.1: a "company" that is only the name of a sender or recipient (companies [["ken"]] with from ["ken"]) is that
+        // person: the company entry goes, the person stays (the person would otherwise be removed below and lost)
+        Set<String> directedNames = new HashSet<>();
+        for (List<String> l : List.of(from, to, cc)) {
+            for (String v : l) {
+                directedNames.add(v.toLowerCase(Locale.ROOT));
+            }
+        }
+        if (!directedNames.isEmpty()) {
+            companies.removeIf(co -> co.stream().allMatch(v -> directedNames.contains(v.toLowerCase(Locale.ROOT))));
+        }
         // 1.2.0: a company is not also a person or a text word
         Set<String> orgs = new LinkedHashSet<>();
         for (List<String> co : companies) {
@@ -2121,6 +2146,11 @@ final class SearchCriteria {
         c.notes.addAll(notes);
         c.wordsAny = wordsAny;
         c.anyDirection = anyDirection;
+        c.personCompany.putAll(personCompany);
+        for (Map.Entry<String, List<String>> e : nameParts.entrySet()) {
+            c.nameParts.put(e.getKey(), new ArrayList<>(e.getValue()));
+        }
+        c.companiesApplied.addAll(companiesApplied);
         return c;
     }
 
@@ -2268,7 +2298,6 @@ final class SearchCriteria {
      */
     void directionSaid(String sentence) {
         String low = sentence == null ? "" : (sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence).toLowerCase(Locale.ROOT);
-        boolean moved = false;
         for (String p : new ArrayList<>(people)) {
             String n = p.toLowerCase(Locale.ROOT);
             if (isAddress(p) || n.isEmpty() || low.indexOf(n) < 0) {
@@ -2284,13 +2313,10 @@ final class SearchCriteria {
             if (!hasName(target, p) && target.size() < MAX_PEOPLE) {
                 target.add(p);
             }
-            moved = true;
+            // 1.2.1: a person moved to from / to is shown there: no "repeated words" note (it read as if a word was dropped)
         }
         if (people.size() < 2) {
             peopleAny = false;
-        }
-        if (moved) {
-            notes.add("terms_cleaned");
         }
     }
 
@@ -2369,6 +2395,158 @@ final class SearchCriteria {
                 target.add(name);
             }
             notes.add("terms_cleaned");
+        }
+    }
+
+    /** 1.2.1: a name that may be written in parts (建宏ken, Ken Wu): letters, spaces, dots, hyphens, apostrophes */
+    static final Pattern SPLIT_NAME = Pattern.compile("^[\\p{L}][\\p{L} .'-]{0,39}$");
+
+    /** 1.2.1: 「宏遠公司」, 「Contoso 公司」: a name before a company word, the name starting at the start of the text, a space,
+     *  a punctuation mark or one of 的 / 在 / 跟 / 和 / 與 / 找 (never inside a run of other words: 上週寄到公司, 離開公司) */
+    private static final Pattern CO_SUFFIX = Pattern.compile("(?:^|(?<=[\\s\\p{P}的在跟和與与找]))([\\p{IsHan}]{2,8}|[A-Za-z][A-Za-z0-9&\\-]{1,30})"
+        + "\\s?(?:股份有限公司|有限公司|公司|集團|集团|企業|企业)");
+    /** 1.2.1: 「contoso 的 ken」, 「Contoso の ken さん」: a Latin-letter name before 的 / の right before a person of the criteria */
+    private static final Pattern CO_OF = Pattern.compile("(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9&\\-]{1,30})\\s?(?:的|の)\\s?$");
+    /** 1.2.1: "ken at contoso", "Dan from Fabrikam" (not "of": "Dan of course") */
+    private static final Pattern CO_AT = Pattern.compile("^\\s+(?:at|from)\\s+([A-Za-z][A-Za-z0-9&\\-]{1,30})(?![A-Za-z0-9])");
+    private static final Pattern CJK_ASK = Pattern.compile("^(?:幫我找|帮我找|請找|请找|我要找|搜尋|搜寻|搜索|查詢|查询|查找|尋找|寻找|列出|顯示|显示|找|查)");
+    /** a Han run before 公司 that is words of the sentence, not a name: verbs, places in time, 總 / 分 / 母 / 子 公司 */
+    private static final Pattern NOT_CO_NAME = Pattern.compile("[寄到回說说從从給给要離离開开加進进寫写打用跟和與与在的去來来送收週周年月日天前後后今昨明上下這这那哪每各總总分母子本貴贵我你他她們们]");
+    private static final Set<String> NOT_COMPANY = Set.of("home", "work", "office", "the", "a", "an", "my", "our", "your", "me", "us", "all",
+        "last", "this", "next", "today", "yesterday", "night", "noon", "least", "most", "any", "mail", "email", "inbox", "course",
+        "pdf", "excel", "word", "ppt", "pptx", "xls", "xlsx", "doc", "docx", "csv", "txt", "zip", "teams", "zoom", "line", "slack", "skype",
+        "webex", "meet", "outlook", "gmail", "google", "newsletter", "newsletters", "wiki", "jira", "sms", "telegram", "whatsapp", "wechat",
+        "facebook", "linkedin", "youtube", "github", "notion", "dropbox", "onedrive", "sharepoint", "calendar", "report", "invoice", "quote");
+
+    /**
+     * 1.2.1: the company names the sentence writes in a strict form (「X公司 / 集團 / 企業」 after a boundary, 「latin 的 / の
+     * person」, "person at / from X"), without product or format words, persons of the criteria, roles, generic or date
+     * words; at most MAX_COMPANIES
+     */
+    List<String> typedCompanyNames(String sentence) {
+        List<String> out = new ArrayList<>();
+        if (sentence == null) {
+            return out;
+        }
+        String text = sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        List<String> found = new ArrayList<>();
+        java.util.regex.Matcher m = CO_SUFFIX.matcher(text);
+        while (m.find() && found.size() < MAX_COMPANIES) {
+            String x = CJK_ASK.matcher(m.group(1)).replaceFirst("");
+            if (x.codePointCount(0, x.length()) >= 2 && !NOT_CO_NAME.matcher(x).find()) {
+                found.add(x);
+            }
+        }
+        List<String> persons = new ArrayList<>();
+        for (List<String> l : List.of(from, to, cc, people, excludeFrom)) {
+            for (String v : l) {
+                if (!isAddress(v) && v.length() >= 2) {
+                    persons.add(v.toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+        String low = text.toLowerCase(Locale.ROOT);
+        for (String pn : persons) {
+            int at = low.indexOf(pn);
+            if (at < 0) {
+                continue;
+            }
+            java.util.regex.Matcher of = CO_OF.matcher(text.substring(Math.max(0, at - 34), at));
+            if (of.find()) {
+                found.add(of.group(1));
+            }
+            java.util.regex.Matcher am = CO_AT.matcher(text.substring(at + pn.length(), Math.min(text.length(), at + pn.length() + 40)));
+            if (am.lookingAt()) {
+                found.add(am.group(1));
+            }
+        }
+        for (String x : found) {
+            String xl = x.toLowerCase(Locale.ROOT);
+            if (out.size() >= MAX_COMPANIES || NOT_COMPANY.contains(xl) || stop(x) || isRole(x) || GENERIC_ORG.contains(xl)
+                    || DateResolver.isDateWord(x) || orgWord(x) == null || persons.contains(xl) || out.contains(orgWord(x))) {
+                continue;
+            }
+            out.add(orgWord(x));
+        }
+        return out;
+    }
+
+    /** 1.2.1: a typed company name the AI gave nowhere (no company, word or person has it): for the verified add on the server */
+    List<String> typedCompaniesNotGiven(String sentence) {
+        List<String> out = new ArrayList<>();
+        for (String x : typedCompanyNames(sentence)) {
+            String xl = x.toLowerCase(Locale.ROOT);
+            boolean given = false;
+            for (List<List<String>> cs : List.of(companies, bodyTerms, subjectTerms)) {
+                for (List<String> cn : cs) {
+                    for (String w : cn) {
+                        String wl = w.toLowerCase(Locale.ROOT);
+                        given |= wl.contains(xl) || xl.contains(wl) && wl.length() >= 2;
+                    }
+                }
+            }
+            if (!given) {
+                out.add(x);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 1.2.1: a company the sentence names plainly (「宏遠公司 ken」, 「contoso 的 ken」, "ken at contoso") that the AI put among
+     * the words of the text or the subject is moved to the companies (the AI's own word: a move, never an invention). A name
+     * that is a person of the criteria, a product or format word, or a run of other words is no company; when unsure, nothing.
+     */
+    void companyTyped(String sentence) {
+        // a product or format word the AI made a company (newsletter, Teams, PDF): a text word (its company clause had the
+        // text too), never a company of its own
+        for (int i = 0; i < companies.size(); i++) {
+            boolean product = true;
+            for (String v : companies.get(i)) {
+                product &= isDomain(v) || NOT_COMPANY.contains(v.toLowerCase(Locale.ROOT));
+            }
+            String name = companies.get(i).get(0);
+            if (product && companyToText(i)) {
+                hints.removeIf(h -> "company_unknown".equals(h[0]) && h[2].equals(name));   // not "found nowhere": no company at all
+                notes.add("terms_cleaned");
+                i--;
+            }
+        }
+        if (sentence == null || companies.size() >= MAX_COMPANIES) {
+            return;
+        }
+        boolean changed = false;
+        for (String x : typedCompanyNames(sentence)) {
+            if (companies.size() >= MAX_COMPANIES) {
+                break;
+            }
+            String xl = x.toLowerCase(Locale.ROOT);
+            boolean known = false;
+            for (List<String> co : companies) {
+                for (String v : co) {
+                    String vl = v.toLowerCase(Locale.ROOT);
+                    known |= vl.contains(xl) || xl.contains(vl) && vl.length() >= 2;
+                }
+            }
+            // only a word the AI itself gave (a concept of the text or the subject that is this name)
+            boolean given = false;
+            for (List<List<String>> cs : List.of(bodyTerms, subjectTerms)) {
+                for (List<String> cn : cs) {
+                    for (String w : cn) {
+                        given |= w.equalsIgnoreCase(x);
+                    }
+                }
+            }
+            if (known || !given) {
+                continue;
+            }
+            bodyTerms.removeIf(cn -> cn.stream().anyMatch(w -> w.equalsIgnoreCase(x)));
+            subjectTerms.removeIf(cn -> cn.stream().anyMatch(w -> w.equalsIgnoreCase(x)));
+            companies.add(new ArrayList<>(List.of(x)));
+            changed = true;
+        }
+        if (changed) {
+            notes.add("company_added");
         }
     }
 
@@ -2506,19 +2684,21 @@ final class SearchCriteria {
         if (index < 0 || index >= companies.size()) {
             return false;
         }
-        List<String> co = companies.remove(index);
+        List<String> co = companies.get(index);
         List<String> words = new ArrayList<>();
         for (String v : co) {
             if (!isDomain(v) && words.size() < MAX_WORDS) {
                 words.add(v);
             }
         }
-        if (!words.isEmpty() && bodyTerms.size() < MAX_CONCEPTS && !bodyTerms.contains(words)) {
-            bodyTerms.add(words);
-            hint("company_unknown", "body_terms", co.get(0));
-        } else if (!bodyTerms.contains(words)) {
-            hint("company_dropped", "companies", co.get(0));   // no room for one more text concept: left out, said so
+        if (words.isEmpty() || bodyTerms.size() >= MAX_CONCEPTS && !bodyTerms.contains(words)) {
+            return false;   // 1.2.1: no room for a text concept: the company stays a company (never left out)
         }
+        companies.remove(index);
+        if (!bodyTerms.contains(words)) {
+            bodyTerms.add(words);
+        }
+        hint("company_unknown", "body_terms", co.get(0));
         return true;
     }
 
@@ -2532,7 +2712,17 @@ final class SearchCriteria {
         List<String> out = new ArrayList<>();
         for (List<String> l : List.of(from, to, cc, people)) {
             for (String p : l) {
-                if (!isRole(p) && !out.contains(p)) {
+                List<String> ps = NameMatch.parts(p);
+                if (isRole(p) || out.contains(p)) {
+                    continue;
+                }
+                if (ps.size() > 1 && SPLIT_NAME.matcher(p).matches()) {
+                    for (String q : ps) {   // 1.2.1: 建宏ken as Zimbra's own search would find it: 建宏 and ken
+                        if (!out.contains(q)) {
+                            out.add(q);
+                        }
+                    }
+                } else {
                     out.add(p);
                 }
             }
@@ -2767,13 +2957,9 @@ final class SearchCriteria {
         List<String> groups = new ArrayList<>();
         for (String p : people) {
             Set<String> alts = new LinkedHashSet<>();
-            for (String v : withAddresses(p, resolved)) {
-                for (String f : new String[] { "from", "to", "cc" }) {
-                    alts.add(f + ":" + personQuote(v));
-                }
-            }
+            alts.addAll(eitherWayAlts(p, resolved));
             List<String> known = resolved == null ? null : resolved.get(p);
-            if ((known == null || known.isEmpty()) && !isAddress(p)) {
+            if ((known == null || known.isEmpty()) && !isAddress(p) && !nameParts.containsKey(p)) {
                 alts.add("content:" + quote(p));   // 1.2.0: no person record (a company or a product in people): also a topic
             }
             groups.add("(" + String.join(" OR ", alts) + ")");
@@ -2785,19 +2971,12 @@ final class SearchCriteria {
         }
         // 1.2.0: companies: each one in from / to / cc (names and domains) or in the text (names)
         List<String> cos = new ArrayList<>();
-        for (List<String> co : companies) {
-            Set<String> alts = new LinkedHashSet<>();
-            for (String v : co) {
-                for (String f : new String[] { "from", "to", "cc" }) {
-                    alts.add(f + ":" + quote(v));
-                }
+        for (int ci = 0; ci < companies.size(); ci++) {
+            List<String> co = companies.get(ci);
+            if (companiesApplied.contains(ci)) {
+                continue;   // 1.2.1: the person's addresses at this company already are the company criterion
             }
-            for (String v : co) {
-                if (!isDomain(v)) {
-                    alts.add("content:" + quote(v));
-                }
-            }
-            cos.add("(" + String.join(" OR ", alts) + ")");
+            cos.add(companyClause(co));
         }
         content.add(cos);
         if (wordsAny) {   // relaxed: any word of any concept, subject words also in the text
@@ -2915,14 +3094,10 @@ final class SearchCriteria {
     }
 
     /** relaxed direction: (from:"x" OR to:"x" OR cc:"x" ...) for every value of a list and its addresses */
-    private static List<String> eitherWay(List<String> values, Map<String, List<String>> resolved) {
+    private List<String> eitherWay(List<String> values, Map<String, List<String>> resolved) {
         Set<String> alts = new LinkedHashSet<>();
         for (String p : values) {
-            for (String v : withAddresses(p, resolved)) {
-                for (String f : new String[] { "from", "to", "cc" }) {
-                    alts.add(f + ":" + personQuote(v));
-                }
-            }
+            alts.addAll(eitherWayAlts(p, resolved));
         }
         return alts.isEmpty() ? List.of() : List.of("(" + String.join(" OR ", alts) + ")");
     }
@@ -2965,18 +3140,100 @@ final class SearchCriteria {
         return out;
     }
 
-    private static List<String> orGroup(String field, List<String> values, Map<String, List<String>> resolved) {
+    /**
+     * 1.2.1: the search terms of one person in one field: the name and its addresses; only the addresses for a name in
+     * personCompany, together with that company; every part of a name in nameParts when no address is known for it (from:"a" from:"b", never content:)
+     */
+    /** a company as a search clause: its names and domains in from / to / cc, its names in the text */
+    static String companyClause(List<String> co) {
+        Set<String> alts = new LinkedHashSet<>();
+        for (String v : co) {
+            for (String f : new String[] { "from", "to", "cc" }) {
+                alts.add(f + ":" + quote(v));
+            }
+        }
+        for (String v : co) {
+            if (!isDomain(v)) {
+                alts.add("content:" + quote(v));
+            }
+        }
+        return "(" + String.join(" OR ", alts) + ")";
+    }
+
+    /** 1.2.1: personAlts in every direction, value by value (from:"x" OR to:"x" OR cc:"x", then each address the same way) */
+    private List<String> eitherWayAlts(String v, Map<String, List<String>> resolved) {
+        List<String> parts = nameParts.get(v);
+        List<String> out = new ArrayList<>();
+        List<String> addrs = foundAddresses(v, resolved);
+        if (addrs.isEmpty() && parts != null && !parts.isEmpty()) {
+            for (String f : new String[] { "from", "to", "cc" }) {
+                out.addAll(personAlts(f, v, resolved));
+            }
+            return out;
+        }
+        Integer ci = personCompany.get(v);
+        String clause = addrs.isEmpty() || ci == null || ci >= companies.size() ? null : companyClause(companies.get(ci));
+        List<String> vals = new ArrayList<>();
+        if (clause == null) {
+            vals.add(v);
+        }
+        for (String a : addrs) {
+            if (!vals.contains(a)) {
+                vals.add(a);
+            }
+        }
+        for (String x : vals) {
+            for (String f : new String[] { "from", "to", "cc" }) {
+                out.add(f + ":" + personQuote(x));
+            }
+        }
+        if (clause != null) {
+            out.add("((from:" + personQuote(v) + " OR to:" + personQuote(v) + " OR cc:" + personQuote(v) + ") " + clause + ")");
+        }
+        return out;
+    }
+
+    private static List<String> foundAddresses(String v, Map<String, List<String>> resolved) {
+        List<String> found = resolved == null ? null : resolved.get(v);
+        List<String> addrs = new ArrayList<>();
+        for (String a : found == null ? Collections.<String>emptyList() : found) {
+            if (ADDRESS.matcher(a).matches() && !addrs.contains(a)) {
+                addrs.add(a);
+            }
+        }
+        return addrs;
+    }
+
+    List<String> personAlts(String field, String v, Map<String, List<String>> resolved) {
+        List<String> out = new ArrayList<>();
+        List<String> addrs = foundAddresses(v, resolved);
+        List<String> parts = nameParts.get(v);
+        if (addrs.isEmpty() && parts != null && !parts.isEmpty()) {
+            List<String> and = new ArrayList<>();
+            for (String p : parts) {
+                and.add(field + ":" + personQuote(p));
+            }
+            out.add(and.size() == 1 ? and.get(0) : "(" + String.join(" ", and) + ")");
+            return out;
+        }
+        Integer ci = personCompany.get(v);
+        String clause = addrs.isEmpty() || ci == null || ci >= companies.size() ? null : companyClause(companies.get(ci));
+        if (clause == null) {
+            out.add(field + ":" + personQuote(v));
+        }
+        for (String a : addrs) {
+            out.add(field + ":" + quote(a));
+        }
+        if (clause != null) {
+            out.add("(" + field + ":" + personQuote(v) + " " + clause + ")");   // the name, at that company
+        }
+        return out;
+    }
+
+    private List<String> orGroup(String field, List<String> values, Map<String, List<String>> resolved) {
         Set<String> alts = new LinkedHashSet<>();
         for (String v : values) {
-            String q = personQuote(v);
-            alts.add(field + ":" + q);
-            List<String> found = resolved == null ? null : resolved.get(v);
-            for (Iterator<String> it = (found == null ? Collections.<String>emptyList() : found).iterator(); it.hasNext();) {
-                String a = it.next();
-                if (ADDRESS.matcher(a).matches()) {
-                    alts.add(field + ":" + quote(a));
-                }
-            }
+            alts.addAll(personAlts(field, v, resolved));
         }
         if (alts.isEmpty()) {
             return List.of();

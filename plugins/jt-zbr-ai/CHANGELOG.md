@@ -2,6 +2,27 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.1
+
+- AI search, a person at a company (「找 contoso 的 ken 寄給我的信」, 「找宏遠公司 ken 寄給我的信」, "mail from ken at contoso"):
+  a company the sentence names that the AI put among the words is searched as the company; one the AI left out is added
+  when the user's address books or mail have that person at that company (never one the sentence does not name as such:
+  上週寄到公司, PDF 的 ken). The person is looked up in all the user's address books (Contacts,
+  Emailed Contacts, other address books, the GAL) and in the From / To of the user's mail (not Junk or Trash). The
+  people found at that company are searched by their addresses (shown under the criteria), or by the name together with
+  the company; people with the same name at other companies are no longer found, and the person's other addresses still
+  are when the mail involves the company. When nobody of that name is found at the company, the name and the company are
+  both required.
+- AI search, names of several parts (建宏ken, ken建宏, 建宏 ken, Ken Wu): one person when a contact has every part (建宏
+  inside 吳建宏, ken in ken1234.wu). A name no contact has is searched as the sender with the parts found in the user's mail,
+  with a hint for the others (never as a text word); the keyword safety net searches the parts too.
+- AI search: a company with no room left for a text word stays a company (it was left out); a "company" that is only the
+  sender's name stays the sender; the note about repeated person names no longer appears when a person was only moved
+  to sender or recipient.
+- AI search, dates: a month written out ("december invoices") is the latest one, this month included; "Jan's" is a
+  person, not January; 2025年度 and 年度末 are date words.
+- Docs: the network requirements list the ports of other OpenAI-compatible AI servers, not only Ollama.
+
 ## 1.2.0
 
 - AI search, companies: a company the request names is a criterion of its own ("Company" chip). Other names the AI

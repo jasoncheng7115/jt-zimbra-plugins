@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-ai <span class="ver">v1.2.0</span></h1>
+    <h1>jt-zbr-ai <span class="ver">v1.2.1</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -161,6 +161,11 @@
         <thead><tr><th data-t="q_from"></th><th data-t="q_to"></th><th data-t="q_port"></th><th data-t="q_purpose"></th></tr></thead>
         <tbody>
           <tr><td data-t="q_mbx"></td><td data-t="q_ai"></td><td data-t="q_port1"></td><td data-t="q_p1"></td></tr>
+          <tr><td data-t="q_mbx"></td><td data-t="q_ai"></td><td data-t="q_port2"></td><td data-t="q_p1"></td></tr>
+          <tr><td data-t="q_mbx"></td><td data-t="q_ai"></td><td data-t="q_port3"></td><td data-t="q_p1"></td></tr>
+          <tr><td data-t="q_mbx"></td><td data-t="q_ai"></td><td data-t="q_port4"></td><td data-t="q_p1"></td></tr>
+          <tr><td data-t="q_mbx"></td><td data-t="q_ai"></td><td data-t="q_port5"></td><td data-t="q_p1"></td></tr>
+          <tr><td data-t="q_mbx"></td><td data-t="q_ai"></td><td data-t="q_port6"></td><td data-t="q_p1"></td></tr>
         </tbody>
       </table></div></div>
   </div>
@@ -171,7 +176,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.2.0</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.2.1</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default</pre></div>
       <ul class="ticks"><li data-t="i1a"></li><li data-th="i1b"></li><li data-t="i1c"></li></ul>
     </div>
@@ -181,7 +186,7 @@ bash jt-zbr-ai-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.2.0</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.2.1</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -371,7 +376,12 @@ const T = {
   q_purpose: 'Purpose',
   q_mbx: 'Every mailbox server',
   q_ai: 'AI server',
-  q_port1: '11434/tcp (Ollama) or the port of your server',
+  q_port1: '11434/tcp (Ollama)',
+  q_port2: '8000/tcp (vLLM)',
+  q_port3: '8080/tcp (llama.cpp server, LocalAI)',
+  q_port4: '1234/tcp (LM Studio)',
+  q_port5: '4000/tcp (LiteLLM proxy)',
+  q_port6: '443/tcp (HTTPS: a cloud service or a reverse proxy); any other OpenAI-compatible server: the port in its URL',
   q_p1: 'AI requests; users\' browsers do not connect to it',
   in_h: 'Install',
   in_sub: 'Run as root on every mailbox server.',
@@ -564,7 +574,12 @@ const T = {
   q_purpose: '用途',
   q_mbx: '每台信箱伺服器',
   q_ai: 'AI 伺服器',
-  q_port1: '11434/tcp (Ollama) 或你的伺服器連接埠',
+  q_port1: '11434/tcp (Ollama)',
+  q_port2: '8000/tcp (vLLM)',
+  q_port3: '8080/tcp (llama.cpp server、LocalAI)',
+  q_port4: '1234/tcp (LM Studio)',
+  q_port5: '4000/tcp (LiteLLM proxy)',
+  q_port6: '443/tcp (HTTPS：雲端服務或反向代理)；其他相容 OpenAI 的伺服器：網址中的連接埠',
   q_p1: 'AI 請求；使用者的瀏覽器不會連過去',
   in_h: '安裝',
   in_sub: '在每一台信箱伺服器上以 root 執行。',
@@ -757,7 +772,12 @@ const T = {
   q_purpose: '用途',
   q_mbx: 'すべてのメールボックスサーバー',
   q_ai: 'AI サーバー',
-  q_port1: '11434/tcp（Ollama）またはサーバーのポート',
+  q_port1: '11434/tcp（Ollama）',
+  q_port2: '8000/tcp（vLLM）',
+  q_port3: '8080/tcp（llama.cpp server、LocalAI）',
+  q_port4: '1234/tcp（LM Studio）',
+  q_port5: '4000/tcp（LiteLLM proxy）',
+  q_port6: '443/tcp（HTTPS：クラウドサービスまたはリバースプロキシ）。その他の OpenAI 互換サーバー：URL のポート',
   q_p1: 'AI リクエスト。ユーザーのブラウザは接続しません',
   in_h: 'インストール',
   in_sub: 'すべてのメールボックスサーバーで root として実行します。',

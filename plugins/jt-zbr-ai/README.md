@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.2.0
+# jt-zbr-ai v1.2.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -234,14 +234,14 @@ sent or deleted by the AI.
     from starting: see [Modern web client: no Modern zimlet starts on Zimbra 10.1.23](#modern-web-client-no-modern-zimlet-starts-on-zimbra-10123).
 - **An AI server with an OpenAI-compatible API** (`/v1/chat/completions`, `/v1/models`): on-premises Ollama, vLLM, llama.cpp
   server, LM Studio, or a cloud service. Tested with **Ollama** and **gemma4:26b**.
-- **Network**: every mailbox server must reach the AI server (for Ollama TCP 11434). Users' browsers do not.
+- **Network**: every mailbox server must reach the AI server (the API port of the AI server: Ollama TCP 11434, vLLM 8000, llama.cpp server 8080, LM Studio 1234, LiteLLM 4000, HTTPS 443 for a cloud service or reverse proxy; any OpenAI-compatible server: the port in its URL). Users' browsers do not.
 - Structured answers (`response_format` json_schema) are used when the server supports them, otherwise plain JSON.
 
 ## Installation
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.0/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.1/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration

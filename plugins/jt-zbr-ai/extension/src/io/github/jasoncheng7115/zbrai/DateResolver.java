@@ -392,11 +392,15 @@ final class DateResolver {
             int p = partOf(m.group(2));
             return p == 0 ? r : part(r, p);
         }));
-        RULES.add(new Entry("(early|mid|late|beginning of|end of|in|during)\\s" + MONTH_EN + "(?![a-z])", (m, t) -> {
+        RULES.add(new Entry("(early|mid|late|beginning of|end of|in|during)\\s" + MONTH_EN + "(?![a-z'\u2019])", (m, t) -> {
             LocalDate[] r = latestMonth(t, month(m.group(2)));
             int p = partOf(m.group(1));
             return p == 0 ? r : part(r, p);
         }));
+        // 1.2.1: a month written out on its own ("december invoices"): the latest one, this month included (the AI may
+        // give the same month of last year); not may / march (words), not the short forms or Jan's (names)
+        RULES.add(new Entry("(?<![a-z])(?<!last )(?<!next )(?<!previous )(?<!of )(january|february|april|june|july|august|september|october|november|december)(?![a-z'\u2019])", (m, t) ->
+            latestMonth(t, month(m.group(1)))));
         // weeks and weekdays
         RULES.add(new Entry(LAST_WEEK + "\\s?(?:的|の)?\\s?(?:" + WD_ZH + "?" + WD_DAY_ZH + "|" + WD_JA + ")?", (m, t) -> weekOrDay(t, 2, m.group(1), m.group(2), null)));
         RULES.add(new Entry("([0-9]{1,2}|[一二兩两三四五六])\\s?(?:個|个)?(?:週|周|星期|禮拜|礼拜|週間)前|([0-9]{1,2}) weeks ago", (m, t) ->
@@ -587,7 +591,7 @@ final class DateResolver {
         if (s.isEmpty()) {
             return false;
         }
-        if (EXTRA_DATE_WORDS.contains(s) || FIRST_N.matcher(s).matches()) {
+        if (EXTRA_DATE_WORDS.contains(s) || FIRST_N.matcher(s).matches() || FISCAL.matcher(s).matches()) {
             return true;
         }
         LocalDate any = LocalDate.of(2026, 6, 15);
@@ -603,6 +607,9 @@ final class DateResolver {
     /** what may stand next to a date expression in one word and still be only a date (月初期間, 上個月的時候, last month period) */
     private static final java.util.Set<String> PERIOD_WORDS = java.util.Set.of("期間", "期间", "時期", "时期", "時候", "时候", "時", "间", "間", "頃",
         "ごろ", "period", "time", "timeframe", "期", "度", "分", "份");
+
+    /** 1.2.1: a fiscal year as a word: 2025年度, 年度末, 今年度, 上半年度 (a date word, not a topic, when there are dates) */
+    private static final Pattern FISCAL = Pattern.compile("^(?:(?:19|20)[0-9]{2}|今|本|去|前|昨|来|來|明|上|下|当|當)?年度(?:末|初|の?上半期|の?下半期|前半|後半|上半|下半)?$");
 
     /** 前三季, 前兩個月: a date word inside a concept (resolved only with its year) */
     private static final Pattern FIRST_N = Pattern.compile("^前(?:[0-9]{1,2}|十[一二]|[一二兩两三四五六七八九十])(?:個|个|ヶ|か)?(?:月|季|四半期|季度)$");

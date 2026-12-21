@@ -466,7 +466,8 @@ var JtAiSearchCore = (function() {
 		"terms_to_people", "exclude_capped", "match_not_asked", "match_same_field", "words_cleaned", "year_completed", "signature_capped"];
 	/* 1.1.4: per-criterion hints from the server ({code, field, value}); codes only, texts from i18n */
 	C.HINTS = ["person_unknown", "role_word_dropped", "folder_inferred_dropped", "date_swapped", "date_dropped", "self_dropped", "folder_to_me_dropped",
-		"date_resolved", "name_as_typed", "instructions_ignored", "company_unknown", "signature_word", "signature_only", "signature_included", "company_dropped"];
+		"date_resolved", "name_as_typed", "instructions_ignored", "company_unknown", "signature_word", "signature_only", "signature_included", "company_dropped",
+		"person_at_company", "name_part_unknown"];
 	C.hints = function(list) {
 		var out = [], i, h;
 		for (i = 0; list && i < list.length && out.length < 20; i++) {
