@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.2.1
+# jt-zbr-ai v1.2.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -241,7 +241,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.1/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.2/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration

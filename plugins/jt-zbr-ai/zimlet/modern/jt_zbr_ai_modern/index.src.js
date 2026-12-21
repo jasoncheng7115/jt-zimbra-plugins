@@ -657,6 +657,7 @@ __SEARCH_CORE__
 	function sSavePrefs() {
 		soap('ModifyPropertiesRequest', 'urn:zimbraAccount', { prop: [{ zimlet: 'jt_zbr_ai', name: 'searchPrefs', _content: JSON.stringify(sPrefs) }] });
 	}
+	function sSort() { return S.sort || sPrefs.sort; }   // 1.2.2: the current search's sort
 	function sSetPref(key, value) {
 		sPrefs[key] = value;
 		if (!sPrefsReady) { sPending[key] = value; sLoadPrefs(); return; }
@@ -673,7 +674,8 @@ __SEARCH_CORE__
 		if (text.length > JtAiSearchCore.MAX_TEXT) { S.error = 'text'; sNotify(); return; }
 		var seq = ++S.seq;
 		S.phase = 'interpreting'; S.text = text; S.inputText = null; S.error = null; S.status = 0; S.interp = null; S.page = null;
-		S.criteria = null; S.editing = null; S.relax = null; S.hints = []; S.sigAll = false; S.view = { progress: 'queued', elapsed: 0 };
+		S.criteria = null; S.editing = null; S.relax = null; S.hints = []; S.sigAll = false; S.companyText = false; S.companyCount = null; S.view = { progress: 'queued', elapsed: 0 };
+		if (anyway !== true) { S.sort = 'dateDesc'; }   // 1.2.2: a new sentence starts newest first (this search only; the saved choice stays)
 		if (S.menu) { sCloseMenu(false); }
 		sNotify();
 		api(JtAiSearchCore.interpretBody(text, lang(), sTz(), anyway === true)).then(function (r) {
@@ -721,11 +723,13 @@ __SEARCH_CORE__
 			: offset > 0 && S.page && S.page.relaxed && S.page.relaxed.length ? S.page.relaxed : null;
 		S.phase = 'searching'; S.error = null; S.status = 0;
 		sNotify();
-		api(JtAiSearchCore.searchBody(S.criteria, offset, sTz(), first, relax, sPrefs.sort, S.text, S.sigAll)).then(function (r) {
+		api(JtAiSearchCore.searchBody(S.criteria, offset, sTz(), first, relax, sSort(), S.text, S.sigAll, S.companyText)).then(function (r) {
 			if (S.seq !== seq) { return; }
 			S.phase = 'done';
 			if (r.status === 200 && r.data && r.data.results) {
 				S.page = r.data; S.criteria = JtAiSearchCore.copy(r.data.criteria);
+				if (r.data.companyBroadened === true) { S.companyText = true; }   // 1.2.2: the next pages search the same way
+				if (r.data.companyText && typeof r.data.companyText.count === 'number') { S.companyCount = r.data.companyText; }
 				S.hints = (S.hints || []).concat(JtAiSearchCore.hints(r.data.hints)).slice(0, 20);
 			}
 			else { S.page = null; S.error = r.data && r.data.error ? r.data.error : (r.status ? 'internal' : 'network'); }
@@ -1063,7 +1067,13 @@ __SEARCH_CORE__
 				h('span', null, t('s_hint_' + hn.code, { 0: hn.value })),
 				JtAiSearchCore.hintAction(hn) === 'sigInclude' && !S.sigAll ? h('button', { type: 'button', class: 'jtzbrai-btn jtzbrai-s-sigInclude',
 					title: t('s_sigIncludeTip'), onClick: function () { S.sigAll = true; S.hints = []; sSearch(0); } },
-					h('span', { class: 'jtzbrai-ico jtzbrai-ico-search', 'aria-hidden': 'true' }), h('span', null, t('s_sigInclude'))) : null));
+					h('span', { class: 'jtzbrai-ico jtzbrai-ico-search', 'aria-hidden': 'true' }), h('span', null, t('s_sigInclude'))) : null,
+				JtAiSearchCore.hintAction(hn) === 'companyText' && !S.companyText ? h('button', { type: 'button',
+					class: 'jtzbrai-btn jtzbrai-s-companyText', title: t('s_companyTextTip'),
+					onClick: function () { S.companyText = true; S.hints = []; sSearch(0); } },
+					h('span', { class: 'jtzbrai-ico jtzbrai-ico-search', 'aria-hidden': 'true' }),
+					h('span', null, S.companyCount ? t('s_companyText', { 0: hn.value, 1: JtAiSearchCore.diagCount(S.companyCount, t) })
+						: t('s_companyTextNoCount', { 0: hn.value }))) : null));
 		});
 		JtAiSearchCore.noteKeys(((S.interp && S.interp.notes) || []).concat(p.notes || [])).forEach(function (k) {
 			out.push(h('div', { key: k, class: 'jtzbrai-hint' }, t(k)));
@@ -1091,9 +1101,9 @@ __SEARCH_CORE__
 	}
 	/* a sortable column header: click sorts by it, again for the other direction; aria-sort; the same criteria, page 1 */
 	function SHead(props) {
-		var cur = JtAiSearchCore.sortColumn(sPrefs.sort), on = cur[0] === props.column;
+		var cur = JtAiSearchCore.sortColumn(sSort()), on = cur[0] === props.column;
 		// 1.1.3: the whole header cell is the target: click, or Enter / Space when focused
-		var sort = function () { sSetPref('sort', JtAiSearchCore.sortFor(sPrefs.sort, props.column)); sSearch(0); };
+		var sort = function () { S.sort = JtAiSearchCore.sortFor(sSort(), props.column); sSetPref('sort', S.sort); sSearch(0); };
 		return h('th', { class: props.cls + ' jtzbrai-s-sortable' + (on ? ' jtzbrai-s-sorted' : ''), tabIndex: 0, title: t('s_sortTip'),
 			'aria-sort': on ? (cur[1] === 'asc' ? 'ascending' : 'descending') : 'none', onClick: sort,
 			onKeyDown: function (e) { if (e.keyCode === 13 || e.keyCode === 32) { e.preventDefault(); sort(); } } },

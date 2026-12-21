@@ -243,6 +243,11 @@ JtZbrAi.prototype._sAsk = function(anyway) {
 	s.relax = null;
 	s.hints = [];
 	s.sigAll = false;
+	s.companyText = false;
+	s.companyCount = null;
+	if (anyway !== true) {
+		s.sort = "dateDesc";   // 1.2.2: a new sentence starts newest first (this search only; the saved choice stays)
+	}
 	s.view = { progress: "queued", elapsed: 0 };
 	s.sel = -1;
 	this._sClearPane();   // 1.2.0: the message of the old result is no longer shown (and not marked as read)
@@ -348,7 +353,8 @@ JtZbrAi.prototype._sSearch = function(offset, first, keepSel) {
 	s.error = null;
 	s.status = 0;
 	this._sUpdate();
-	this._api(JtAiSearchCore.searchBody(s.criteria, offset, this._sTz(), first, relax, this._sPrefs.sort, s.text, s.sigAll), function(status, d) {
+	this._api(JtAiSearchCore.searchBody(s.criteria, offset, this._sTz(), first, relax, this._sSort(), s.text, s.sigAll,
+		s.companyText), function(status, d) {
 		me._sSearched(seq, status, d, selId);
 	});
 };
@@ -362,6 +368,12 @@ JtZbrAi.prototype._sSearched = function(seq, status, d, selId) {
 	if (status === 200 && d && d.results) {
 		s.page = d;
 		s.criteria = JtAiSearchCore.copy(d.criteria);
+		if (d.companyBroadened === true) {
+			s.companyText = true;   // 1.2.2: the next pages search the same way
+		}
+		if (d.companyText && typeof d.companyText.count === "number") {
+			s.companyCount = d.companyText;   // 1.2.2: the broader search's count (page 1), kept for the button on later pages
+		}
 		s.hints = (s.hints || []).concat(JtAiSearchCore.hints(d.hints)).slice(0, 20);
 	} else {
 		s.page = null;
@@ -705,6 +717,15 @@ JtZbrAi.prototype._sRenderInfo = function() {
 		if (JtAiSearchCore.hintAction(s.hints[i]) === "sigInclude" && !s.sigAll) {   // 1.2.0
 			hl.appendChild(this._button("JtZbrAiS-sigInclude", this._t("s_sigInclude"), this._t("s_sigIncludeTip"), function() {
 				me._s.sigAll = true;
+				me._s.hints = [];
+				me._sSearch(0);
+			}, "ImgSearch"));
+		}
+		if (JtAiSearchCore.hintAction(s.hints[i]) === "companyText" && !s.companyText) {   // 1.2.2: on every page
+			hl.appendChild(this._button("JtZbrAiS-companyText", s.companyCount ? this._t("s_companyText", { 0: s.hints[i].value,
+				1: JtAiSearchCore.diagCount(s.companyCount, function(k, a) { return me._t(k, a); }) }) : this._t("s_companyTextNoCount", { 0: s.hints[i].value }),
+				this._t("s_companyTextTip"), function() {
+				me._s.companyText = true;
 				me._s.hints = [];
 				me._sSearch(0);
 			}, "ImgSearch"));
@@ -1179,6 +1200,11 @@ JtZbrAi.prototype._sMarkedRead = function(m) {
 };
 
 /* the per-user settings: zimlet user property "searchPrefs" (JSON), saved on the server */
+/* 1.2.2: the sort of the current search: the user's choice, back to Date (newest first) for each new sentence */
+JtZbrAi.prototype._sSort = function() {
+	return this._s && this._s.sort ? this._s.sort : this._sPrefs.sort;
+};
+
 JtZbrAi.prototype._sSetPref = function(key, value) {
 	this._sPrefs[key] = value;
 	try {
@@ -1601,7 +1627,7 @@ JtZbrAi.prototype._sConceptEditor = function(chip) {
 };
 
 JtZbrAi.prototype._sHead = function(cls, label, column) {
-	var el = JtZbrAi.el, me = this, cur = JtAiSearchCore.sortColumn(this._sPrefs.sort), on = cur[0] === column;
+	var el = JtZbrAi.el, me = this, cur = JtAiSearchCore.sortColumn(this._sSort()), on = cur[0] === column;
 	// 1.1.3: the whole header cell is the target (as in Zimbra's mail list): click, or Enter / Space when focused
 	var th = el("th", cls + " JtZbrAiS-sortable" + (on ? " JtZbrAiS-sorted" : ""));
 	th.setAttribute("aria-sort", on ? (cur[1] === "asc" ? "ascending" : "descending") : "none");
@@ -1613,7 +1639,8 @@ JtZbrAi.prototype._sHead = function(cls, label, column) {
 		b.appendChild(el("span", (cur[1] === "asc" ? "ImgColumnUpArrow" : "ImgColumnDownArrow") + " JtZbrAiS-sortArrow")).setAttribute("aria-hidden", "true");
 	}
 	var sort = function(kb) {
-		me._sSetPref("sort", JtAiSearchCore.sortFor(me._sPrefs.sort, column));
+		me._s.sort = JtAiSearchCore.sortFor(me._sSort(), column);
+		me._sSetPref("sort", me._s.sort);
 		me._sFocusHead = kb ? column : null;   // the keyboard stays on this column's header after the list is drawn again
 		me._sSearch(0, false, true);
 	};
@@ -1720,7 +1747,7 @@ JtZbrAi.prototype._sOpen = function(id) {
 JtZbrAi.prototype._sOpenInMail = function() {
 	var p = this._s.page;
 	if (JtAiSearchCore.hasResults(p) && p.query) {
-		this._sOpenByQuery(p.query, this._sPrefs.sort);
+		this._sOpenByQuery(p.query, this._sSort());
 	}
 };
 

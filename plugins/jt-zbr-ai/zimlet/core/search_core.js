@@ -467,7 +467,7 @@ var JtAiSearchCore = (function() {
 	/* 1.1.4: per-criterion hints from the server ({code, field, value}); codes only, texts from i18n */
 	C.HINTS = ["person_unknown", "role_word_dropped", "folder_inferred_dropped", "date_swapped", "date_dropped", "self_dropped", "folder_to_me_dropped",
 		"date_resolved", "name_as_typed", "instructions_ignored", "company_unknown", "signature_word", "signature_only", "signature_included", "company_dropped",
-		"person_at_company", "name_part_unknown"];
+		"person_at_company", "name_part_unknown", "amount_dropped", "company_headers", "company_broadened"];
 	C.hints = function(list) {
 		var out = [], i, h;
 		for (i = 0; list && i < list.length && out.length < 20; i++) {
@@ -597,9 +597,9 @@ var JtAiSearchCore = (function() {
 
 	/* 1.2.0: a hint line may offer an action: "include signature matches" for a word of the user's signature */
 	C.hintAction = function(h) {
-		return h && h.code === "signature_word" ? "sigInclude" : "";
+		return h && h.code === "signature_word" ? "sigInclude" : h && h.code === "company_headers" ? "companyText" : "";
 	};
-	C.searchBody = function(c, offset, tz, first, relax, sort, sentence, sigAll) {
+	C.searchBody = function(c, offset, tz, first, relax, sort, sentence, sigAll, companyText) {
 		var off = Math.max(0, Math.min(C.MAX_OFFSET, offset || 0));
 		var b = { action: "search", criteria: C.copy(c), offset: off, limit: C.PAGE, tz: tz || "" };
 		if (first) {
@@ -618,6 +618,9 @@ var JtAiSearchCore = (function() {
 		}
 		if (sigAll) {
 			b.signature = "include";   // 1.2.0: also mail that has the word only in the user's signature
+		}
+		if (companyText) {
+			b.companyText = true;   // 1.2.2: a company with a verified domain also where only the text mentions it
 		}
 		return b;
 	};

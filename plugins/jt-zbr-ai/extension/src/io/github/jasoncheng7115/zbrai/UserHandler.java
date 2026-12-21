@@ -317,7 +317,7 @@ public class UserHandler extends ExtensionHttpHandler {
                     r = Search.run(acct, at, criteria, offset, limit, zone, body.optBoolean("first", false),
                         Search.Relax.parse(body.opt("relax")), Search.sortBy(body.opt("sort")),
                         Search.sentence(body.opt("sentence") instanceof String ? (String) body.opt("sentence") : null),
-                        "include".equals(body.opt("signature")));
+                        "include".equals(body.opt("signature")), body.optBoolean("companyText", false));
                 } catch (SearchCriteria.Invalid e) {
                     throw new Http.Reject(400, "criteria");
                 } catch (Feature.UserError e) {

@@ -97,6 +97,9 @@ final class SearchCriteria {
     final Map<String, List<String>> nameParts = new HashMap<>();
     /** 1.2.1, per search: companies whose people were found at that company: the person's addresses are the company criterion */
     final Set<Integer> companiesApplied = new HashSet<>();
+    /** 1.2.2, per search: companies with a verified mail domain searched in the headers only (from / to / cc of the domain);
+     *  the broader clause (the name anywhere, also in the text) is one click away (Search: companyText) */
+    final Set<Integer> companyHeaders = new HashSet<>();
     /** 1.1.4: what the server changed, per criterion: {code, field, value} (codes, never free text), at most 20 */
     final List<String[]> hints = new ArrayList<>();
 
@@ -1853,7 +1856,7 @@ final class SearchCriteria {
     static final String[][] SYNONYMS = {
         { "case study", "案例", "成功案例", "導入案例", "success story", "deployment", "導入事例", "customer story", "customer success", "case studies", "事例" },
         { "quotation", "quote", "quotes", "estimate", "報價", "報價單", "估價", "估價單", "見積", "見積書", "見積もり", "quotation" },
-        { "invoice", "invoices", "billing", "bill", "發票", "请款", "請款", "請款單", "請求書", "インボイス" },
+        { "invoice", "invoices", "billing", "發票", "請款", "請款單", "請求書", "インボイス" },
         { "contract", "contracts", "agreement", "合約", "合同", "契約", "契約書" },
         { "meeting", "meetings", "會議", "会议", "開會", "会議", "打ち合わせ", "ミーティング" } };
     private static final Set<String> MERGE_PRICE = Set.of("price", "prices", "pricing", "價格", "价格", "價錢", "定價", "価格", "料金", "cost", "costs",
@@ -2151,6 +2154,7 @@ final class SearchCriteria {
             c.nameParts.put(e.getKey(), new ArrayList<>(e.getValue()));
         }
         c.companiesApplied.addAll(companiesApplied);
+        c.companyHeaders.addAll(companyHeaders);
         return c;
     }
 
@@ -2416,7 +2420,11 @@ final class SearchCriteria {
         "last", "this", "next", "today", "yesterday", "night", "noon", "least", "most", "any", "mail", "email", "inbox", "course",
         "pdf", "excel", "word", "ppt", "pptx", "xls", "xlsx", "doc", "docx", "csv", "txt", "zip", "teams", "zoom", "line", "slack", "skype",
         "webex", "meet", "outlook", "gmail", "google", "newsletter", "newsletters", "wiki", "jira", "sms", "telegram", "whatsapp", "wechat",
-        "facebook", "linkedin", "youtube", "github", "notion", "dropbox", "onedrive", "sharepoint", "calendar", "report", "invoice", "quote");
+        "facebook", "linkedin", "youtube", "github", "notion", "dropbox", "onedrive", "sharepoint", "calendar", "report", "invoice", "quote",
+        // 1.2.2: departments, places and generic words are no company of their own
+        "web", "cloud", "team", "support", "sales", "it", "hr", "finance", "marketing", "admin", "service", "services", "help",
+        "helpdesk", "info", "noreply", "system", "ops", "dev", "legal", "billing", "accounts", "purchasing", "taipei", "taichung", "kaohsiung",
+        "hsinchu", "tainan", "tokyo", "osaka", "kyoto", "beijing", "shanghai", "shenzhen", "singapore", "london", "paris", "berlin", "seoul");
 
     /**
      * 1.2.1: the company names the sentence writes in a strict form (「X公司 / 集團 / 企業」 after a boundary, 「latin 的 / の
@@ -2547,6 +2555,111 @@ final class SearchCriteria {
         }
         if (changed) {
             notes.add("company_added");
+        }
+    }
+
+    // ---------------------------------------------------------------- 1.2.2: amounts
+    private static final String AMT_CUR = "(NT\\$|US\\$|HK\\$|EUR\\$|(?<![A-Za-z])(?:USD|EUR|JPY|TWD|NTD|NT|CNY|RMB|HKD|GBP|SGD|KRW|AUD|CAD|CHF)(?![A-Za-z])"
+        + "|[$\u20ac\u00a5\u00a3\uffe5]|新台幣|台幣|美金|美元|日圓|日幣|歐元|人民幣)";
+    private static final String AMT_NUM = "(?<![A-Za-z0-9\\-])[0-9][0-9,.]{0,14}[萬万千kKmM]?(?![A-Za-z0-9])";
+    private static final String AMT_UNIT = "(元|塊|円|圓|(?i:dollars|dollar|euros|euro|yen|ntd|twd|usd|eur|jpy|rmb|cny|hkd|gbp|sgd|krw|aud|cad|chf)(?![a-z]))";
+    private static final String AMT_WORD = "(?:金額|金额|總額|总额|總價|总价|價格|价格|價錢|費用|费用|総額|(?i:amount|total|price|cost)(?![a-z]))";
+    /** 「EUR$ 3000 以上」, 「3000円以上」, 「EUR 3000 以下」: a number with a comparison after it (groups: currency, unit) */
+    private static final Pattern AMOUNT_AFTER = Pattern.compile(AMT_CUR + "?\\s?" + AMT_NUM + "\\s?" + AMT_UNIT
+        + "?\\s?(?:以上|以下|以內|以内|未満|未滿|超過|超过|超)");
+    /** "over $500", "more than 3000 EUR", 「超過 500 元」: a comparison before a number (groups: currency, unit) */
+    private static final Pattern AMOUNT_BEFORE = Pattern.compile("(?:超過|超过|高於|高于|低於|低于|大於|大于|小於|小于|多於|多于|少於|少于|不到|至少|最多|"
+        + "(?i:over|above|under|below|more than|less than|greater than|at least|at most)(?![a-z])|>=|<=|>|<)\\s?" + AMT_CUR + "?\\s?" + AMT_NUM
+        + "\\s?" + AMT_UNIT + "?");
+    /** the amount word right before a condition (金額在, 金額は, amount): taken out with it */
+    private static final Pattern AMOUNT_LEAD = Pattern.compile(AMT_WORD + "\\s?[在為为是がは]?\\s?$");
+    /** a number of days, items or people after it: a count, not an amount (「超過 3 天」, "more than 100 licenses") */
+    private static final Pattern COUNT_AFTER = Pattern.compile("\\s?(?:天|日|週|周|個月|个月|ヶ月|か月|月|年|小時|小时|時間|分鐘|分钟|封|件|個|个|人|名|台|套|次|頁|页|張|张|"
+        + "(?i:days|day|hours|hour|weeks|week|months|month|years|year|minutes|licenses|license|users|user|seats|emails|email|mails|mail|"
+        + "messages|pages|items|times|people|units)(?![a-z]))");
+
+    /**
+     * 1.2.2: an amount condition ("金額 3000 以上", "over $500", 「3000円以上」) cannot be searched (Zimbra does not compare
+     * numbers in the text): {the text without it, the conditions taken out}, or null when there is none. A number with a
+     * comparison counts only with a currency, a unit or an amount word (a product code or an order number stays).
+     */
+    static String[] amountStripped(String text) {
+        if (text == null || text.isEmpty()) {
+            return null;
+        }
+        String t = text.length() > MAX_TEXT ? text.substring(0, MAX_TEXT) : text;
+        StringBuilder out = new StringBuilder(t);
+        List<String> taken = new ArrayList<>();
+        for (Pattern p : new Pattern[] { AMOUNT_AFTER, AMOUNT_BEFORE }) {
+            java.util.regex.Matcher m = p.matcher(out.toString());
+            List<int[]> spans = new ArrayList<>();
+            while (m.find() && spans.size() < 5) {
+                int start = m.start();
+                java.util.regex.Matcher lead = AMOUNT_LEAD.matcher(out.substring(Math.max(0, start - 12), start));
+                boolean led = lead.find();
+                if (m.group(1) == null && m.group(2) == null && !led
+                        || COUNT_AFTER.matcher(out.substring(m.end(), Math.min(out.length(), m.end() + 12))).lookingAt()) {
+                    continue;   // a version, a count or a product number: no currency, unit or amount word right before it
+                }
+                if (led) {
+                    start = Math.max(0, start - 12) + lead.start();
+                }
+                spans.add(new int[] { start, m.end() });
+            }
+            for (int i = spans.size() - 1; i >= 0; i--) {
+                taken.add(0, out.substring(spans.get(i)[0], spans.get(i)[1]).trim());
+                out.replace(spans.get(i)[0], spans.get(i)[1], " ");
+            }
+        }
+        if (taken.isEmpty()) {
+            return null;
+        }
+        String joined = String.join(", ", taken);
+        return new String[] { out.toString().replaceAll("\\s{2,}", " ").trim(), joined.length() > 60 ? joined.substring(0, 60) : joined };
+    }
+
+    private static final Set<String> AMOUNT_WORDS = Set.of("金額", "金额", "總額", "总额", "總價", "总价", "價格", "价格", "價錢", "費用", "费用", "総額",
+        "amount", "amounts", "total", "totals", "price", "prices", "priced", "pricing", "cost", "costs", "sum", "value", "料金", "価格");
+    private static final Pattern NUMBER_OR_CURRENCY = Pattern.compile("^" + AMT_CUR + "?\\s?[0-9][0-9,.]{0,20}\\s?" + AMT_UNIT + "?$|^" + AMT_CUR + "$");
+
+    /**
+     * 1.2.2: after an amount condition was taken out: the AI's concepts of amount words only (金額, price, total) and the
+     * numbers and currencies of the condition are left out, with a hint (the amounts are checked in the results)
+     */
+    void amountsDropped(String[] amount) {
+        if (amount == null) {
+            return;
+        }
+        boolean changed = false;
+        for (List<List<String>> field : List.of(subjectTerms, bodyTerms)) {
+            changed |= field.removeIf(cn -> !cn.isEmpty() && cn.stream().allMatch(w -> AMOUNT_WORDS.contains(w.toLowerCase(Locale.ROOT))
+                || NUMBER_OR_CURRENCY.matcher(w).matches()));
+        }
+        changed |= keywords.removeIf(w -> NUMBER_OR_CURRENCY.matcher(w).matches() || AMOUNT_WORDS.contains(w.toLowerCase(Locale.ROOT)));
+        hint("amount_dropped", "body_terms", amount[1]);
+        if (changed) {
+            notes.add("words_cleaned");
+        }
+    }
+
+    // ---------------------------------------------------------------- 1.2.2: document words
+    /** a document concept keeps its own words, plurals and direct translations; these looser relatives only when written */
+    private static final Set<String> LOOSE_DOC = Set.of("bill", "bills", "billed", "帳單", "账单", "price", "prices", "pricing",
+        "priced", "total", "totals", "amount", "amounts", "cost", "costs", "價格", "价格", "價錢", "金額", "金额", "費用", "费用", "料金", "価格");
+    private static final Set<String> DOC_WORDS = Set.of("invoice", "invoices", "發票", "发票", "請款單", "请款单", "請求書", "インボイス", "quotation",
+        "quotations", "quote", "quotes", "報價", "報價單", "报价", "估價單", "見積", "見積書", "見積もり", "receipt", "receipts", "收據", "領収書",
+        "contract", "contracts", "合約", "合同", "契約", "契約書", "po", "purchase order", "purchase orders", "採購單", "订购单", "訂購單", "注文書", "発注書");
+
+    /** 1.2.2: in a concept of a document word (invoice, 報價, 合約, PO), looser words the sentence does not write are left out */
+    void docWordsNarrowed(String sentence) {
+        String low = sentence == null ? "" : sentence.toLowerCase(Locale.ROOT);
+        for (List<List<String>> field : List.of(subjectTerms, bodyTerms)) {
+            for (List<String> cn : field) {
+                if (cn.stream().noneMatch(w -> DOC_WORDS.contains(w.toLowerCase(Locale.ROOT)))) {
+                    continue;
+                }
+                cn.removeIf(w -> LOOSE_DOC.contains(w.toLowerCase(Locale.ROOT)) && !low.contains(w.toLowerCase(Locale.ROOT)));
+            }
         }
     }
 
@@ -2976,7 +3089,7 @@ final class SearchCriteria {
             if (companiesApplied.contains(ci)) {
                 continue;   // 1.2.1: the person's addresses at this company already are the company criterion
             }
-            cos.add(companyClause(co));
+            cos.add(companyClauseAt(ci));
         }
         content.add(cos);
         if (wordsAny) {   // relaxed: any word of any concept, subject words also in the text
@@ -3145,6 +3258,30 @@ final class SearchCriteria {
      * personCompany, together with that company; every part of a name in nameParts when no address is known for it (from:"a" from:"b", never content:)
      */
     /** a company as a search clause: its names and domains in from / to / cc, its names in the text */
+    /** 1.2.2: the company at this index: its mail domains in the headers only when it is in companyHeaders, else companyClause */
+    String companyClauseAt(int i) {
+        List<String> co = companies.get(i);
+        if (companyHeaders.contains(i)) {
+            Set<String> alts = new LinkedHashSet<>();
+            for (String v : co) {
+                if (isDomain(v)) {
+                    for (String f : new String[] { "from", "to", "cc" }) {
+                        alts.add(f + ":" + quote(v));
+                    }
+                }
+            }
+            if (!alts.isEmpty()) {
+                return "(" + String.join(" OR ", alts) + ")";
+            }
+        }
+        return companyClause(co);
+    }
+
+    /** 1.2.2: the company has a mail domain (only verified domains stay after the server's check) */
+    boolean hasDomain(int i) {
+        return i >= 0 && i < companies.size() && companies.get(i).stream().anyMatch(SearchCriteria::isDomain);
+    }
+
     static String companyClause(List<String> co) {
         Set<String> alts = new LinkedHashSet<>();
         for (String v : co) {
@@ -3172,7 +3309,7 @@ final class SearchCriteria {
             return out;
         }
         Integer ci = personCompany.get(v);
-        String clause = addrs.isEmpty() || ci == null || ci >= companies.size() ? null : companyClause(companies.get(ci));
+        String clause = addrs.isEmpty() || ci == null || ci >= companies.size() ? null : companyClauseAt(ci);
         List<String> vals = new ArrayList<>();
         if (clause == null) {
             vals.add(v);
@@ -3217,7 +3354,7 @@ final class SearchCriteria {
             return out;
         }
         Integer ci = personCompany.get(v);
-        String clause = addrs.isEmpty() || ci == null || ci >= companies.size() ? null : companyClause(companies.get(ci));
+        String clause = addrs.isEmpty() || ci == null || ci >= companies.size() ? null : companyClauseAt(ci);
         if (clause == null) {
             out.add(field + ":" + personQuote(v));
         }

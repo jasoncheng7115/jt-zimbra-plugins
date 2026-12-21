@@ -2,6 +2,24 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.2
+
+- AI search, sort: a new sentence always starts with Date, newest first (Classic and Modern; the sort the user saved is
+  kept for the column headers); changing a criterion keeps the sort the user picked.
+- AI search, amounts: a condition on an amount ("金額 3000 以上", "over $500", 「3000円以上」, 「未満」) cannot be searched,
+  because the mail server does not compare numbers in the text. It is left out, with no amount words for it, and a hint
+  says to check the amounts in the results. Only a number with a currency (USD, EUR, NT$, 円 …) or an amount word right
+  before it counts: product names and versions (PHP 8, USB 3.0, RTX 4090), counts (3 天, 100 licenses) and order numbers stay.
+- AI search, companies with a verified mail domain (one the AI gave, or the one the company's mail uses in the user's
+  own headers): the mail to or from that domain is listed (not every mail that
+  only mentions the name, and not alerts whose display name has it). One click also searches the mails that only
+  mention the company, with their count; when the domain finds nothing, that broader search runs at once, with a hint.
+- AI search, document words (invoice, quote, contract, receipt, PO, 報價, 發票, 合約): the word, its plural and its
+  direct translations are searched (for invoice also billing and 請款); looser words (bill, 帳單, price, total) only when
+  the sentence uses them.
+- AI search: department, place and generic words (support, sales, IT, cloud, city names) are never taken as a company
+  the AI left out; the address books are read once per name and search.
+
 ## 1.2.1
 
 - AI search, a person at a company (「找 contoso 的 ken 寄給我的信」, 「找宏遠公司 ken 寄給我的信」, "mail from ken at contoso"):
