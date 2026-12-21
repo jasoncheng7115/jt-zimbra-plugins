@@ -25,7 +25,7 @@ final class Complexity {
         "ninja", "mustang", "jordan", "computer", "internet", "zimbra", "outlook", "thunderbird", "ldap", "directory",
         "company", "office", "taiwan", "taipei", "aaaaaa", "111111", "123123", "123456", "1234567", "12345678", "123456789",
         "1234567890", "000000", "654321", "666666", "888888", "520520", "5201314", "woaini", "woaini1314", "a123456",
-        "a12345678", "qwe123", "asd123", "zxc123", "test", "test123", "guest", "root", "user", "login", "hello", "freedom",
+        "a12345678", "qwe123", "asd123", "zxc123", "test", "test123", "guest", "root", "user", "login", "hello",
         "whatever", "access", "flower", "lovely", "pokemon", "killer", "soccer", "hockey", "ranger", "buster", "tigger",
         "chelsea", "liverpool", "arsenal", "google", "facebook", "microsoft", "apple", "samsung", "iphone", "android"));
 

@@ -2,6 +2,10 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.2
+
+- Refused-password list: one entry removed (other checks unchanged).
+
 ## 0.8.1
 
 - **Gateway: users from new networks are no longer kept out by one known address** (low, availability). A newcomer

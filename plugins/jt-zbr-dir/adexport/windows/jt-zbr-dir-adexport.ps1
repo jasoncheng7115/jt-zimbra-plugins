@@ -45,7 +45,7 @@ if ($PSVersionTable.PSEdition -eq 'Core') {
     [Console]::Error.WriteLine('jt-zbr-dir-adexport: run it with Windows PowerShell 5.1 (powershell.exe); PowerShell 7 is not supported')
     exit 1
 }
-$Version = '0.8.1'
+$Version = '0.8.2'
 $ImportPath = '/service/extension/jt-zbr-dir-import'
 $KeyName = 'jt-zbr-dir-adexport'
 $EventSource = 'jt-zbr-dir-adexport'

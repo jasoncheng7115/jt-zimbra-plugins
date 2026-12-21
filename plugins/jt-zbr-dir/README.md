@@ -1,4 +1,4 @@
-# jt-zbr-dir v0.8.1
+# jt-zbr-dir v0.8.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -218,7 +218,7 @@ The release has one installer for every part. It downloads the package of the sa
 then runs the installer inside the package with the options you give. Run it as **root**.
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.1/jt-zbr-dir-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.2/jt-zbr-dir-install.sh
 ```
 
 ### 1. Zimbra side (on every mailbox server)
