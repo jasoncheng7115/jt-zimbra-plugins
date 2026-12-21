@@ -667,16 +667,16 @@ __SEARCH_CORE__
 		return /^[A-Za-z][A-Za-z0-9_+\-]*(\/[A-Za-z0-9_+\-]+){0,2}$/.test(z) ? z : JtAiSearchCore.timeZone();
 	}
 	function sErr(code, status) { return errorText({ error: String(code), status: status || 0 }); }
-	function sAsk(text) {
+	function sAsk(text, anyway) {
 		text = JtAiSearchCore.trim(text);
 		if (!text || S.phase === 'interpreting') { return; }
 		if (text.length > JtAiSearchCore.MAX_TEXT) { S.error = 'text'; sNotify(); return; }
 		var seq = ++S.seq;
 		S.phase = 'interpreting'; S.text = text; S.inputText = null; S.error = null; S.status = 0; S.interp = null; S.page = null;
-		S.criteria = null; S.editing = null; S.relax = null; S.hints = []; S.view = { progress: 'queued', elapsed: 0 };
+		S.criteria = null; S.editing = null; S.relax = null; S.hints = []; S.sigAll = false; S.view = { progress: 'queued', elapsed: 0 };
 		if (S.menu) { sCloseMenu(false); }
 		sNotify();
-		api(JtAiSearchCore.interpretBody(text, lang(), sTz())).then(function (r) {
+		api(JtAiSearchCore.interpretBody(text, lang(), sTz(), anyway === true)).then(function (r) {
 			if (S.seq !== seq) { return; }
 			if (r.status === 202 && r.data && r.data.job) { S.job = r.data.job; sPoll(seq); }
 			else { sFail(seq, r.data && r.data.error ? r.data.error : (r.status ? 'internal' : 'network'), 0); }
@@ -721,7 +721,7 @@ __SEARCH_CORE__
 			: offset > 0 && S.page && S.page.relaxed && S.page.relaxed.length ? S.page.relaxed : null;
 		S.phase = 'searching'; S.error = null; S.status = 0;
 		sNotify();
-		api(JtAiSearchCore.searchBody(S.criteria, offset, sTz(), first, relax, sPrefs.sort, S.text)).then(function (r) {
+		api(JtAiSearchCore.searchBody(S.criteria, offset, sTz(), first, relax, sPrefs.sort, S.text, S.sigAll)).then(function (r) {
 			if (S.seq !== seq) { return; }
 			S.phase = 'done';
 			if (r.status === 200 && r.data && r.data.results) {
@@ -740,6 +740,15 @@ __SEARCH_CORE__
 		return true;
 	}
 	function sSetRelax(mode) { S.relax = mode; sSearch(0); }
+	/* 1.2.0: "Search anyway": the sentence as plain keywords, searched at once (no second AI call), labelled as such */
+	function sAnyway() {
+		S.interp = { keywordSearch: true, notes: [], hints: [] }; S.hints = []; S.relax = null;
+		S.criteria = JtAiSearchCore.keywordCriteria(S.text);
+		if (JtAiSearchCore.isEmpty(S.criteria)) {   // nothing to search for: said so (no request)
+			S.interp = { keywordNone: true, notes: [], hints: [] }; S.criteria = null; S.page = null; S.phase = 'done'; sNotify(); return;
+		}
+		sSearch(0, false);
+	}
 
 	/* ---- a menu in the client's style (own, accessible): a pill button and a list of items; one open at a time ---- */
 	var sMenuOff = null;
@@ -972,7 +981,7 @@ __SEARCH_CORE__
 			} });
 	}
 	/* the "Add criterion" menu: grouped, fields that cannot take one more value greyed out */
-	var ADD_ICONS = { people: 'people', people_match: 'people', from: 'person', to: 'person', cc: 'person', subject_terms: 'text', body_terms: 'text',
+	var ADD_ICONS = { people: 'people', people_match: 'people', from: 'person', to: 'person', cc: 'person', companies: 'people', subject_terms: 'text', body_terms: 'text',
 		exclude_from: 'block', exclude_terms: 'block', after: 'date', before: 'date', has_attachment: 'clip', unread: 'unread', flagged: 'flag', folder: 'folder' };
 	function sAddMenu(kb) {
 		var can = JtAiSearchCore.addable(S.criteria), items = [];
@@ -1051,7 +1060,10 @@ __SEARCH_CORE__
 		}
 		(S.hints || []).forEach(function (hn, i) {   // 1.1.4: what the server corrected, per criterion
 			out.push(h('div', { key: 'h' + i, class: 'jtzbrai-hint jtzbrai-s-hintLine' }, h('span', { class: 'jtzbrai-ico jtzbrai-ico-warn', 'aria-hidden': 'true' }),
-				h('span', null, t('s_hint_' + hn.code, { 0: hn.value }))));
+				h('span', null, t('s_hint_' + hn.code, { 0: hn.value })),
+				JtAiSearchCore.hintAction(hn) === 'sigInclude' && !S.sigAll ? h('button', { type: 'button', class: 'jtzbrai-btn jtzbrai-s-sigInclude',
+					title: t('s_sigIncludeTip'), onClick: function () { S.sigAll = true; S.hints = []; sSearch(0); } },
+					h('span', { class: 'jtzbrai-ico jtzbrai-ico-search', 'aria-hidden': 'true' }), h('span', null, t('s_sigInclude'))) : null));
 		});
 		JtAiSearchCore.noteKeys(((S.interp && S.interp.notes) || []).concat(p.notes || [])).forEach(function (k) {
 			out.push(h('div', { key: k, class: 'jtzbrai-hint' }, t(k)));
@@ -1117,13 +1129,19 @@ __SEARCH_CORE__
 			return label ? h('button', { key: 'd' + i, type: 'button', class: 'jtzbrai-btn jtzbrai-s-diagBtn',
 				onClick: function () { sChange(JtAiSearchCore.diagApply(S.criteria, d)); } },
 				h('span', { class: 'jtzbrai-ico jtzbrai-ico-search', 'aria-hidden': 'true' }),
-				h('span', null, t('s_diag', { 0: label, 1: d.count + (d.more ? '+' : '') }))) : null;
+				h('span', null, t('s_diag', { 0: label, 1: JtAiSearchCore.diagCount(d, tt) }))) : null;
 		}).filter(function (x) { return x; });
 		return btns.length ? h('div', { class: 'jtzbrai-s-diag' }, h('span', { class: 'jtzbrai-s-diagTitle' }, t('s_diagTitle')), btns) : null;
 	}
 	function SList(props) {
 		var p = S.page, slugs = props.slugs;
-		if (!p) { return null; }
+		if (!p) {
+			// 1.2.0: not a request to find mail: a friendly answer, no search
+			return S.phase === 'done' && S.interp && S.interp.notSearch ? h('div', { class: 'jtzbrai-s-notice jtzbrai-s-notSearch', role: 'status' },
+				h('span', { class: 'jtzbrai-ico jtzbrai-ico-help', 'aria-hidden': 'true' }), h('span', null, t('s_notSearch')),
+				h('button', { type: 'button', class: 'jtzbrai-btn jtzbrai-s-anyway', title: t('s_searchAnywayTip'), onClick: function () { sAnyway(); } },
+					h('span', { class: 'jtzbrai-ico jtzbrai-ico-search', 'aria-hidden': 'true' }), h('span', null, t('s_searchAnyway')))) : null;
+		}
 		var r = JtAiSearchCore.range(p);
 		return h('div', { class: 'jtzbrai-s-list' },
 			h(SNotice, null), h(SDiag, null),
@@ -1214,6 +1232,12 @@ __SEARCH_CORE__
 		}
 		if (r && r.fallback) {
 			status.push(h('div', { key: 'f', class: 'jtzbrai-note' }, t('s_fallback') + ' ' + t('s_fallbackWhy', { 0: sErr(r.fallback, r.status) })));
+		}
+		if (S.interp && S.interp.keywordSearch) {
+			status.push(h('div', { key: 'k', class: 'jtzbrai-note jtzbrai-s-keywordNote' }, t('s_keywordSearchNote')));
+		}
+		if (S.interp && S.interp.keywordNone) {
+			status.push(h('div', { key: 'kn', class: 'jtzbrai-note jtzbrai-s-keywordNone' }, t('s_keywordNone')));
 		}
 		return h('div', { class: 'jtzbrai-s' },
 			h('div', { class: 'jtzbrai-s-head' }, h('span', { class: 'jtzbrai-brand' }, h('span', { class: 'jtzbrai-s-tabIcon', 'aria-hidden': 'true' }), t('s_title')),

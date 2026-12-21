@@ -236,6 +236,19 @@ final class MailReader {
     }
 
     /**
+     * 1.2.0 (signature-aware search): the text the user sees (the HTML part when there is one, else the plain text), the
+     * quoted history included, at most maxChars characters; [text, Boolean has attachments].
+     */
+    static Object[] searchText(MimeMessage mm, int maxChars) throws Exception {
+        Collect c = new Collect();
+        walk(mm, c, 0);
+        boolean hasHtml = c.htmlText.toString().replace(String.valueOf(QUOTE_MARK), "").trim().length() > 0;
+        String text = hasHtml ? c.htmlText.toString() : c.plain.toString();
+        text = INVISIBLE.matcher(text.replace(String.valueOf(QUOTE_MARK), "")).replaceAll("");
+        return new Object[] { clip(text, maxChars), c.attachments.length() > 0 };
+    }
+
+    /**
      * True when the plain-text alternative is mostly text that the HTML part (what the user sees) does not contain:
      * compares 8-character pieces of both, letters and digits only, so formatting differences do not count.
      */

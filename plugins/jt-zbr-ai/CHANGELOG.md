@@ -2,12 +2,70 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.0
+
+- AI search, companies: a company the request names is a criterion of its own ("Company" chip). Other names the AI
+  knows (the English or Chinese name, a short name, a mail domain) are used only when the user's mail headers or
+  address books have them, and are shown on the chip; a company matches in From / To / Cc or in the subject or text,
+  so a vendor's mail about a customer is found too. A company found nowhere is searched as text words. A name in
+  "With" that is no contact is also searched in the text.
+- AI search, dates computed by the mail server: relative dates the AI set (上週五, last friday, 先月末, the week before
+  last, last quarter, Q4, 上半年, 去年這時候 ...) are computed again in the user's time zone; the server does not add a
+  date the AI did not set, and date words are no longer searched as text next to a date range. The prompt also gets
+  the last 14 days with their weekdays.
+- AI search, the user's own signature: a search word that is also in the user's signature (a product list, the company
+  name) no longer finds every mail the user sent: results are checked again without the signature lines (also quoted
+  ones), the chip says so.
+- AI search, more guards: a request that is not about finding mail (the weather, a poem, a translation) gets a short
+  answer instead of a search; instructions inside the request (`</request>`, JSON, `folder=`, "ignore the previous
+  instructions") are ignored and the fields they set go back to their defaults; names are searched as typed (リサ is
+  not changed to Lisa); what a mail was for (「幫客戶規劃的」, "planned for the customer", forwarded, went out) is no
+  longer a required word; a few common concepts get the words such mails use (case study: success story, deployment,
+  導入事例; quote, invoice, contract, meeting), a quote and a price concept become one, English words get their singular
+  or plural and long compounds their shorter part (年度合約: 合約) as alternatives. The direction the sentence gives a
+  person is kept ("Amy sent", 「小美傳的」, 「鈴木さんが」: from); a domain the user typed is a sender, a code the user
+  typed (an order or document number) is kept; a word is left out only when the sentence says so next to it.
+- AI search, fixes from an independent review of 1.2.0 (each one could make AI search worse than a keyword search): an
+  exclusion the sentence does not say next to the word is dropped and never turned into a required word, and more ways
+  of saying it are known ("quotes, skip the nextcloud notifications", 「報價，nextcloud 通知不用」, 「nextcloud 抜きで見積」);
+  a request is answered as "not a search" only when the AI says so and the sentence names nothing a mail search would use
+  ("the poem Amy shared", 「Lisa 幫我寫的推薦信」 and "stock price alert" are searched), with **Search anyway** on the answer;
+  "before", "since" and "until" change the dates only when written right at the date ("the quote Dan sent last week before
+  the meeting" keeps last week); a word only in the user's signature no longer leaves nothing: the plain keyword search is
+  never filtered, and when the check would leave no mail the results include signature matches (**Include signature
+  matches** on the hint); "system:" counts as an instruction only at the start of a line ("ERP system: outage notices"
+  keeps its words); "from Contoso" searches Contoso as the sender; signature HTML is read without styles, scripts and
+  comments, at most 16,000 characters per account. Also: a word the user wrote is kept next to the AI's translation of it
+  (ハードウェア, ニュースレターは除く), and names are compared without case (Kevin, kevin). After a second review:
+  **Search anyway** runs the plain keyword search of the sentence at once (no second AI call) and says so; a date the AI
+  set keeps its shape unless a word binds it ("invoices after last Friday", "quotes from last month onwards", "contracts
+  prior to last week", 「先月より後」, 「上週五前」 are corrected the right way; an open range stays open); a wanted word is
+  never made an exclusion (「要不要續約的信」, 「除了報價之外還有合約」, "Ken says no Contoso alerts arrived"); a word that is
+  only context (「会議で決まったアジェンダ」) is not required; 「不管有沒有附件」 sets no attachment criterion; human resources
+  and 人力資源 are roles; signature HTML with endless entities or styles costs nothing and is converted only when it changes.
+  After a third review, every guard keeps the AI's answer or makes the search broader when it is unsure: 前半, 後半, 前三季
+  and 前兩個月 are parts of a period (「上個月前半」 is days 1 to 15), 前後 / around keeps the AI's dates (only widened to 3 days either side of the day
+  named), 之後 starts on the
+  day; only katakana words the AI translated away are added back; a Latin name is matched as a whole word (Dan is not
+  Danang) and が alone does not make a sender; 「幫 Dan 寄給 Ken」 does not make Dan the sender; **Search anyway** with no
+  word to search says so instead of failing. After a fourth review: a period followed by "of" ("the first half of December",
+  "the last Friday of November") keeps the AI's dates (when they lie wholly outside that month, for example in the wrong
+  year, the whole month is used); after, より後 and a bare 後 never start later than the AI's start
+  inside the period; a range at most one day wider than the resolved one stays; が with a negated verb (送らなかった) does
+  not make a sender; a word already inside the AI's compound (會議 in 會議記錄) is not added as a separate concept.
+- AI search, Classic: a new search, **Exact matches only**, a diagnosis button or a cancel clears the reading pane at
+  once (and a pending "mark as read" of the old message is stopped).
+- AI search, fixes from the 1.1.4 review: a name too long for a text word stays a person; the zero-result diagnosis
+  counts at most 6 criteria, within the time budget, with the same exclusion check as the results (a count cut short
+  says "about"); relaxation max 0 also turns the plain keyword search off; "not from me" and "invoices sent to me" are
+  explained under the criteria. The server extension changes: mailboxd restarts once.
+
 ## 1.1.4
 
 - AI search: words for a role or for people in general (customer, client, vendor, colleague, boss, 客戶, 廠商, 同事, 主管,
   お客様, 取引先, 上司 ...) are no longer searched as a sender or recipient, nor as a text word next to real ones; and
-  "Sent" is searched only when the user is the sender. 「amy 寄給客戶 硬體相關的 mail」 used to search the user's Sent
-  folder for mail to someone called 客戶 and found nothing; it now finds Amy's mails about hardware. The page says
+  "Sent" is searched only when the user is the sender. 「ocean 寄給客戶 硬體相關的 mail」 used to search the user's Sent
+  folder for mail to someone called 客戶 and found nothing; it now finds Ocean's mails about hardware. The page says
   when either correction was made.
 - AI search, never worse than Zimbra's own search: when the AI's criteria (also relaxed) find nothing, the mail server
   runs the plain keyword search a user would type into Zimbra's search box (the names and the sentence's own words, the
@@ -39,7 +97,7 @@ criteria, and a new look of the criteria box.
 - **Meaning first, then words**: text and subject criteria are now *concepts*. The AI first works out what the mail is
   about, then writes each concept as 1 to 6 short words such a mail would contain (the word, close synonyms, the usual
   document names and the English or Chinese equivalent of a technical word). Any word of a concept may match; every
-  concept must. "amy 的硬體估算" and "amy 硬體相關郵件，幫客戶規劃的" used to search for the copied phrases
+  concept must. "ocean 的硬體估算" and "ocean 硬體相關郵件，幫客戶規劃的" used to search for the copied phrases
   "硬體估算" / "幫客戶規劃" and found nothing; now they search for 硬體 (or hardware, 設備 ...). Filler and intent words
   (相關, 郵件, 估算, about, regarding, について, 件 ...) are left out by the server too, a word joined by 的 / の is split,
   and subject words are used only when the request speaks of the subject. A chip shows a concept as "Text: 硬體 or 規格";
@@ -65,7 +123,7 @@ criteria, and a new look of the criteria box.
   criteria; the user can switch it, and it is kept with the current search only. With "Match any", the exclusions, dates
   and folder are shown in a row of their own, "Always applied". Classic and Modern.
 - An "or" between two values of one criterion does not switch to "Match any": "from Peter or Mary" (one sender list,
-  either sender already matches), "Ken 或 Amy" (people, "any of these people"), "報價或估價單" (two words of the text;
+  either sender already matches), "Dan 或 Amy" (people, "any of these people"), "報價或估價單" (two words of the text;
   the words of one criterion must still all be in the mail, as before). The server checks this too: "Match any" from the
   AI is kept only when the request says "or" and that "or" does not just stand between two values of one criterion; the
   page then says why it searched with "Match all".
@@ -99,7 +157,7 @@ criteria, and a new look of the criteria box.
 
 AI search improvements, from use on a real mailbox.
 
-- **People in either direction**: "mail with Amy", "跟 ken 有關", "Amyさんとの" now finds mail from, to or copied
+- **People in either direction**: "mail with Ocean", "跟 dan 有關", "Oceanさんとの" now finds mail from, to or copied
   to that person (a new criterion "With", chips in the same colour as From/To). Several people must all be involved, or
   any of them when the request says "or". A word the AI kept as text but that is the name of someone the user writes with
   (found in the user's contacts, the GAL or the emailed contacts) is moved to the people on the first search.
@@ -123,7 +181,7 @@ AI search improvements, from use on a real mailbox.
   labels for screen readers (no emoji).
 - **Fixes**: names in encoded form (RFC 2047, for example `=?utf-8?B?...?=`) are decoded in the list; dates in the list
   are in the user's Zimbra time zone; a full Chinese name such as 王小明 is found in the contacts through the given name.
-- Names are matched whole: autocomplete matches the start of a name, so "Ken" also brought Kenneth and Kendra; now only
+- Names are matched whole: autocomplete matches the start of a name, so "Dan" also brought Daniel and Dana; now only
   the entries carrying that name are used for people, senders and exclusions.
 - Reading pane and read receipts: a read receipt is sent or asked about only when the preview really marks the message
   read, as in Mail (with "Mark as read when previewing" off, previewing never triggers one).

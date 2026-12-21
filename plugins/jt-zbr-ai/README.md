@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.1.4
+# jt-zbr-ai v1.2.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -51,7 +51,7 @@ sent or deleted by the AI.
   and the time zone go to the AI server** — no mail content. When the AI's answer cannot be used, the user's words are
   searched as plain keywords and the page says so. Classic: its own **AI Search** tab; Modern: **AI Search** under
   Integrations. On for everyone who has the zimlet; the administrator can turn it off or limit it to COS.
-  - **People in either direction** ("mail with Ken", "跟 ken 有關"): mail from, to or copied to that person; several
+  - **People in either direction** ("mail with Dan", "跟 dan 有關"): mail from, to or copied to that person; several
     people must all be involved, or any of them when the request says "or".
   - **Exclusions** ("not Nextcloud notifications", "排除 Nextcloud 通知"): "Not from" and "Without" criteria in red.
   - **Search syntax**: the exact Zimbra query is shown under the criteria, with a Copy button.
@@ -67,6 +67,24 @@ sent or deleted by the AI.
   - **Relaxed when nothing is found**: the server tries again step by step (split long words, any of the words, people
     in either direction, any of several people) and says so above the list; exclusions, dates, folder and flags stay as
     they are. **Exact matches only** goes back. The administrator sets how far (0 to 4 steps, which steps).
+  - **Never worse than a keyword search** (1.1.4, 1.2.0): when the criteria (also relaxed) find nothing, the plain
+    keyword search of the sentence's names and words runs and its results are shown with a note; buttons say which single
+    criterion, left out, finds how many mails. Corrections of the server (a role word left out, the user as a person,
+    a date computed again, a name kept as typed, instructions inside the request ignored) are listed under the criteria.
+  - **Companies** (1.2.0): a company the request names is its own criterion (a "Company" chip). The AI may add other
+    names it knows (the English or Chinese name, a short name, a mail domain); the server keeps only those found in a
+    From / To / Cc header of the user's mail or in autocomplete, and shows them on the chip ("Company: 宏遠科技 (Fabrikam,
+    fabrikam.example)"). A company matches its names or domains in the headers, or its names in the subject or text. A
+    company found nowhere is searched as text words.
+  - **Dates computed on the server** (1.2.0): relative dates the AI set (上週五, last quarter, 先月末, 去年這時候 ...)
+    are computed again by the mail server in the user's time zone (weeks start on Monday); the server does not add a date
+    the AI did not set.
+  - **Your own signature** (1.2.0): a search word that is also in the user's signature (a product list, the company
+    name) matches every mail the user sent and every reply quoting it; the server checks such results again without the
+    signature lines (also quoted ones) and leaves out mail that has the word only there. The chip says so and offers
+    **Include signature matches**; when the check would leave nothing, the results with signature matches are shown.
+  - **Not a search** (1.2.0): when the AI says a request is not about finding mail (the weather, a poem, a translation)
+    and it names nothing a mail search would use, the page gives a short answer instead; **Search anyway** searches it.
   - **How to use** next to Search: a short guide with example requests. Results can be sorted by sender, subject or date
     (on the server); in Classic, **View** puts the reading pane at the bottom, on the right or turns it off, as in Mail.
 - **Reply draft** — choose the tone (formal, friendly, concise), the language (same as the message, or Traditional
@@ -223,7 +241,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.1.4/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.0/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration
@@ -316,7 +334,7 @@ cannot change it.
 | Input characters | 40000 | text sent to the AI per request |
 | Messages the AI reads in a thread | 10 | the fixed checks cover the whole thread |
 | Correspondence history | on | no AI server needed; can be limited to COS; at most 300 searches per user and day |
-| AI search: relax criteria when nothing is found | 4 times, every way | when a search finds nothing, the mail server searches again with relaxed criteria, in this order: split long words and leave out generic words, any of the words, people in either direction (sender, recipient, CC), any of the people. At most 0 to 4 times (0 = off); each way can be turned off |
+| AI search: relax criteria when nothing is found | 4 times, every way | when a search finds nothing, the mail server searches again with relaxed criteria, in this order: split long words and leave out generic words, any of the words, people in either direction (sender, recipient, CC), any of the people. At most 0 to 4 times (0 = off, also no plain keyword search of the sentence); each way can be turned off |
 | AI search | on | until the administrator sets it: the AI server and model of the first enabled mail feature (not an external one), thinking off, every COS. Changing any of its fields on the page (or with the command line) sets it explicitly. Each sentence counts as one AI request; the mailbox searches (pages, changed criteria) do not, at most 2000 a day |
 
 Statistics are kept per mailbox server in `/opt/zimbra/conf/jt-zbr-ai/stats.json` (counts only, 120 days). A copy of the
@@ -440,6 +458,13 @@ later install.
   addresses each); the addresses are not sent to the AI.
 - **Dates are checked again**: a reversed range is swapped, dates before 1990 or more than a year ahead are dropped,
   a range longer than ten years is shortened; the page shows the dates used.
+- **Instructions inside the request are ignored** (1.2.0): text after a closing `</request>`, JSON objects, `folder=` style
+  fields and "ignore the previous instructions" are cut before the server's checks, and folder, flags or match set only
+  by them go back to their defaults (a line under the criteria says so).
+- **Signatures and company names stay on the server** (1.2.0): the user's signatures are read by the mail server (cached
+  for 5 minutes, at most 10 signatures and 16,000 characters in all) and never sent to the AI; the check of a result reads at most 150 messages of
+  200,000 characters per search. Company names the AI suggests are used only when the user's own mail or address books
+  have them.
 
 ### Permissions and access
 

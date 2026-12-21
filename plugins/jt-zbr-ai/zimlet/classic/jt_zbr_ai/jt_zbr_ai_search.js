@@ -215,9 +215,9 @@ JtZbrAi.prototype._sHostBar = function(bar) {
 
 /* ---- flow -------------------------------------------------------------------------------------------------------- */
 
-JtZbrAi.prototype._sAsk = function() {
+JtZbrAi.prototype._sAsk = function(anyway) {
 	var s = this._s, me = this;
-	var text = JtAiSearchCore.trim(this._sInput.value);
+	var text = anyway === true && s.text ? s.text : JtAiSearchCore.trim(this._sInput.value);
 	if (!text) {
 		this._sInput.focus();
 		return;
@@ -242,9 +242,12 @@ JtZbrAi.prototype._sAsk = function() {
 	s.editing = null;
 	s.relax = null;
 	s.hints = [];
+	s.sigAll = false;
 	s.view = { progress: "queued", elapsed: 0 };
+	s.sel = -1;
+	this._sClearPane();   // 1.2.0: the message of the old result is no longer shown (and not marked as read)
 	this._sUpdate();
-	this._api(JtAiSearchCore.interpretBody(text, this._lang(), this._sTz()), function(status, data) {
+	this._api(JtAiSearchCore.interpretBody(text, this._lang(), this._sTz(), anyway === true), function(status, data) {
 		if (s.seq !== seq) {
 			return;
 		}
@@ -317,6 +320,10 @@ JtZbrAi.prototype._sCancel = function() {
 	}
 	s.job = null;
 	s.phase = s.criteria ? "done" : "idle";
+	if (!s.page) {
+		s.sel = -1;
+		this._sClearPane();
+	}
 	this._sUpdate();
 };
 
@@ -341,7 +348,7 @@ JtZbrAi.prototype._sSearch = function(offset, first, keepSel) {
 	s.error = null;
 	s.status = 0;
 	this._sUpdate();
-	this._api(JtAiSearchCore.searchBody(s.criteria, offset, this._sTz(), first, relax, this._sPrefs.sort, s.text), function(status, d) {
+	this._api(JtAiSearchCore.searchBody(s.criteria, offset, this._sTz(), first, relax, this._sPrefs.sort, s.text, s.sigAll), function(status, d) {
 		me._sSearched(seq, status, d, selId);
 	});
 };
@@ -421,6 +428,12 @@ JtZbrAi.prototype._sRenderStatus = function() {
 		box.appendChild(el("div", "JtZbrAi-error", s.error === "admin_cancelled" ? this._t("cancelledByAdmin")
 			: s.error === "text" ? this._t("e_text") : this._errorText({ error: s.error, status: s.status })));
 		box.lastChild.setAttribute("role", "alert");
+	}
+	if (s.interp && s.interp.keywordSearch) {
+		box.appendChild(el("div", "JtZbrAi-note JtZbrAiS-keywordNote", this._t("s_keywordSearchNote")));
+	}
+	if (s.interp && s.interp.keywordNone) {
+		box.appendChild(el("div", "JtZbrAi-note JtZbrAiS-keywordNone", this._t("s_keywordNone")));
 	}
 	if (s.interp && s.interp.fallback) {
 		var n = box.appendChild(el("div", "JtZbrAi-note", this._t("s_fallback") + " "));
@@ -677,7 +690,7 @@ JtZbrAi.prototype._sEditor = function(chip) {
 
 /* names found, the resolved dates, what the server changed */
 JtZbrAi.prototype._sRenderInfo = function() {
-	var s = this._s, el = JtZbrAi.el, box = JtZbrAi.clear(this._sInfo), p = s.page, i;
+	var s = this._s, el = JtZbrAi.el, me = this, box = JtZbrAi.clear(this._sInfo), p = s.page, i;
 	if (!p) {
 		return;
 	}
@@ -689,6 +702,13 @@ JtZbrAi.prototype._sRenderInfo = function() {
 		var hl = box.appendChild(el("div", "JtZbrAi-hint JtZbrAiS-hintLine"));
 		hl.appendChild(el("span", "ImgWarning JtZbrAi-zimg")).setAttribute("aria-hidden", "true");
 		hl.appendChild(el("span", null, this._t("s_hint_" + s.hints[i].code, { 0: s.hints[i].value })));
+		if (JtAiSearchCore.hintAction(s.hints[i]) === "sigInclude" && !s.sigAll) {   // 1.2.0
+			hl.appendChild(this._button("JtZbrAiS-sigInclude", this._t("s_sigInclude"), this._t("s_sigIncludeTip"), function() {
+				me._s.sigAll = true;
+				me._s.hints = [];
+				me._sSearch(0);
+			}, "ImgSearch"));
+		}
 	}
 	var keys = JtAiSearchCore.noteKeys((s.interp && s.interp.notes || []).concat(p.notes || []));
 	for (i = 0; i < keys.length; i++) {
@@ -705,6 +725,17 @@ JtZbrAi.prototype._sRenderList = function() {
 	this._sCount.textContent = "";
 	this._sRenderResBar();
 	if (!p) {
+		if (s.phase === "done" && s.interp && s.interp.notSearch) {
+			// 1.2.0: not a request to find mail: a friendly answer, no search
+			notice.style.display = "";
+			notice.className = "JtZbrAiS-notice JtZbrAiS-notSearch";
+			notice.setAttribute("role", "status");
+			notice.appendChild(el("span", "ImgInformation JtZbrAi-zimg")).setAttribute("aria-hidden", "true");
+			notice.appendChild(el("span", "JtZbrAiS-noticeText", this._t("s_notSearch")));
+			notice.appendChild(this._button("JtZbrAiS-anyway", this._t("s_searchAnyway"), this._t("s_searchAnywayTip"), function() {
+				me._sAnyway();
+			}, "ImgSearch"));
+		}
 		return;
 	}
 	// 1.1.2: a relaxed result says which steps were used, and offers the exact result; an exact empty result offers relaxing
@@ -836,13 +867,31 @@ JtZbrAi.prototype._sRenderDiag = function() {
 		if (!label) {
 			continue;
 		}
-		box.appendChild(this._button("JtZbrAiS-diagBtn", this._t("s_diag", { 0: label, 1: list[i].count + (list[i].more ? "+" : "") }), null,
+		box.appendChild(this._button("JtZbrAiS-diagBtn", this._t("s_diag", { 0: label, 1: JtAiSearchCore.diagCount(list[i], t) }), null,
 			(function(d) {
 				return function() {
 					me._sChange(JtAiSearchCore.diagApply(me._s.criteria, d));
 				};
 			})(list[i]), "ImgSearch"));
 	}
+};
+
+/* 1.2.0: "Search anyway": the sentence as plain keywords, searched at once (no second AI call), labelled as such */
+JtZbrAi.prototype._sAnyway = function() {
+	var s = this._s;
+	s.interp = { keywordSearch: true, notes: [], hints: [] };
+	s.hints = [];
+	s.relax = null;
+	s.criteria = JtAiSearchCore.keywordCriteria(s.text);
+	if (JtAiSearchCore.isEmpty(s.criteria)) {
+		s.interp = { keywordNone: true, notes: [], hints: [] };   // nothing to search for: said so (no request)
+		s.criteria = null;
+		s.page = null;
+		s.phase = "done";
+		this._sUpdate();
+		return;
+	}
+	this._sSearch(0, false);
 };
 
 /* "Open the message": the selected result (with or without the pane); greyed out with the reason otherwise */
@@ -1349,7 +1398,7 @@ JtZbrAi.prototype._sSetEnabled = function(btn, on, tip, offTip) {
 
 JtZbrAi.prototype._sAddMenu = function(btn, kb) {
 	var me = this, can = JtAiSearchCore.addable(this._s.criteria), items = [], g, i, f;
-	var icons = { people: "ImgGroup", people_match: "ImgGroup", from: "ImgContact", to: "ImgContact", cc: "ImgContact", subject_terms: "ImgMessage",
+	var icons = { people: "ImgGroup", people_match: "ImgGroup", from: "ImgContact", to: "ImgContact", cc: "ImgContact", companies: "ImgGroup", subject_terms: "ImgMessage",
 		body_terms: "ImgMessage", exclude_from: "ImgCancel", exclude_terms: "ImgCancel", after: "ImgDate", before: "ImgDate",
 		has_attachment: "ImgAttachment", unread: "ImgUnreadMessage", flagged: "ImgFlagRed", folder: "ImgFolder" };
 	for (g = 0; g < JtAiSearchCore.ADD_GROUPS.length; g++) {

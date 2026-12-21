@@ -270,11 +270,12 @@ public class UserHandler extends ExtensionHttpHandler {
         }
         final String l = lang;
         final java.time.ZoneId zone = Search.zone(body.optString("tz", null), acct);
+        final boolean anyway = Boolean.TRUE.equals(body.opt("anyway"));   // 1.2.0: "Search anyway"
         Anomalies.record("burst", Anomalies.WARN, acct.getName(), "", "", 60);
         Jobs.Job job;
         try {
             job = Jobs.submit(acct.getId(), acct.getName().toLowerCase(Locale.ROOT), "search",
-                j -> Search.interpret(j, acct, text, zone, l));
+                j -> Search.interpret(j, acct, text, zone, l, anyway));
         } catch (Jobs.Busy b) {
             throw new Http.Reject(b.code.equals("daily") ? 429 : b.code.equals("active") ? 409 : 503, b.code);
         }
@@ -315,7 +316,8 @@ public class UserHandler extends ExtensionHttpHandler {
                 try {
                     r = Search.run(acct, at, criteria, offset, limit, zone, body.optBoolean("first", false),
                         Search.Relax.parse(body.opt("relax")), Search.sortBy(body.opt("sort")),
-                        Search.sentence(body.opt("sentence") instanceof String ? (String) body.opt("sentence") : null));
+                        Search.sentence(body.opt("sentence") instanceof String ? (String) body.opt("sentence") : null),
+                        "include".equals(body.opt("signature")));
                 } catch (SearchCriteria.Invalid e) {
                     throw new Http.Reject(400, "criteria");
                 } catch (Feature.UserError e) {

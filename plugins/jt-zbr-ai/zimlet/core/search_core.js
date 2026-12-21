@@ -21,13 +21,16 @@ var JtAiSearchCore = (function() {
 	/* 1.1.2: subject and text words are concepts: lists of 1-6 alternative words (any of them), at most 4 per field */
 	C.CONCEPTS = ["subject_terms", "body_terms"];
 	C.MAX_CONCEPTS = 4;
-	C.MAX_WORDS = 6;
+	C.MAX_WORDS = 10;      // 1.2.0: the server adds alternatives (the AI writes at most 6)
+	/* 1.2.0: companies: [name as written, other names and mail domains found for it], at most 3 */
+	C.MAX_COMPANIES = 3;
+	C.MAX_COMPANY_WORDS = 7;
 	/* 1.1.2: zero-result relaxation steps, sort orders the server offers */
 	C.RELAX_STEPS = ["split", "any_word", "direction", "any_person"];
 	C.SORTS = ["dateDesc", "dateAsc", "nameAsc", "nameDesc", "subjAsc", "subjDesc"];
 	C.PANES = ["right", "bottom", "off"];
 	/* the "Add criterion" menu: groups with a separator between them */
-	C.ADD_GROUPS = [["people", "people_match", "from", "to", "cc"], ["subject_terms", "body_terms"], ["exclude_from", "exclude_terms"],
+	C.ADD_GROUPS = [["people", "people_match", "from", "to", "cc", "companies"], ["subject_terms", "body_terms"], ["exclude_from", "exclude_terms"],
 		["after", "before"], ["has_attachment", "unread", "flagged", "folder"]];
 	C.PERSON_LISTS = ["from", "to", "cc", "people", "exclude_from"];
 	C.EXCLUDE = ["exclude_from", "exclude_terms"];
@@ -35,11 +38,11 @@ var JtAiSearchCore = (function() {
 	C.DATES = ["after", "before"];
 	C.FOLDERS = ["any", "inbox", "sent", "drafts", "archive", "junk", "trash"];
 	/* 1.1.2: the "content" criteria that match = "any" joins with OR (each list counts once); the others always apply */
-	C.CONTENT = ["people", "from", "to", "cc", "subject_terms", "body_terms", "keywords", "has_attachment", "unread", "flagged"];
+	C.CONTENT = ["people", "from", "to", "cc", "companies", "subject_terms", "body_terms", "keywords", "has_attachment", "unread", "flagged"];
 	C.ALWAYS = ["exclude_from", "exclude_terms", "after", "before", "folder"];
 	C.MATCH = ["all", "any"];
 	/* fields in the order of the chips and of the "add" list */
-	C.FIELDS = ["people", "people_match", "from", "to", "cc", "subject_terms", "body_terms", "keywords", "exclude_from", "exclude_terms",
+	C.FIELDS = ["people", "people_match", "from", "to", "cc", "companies", "subject_terms", "body_terms", "keywords", "exclude_from", "exclude_terms",
 		"after", "before", "has_attachment", "unread", "flagged", "folder"];
 	/* Zimbra's fixed system folder ids -> label keys */
 	C.SYSTEM_FOLDERS = { "2": "s_folder_inbox", "3": "s_folder_trash", "4": "s_folder_junk", "5": "s_folder_sent", "6": "s_folder_drafts" };
@@ -55,12 +58,25 @@ var JtAiSearchCore = (function() {
 	C.has = has;
 
 	C.kind = function(field) {
-		return has(C.LISTS, field) ? "list" : has(C.CONCEPTS, field) ? "concept" : has(C.DATES, field) ? "date" : has(C.TRI, field) ? "tri" : field === "folder" ? "folder"
+		return has(C.LISTS, field) ? "list" : has(C.CONCEPTS, field) ? "concept" : field === "companies" ? "company" : has(C.DATES, field) ? "date"
+			: has(C.TRI, field) ? "tri" : field === "folder" ? "folder"
 			: field === "people_match" ? "match" : "";
 	};
 
 	C.maxLen = function(field) {
 		return has(C.PERSON_LISTS, field) ? C.MAX_PERSON : C.MAX_TERM;
+	};
+
+	/* 1.2.0: the names of one company: trimmed, at most 60 characters, each once, at most 7 */
+	C.companyWords = function(v) {
+		var out = [], i, w, a = typeof v === "string" ? [v] : v && typeof v.length === "number" ? v : [];
+		for (i = 0; i < a.length && out.length < C.MAX_COMPANY_WORDS; i++) {
+			w = typeof a[i] === "string" ? C.trim(a[i]) : "";
+			if (w && w.length <= C.MAX_TERM && !has(out, w)) {
+				out.push(w);
+			}
+		}
+		return out;
 	};
 
 	C.maxCount = function(field) {
@@ -74,7 +90,7 @@ var JtAiSearchCore = (function() {
 
 	/* empty criteria (every field present) */
 	C.blank = function() {
-		return { from: [], to: [], cc: [], people: [], people_match: "all", subject_terms: [], body_terms: [], keywords: [],
+		return { from: [], to: [], cc: [], people: [], people_match: "all", companies: [], subject_terms: [], body_terms: [], keywords: [],
 			exclude_from: [], exclude_terms: [], after: "", before: "", has_attachment: "any", unread: "any", flagged: "any", folder: "any",
 			match: "all" };
 	};
@@ -110,6 +126,14 @@ var JtAiSearchCore = (function() {
 					if (v.length && !C.hasConcept(o[f], v)) {
 						o[f].push(v);
 					}
+				}
+			}
+		}
+		if (c.companies && typeof c.companies.length === "number" && typeof c.companies !== "string") {
+			for (j = 0; j < c.companies.length && o.companies.length < C.MAX_COMPANIES; j++) {
+				v = C.companyWords(c.companies[j]);
+				if (v.length && !C.hasConcept(o.companies, v)) {
+					o.companies.push(v);
 				}
 			}
 		}
@@ -215,6 +239,10 @@ var JtAiSearchCore = (function() {
 				for (j = 0; c[f] && j < c[f].length; j++) {
 					out.push({ field: f, index: j, kind: k, value: c[f][j] });
 				}
+			} else if (k === "company") {
+				for (j = 0; c[f] && j < c[f].length; j++) {
+					out.push({ field: f, index: j, kind: k, value: c[f][j][0], alts: c[f][j].slice(1) });
+				}
 			} else if (k === "date") {
 				if (c[f]) {
 					out.push({ field: f, index: 0, kind: k, value: c[f] });
@@ -233,7 +261,7 @@ var JtAiSearchCore = (function() {
 	/* criteria without one value */
 	C.remove = function(c, field, index) {
 		var o = C.copy(c), k = C.kind(field);
-		if (k === "list" || k === "concept") {
+		if (k === "list" || k === "concept" || k === "company") {
 			o[field].splice(index, 1);
 		} else if (k === "date") {
 			o[field] = "";
@@ -267,6 +295,21 @@ var JtAiSearchCore = (function() {
 				o[field][index] = v;
 			}
 			return o;
+		}
+		if (k === "company") {
+			v = C.trim(value);
+			if (!v || v.length > C.MAX_TERM) {
+				return null;
+			}
+			if (index < 0 || index >= o.companies.length) {
+				if (o.companies.length >= C.MAX_COMPANIES) {
+					return null;
+				}
+				o.companies.push([v]);
+			} else if (o.companies[index][0] !== v) {
+				o.companies[index] = [v];   // a changed name: the server looks for its other names again
+			}
+			return C.copy(o);
 		}
 		if (k === "concept") {
 			v = C.words(value);
@@ -326,7 +369,8 @@ var JtAiSearchCore = (function() {
 			if (f === "keywords") {
 				continue;   // only the fallback fills it; body text covers the same for the user
 			}
-			if ((k === "list" && c[f].length < C.maxCount(f)) || (k === "concept" && c[f].length < C.MAX_CONCEPTS) || (k === "date" && !c[f]) || (k === "tri" && c[f] === "any")
+			if ((k === "list" && c[f].length < C.maxCount(f)) || (k === "concept" && c[f].length < C.MAX_CONCEPTS) || (k === "company" && c[f].length < C.MAX_COMPANIES)
+					|| (k === "date" && !c[f]) || (k === "tri" && c[f] === "any")
 					|| (k === "folder" && c.folder === "any") || (k === "match" && c.people.length > 1 && c.people_match === "all")) {
 				out.push(f);
 			}
@@ -352,6 +396,11 @@ var JtAiSearchCore = (function() {
 		}
 		if (k === "concept") {
 			return t("s_f_" + chip.field) + t("colon") + C.words(chip.value).join(" " + C.trim(t("s_or")) + " ");
+		}
+		if (k === "company") {
+			var sep = C.trim(t("s_listSep"));
+			sep = sep === "," ? ", " : sep;
+			return t("s_f_companies") + t("colon") + chip.value + (chip.alts && chip.alts.length ? " (" + chip.alts.join(sep) + ")" : "");
 		}
 		return t("s_f_" + chip.field) + t("colon") + chip.value;
 	};
@@ -414,9 +463,10 @@ var JtAiSearchCore = (function() {
 
 	/* the notes the server sends (dates_swapped ...) as text keys; unknown ones are left out */
 	C.NOTES = ["junk_not_asked", "trash_not_asked", "dates_swapped", "range_capped", "date_out_of_range", "terms_cleaned", "no_archive",
-		"terms_to_people", "exclude_capped", "match_not_asked", "match_same_field", "words_cleaned", "year_completed"];
+		"terms_to_people", "exclude_capped", "match_not_asked", "match_same_field", "words_cleaned", "year_completed", "signature_capped"];
 	/* 1.1.4: per-criterion hints from the server ({code, field, value}); codes only, texts from i18n */
-	C.HINTS = ["person_unknown", "role_word_dropped", "folder_inferred_dropped", "date_swapped", "date_dropped"];
+	C.HINTS = ["person_unknown", "role_word_dropped", "folder_inferred_dropped", "date_swapped", "date_dropped", "self_dropped", "folder_to_me_dropped",
+		"date_resolved", "name_as_typed", "instructions_ignored", "company_unknown", "signature_word", "signature_only", "signature_included", "company_dropped"];
 	C.hints = function(list) {
 		var out = [], i, h;
 		for (i = 0; list && i < list.length && out.length < 20; i++) {
@@ -428,7 +478,7 @@ var JtAiSearchCore = (function() {
 		return out;
 	};
 	/* 1.1.4: zero-result diagnosis: the criterion a hint offers to leave out (its label) and the criteria without it */
-	C.DIAG_FIELDS = ["folder", "has_attachment", "unread", "flagged", "dates", "to", "cc", "from", "people", "subject_terms", "body_terms"];
+	C.DIAG_FIELDS = ["folder", "has_attachment", "unread", "flagged", "dates", "to", "cc", "from", "people", "companies", "subject_terms", "body_terms"];
 	C.diagLabel = function(c, d, t) {
 		var f = d.field, sep = ", ";
 		if (f === "dates") {
@@ -439,6 +489,9 @@ var JtAiSearchCore = (function() {
 		}
 		if (has(C.CONCEPTS, f)) {
 			return c[f][d.index] ? C.label({ field: f, kind: "concept", value: c[f][d.index] }, t) : "";
+		}
+		if (f === "companies") {
+			return c[f][d.index] ? C.label({ field: f, kind: "company", value: c[f][d.index][0], alts: c[f][d.index].slice(1) }, t) : "";
 		}
 		return c[f] && c[f].length ? t("s_f_" + f) + t("colon") + c[f].join(sep) : "";
 	};
@@ -452,7 +505,7 @@ var JtAiSearchCore = (function() {
 			o.before = "";
 		} else if (has(C.TRI, f) || f === "folder") {
 			o[f] = "any";
-		} else if (has(C.CONCEPTS, f)) {
+		} else if (has(C.CONCEPTS, f) || f === "companies") {
 			if (typeof d.index !== "number" || !o[f][d.index]) {
 				return null;
 			}
@@ -470,17 +523,28 @@ var JtAiSearchCore = (function() {
 		for (i = 0; list && i < list.length && out.length < 6; i++) {
 			d = list[i];
 			if (d && has(C.DIAG_FIELDS, d.field) && typeof d.count === "number" && d.count > 0) {
-				out.push({ field: d.field, index: typeof d.index === "number" ? d.index : 0, count: Math.min(d.count, 9999), more: !!d.more });
+				out.push({ field: d.field, index: typeof d.index === "number" ? d.index : 0, count: Math.min(d.count, 9999), more: !!d.more,
+					approx: !!d.approx });
 			}
 		}
 		return out;
+	};
+
+	/* 1.2.0: the count a diagnosis button shows: "50+" (more), "about 12" (cut short by the time budget) */
+	C.diagCount = function(d, t) {
+		var n = d.count + (d.more ? "+" : "");
+		return d.approx && !d.more ? t("s_diagAbout", { 0: n }) : n;
 	};
 
 	/* the hint that belongs to a chip (a person searched as a text word), or null */
 	C.chipHint = function(hints, chip) {
 		var v = chip && chip.value && typeof chip.value !== "string" ? chip.value[0] : chip && chip.value, i;
 		for (i = 0; hints && i < hints.length; i++) {
-			if (hints[i].code === "person_unknown" && hints[i].field === chip.field && hints[i].value === v) {
+			if ((hints[i].code === "person_unknown" || hints[i].code === "company_unknown") && hints[i].field === chip.field && hints[i].value === v) {
+				return hints[i];
+			}
+			// 1.2.0: a text concept with a word of the user's signature
+			if (hints[i].code === "signature_word" && chip.kind === "concept" && chip.field === "body_terms" && has(C.words(chip.value), hints[i].value)) {
 				return hints[i];
 			}
 		}
@@ -507,10 +571,34 @@ var JtAiSearchCore = (function() {
 	};
 
 	/* request bodies */
-	C.interpretBody = function(text, lang, tz) {
-		return { action: "submit", feature: "search", text: String(text).substring(0, C.MAX_TEXT), lang: lang, tz: tz || "" };
+	C.interpretBody = function(text, lang, tz, anyway) {
+		var b = { action: "submit", feature: "search", text: String(text).substring(0, C.MAX_TEXT), lang: lang, tz: tz || "" };
+		if (anyway) {
+			b.anyway = true;   // 1.2.0: "Search anyway": searched even when the AI says it is not a search
+		}
+		return b;
 	};
-	C.searchBody = function(c, offset, tz, first, relax, sort, sentence) {
+	/* 1.2.0: "Search anyway": the sentence as plain keywords (as typed into Zimbra's search box; no AI), like the server's
+	   fallback: split at spaces and punctuation, at most 5 words of at most 60 characters, a single letter or digit left out */
+	C.KEYWORD_SPLIT = /[\s,.;:!?()\[\]{}<>"'`|\/\\\u3001\uFF0C\u3002\uFF1B\uFF1A\uFF01\uFF1F\u300C\u300D\u300E\u300F\uFF08\uFF09\u3010\u3011\u300A\u300B\u3008\u3009\u30FB\u2026]+/;
+	/* a letter or a digit (Latin, Greek, Cyrillic, kana, CJK, Hangul): a token without one is no search word */
+	C.WORD_CHAR = /[A-Za-z0-9\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/;
+	C.keywordCriteria = function(text) {
+		var o = C.blank(), parts = String(text == null ? "" : text).substring(0, C.MAX_TEXT).split(C.KEYWORD_SPLIT), i, w;
+		for (i = 0; i < parts.length && o.keywords.length < C.MAX_TERMS; i++) {
+			w = C.trim(parts[i]).substring(0, C.MAX_TERM);
+			if (w && !/^[A-Za-z0-9]$/.test(w) && C.WORD_CHAR.test(w) && !has(o.keywords, w)) {
+				o.keywords.push(w);
+			}
+		}
+		return o;
+	};
+
+	/* 1.2.0: a hint line may offer an action: "include signature matches" for a word of the user's signature */
+	C.hintAction = function(h) {
+		return h && h.code === "signature_word" ? "sigInclude" : "";
+	};
+	C.searchBody = function(c, offset, tz, first, relax, sort, sentence, sigAll) {
 		var off = Math.max(0, Math.min(C.MAX_OFFSET, offset || 0));
 		var b = { action: "search", criteria: C.copy(c), offset: off, limit: C.PAGE, tz: tz || "" };
 		if (first) {
@@ -526,6 +614,9 @@ var JtAiSearchCore = (function() {
 		}
 		if (has(C.SORTS, sort) && sort !== "dateDesc") {
 			b.sort = sort;
+		}
+		if (sigAll) {
+			b.signature = "include";   // 1.2.0: also mail that has the word only in the user's signature
 		}
 		return b;
 	};

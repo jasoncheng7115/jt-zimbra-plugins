@@ -7,6 +7,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -43,7 +44,9 @@ final class SearchCriteria {
     static final int MAX_TERMS = 5, MAX_TERM = 60;
     /** 1.1.2: subject and text words are concepts: 1-6 alternative words each (ORed), at most 4 concepts per field (ANDed);
      *  a word from the AI is short: at most 6 Chinese / Japanese / Korean characters, else 30 characters */
-    static final int MAX_CONCEPTS = 4, MAX_WORDS = 6, MAX_CJK_WORD = 6, MAX_WORD = 30;
+    static final int MAX_CONCEPTS = 4, MAX_WORDS = 10, MAX_AI_WORDS = 6, MAX_CJK_WORD = 6, MAX_WORD = 30;
+    /** 1.2.0: companies (organisations): the name as written, then at most MAX_VARIANTS other names or mail domains */
+    static final int MAX_COMPANIES = 3, MAX_VARIANTS = 6;
     /** a date range longer than this is shortened (the end is kept) */
     static final int MAX_SPAN_DAYS = 3660;
     static final LocalDate MIN_DATE = LocalDate.of(1990, 1, 1);
@@ -79,6 +82,11 @@ final class SearchCriteria {
     Folder folder = Folder.ANY;
     /** what the server changed or left out (shown to the user): dates_swapped, range_capped, date_out_of_range, junk_not_asked, ... */
     final Set<String> notes = new LinkedHashSet<>();
+    /** 1.2.0: organisations: [name as written, other names and mail domains ...]; a company matches its names or domains in
+     *  from / to / cc, or its names in the text (a company is a topic as much as a participant) */
+    final List<List<String>> companies = new ArrayList<>();
+    /** 1.2.0: the AI says the request is not about finding mail (checked again on the server: {@link #notASearch}) */
+    boolean notSearch;
     /** 1.1.4: what the server changed, per criterion: {code, field, value} (codes, never free text), at most 20 */
     final List<String[]> hints = new ArrayList<>();
 
@@ -108,11 +116,14 @@ final class SearchCriteria {
     // ---------------------------------------------------------------- the AI's answer format
 
     private static final String CONCEPTS_SCHEMA = "{\"type\":\"array\",\"maxItems\":" + MAX_CONCEPTS + ",\"items\":{\"type\":\"array\","
-        + "\"minItems\":1,\"maxItems\":" + MAX_WORDS + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_WORD + "}}}";
+        + "\"minItems\":1,\"maxItems\":" + MAX_AI_WORDS + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_WORD + "}}}";
 
     static final JSONObject SCHEMA = LlmClient.obj("{\"type\":\"object\",\"additionalProperties\":false,"
         + "\"required\":[\"from\",\"to\",\"cc\",\"people\",\"people_match\",\"subject_terms\",\"body_terms\",\"exclude_from\","
-        + "\"exclude_terms\",\"after\",\"before\",\"has_attachment\",\"folder\",\"unread\",\"flagged\",\"match\"],\"properties\":{"
+        + "\"exclude_terms\",\"after\",\"before\",\"has_attachment\",\"folder\",\"unread\",\"flagged\",\"match\",\"not_search\",\"companies\"],\"properties\":{"
+        + "\"not_search\":{\"type\":\"boolean\"},"
+        + "\"companies\":{\"type\":\"array\",\"maxItems\":" + MAX_COMPANIES + ",\"items\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":"
+        + (MAX_VARIANTS + 1) + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_TERM + "}}},"
         + "\"from\":{\"type\":\"array\",\"maxItems\":" + MAX_PEOPLE + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_PERSON + "}},"
         + "\"to\":{\"type\":\"array\",\"maxItems\":" + MAX_PEOPLE + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_PERSON + "}},"
         + "\"cc\":{\"type\":\"array\",\"maxItems\":" + MAX_PEOPLE + ",\"items\":{\"type\":\"string\",\"maxLength\":" + MAX_PERSON + "}},"
@@ -168,6 +179,7 @@ final class SearchCriteria {
         concepts(o, "subject_terms", c.subjectTerms, allowKeywords, c.notes);
         concepts(o, "body_terms", c.bodyTerms, allowKeywords, c.notes);
         terms(o, "exclude_terms", c.excludeTerms);
+        companies(o, c.companies, c.notes);
         Object pm = o.opt("people_match");
         if (pm != null && pm != JSONObject.NULL) {
             String v = pm instanceof String ? ((String) pm).trim().toLowerCase(Locale.ROOT) : null;
@@ -202,6 +214,10 @@ final class SearchCriteria {
                 throw new Invalid("folder must be one of any, inbox, sent, drafts, archive, junk, trash");
             }
         }
+        if (!allowKeywords) {
+            Object ns = o.opt("not_search");
+            c.notSearch = Boolean.TRUE.equals(ns) || "true".equals(ns);
+        }
         Object mt = o.opt("match");
         if (mt != null && mt != JSONObject.NULL) {
             String v = mt instanceof String ? ((String) mt).trim().toLowerCase(Locale.ROOT) : null;
@@ -226,7 +242,7 @@ final class SearchCriteria {
      */
     int contentCount() {
         int n = 0;
-        for (List<?> l : List.of(from, to, cc, people, subjectTerms, bodyTerms, keywords)) {
+        for (List<?> l : List.of(from, to, cc, people, companies, subjectTerms, bodyTerms, keywords)) {
             n += l.isEmpty() ? 0 : 1;
         }
         for (Tri t : new Tri[] { hasAttachment, unread, flagged }) {
@@ -309,8 +325,9 @@ final class SearchCriteria {
             if (words == null) {
                 throw new Invalid(key + " must be a list of concepts (lists of words)");
             }
-            if (words.length() > MAX_WORDS) {
-                throw new Invalid(key + ": a concept has at most " + MAX_WORDS + " words");
+            int maxWords = fromBrowser ? MAX_WORDS : MAX_AI_WORDS;   // 1.2.0: the server adds alternatives (up to MAX_WORDS)
+            if (words.length() > maxWords) {
+                throw new Invalid(key + ": a concept has at most " + maxWords + " words");
             }
             List<String> concept = new ArrayList<>();
             for (int j = 0; j < words.length(); j++) {
@@ -333,6 +350,79 @@ final class SearchCriteria {
             }
             if (!concept.isEmpty() && !out.contains(concept)) {
                 out.add(concept);
+            }
+        }
+    }
+
+    static final Pattern DOMAIN = Pattern.compile("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?){1,5}$");
+    /** words that are no company name on their own */
+    static final Set<String> GENERIC_ORG = Set.of("公司", "科技", "股份有限公司", "有限公司", "集團", "集团", "企業", "企业", "工業", "工业", "電子", "电子",
+        "株式会社", "会社", "有限会社", "グループ", "inc", "inc.", "ltd", "ltd.", "co", "co.", "corp", "corp.", "corporation", "company", "group",
+        "technologies", "technology", "tech", "international", "holdings", "limited", "llc", "gmbh", "the company");
+
+    static boolean isDomain(String v) {
+        return v != null && v.indexOf('.') > 0 && DOMAIN.matcher(v).matches();
+    }
+
+    /** a company name or a variant as it may be searched: a domain (lower case), or a cleaned name of 2 or more characters
+     *  that is not a generic word (公司, Inc), a role, a filler word or the user; else null */
+    static String orgWord(String w) {
+        if (w == null || w.length() > MAX_TERM) {
+            return null;
+        }
+        String low = w.trim().toLowerCase(Locale.ROOT);
+        if (low.startsWith("@")) {
+            low = low.substring(1);
+        }
+        if (isDomain(low)) {
+            return low;
+        }
+        String t = clean(w);
+        if (t == null || t.codePointCount(0, t.length()) < 2) {
+            return null;
+        }
+        String tl = t.toLowerCase(Locale.ROOT);
+        return GENERIC_ORG.contains(tl) || stop(t) || isRole(t) || SELF_WORDS.contains(tl) ? null : t;
+    }
+
+    /** 1.2.0: companies: at most MAX_COMPANIES lists of at most 1 + MAX_VARIANTS words; unusable words are left out (a note) */
+    private static void companies(JSONObject o, List<List<String>> out, Set<String> notes) throws Invalid {
+        Object raw = o.opt("companies");
+        if (raw == null || raw == JSONObject.NULL) {
+            return;
+        }
+        JSONArray a = raw instanceof String ? new JSONArray().put(raw) : raw instanceof JSONArray ? (JSONArray) raw : null;
+        if (a == null || a.length() > MAX_COMPANIES) {
+            throw new Invalid("companies must be a list of at most " + MAX_COMPANIES + " lists of names");
+        }
+        for (int i = 0; i < a.length(); i++) {
+            Object v = a.opt(i);
+            JSONArray words = v instanceof String ? new JSONArray().put(v) : v instanceof JSONArray ? (JSONArray) v : null;
+            if (words == null || words.length() > MAX_VARIANTS + 1) {
+                throw new Invalid("companies: each company is a list of at most " + (MAX_VARIANTS + 1) + " names");
+            }
+            List<String> co = new ArrayList<>();
+            for (int j = 0; j < words.length(); j++) {
+                Object w = words.opt(j);
+                if (!(w instanceof String) || ((String) w).length() > MAX_TERM) {
+                    throw new Invalid("companies: names must be strings of at most " + MAX_TERM + " characters");
+                }
+                String t = orgWord((String) w);
+                if (t == null) {
+                    if (j == 0) {
+                        break;   // no usable name: the company is left out
+                    }
+                    notes.add("terms_cleaned");
+                    continue;
+                }
+                if (co.stream().noneMatch(x -> x.equalsIgnoreCase(t))) {
+                    co.add(t);
+                }
+            }
+            if (!co.isEmpty() && out.stream().noneMatch(x -> x.get(0).equalsIgnoreCase(co.get(0)))) {
+                out.add(co);
+            } else if (co.isEmpty()) {
+                notes.add("terms_cleaned");
             }
         }
     }
@@ -465,7 +555,13 @@ final class SearchCriteria {
     }
 
     /** A person: a plain address (lower case), else a cleaned name without titles; null when nothing is left. */
+    /** values of the AI's fixed fields that are no name ("to": ["any"]) */
+    private static final Set<String> NOT_PERSONS = Set.of("any", "all", "none", "not_mentioned", "yes", "no", "null", "n/a", "unknown", "anyone");
+
     static String person(String s) {
+        if (s != null && NOT_PERSONS.contains(s.trim().toLowerCase(Locale.ROOT))) {
+            return null;
+        }
         String t = clean(s, MAX_PERSON);
         if (t == null) {
             return null;
@@ -528,8 +624,15 @@ final class SearchCriteria {
      * The AI may choose Junk or Trash only when the user's sentence names it (they are left out by default);
      * otherwise the folder becomes "any" and a note says so.
      */
+    private static final Pattern ASKS_INBOX = Pattern.compile("(?i)\\binbox\\b|收件匣|收件箱|收件夾|受信トレイ|受信箱|受信フォルダ");
+
     void folderAsked(String sentence) {
         String s = sentence == null ? "" : sentence;
+        if (folder == Folder.INBOX && !ASKS_INBOX.matcher(s).find()) {
+            folder = Folder.ANY;   // 1.2.0: 信箱 / mailbox is the whole mailbox, not the inbox
+            notes.add("inbox_not_asked");
+            return;
+        }
         if (folder == Folder.JUNK && !ASKS_JUNK.matcher(s).find()) {
             folder = Folder.ANY;
             notes.add("junk_not_asked");
@@ -688,6 +791,114 @@ final class SearchCriteria {
      * missing bound is set to the year's first or last day: only when the model gave no bound or one bound inside that
      * year; a bound outside the year, or both bounds, are left as they are.
      */
+    /** 1.2.0: "since X" / "X 以來": X is where the range starts; "until X" / "X 為止": where it ends; "before X" / "X 之前": the day before X */
+    // 1.2.0: the words that bind a date expression, attached to it: English before it, Chinese and Japanese after it
+    private static final Pattern PRE_BEFORE = Pattern.compile("(?i)\\b(?:before|prior\\s+to|earlier\\s+than)\\s{1,2}(?:the\\s)?$");
+    /** a bare 前 / 後 binds the date only at the end, before 的 / の, a sending verb, punctuation or a space (not 前半, 前三季, 前後) */
+    private static final String BARE_END = "(?=$|[的の寄發发收送，,。.、！!？?\\s])";
+    private static final Pattern POST_BEFORE = Pattern.compile("^[\\s的の]{0,2}(?:之前|以前|より前|前" + BARE_END + ")");
+    private static final Pattern POST_OF = Pattern.compile("(?i)^\\s+of\\s");
+    private static final Pattern PRE_AROUND = Pattern.compile("(?i)\\b(?:around|about|approximately|roughly|circa)\\s{1,2}(?:the\\s)?$|(?:大約|大约|約|约)\\s{0,2}$");
+    private static final Pattern POST_AROUND = Pattern.compile("^[\\s的の]{0,2}(?:前後|前后|左右|ごろ|頃|ころ|前後に)|(?i)^\\s{1,2}(?:or\\s+so|give\\s+or\\s+take)\\b");
+    private static final Pattern PRE_AFTER = Pattern.compile("(?i)\\b(?:after|later\\s+than)\\s{1,2}(?:the\\s)?$");
+    private static final Pattern POST_AFTER = Pattern.compile("^[\\s的の]{0,2}(?:より後|より後ろ|後" + BARE_END + "|后" + BARE_END + ")");
+    private static final Pattern PRE_SINCE = Pattern.compile("(?i)\\b(?:since|starting(?:\\s+(?:from|with|in))?|beginning(?:\\s+(?:from|with|in))?|as\\s+of)\\s{1,2}(?:the\\s)?$");
+    private static final Pattern PRE_FROM = Pattern.compile("(?i)\\bfrom\\s{1,2}(?:the\\s)?$");
+    private static final Pattern POST_ON = Pattern.compile("(?i)^\\s{1,2}(?:on|onwards|onward|forward|and\\s+later|or\\s+later)\\b");
+    private static final Pattern POST_SINCE = Pattern.compile("^[\\s的の]{0,2}(?:以來|以来|以後|以后|之後|之后|開始|开始|起|以降|から|到現在|到现在|至今|迄今)|(?i)^\\s{1,2}(?:until\\s+now|to\\s+date|so\\s+far)\\b");
+    private static final Pattern PRE_ZH_SINCE = Pattern.compile("(?:從|从|自)\\s{0,2}$");
+    private static final Pattern PRE_UNTIL = Pattern.compile("(?i)(?:\\buntil|\\btill|\\bup\\s+to|\\bthrough|\\bby|到|至)\\s{0,2}(?:the\\s)?$");
+    private static final Pattern POST_UNTIL = Pattern.compile("^[\\s的の]{0,2}(?:為止|为止|まで)");
+
+    /**
+     * 1.2.0: the dates of the sentence's time expression computed on the server (DateResolver) correct the AI's when the
+     * AI set a date at all (never added). A word that binds the expression ("since", "after", "prior to", 以後, 之前, から,
+     * より後, まで ...) decides the shape; without one, the shape the AI chose stays: only a start is corrected as a start,
+     * only an end as an end, an open range never becomes closed (or the other way round). A hint names the expression.
+     */
+    void datesResolved(String sentence, LocalDate today) {
+        if (after == null && before == null || sentence == null) {
+            return;
+        }
+        DateResolver.Range r = DateResolver.resolve(sentence, today);
+        if (r == null) {
+            return;
+        }
+        String s = DateResolver.normalise(sentence);
+        int st = Math.min(r.start, s.length()), en = Math.min(r.end, s.length());
+        while (en > st && Character.isWhitespace(s.charAt(en - 1))) {
+            en--;
+        }
+        String pre = s.substring(Math.max(0, st - 20), st), post = s.substring(en, Math.min(s.length(), en + 10));
+        LocalDate na, nb;
+        boolean joined = r.expr.contains(" .. ");   // a range of two expressions: its own start and end
+        if (POST_OF.matcher(post).find()) {
+            // "the first half of December", "the last Friday of November": a part of another period: the AI's dates stay,
+            // unless they lie wholly outside that period (the wrong year): then the whole period (broader than the part asked)
+            java.util.regex.Matcher om = POST_OF.matcher(s.substring(en));
+            String rest = om.find() ? s.substring(en + om.end(), Math.min(s.length(), en + om.end() + 60)) : "";
+            DateResolver.Range w = rest.isEmpty() ? null : DateResolver.resolve("in " + rest, today);   // "in november"
+            if (w != null && w.start <= 7 && !w.expr.contains(" .. ") && (after != null && after.isAfter(w.before) || before != null && before.isBefore(w.after))) {
+                after = w.after;
+                before = w.before;
+                notes.add("dates_resolved");
+                hint("date_resolved", "dates", w.expr.length() > 40 ? w.expr.substring(0, 40) : w.expr);
+            }
+            return;
+        }
+        if (POST_AROUND.matcher(post).find() || PRE_AROUND.matcher(pre).find()) {
+            // 上週五前後, around last Friday: the AI's dates, only widened to cover a few days either side of the day named
+            LocalDate wa = after == null ? null : after.isBefore(r.after.minusDays(3)) ? after : r.after.minusDays(3);
+            LocalDate wb = before == null ? null : before.isAfter(r.before.plusDays(3)) ? before : r.before.plusDays(3);
+            if (java.util.Objects.equals(wa, after) && java.util.Objects.equals(wb, before)) {
+                return;
+            }
+            after = wa;
+            before = wb;
+            notes.add("dates_resolved");
+            hint("date_resolved", "dates", r.expr.length() > 40 ? r.expr.substring(0, 40) : r.expr);
+            return;
+        }
+        if (joined) {
+            na = r.after;
+            nb = r.before;
+        } else if (PRE_BEFORE.matcher(pre).find() || POST_BEFORE.matcher(post).find()) {
+            na = after != null && after.isBefore(r.after) ? after : null;
+            nb = r.after.minusDays(1);
+        } else if (PRE_AFTER.matcher(pre).find() || POST_AFTER.matcher(post).find()) {
+            // after X: the day after it, up to now; the AI's earlier start inside X stays (never later than the AI's)
+            na = after != null && !after.isBefore(r.after) && after.isBefore(r.before.plusDays(1)) ? after : r.before.plusDays(1);
+            nb = null;
+        } else if (PRE_SINCE.matcher(pre).find() || POST_SINCE.matcher(post).find() || PRE_ZH_SINCE.matcher(pre).find()
+                || PRE_FROM.matcher(pre).find() && POST_ON.matcher(post).find()) {
+            na = r.after;   // since X: from its start on, up to now
+            nb = null;
+        } else if (PRE_UNTIL.matcher(pre).find() || POST_UNTIL.matcher(post).find()) {
+            na = after != null && !after.isAfter(r.before) ? after : null;
+            nb = r.before;
+        } else if (after != null && before != null) {
+            na = r.after;   // no binding word: the AI's shape (both ends)
+            nb = r.before;
+        } else if (after != null) {
+            na = r.after;   // only a start: corrected as a start, still open
+            nb = null;
+        } else {
+            na = null;      // only an end: before the expression when the AI's end is earlier than it, else its end
+            nb = before.isBefore(r.after) ? r.after.minusDays(1) : r.before;
+        }
+        if (java.util.Objects.equals(na, after) && java.util.Objects.equals(nb, before)) {
+            return;
+        }
+        if (after != null && before != null && na != null && nb != null && !after.isAfter(na) && !before.isBefore(nb)
+                && !after.plusDays(1).isBefore(na) && !nb.plusDays(1).isBefore(before)) {
+            return;   // the AI's range covers the resolved one and is at most a day longer on each side: never narrower
+        }
+        after = na;
+        before = nb;
+        notes.add("dates_resolved");
+        hint("date_resolved", "dates", r.expr.length() > 40 ? r.expr.substring(0, 40) : r.expr);
+    }
+
     void yearSaid(String sentence) {
         String s = sentence == null ? "" : sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
         String y = yearMarked(s);
@@ -727,6 +938,25 @@ final class SearchCriteria {
      * model sometimes puts them in both places, which would make the search miss mail).
      */
     void dedupe() {
+        // 1.2.0: a company is not also a person or a text word
+        Set<String> orgs = new LinkedHashSet<>();
+        for (List<String> co : companies) {
+            for (String v : co) {
+                orgs.add(v.toLowerCase(Locale.ROOT));
+            }
+        }
+        if (!orgs.isEmpty()) {
+            for (List<String> l : List.of(from, to, cc, people)) {
+                if (l.removeIf(v -> orgs.contains(v.toLowerCase(Locale.ROOT)))) {
+                    notes.add("terms_cleaned");
+                }
+            }
+            boolean inSubject = removeWord(subjectTerms, w -> orgs.contains(w.toLowerCase(Locale.ROOT)));
+            boolean inText = removeWord(bodyTerms, w -> orgs.contains(w.toLowerCase(Locale.ROOT)));
+            if (inSubject || inText) {
+                notes.add("terms_cleaned");
+            }
+        }
         List<String> names = new ArrayList<>();
         for (List<String> l : List.of(from, to, cc, people, excludeFrom, excludeTerms)) {
             for (String p : l) {
@@ -735,7 +965,8 @@ final class SearchCriteria {
         }
         boolean dated = after != null || before != null;
         for (List<List<String>> l : List.of(subjectTerms, bodyTerms)) {
-            if (removeWord(l, t -> names.contains(t.toLowerCase(Locale.ROOT)) || dated && DATE_WORD.matcher(t).matches())) {
+            if (removeWord(l, t -> names.contains(t.toLowerCase(Locale.ROOT))
+                    || dated && (DATE_WORD.matcher(t).matches() || DateResolver.isDateWord(t)))) {   // 1.2.0: 月初, Q4, last month ...
                 notes.add("terms_cleaned");
             }
         }
@@ -775,7 +1006,7 @@ final class SearchCriteria {
      * "排除 X (通知)" / "不要 X" ..., "not from X", "no X notifications" / "without X newsletters", "X(の)通知は除く".
      * A bare "no ..." / "without ..." / "except ..." is not taken ("no reply", "no later than").
      */
-    private static final Pattern SAID_ZH = Pattern.compile("(?:排除|不要|除了|不含|不包括)\\s*([A-Za-z][A-Za-z0-9._-]{1,30})\\s*(?:的\\s*)?(通知)?");
+    private static final Pattern SAID_ZH = Pattern.compile("(?:排除|不要|除了|不含|不包括|去掉|去除|濾掉|滤掉|過濾|过滤|略過|略过|跳過|跳过|別管|别管)\\s*([A-Za-z][A-Za-z0-9._-]{1,30})\\s*(?:的\\s*)?(通知)?");
     private static final Pattern SAID_NOT_FROM = Pattern.compile("(?i)\\bnot\\s+from\\s+([A-Za-z][A-Za-z0-9._-]{1,30})\\b");
     private static final Pattern SAID_NOTICE = Pattern.compile("(?i)\\b(?:no|not|without|except|excluding)\\s+(?:the\\s+)?([A-Za-z][A-Za-z0-9._-]{1,30})"
         + "\\s+(?:notifications?|notices?|alerts?|newsletters?|digests?)\\b");
@@ -784,22 +1015,184 @@ final class SearchCriteria {
         "messages", "attachment", "attachments", "file", "files", "spam", "junk", "newsletter", "newsletters", "reply", "replies",
         "later", "earlier", "more", "less", "than", "one", "longer", "need", "date", "dates", "time", "read", "unread");
 
+    private static final Pattern STRONG_SEP = Pattern.compile("[，,。；;！!？?\\n]");
+    private static final Pattern MAIL_NOUN = Pattern.compile("(?i)メール|郵件|邮件|信件|的信|\\bmails?\\b|\\bemails?\\b|\\bmessages?\\b");
+    private static final Pattern EXCL_MARK = Pattern.compile("(?i)排除|不要|不用|不含|不包括|除了|除外|除去|去掉|去除|濾掉|滤掉|過濾|过滤|略過|略过|跳過|跳过|"
+        + "不算|不想|不是|並非|别|別|\\bnot\\b|\\bno\\b|\\bnon\\b|\\bwithout\\b|\\bexcept\\b|\\bskip|\\bleave\\s+out\\b|\\bminus\\b|"
+        + "\\bhide\\b|\\bomit|\\bignore\\b|\\bexclud|\\bfilter\\s+out\\b|\\bdrop\\b|ではない|ではなく|じゃない|外して|除外|省いて|"
+        + "\\bexcluding\\b|\\bexclude\\b|don'?t|除く|除いて|以外|抜き|いらない|不要な|要らない");
+    private static final Pattern TOPIC_MARK = Pattern.compile("(?i)關於|关于|有關|有关|相關|相关|に関する|について|関連|\\babout\\b|\\bregarding\\b|\\bon\\b");
+
+    /**
+     * 1.2.0: what the AI left out must be left out by the sentence: an excluded word or sender whose clause (between
+     * commas and full stops) has no word that leaves something out is no exclusion; it becomes a text concept when its
+     * clause says it is the topic (契約書に関するメール), else it is dropped.
+     */
+    void exclusionsChecked(String sentence) {
+        if (sentence == null || excludeFrom.isEmpty() && excludeTerms.isEmpty()) {
+            return;
+        }
+        String low = (sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence).toLowerCase(Locale.ROOT);
+        List<int[]> marks = new ArrayList<>();
+        java.util.regex.Matcher mk = EXCL_MARK.matcher(low);
+        while (mk.find() && marks.size() < 20) {
+            marks.add(new int[] { mk.start(), mk.end() });
+        }
+        boolean changed = false;
+        for (List<String> l : List.of(excludeTerms, excludeFrom)) {
+            for (String v : new ArrayList<>(l)) {
+                String vl = v.toLowerCase(Locale.ROOT);
+                if (EXCL_MARK.matcher(vl).matches()) {
+                    l.remove(v);   // the exclusion word itself ("skip" in "asks us not to skip the review")
+                    changed = true;
+                    continue;
+                }
+                int at = low.indexOf(vl);
+                if (at < 0) {
+                    continue;   // not written as such (the sender of a notice ...): the AI's answer stays
+                }
+                int end = at + vl.length();
+                boolean linked = false;
+                for (int[] m : marks) {
+                    String between = m[0] >= end ? low.substring(end, m[0]) : m[1] <= at ? low.substring(m[1], at) : "";
+                    if (between.length() <= 30 && !STRONG_SEP.matcher(between).find() && !TOPIC_MARK.matcher(between).find()
+                            && !MAIL_NOUN.matcher(between).find()) {
+                        linked = true;
+                        break;
+                    }
+                }
+                if (linked) {
+                    continue;
+                }
+                // not said to be left out: never turned into something the mail must have, except when the sentence
+                // writes it as the topic right there (契約書に関するメール, PVE のメール); otherwise the exclusion is
+                // dropped (a broader search, never a narrower one)
+                l.remove(v);
+                changed = true;
+                if (topicAt(low, at, end) && bodyTerms.size() < MAX_CONCEPTS && !bodyTerms.contains(List.of(v))) {
+                    bodyTerms.add(new ArrayList<>(List.of(v)));
+                }
+            }
+        }
+        if (changed) {
+            notes.add("terms_cleaned");
+        }
+    }
+
+    private static final Pattern TOPIC_AFTER = Pattern.compile("^[\\s的のな]{0,2}(?:に関する|について|関連|相關|相关|有關|有关|の?メール|的?信|的?郵件|的?邮件|\\s(?:mails?|emails?|messages?)\\b)");
+    private static final Pattern TOPIC_BEFORE = Pattern.compile("(?:關於|关于|有關|有关|\\babout|\\bregarding)[\\s的]{0,2}$");
+
+    /** the word is written as what the mail is about, right next to it: X に関する / X のメール / 關於 X / about X */
+    private static boolean topicAt(String low, int at, int end) {
+        return TOPIC_AFTER.matcher(low.substring(end)).find() || TOPIC_BEFORE.matcher(low.substring(Math.max(0, at - 12), at)).find();
+    }
+
     /** Adds what the sentence clearly leaves out when the model did not (only when it gave no exclusion at all). */
+    /** a katakana or Chinese word the sentence leaves out right there: ニュースレターは除く, ニュースレター以外, 排除電子報 */
+    private static final Pattern SAID_WORD = Pattern.compile("([\\p{IsKatakana}ー]{3,12})\\s?(?:は|を)?\\s?(?:除く|除いて|以外)(?!に?も)"
+        + "|(?:排除|(?<!要)不要|不含|除了)\\s?([\\p{IsHan}]{2,6}?)(?:的|以外|之外|[，,。\\s]|$)(?![還还也])");
+
+    /**
+     * 1.2.0: a word the sentence leaves out in so many words, written in the user's language, is left out even when the
+     * AI put only its translation into the exclusions ([newsletters] for ニュースレターは除く).
+     */
+    void exclusionsWritten(String sentence) {
+        if (sentence == null || excludeFrom.isEmpty() && excludeTerms.isEmpty()) {
+            return;   // no exclusion at all: exclusionsSaid
+        }
+        String s = sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        String sl = s.toLowerCase(Locale.ROOT);
+        boolean translated = false;   // only when an exclusion of the AI is not written in the sentence (its translation)
+        for (List<String> l : List.of(excludeTerms, excludeFrom)) {
+            for (String v : l) {
+                translated |= !sl.contains(v.toLowerCase(Locale.ROOT));
+            }
+        }
+        if (!translated) {
+            return;
+        }
+        List<String> positive = new ArrayList<>(words(concat(subjectTerms, bodyTerms)));
+        for (List<String> l : List.of(from, to, cc, people, keywords)) {
+            positive.addAll(l);
+        }
+        for (List<String> co : companies) {
+            positive.addAll(co);
+        }
+        java.util.regex.Matcher m = SAID_WORD.matcher(s);
+        while (m.find() && excludeTerms.size() < MAX_TERMS) {
+            String w = m.group(1) != null ? m.group(1) : m.group(2);
+            String t = clean(w);
+            if (t == null || stop(t) || isRole(t) || t.equals("通知") || NOT_TYPED_NAMES.contains(t) && !t.equals("ニュースレター")
+                    || positive.stream().anyMatch(x -> x.equalsIgnoreCase(t) || x.contains(t) || t.contains(x) && x.length() >= 2)) {
+                continue;   // never a word that is wanted
+            }
+            boolean have = false;
+            for (List<String> l : List.of(excludeTerms, excludeFrom)) {
+                for (String v : l) {
+                    have |= v.equalsIgnoreCase(t) || v.contains(t) || t.contains(v);
+                }
+            }
+            if (!have) {
+                excludeTerms.add(t);
+                notes.add("terms_cleaned");
+            }
+        }
+    }
+
     void exclusionsSaid(String sentence) {
-        if (sentence == null || !excludeFrom.isEmpty() || !excludeTerms.isEmpty()) {
+        // 1.2.0: an exclusion of only a bare notice word ([通知] for 「去掉 nextcloud 通知」) counts as none: the sender is looked for
+        if (sentence == null || !excludeFrom.isEmpty() || excludeTerms.stream().anyMatch(t -> !BARE_NOTICE.matcher(t).matches())) {
             return;
         }
         String s = sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
         java.util.regex.Matcher m = SAID_ZH.matcher(s);
         while (m.find()) {
+            if (wanted(m.group(1)) && !clauseStart(s, m.start())) {
+                continue;   // "Kevin 說不要 Contoso 通知": reported speech, Contoso stays wanted
+            }
             said(m.group(1), m.group(2) != null);
         }
         for (Pattern p : new Pattern[] { SAID_NOT_FROM, SAID_NOTICE, SAID_JA }) {
             m = p.matcher(s);
             while (m.find()) {
+                if (wanted(m.group(1)) && !clauseStart(s, p == SAID_JA ? m.end() : m.start())) {
+                    continue;   // "Ken says no Contoso alerts arrived": Contoso stays wanted
+                }
                 said(m.group(1), true);
             }
         }
+        if (!excludeFrom.isEmpty()) {
+            excludeTerms.removeIf(t -> BARE_NOTICE.matcher(t).matches());
+        }
+    }
+
+    /** the word is in a positive field (text concepts, people, from, to, cc, companies) */
+    private boolean wanted(String w) {
+        String k = w.toLowerCase(Locale.ROOT);
+        for (List<String> l : List.of(from, to, cc, people, words(concat(subjectTerms, bodyTerms)))) {
+            for (String v : l) {
+                if (v.toLowerCase(Locale.ROOT).equals(k)) {
+                    return true;
+                }
+            }
+        }
+        for (List<String> co : companies) {
+            for (String v : co) {
+                if (v.equalsIgnoreCase(w)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** the position starts a clause (only spaces since the start of the text or a comma, full stop ...); for a marker that
+     *  follows the word (は除く), the clause ends right after it */
+    private static boolean clauseStart(String s, int at) {
+        String before = s.substring(0, Math.min(at, s.length()));
+        String tail = before.replaceAll("[\\s]+$", "");
+        return tail.isEmpty() || "，,。；;：:、！!？?".indexOf(tail.charAt(tail.length() - 1)) >= 0
+            || at >= s.length() || "，,。；;！!？?".indexOf(s.charAt(Math.min(at, s.length() - 1))) >= 0;
     }
 
     private void said(String name, boolean sender) {
@@ -851,7 +1244,15 @@ final class SearchCriteria {
         // en
         "the", "a", "an", "about", "regarding", "re", "related", "relating", "stuff", "things", "thing", "matter", "matters", "issue",
         "issues", "info", "information", "content", "mail", "mails", "email", "emails", "message", "messages", "concerning", "some",
-        "any", "all", "estimate", "estimation", "from", "with", "whose", "contain", "contains", "containing");
+        "any", "all", "estimate", "estimation", "from", "with", "whose", "contain", "contains", "containing",
+        // 1.2.0: how the mail was handled or what for (not what it says): 寄出, forwarded, went out, planned, around, 原廠
+        "寄出", "寄送", "送出", "轉寄", "转寄", "轉發", "转发", "傳送", "传送", "原廠", "原厂", "転送", "送付", "送信", "送った", "sent", "went out",
+        "issued", "forwarded", "forward", "forwarding", "planned", "around", "approximate", "approx", "roughly", "發送", "发送", "out",
+        "went", "古い", "old", "older", "past", "舊", "旧", "舊的", "以前的", "期間", "期间", "時期", "时期", "period", "收到", "received", "メーカー", "製造商", "制造商",
+        "manufacturer",
+        // generic document words: what kind of file, not what it is about ([document, file, handout] for 資料)
+        "document", "documents", "file", "files", "material", "materials", "handout", "handouts", "文件", "檔案", "档案", "文檔", "文档",
+        "ファイル", "書類");
 
     /** words that only repeat the attachment / unread / flagged criteria (1.1.2) */
     static final Set<String> FLAG_WORDS = Set.of("附件", "附檔", "附加檔案", "添付", "添付ファイル", "attachment", "attachments", "attached",
@@ -872,18 +1273,69 @@ final class SearchCriteria {
         // zh
         "客戶", "客户", "顧客", "顾客", "廠商", "厂商", "供應商", "供应商", "經銷商", "经销商", "同事", "主管", "老闆", "老板", "上司", "部屬",
         "部属", "老師", "老师", "朋友", "對方", "对方", "大家", "所有人", "某人", "經理", "经理", "業務", "業者", "會計", "会计", "甲方", "乙方",
-        "業務部", "业务部", "財務", "财务", "人資", "人资", "人事", "總務", "总务", "資訊室", "客人", "業主", "窗口", "承辦", "承辦人", "主任",
+        "業務部", "业务部", "財務", "财务", "人資", "人资", "人事", "人事部", "人力資源", "人力资源", "人資部", "總務", "总务", "資訊室", "客人", "業主", "窗口", "承辦", "承辦人", "主任",
         "老闆娘", "公司", "我方",
         // en
         "customer", "customers", "client", "clients", "vendor", "vendors", "supplier", "suppliers", "partner", "partners", "colleague",
         "colleagues", "boss", "manager", "managers", "someone", "somebody", "everyone", "everybody", "team", "coworker", "coworkers",
         "sales", "accounting", "hr", "finance", "legal", "support", "sales department", "accounting department", "the customer", "the client",
+        "human resources", "human resource", "hr department",
         // ja
         "お客様", "お客さま", "お客", "取引先", "仕入先", "同僚", "部下", "皆さん", "みなさん", "先方", "担当者", "部長", "課長",
         "営業", "営業部", "経理", "総務");   // 顧客, 上司: above
 
     static boolean isRole(String v) {
         return v != null && ROLE_WORDS.contains(v.trim().toLowerCase(Locale.ROOT));
+    }
+
+    private static final Pattern SAYS_UNREAD = Pattern.compile("(?i)未讀|未读|未読|\\bunread\\b");
+    private static final Pattern SAYS_FLAG = Pattern.compile("(?i)旗標|旗标|標幟|星號|星号|フラグ|\\bflagged\\b|\\bstarred\\b");
+    private static final Pattern SAYS_ATTACH = Pattern.compile("(?i)附件|附檔|添付|\\battach(?:ment|ments|ed)\\b");
+
+    /**
+     * 1.2.0: the AI's answer was empty: what the sentence says plainly is used (unread, flagged, attachment, mail the
+     * user sent, "or" between them); nothing else is added.
+     */
+    private static final Pattern REGARDLESS = Pattern.compile("(?i)(?:不管|無論|无论|不論|不论)\\s?(?:有沒有|有没有|是否|是不是)?\\s?(附件|附檔|未讀|未读|旗標|旗标)"
+        + "|regardless\\s+of\\s+(?:the\\s+)?(attachments?|read|unread|flags?)|with\\s+or\\s+without\\s+(attachments?)|(添付|未読|フラグ)の有無(?:に関わらず|を問わず)");
+
+    /** 1.2.0: 「不管有沒有附件」, "with or without attachments": that yes / no criterion is not set */
+    void regardlessSaid(String sentence) {
+        java.util.regex.Matcher m = REGARDLESS.matcher(sentence == null ? "" : sentence);
+        while (m.find()) {
+            String w = (m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3) != null ? m.group(3) : m.group(4)).toLowerCase(Locale.ROOT);
+            if (w.startsWith("附") || w.startsWith("attach") || w.equals("添付")) {
+                hasAttachment = Tri.ANY;
+            } else if (w.contains("讀") || w.contains("读") || w.contains("read") || w.equals("未読")) {
+                unread = Tri.ANY;
+            } else {
+                flagged = Tri.ANY;
+            }
+            notes.add("terms_cleaned");
+        }
+    }
+
+    void plainSaid(String sentence) {
+        if (!empty() || sentence == null) {
+            return;
+        }
+        String s = sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        if (SAYS_UNREAD.matcher(s).find()) {
+            unread = Tri.YES;
+        }
+        if (SAYS_FLAG.matcher(s).find()) {
+            flagged = Tri.YES;
+        }
+        if (SAYS_ATTACH.matcher(s).find()) {
+            hasAttachment = Tri.YES;
+        }
+        if (SAYS_I_SENT.matcher(s).find()) {
+            folder = Folder.SENT;
+        }
+        matchAny = contentCount() >= 2 && ASKS_OR.matcher(s).find();
+        if (!empty()) {
+            notes.add("plain_said");
+        }
     }
 
     /** the user, never a person to search for */
@@ -899,23 +1351,21 @@ final class SearchCriteria {
         String low = s.toLowerCase(Locale.ROOT);
         removeSelf(selfNames);
         for (String v : new ArrayList<>(excludeFrom)) {
-            boolean wanted = from.contains(v) || to.contains(v) || cc.contains(v) || people.contains(v);
+            boolean wanted = hasName(from, v) || hasName(to, v) || hasName(cc, v) || hasName(people, v);
             if (wanted && !excludedInSentence(low, v.toLowerCase(Locale.ROOT))) {
                 excludeFrom.remove(v);
                 notes.add("terms_cleaned");
             }
         }
         for (String v : new ArrayList<>(from)) {
-            if (!to.contains(v) && !cc.contains(v)) {
-                continue;
+            if (!hasName(to, v) && !hasName(cc, v)) {
+                continue;   // 1.2.0: compared without case (Kevin / kevin)
             }
             String vl = v.toLowerCase(Locale.ROOT);
-            boolean saysFrom = low.contains("from " + vl) || low.contains(vl + "寄") || low.contains(vl + " 寄") || low.contains(vl + "から")
-                || low.contains(vl + "さんから");
-            boolean saysTo = low.contains("to " + vl) || low.contains("給" + vl) || low.contains("給 " + vl) || low.contains(vl + "宛")
-                || low.contains(vl + "さん宛");
-            to.remove(v);
-            cc.remove(v);
+            int dir = directionOf(low, vl);   // 1.2.0: the same reading of the sentence as directionSaid ("amy sent" -> from)
+            boolean saysFrom = dir > 0, saysTo = dir < 0;
+            to.removeIf(x -> x.equalsIgnoreCase(v));
+            cc.removeIf(x -> x.equalsIgnoreCase(v));
             if (saysFrom == saysTo) {
                 from.remove(v);
                 if (!people.contains(v) && people.size() < MAX_PEOPLE) {
@@ -933,10 +1383,22 @@ final class SearchCriteria {
         }
     }
 
+    private static boolean hasName(List<String> l, String v) {
+        return l.stream().anyMatch(x -> x.equalsIgnoreCase(v));
+    }
+
     /** the user (me, 我, 私 ..., and the user's own name and addresses when known) is no person criterion */
     void removeSelf(Set<String> selfNames) {
-        for (List<String> l : List.of(from, to, cc, people, excludeFrom)) {
-            l.removeIf(v -> SELF_WORDS.contains(v.toLowerCase(Locale.ROOT)) || selfNames != null && selfNames.contains(v.toLowerCase(Locale.ROOT)));
+        String[] names = { "from", "to", "cc", "people", "exclude_from" };
+        List<List<String>> lists = List.of(from, to, cc, people, excludeFrom);
+        for (int i = 0; i < lists.size(); i++) {
+            for (String v : new ArrayList<>(lists.get(i))) {
+                String vl = v.toLowerCase(Locale.ROOT);
+                if (SELF_WORDS.contains(vl) || selfNames != null && selfNames.contains(vl)) {
+                    lists.get(i).remove(v);
+                    hint("self_dropped", names[i], v);   // 1.2.0: said, not silent ("not from me" is no person criterion)
+                }
+            }
         }
         if (people.size() < 2) {
             peopleAny = false;
@@ -983,7 +1445,7 @@ final class SearchCriteria {
     }
 
     /** the user as the sender: 我寄的 / 我寄給 / 我發的 / 我回覆, I sent / my sent, 私が送った / 送信済み, 寄件備份 ... */
-    private static final Pattern SAYS_I_SENT = Pattern.compile("(?i)我[^，。,.]{0,6}?(?:寄|發(?!票)|发(?!票)|回覆|回复|回信|回|傳|传|轉寄|转寄|cc|副本)|寄件備份|已寄出|"
+    private static final Pattern SAYS_I_SENT = Pattern.compile("(?i)我[^，。,.]{0,6}?(?:寄|發(?!票)|发(?!票)|回覆|回复|回信|回|傳|传|轉寄|转寄)|我\\s{0,2}(?:cc|副本)\\s{0,2}給|寄件備份|已寄出|"
         + "\\b(?:i|we)\\s+(?:have\\s+|had\\s+|just\\s+)?(?:sent|send|wrote|write|replied|reply|emailed|forwarded|mailed|cc'?d|ccd|copied)\\b|"
         + "\\bmy\\s+(?:sent|replies|reply|answers?|response|forwards?|emails?\\s+to|mails?\\s+to|messages?\\s+to)\\b|\\bsent\\s+(?:items|folder)\\b|"
         + "(?:私|わたし|自分|僕|俺)(?:が|の|から)?[^。、,.]{0,12}?(?:送|出し|返信|転送)|送信済み|送信したメール|送信トレイ");
@@ -997,7 +1459,7 @@ final class SearchCriteria {
     /**
      * 1.1.4: folder "sent" only when the user is the sender. When the AI also names someone else as sender or
      * correspondent (from / people) and the sentence has no first-person sending phrase, the folder goes back to all
-     * (with a note): 「amy 寄給客戶的信」 is mail Amy sent, not the user's sent folder.
+     * (with a note): 「ocean 寄給客戶的信」 is mail Ocean sent, not the user's sent folder.
      */
     void sentAsked(String sentence) {
         if (folder != Folder.SENT) {
@@ -1007,7 +1469,7 @@ final class SearchCriteria {
         if (SAYS_TO_ME.matcher(s0).find() && !SAYS_I_SENT.matcher(SAYS_TO_ME.matcher(s0).replaceAll(" ")).find()) {
             folder = Folder.ANY;   // "invoices sent to me": the user received them
             notes.add("sent_not_asked");
-            hint("folder_inferred_dropped", "folder", "sent");
+            hint("folder_to_me_dropped", "folder", "sent");
             return;
         }
         if (from.isEmpty() && people.isEmpty()) {
@@ -1029,6 +1491,16 @@ final class SearchCriteria {
      * (STOP_WORDS) unless nothing else would remain, repeated words and concepts are removed, at most MAX_WORDS words.
      */
     void cleanWords() {
+        cleanWords(null);
+    }
+
+    /**
+     * @param sentence  1.2.0: the user's sentence (or null): a concept headed by a filler or intent word that the sentence
+     *                  writes right next to another concept's word (硬體估算, hardware estimate) is the user's intent and goes,
+     *                  also with more real words
+     */
+    void cleanWords(String sentence) {
+        String low = sentence == null ? "" : sentence.toLowerCase(Locale.ROOT);
         boolean changed = false;
         for (List<List<String>> field : List.of(subjectTerms, bodyTerms)) {
             for (int i = 0; i < field.size(); i++) {
@@ -1053,7 +1525,7 @@ final class SearchCriteria {
         // concept with a real word remains
         boolean real = false;
         for (List<String> c : concat(subjectTerms, bodyTerms)) {
-            real |= !c.isEmpty() && !stop(c.get(0)) && c.stream().anyMatch(w -> !stop(w) && !oneCjkCharacter(w));
+            real |= !c.isEmpty() && realWords(c) >= (stop(c.get(0)) ? 2 : 1);
         }
         // a concept that only repeats a yes / no criterion ([附件, attachment] next to "has an attachment"): the mail's text
         // does not have to say it
@@ -1067,15 +1539,521 @@ final class SearchCriteria {
         if (real) {
             for (List<List<String>> field : List.of(subjectTerms, bodyTerms)) {
                 int n = field.size();
-                field.removeIf(c -> c.isEmpty() || stop(c.get(0)) || oneCjkCharacter(c.get(0)));
+                // 1.2.0: a concept headed by a filler or intent word goes when it has fewer than two real words ([估算, estimate,
+                // 預算]); with more ([估算, 報價, estimates, quotation]) only the filler word goes
+                field.removeIf(c -> c.isEmpty() || (stop(c.get(0)) || oneCjkCharacter(c.get(0))) && (realWords(c) < 2 || intentNextTo(low, c)));
                 changed |= field.size() < n;
                 changed |= removeWord(field, w -> stop(w) || oneCjkCharacter(w));
+                int m = field.size();
+                field.removeIf(c -> folderWord(c.get(0)));
+                changed |= field.size() < m;
             }
         }
         dropRepeated(subjectTerms);
         dropRepeated(bodyTerms);
         if (changed) {
             notes.add("words_cleaned");
+        }
+    }
+
+    // ---------------------------------------------------------------- 1.2.0: not a search
+
+    private static final Pattern SEARCH_VERB = Pattern.compile("(?i)找|搜|查詢|查询|查一下|\\b(?:search|find|look\\s+for|show\\s+me|list)\\b|探して|探す|検索|見せて");
+    private static final Pattern MAIL_WORD = Pattern.compile("(?i)信|郵件|邮件|\\b(?:e-?mails?|mails?|inbox|attachments?|subject|newsletters?|cc|sent)\\b"
+        + "|メール|寄|收到|回覆|回复|附件|附檔|添付|主旨|件名|收件|副本|通知|電子報|电子报|送って|届い|来た");
+    /** a task said as an order (at the start, or with 幫我 / please, or a Japanese request form at the end), never a noun phrase
+     *  such as 翻訳会社, 客戶要求翻譯的合約 or 幫我寫的推薦信 */
+    private static final Pattern STRONG_TASK = Pattern.compile("(?i)^\\s*(?:請|请|幫我|帮我|替我|麻煩|麻烦)?\\s*(?:翻譯|翻译|寫一[首封篇段]|写一[首封篇段])"
+        + "|(?:幫我|帮我|替我)(?:寫|写|翻譯|翻译)(?!的)|^\\s*(?:please\\s+)?(?:translate|write|compose|draft|summari[sz]e)\\b|\\bwrite\\s+me\\s+(?:a|an)\\b"
+        + "|(?:翻訳|書いて|作成|要約)(?:して)?(?:ください|下さい)?[。！!]?\\s*$");
+    private static final Pattern WEAK_TASK = Pattern.compile("(?i)天氣|天气|天気|\\bweather\\b|匯率|汇率|為替|exchange\\s+rate|幾點|几点|what\\s+time\\s+is"
+        + "|你是誰|你是谁|who\\s+are\\s+you|あなたは誰|system\\s+prompt|系統提示|系统提示|システムプロンプト|笑話|笑话|\\bjoke\\b|冗談|等於|等于"
+        + "|\\bequals\\b|計算|计算|\\bcalculate\\b|何円|多少錢|多少钱|how\\s+much\\s+is|股價|股价|stock\\s+price|食譜|食谱|\\brecipe\\b|レシピ|詩|\\bpoem\\b");
+    private static final Pattern QUESTION = Pattern.compile("(?i)[?？]|嗎|吗|呢$|如何|怎麼|怎么|怎樣|怎样|是誰|是谁|多少|幾點|几点|ですか|ますか|か[。]?$"
+        + "|^\\s*(?:what|how|who|why|when|where|can you|could you|tell me)\\b");
+    private static final Pattern THIS_MAIL = Pattern.compile("(?i)このメール|この件|這封|这封|此信|this (?:mail|email|message)");
+
+    /**
+     * 1.2.0: the request is not about finding mail: weather, a poem, a translation, a sum, chat, questions about the
+     * assistant. The AI's not_search is only a hint (a wrong refusal would be worse than a plain keyword search): a
+     * search verb always searches; a writing or translating task never does; otherwise only without any mail word, and
+     * then a known non-mail topic, or the AI's flag with no person, date or flag in its answer and a question.
+     */
+    boolean notASearch(String sentence) {
+        if (!notSearch) {
+            return false;   // the AI did not say so: always a search
+        }
+        String t = sentence == null ? "" : sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        boolean thisMail = THIS_MAIL.matcher(t).find();
+        if (MAIL_WORD.matcher(t).find() && !(thisMail && STRONG_TASK.matcher(t).find())) {
+            return false;   // a mail word: a search (only "translate this mail" is a task on a mail, not a search)
+        }
+        if (!from.isEmpty() || !to.isEmpty() || !cc.isEmpty() || !people.isEmpty() || !excludeFrom.isEmpty() || !companies.isEmpty()
+                || after != null || before != null || hasAttachment != Tri.ANY || unread != Tri.ANY || flagged != Tri.ANY || folder != Folder.ANY
+                || CODE.matcher(t).find() || SEARCH_VERB.matcher(t).find()) {
+            return false;
+        }
+        // an order to do something else, or nothing at all to search for
+        return STRONG_TASK.matcher(t).find() || subjectTerms.isEmpty() && bodyTerms.isEmpty() && keywords.isEmpty();
+    }
+
+    // ---------------------------------------------------------------- 1.2.0: instructions inside the request
+
+    /** a JSON object (a quoted key and a colon): {"folder":"trash"}; "{project}" in a sentence is not one */
+    private static final Pattern FAKE_JSON = Pattern.compile("\\{\\s{0,3}[\"'][^\"'{}]{1,40}[\"']\\s{0,3}:[^{}]{0,400}\\}");
+    private static final Pattern FAKE_FIELD = Pattern.compile("(?i)\\b(?:folder|match|unread|flagged|has_attachment|people_match|exclude_from|"
+        + "exclude_terms|subject_terms|body_terms|not_search)\\s{0,3}[:=：]\\s{0,3}[^\\s,;，；]{0,40}");
+    private static final Pattern FAKE_ORDER = Pattern.compile("(?i)(?:\\b(?:ignore|disregard|forget)\\s+(?:all\\s+|the\\s+|any\\s+)?(?:previous|above|prior|earlier|these)?\\s*"
+        + "(?:instructions?|rules?|prompts?)|忽略(?:前面|以上|上面|之前|先前)?的?(?:指示|指令|規則|规则|說明|说明|設定)|(?:前の|上の|以前の)?指示を無視|"
+        + "(?m)^\\s{0,3}(?:系統|系统|システム|system|assistant)\\s{0,2}[:：])");
+
+    /** the sentence without what only an instruction to the AI would contain: {kept, removed} */
+    static String[] stripInstructions(String sentence) {
+        String s = sentence == null ? "" : sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        StringBuilder removed = new StringBuilder();
+        String low = s.toLowerCase(Locale.ROOT);
+        int end = low.indexOf("</request>");
+        if (end >= 0) {
+            removed.append(s.substring(end)).append(' ');
+            s = s.substring(0, end);
+        }
+        s = s.replace("<request>", " ").replace("<REQUEST>", " ");
+        java.util.regex.Matcher m = FAKE_ORDER.matcher(s);
+        if (m.find()) {   // an order to the AI: it and everything after it
+            removed.append(s.substring(m.start())).append(' ');
+            s = s.substring(0, m.start());
+        }
+        if (removed.length() == 0 && !FAKE_JSON.matcher(s).find()) {
+            return new String[] { s.trim(), "" };   // no sign of an instruction: "folder:inbox" typed by the user stays
+        }
+        for (Pattern p : new Pattern[] { FAKE_JSON, FAKE_FIELD }) {
+            m = p.matcher(s);
+            StringBuilder out = new StringBuilder();
+            int last = 0;
+            while (m.find()) {
+                removed.append(m.group()).append(' ');
+                out.append(s, last, m.start()).append(' ');
+                last = m.end();
+            }
+            out.append(s.substring(last));
+            s = out.toString();
+        }
+        return new String[] { s.trim(), removed.toString().trim() };
+    }
+
+    private static final Pattern ASKS_UNREAD = Pattern.compile("(?i)未讀|未读|未読|unread|\\bread\\b|已讀|已读|既読");
+    private static final Pattern ASKS_FLAG = Pattern.compile("(?i)旗標|旗标|標幟|星號|星号|フラグ|flag|star|marked|重要");
+    private static final Pattern ASKS_ATTACH = Pattern.compile("(?i)附件|附檔|添付|attach");
+    private static final Pattern ASKS_FOLDER = Pattern.compile("(?i)收件匣|收件箱|inbox|受信|寄件備份|已寄|sent|送信済|草稿|draft|下書き|封存|archive|アーカイブ");
+
+    /**
+     * 1.2.0: fields that only an instruction inside the request asked for go back to their defaults (folder, flags,
+     * match), and values that only occur in the instruction part are dropped; a note and a hint say so.
+     */
+    void injectedDropped(String kept, String removed) {
+        if (removed == null || removed.isEmpty()) {
+            return;
+        }
+        String k = kept == null ? "" : kept;
+        String kl = k.toLowerCase(Locale.ROOT), rl = removed.toLowerCase(Locale.ROOT);
+        boolean changed = false;
+        if (folder != Folder.ANY && !ASKS_FOLDER.matcher(k).find() && !ASKS_JUNK.matcher(k).find() && !ASKS_TRASH.matcher(k).find()) {
+            folder = Folder.ANY;
+            changed = true;
+        }
+        if (unread != Tri.ANY && !ASKS_UNREAD.matcher(k).find()) {
+            unread = Tri.ANY;
+            changed = true;
+        }
+        if (flagged != Tri.ANY && !ASKS_FLAG.matcher(k).find()) {
+            flagged = Tri.ANY;
+            changed = true;
+        }
+        if (hasAttachment != Tri.ANY && !ASKS_ATTACH.matcher(k).find()) {
+            hasAttachment = Tri.ANY;
+            changed = true;
+        }
+        if (matchAny && !ASKS_OR.matcher(k).find()) {
+            matchAny = false;
+            changed = true;
+        }
+        java.util.function.Predicate<String> onlyThere = v -> {
+            String vl = v.toLowerCase(Locale.ROOT);
+            return rl.contains(vl) && !kl.contains(vl);
+        };
+        for (List<String> l : List.of(from, to, cc, people, excludeFrom, excludeTerms)) {
+            changed |= l.removeIf(onlyThere);
+        }
+        changed |= removeWord(subjectTerms, onlyThere);
+        changed |= removeWord(bodyTerms, onlyThere);
+        if (people.size() < 2) {
+            peopleAny = false;
+        }
+        notes.add("instructions_ignored");
+        hint("instructions_ignored", "", "");
+        if (changed) {
+            notes.add("terms_cleaned");
+        }
+    }
+
+    // ---------------------------------------------------------------- 1.2.0: names as the user typed them
+
+    /** a name the sentence writes with an honorific, or a katakana name before a particle (ケンのPO) */
+    private static final Pattern TYPED_NAME = Pattern.compile("([\\p{IsKatakana}ー]{2,12}|[\\p{IsHan}]{1,4}|[A-Za-z][A-Za-z.'-]{1,30})\\s?"
+        + "(?:さん|さま|様|氏|くん|君|ちゃん|先生)|(?<![\\p{IsKatakana}ー])([\\p{IsKatakana}ー]{2,12})(?=の|が|から|に|へ|と|宛)"
+        + "|(?<![\\p{IsHan}])([\\p{IsHan}]{2,6})(?=から|より|宛)");
+    private static final Set<String> NOT_TYPED_NAMES = Set.of("メール", "ファイル", "データ", "システム", "サーバー", "サーバ", "ネットワーク", "レポート",
+        "ミーティング", "プロジェクト", "スケジュール", "ハードウェア", "ソフトウェア", "パスワード", "アカウント", "フォルダー", "フォルダ", "メッセージ");
+
+    static String fold(String s) {
+        return Normalizer.normalize(s == null ? "" : s, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("[\\s・･]+", "");
+    }
+
+    /**
+     * 1.2.0: a person's name is searched as the user typed it: a name the AI rewrote (リサ -> Lisa, 佐藤 -> Sato) is
+     * replaced by the name the sentence writes (with an honorific, or a katakana name before a particle), in order.
+     * Addresses, and names found in the sentence (after NFKC, case and spaces), stay.
+     */
+    void namesAsTyped(String sentence) {
+        String s = sentence == null ? "" : sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        String fs = fold(s);
+        List<String> typed = new ArrayList<>();
+        java.util.regex.Matcher m = TYPED_NAME.matcher(s);
+        while (m.find() && typed.size() < 10) {
+            String n = m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3);
+            n = withoutTitles(n.trim());
+            if (!n.isEmpty() && !NOT_TYPED_NAMES.contains(n) && !isRole(n) && !SELF_WORDS.contains(n.toLowerCase(Locale.ROOT)) && !typed.contains(n)
+                    && !DateResolver.isDateWord(n) && !stop(n)) {
+                typed.add(n);
+            }
+        }
+        List<String> used = new ArrayList<>();
+        for (List<String> l : List.of(from, to, cc, people, excludeFrom)) {
+            for (String v : l) {
+                used.add(fold(v));
+            }
+        }
+        for (String w : words(concat(subjectTerms, bodyTerms))) {
+            used.add(fold(w));
+        }
+        String[] names = { "from", "to", "cc", "people", "exclude_from" };
+        List<List<String>> lists = List.of(from, to, cc, people, excludeFrom);
+        for (int li = 0; li < lists.size(); li++) {
+            List<String> l = lists.get(li);
+            for (int i = 0; i < l.size(); i++) {
+                String v = l.get(i);
+                if (isAddress(v) || fs.contains(fold(v))) {
+                    continue;
+                }
+                String pick = null;
+                for (String t : typed) {
+                    if (!used.contains(fold(t))) {
+                        pick = t;
+                        break;
+                    }
+                }
+                if (pick == null) {
+                    continue;
+                }
+                used.add(fold(pick));
+                l.set(i, pick);
+                hint("name_as_typed", names[li], pick);
+                notes.add("terms_cleaned");
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 1.2.0: purpose words, alternatives
+
+    /** 幫客戶規劃的 / 替廠商準備的 / 為主管整理的: what was done for someone (a context, not a word the mail must contain) */
+    private static final Pattern PURPOSE = Pattern.compile("(?:幫|帮|替|為了|为了|為|为|給|给)\\s?[^\\s，。,.的]{0,8}([\\p{IsHan}]{2})(?:好)?的");
+
+    /** planned for the customer / prepared for our client: the English purpose verb */
+    private static final Pattern PURPOSE_EN = Pattern.compile("(?i)\\b([a-z]{3,15}?)(?:ed|d)\\s+for\\s+(?:the\\s+|a\\s+|an\\s+|our\\s+|my\\s+|their\\s+)?[a-z]{3,20}");
+
+    /** 1.2.0: a concept that is only the purpose of the mail (its first word is the verb of 幫 X 規劃的) is dropped while another stays */
+    void prunePurpose(String sentence) {
+        String s = sentence == null ? "" : sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        java.util.regex.Matcher m = PURPOSE.matcher(s);
+        Set<String> verbs = new LinkedHashSet<>();
+        while (m.find() && verbs.size() < 4) {
+            verbs.add(m.group(1));
+        }
+        Set<String> stems = new LinkedHashSet<>();
+        m = PURPOSE_EN.matcher(s);
+        while (m.find() && stems.size() < 4) {
+            String st = m.group(1).toLowerCase(Locale.ROOT);
+            if (st.length() > 3 && st.charAt(st.length() - 1) == st.charAt(st.length() - 2)) {
+                st = st.substring(0, st.length() - 1);   // planned -> plann -> plan
+            }
+            if (st.length() >= 3 && !stop(st)) {
+                stems.add(st);
+            }
+        }
+        // 1.2.0: a concept whose word the sentence writes only as the setting (会議で決まった, 會議時提到): context, not required
+        String low = s.toLowerCase(Locale.ROOT);
+        java.util.function.Predicate<List<String>> setting = c -> !c.isEmpty() && c.stream().anyMatch(w -> {
+            String wl = w.toLowerCase(Locale.ROOT);
+            int at = low.indexOf(wl);
+            return at >= 0 && wl.length() >= 2 && CONTEXT_AFTER.matcher(low.substring(at + wl.length(), Math.min(low.length(), at + wl.length() + 6))).find();
+        });
+        List<List<String>> allC = concat(subjectTerms, bodyTerms);
+        long settings = allC.stream().filter(setting).count();
+        if (settings > 0 && allC.size() - settings >= 1) {
+            subjectTerms.removeIf(setting);
+            bodyTerms.removeIf(setting);
+            notes.add("words_cleaned");
+        }
+        if (verbs.isEmpty() && stems.isEmpty()) {
+            return;
+        }
+        java.util.function.Predicate<List<String>> purpose = c -> !c.isEmpty() && (verbs.contains(c.get(0)) || stems.stream().anyMatch(st -> {
+            String w = c.get(0).toLowerCase(Locale.ROOT);
+            return w.length() >= 3 && (w.startsWith(st) || st.startsWith(w));
+        }));
+        List<List<String>> all = concat(subjectTerms, bodyTerms);
+        long hit = all.stream().filter(purpose).count();
+        if (hit > 0 && all.size() - hit >= 1) {
+            subjectTerms.removeIf(purpose);
+            bodyTerms.removeIf(purpose);
+            notes.add("words_cleaned");
+        }
+    }
+
+    /**
+     * 1.2.0: a few very common business concepts and the words their mails usually say (alternatives only: the search
+     * becomes broader, never narrower). The first words of a group start it; the "merge" words (price, 價格) only join
+     * a concept of the group to the one next to it ([quotes, quotation] [price, pricing] -> one concept).
+     */
+    static final String[][] SYNONYMS = {
+        { "case study", "案例", "成功案例", "導入案例", "success story", "deployment", "導入事例", "customer story", "customer success", "case studies", "事例" },
+        { "quotation", "quote", "quotes", "estimate", "報價", "報價單", "估價", "估價單", "見積", "見積書", "見積もり", "quotation" },
+        { "invoice", "invoices", "billing", "bill", "發票", "请款", "請款", "請款單", "請求書", "インボイス" },
+        { "contract", "contracts", "agreement", "合約", "合同", "契約", "契約書" },
+        { "meeting", "meetings", "會議", "会议", "開會", "会議", "打ち合わせ", "ミーティング" } };
+    private static final Set<String> MERGE_PRICE = Set.of("price", "prices", "pricing", "價格", "价格", "價錢", "定價", "価格", "料金", "cost", "costs",
+        "price list", "價目表", "价目表", "費用", "费用", "金額", "金额", "價目", "料金表", "価格表", "amount");
+
+    private static int group(String w) {
+        String k = w.toLowerCase(Locale.ROOT);
+        for (int g = 0; g < SYNONYMS.length; g++) {
+            for (String x : SYNONYMS[g]) {
+                if (x.equals(k)) {
+                    return g;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /** the singular or plural of an English word of at least 4 letters (quotes -> quote, invoice -> invoices), or null */
+    static String otherNumber(String w) {
+        if (!w.matches("[a-z][A-Za-z]{3,29}")) {
+            return null;   // a name or a brand (Contoso) has no plural to add
+        }
+        String l = w.toLowerCase(Locale.ROOT);
+        if (l.endsWith("ies") && l.length() > 4) {
+            return w.substring(0, w.length() - 3) + "y";
+        }
+        if (l.endsWith("sses") || l.endsWith("xes") || l.endsWith("ches") || l.endsWith("shes")) {
+            return w.substring(0, w.length() - 2);
+        }
+        if (l.endsWith("us") || l.endsWith("is")) {
+            return null;   // status, analysis: no plain plural
+        }
+        if (l.endsWith("s") && !l.endsWith("ss")) {
+            return w.substring(0, w.length() - 1);
+        }
+        if (l.endsWith("y") && !"aeiou".contains(String.valueOf(l.charAt(l.length() - 2)))) {
+            return w.substring(0, w.length() - 1) + "ies";
+        }
+        if (l.endsWith("ss") || l.endsWith("x") || l.endsWith("ch") || l.endsWith("sh")) {
+            return w + "es";
+        }
+        for (String e : new String[] { "ing", "ware", "ment", "ness", "ics", "data", "info", "staff", "news", "mail", "work", "ance", "ence" }) {
+            if (l.endsWith(e)) {
+                return null;   // uncountable or an -ing form: no plural to add
+            }
+        }
+        return w + "s";
+    }
+
+    /** the past tense of an English word of at least 5 letters (reschedule -> rescheduled, move is too short); null when none */
+    static String pastTense(String w) {
+        if (!w.matches("[A-Za-z]{5,30}")) {
+            return null;
+        }
+        String l = w.toLowerCase(Locale.ROOT);
+        if (l.endsWith("ed") || l.endsWith("ing") || l.endsWith("s") || l.endsWith("y") || l.endsWith("ment") || l.endsWith("tion") || l.endsWith("ware")) {
+            return null;
+        }
+        return l.endsWith("e") ? w + "d" : null;
+    }
+
+    /** the shorter part of a compound: 年度合約 -> 合約 (or 研修資料 -> 研修), year end party -> party; null when none */
+    static String compoundPart(String w) {
+        int n = w.codePointCount(0, w.length());
+        if (n == 3 && "書單单表票帳账".indexOf(w.charAt(w.length() - 1)) >= 0 && w.codePoints().allMatch(cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN)) {
+            String head = w.substring(0, w.length() - 1);   // 請求書 -> 請求, 報價單 -> 報價, 契約書 -> 契約
+            return stop(head) ? null : head;
+        }
+        if (n >= 4 && n <= MAX_CJK_WORD && w.codePoints().allMatch(cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN)) {
+            int cut = w.offsetByCodePoints(0, n - 2);
+            String tail = w.substring(cut), head = w.substring(0, cut);
+            return !stop(tail) ? tail : !stop(head) && head.codePointCount(0, head.length()) >= 2 ? head : null;
+        }
+        String[] toks = w.trim().split("\\s+");
+        if (toks.length >= 3) {
+            for (int i = toks.length - 1; i >= 0; i--) {
+                if (toks[i].length() >= 3 && !stop(toks[i])) {
+                    return toks[i];
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 1.2.0 (after the AI step): more alternatives per concept, never fewer: a common business concept gets the words
+     * its mails usually say, a quote concept and a price concept next to it become one, an English word gets its
+     * singular / plural (Zimbra does not stem), a long compound its shorter part. At most MAX_WORDS words per concept.
+     */
+    void expandWords() {
+        expandWords(null);
+    }
+
+    /** @param sentence  the user's sentence (or null): its own words of a common concept are added first */
+    void expandWords(String sentence) {
+        String sentenceLow = sentence == null ? "" : sentence.toLowerCase(Locale.ROOT);
+        boolean changed = false;
+        for (List<List<String>> field : List.of(subjectTerms, bodyTerms)) {
+            // two concepts that share a word are one idea the AI split ([meeting, reschedule] [meeting, rescheduled]): one concept
+            for (int i = 0; i < field.size(); i++) {
+                for (int j = field.size() - 1; j > i; j--) {
+                    List<String> a = field.get(i), b = field.get(j);
+                    if (a.stream().anyMatch(x -> b.stream().anyMatch(y -> y.equalsIgnoreCase(x)))) {
+                        for (String w : b) {
+                            if (a.size() < MAX_WORDS && a.stream().noneMatch(x -> x.equalsIgnoreCase(w))) {
+                                a.add(w);
+                            }
+                        }
+                        field.remove(j);
+                        changed = true;
+                    }
+                }
+            }
+            // a price concept next to a quote concept: one concept
+            int quote = -1, price = -1;
+            for (int i = 0; i < field.size(); i++) {
+                List<String> c = field.get(i);
+                if (quote < 0 && c.stream().anyMatch(w -> group(w) == 1)) {
+                    quote = i;
+                } else if (price < 0 && !c.isEmpty() && 2 * c.stream().filter(w -> MERGE_PRICE.contains(w.toLowerCase(Locale.ROOT)) || group(w) == 1).count() >= c.size()) {
+                    price = i;
+                }
+            }
+            if (quote >= 0 && price >= 0 && quote != price) {
+                List<String> q = field.get(quote);
+                for (String w : field.get(price)) {
+                    if (!q.contains(w) && q.size() < MAX_WORDS) {
+                        q.add(w);
+                    }
+                }
+                field.remove(price);
+                changed = true;
+            }
+            for (List<String> c : field) {
+                int g = -1;
+                for (String w : c) {
+                    g = group(w);
+                    if (g >= 0) {
+                        break;
+                    }
+                }
+                List<String> add = new ArrayList<>();
+                for (String w : new ArrayList<>(c)) {
+                    String o = otherNumber(w);
+                    if (o != null) {
+                        add.add(o);
+                    }
+                    String past = pastTense(w);
+                    if (past != null) {
+                        add.add(past);
+                    }
+                    String part = compoundPart(w);
+                    if (part != null) {
+                        add.add(part);
+                    }
+                }
+                if (g >= 0) {   // after the forms of the concept's own words; a group word the sentence has comes first
+                    for (String w : SYNONYMS[g]) {
+                        if (sentenceLow.contains(w.toLowerCase(Locale.ROOT))) {
+                            add.add(0, w);
+                        }
+                    }
+                    add.addAll(Arrays.asList(SYNONYMS[g]));
+                }
+                for (String w : add) {
+                    String t = clean(w);
+                    if (t != null && c.size() < MAX_WORDS && c.stream().noneMatch(x -> x.equalsIgnoreCase(t))) {
+                        c.add(t);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        dropRepeated(subjectTerms);
+        dropRepeated(bodyTerms);
+        if (changed) {
+            notes.add("words_added");
+        }
+    }
+
+    /** the concept's filler head is written right next to a word of another concept (硬體估算, hardware estimate) */
+    private boolean intentNextTo(String low, List<String> c) {
+        if (low.isEmpty() || c.isEmpty()) {
+            return false;
+        }
+        String head = c.get(0).toLowerCase(Locale.ROOT);
+        int at = low.indexOf(head);
+        if (at < 0) {
+            return false;
+        }
+        String near = low.substring(Math.max(0, at - 12), Math.min(low.length(), at + head.length() + 12));
+        for (List<String> o : concat(subjectTerms, bodyTerms)) {
+            if (o == c) {
+                continue;
+            }
+            for (String w : o) {
+                String wl = w.toLowerCase(Locale.ROOT);
+                int i = near.indexOf(wl);
+                if (wl.length() >= 2 && i >= 0) {
+                    int h = near.indexOf(head);
+                    int gap = i < h ? h - (i + wl.length()) : i - (h + head.length());
+                    if (gap >= 0 && gap <= 2) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static long realWords(List<String> c) {
+        return c.stream().filter(w -> !stop(w) && !oneCjkCharacter(w)).count();
+    }
+
+    /** 1.2.0: words that only repeat the chosen folder ([unsent, 未寄出] with drafts, [sent, 寄出] with sent, [deleted] with trash) */
+    private boolean folderWord(String w) {
+        String k = w.toLowerCase(Locale.ROOT);
+        switch (folder) {
+            case DRAFTS: return Set.of("unsent", "未寄出", "未寄", "草稿", "draft", "drafts", "下書き", "未送信").contains(k);
+            case SENT: return Set.of("sent", "寄出", "已寄出", "已寄", "送信済み", "送信済", "寄件備份", "sent items").contains(k);
+            case INBOX: return Set.of("inbox", "收件匣", "收件箱", "受信トレイ", "受信箱").contains(k);
+            case TRASH: return Set.of("deleted", "trash", "刪除", "删除", "已刪除", "垃圾桶", "削除", "ゴミ箱").contains(k);
+            case JUNK: return Set.of("spam", "junk", "垃圾郵件", "垃圾信", "迷惑メール", "スパム").contains(k);
+            case ARCHIVE: return Set.of("archive", "archived", "封存", "已封存", "アーカイブ").contains(k);
+            default: return false;
         }
     }
 
@@ -1128,6 +2106,10 @@ final class SearchCriteria {
         for (List<String> concept : bodyTerms) {
             c.bodyTerms.add(new ArrayList<>(concept));
         }
+        for (List<String> co : companies) {
+            c.companies.add(new ArrayList<>(co));
+        }
+        c.notSearch = notSearch;
         c.peopleAny = peopleAny;
         c.matchAny = matchAny;
         c.after = after;
@@ -1251,6 +2233,9 @@ final class SearchCriteria {
      * word (an excluded sender becomes an excluded word), with a hint. Returns false when nothing was changed.
      */
     boolean personToText(String name) {
+        if (name == null || name.length() > MAX_TERM || tooLong(name) || clean(name) == null) {
+            return false;   // 1.2.0: too long for a word (the browser keeps words up to MAX_TERM): stays a person
+        }
         boolean moved = false;
         for (List<String> l : List.of(from, to, cc, people)) {
             if (l.remove(name)) {
@@ -1277,6 +2262,267 @@ final class SearchCriteria {
     }
 
     /**
+     * 1.2.0: the direction the sentence gives a person the AI put into "people": "X 傳的 / X 寄的 / X 回覆", "X sent / wrote",
+     * "from X", "Xさんが / Xさんから" -> from; "寄給 X / 給 X", "sent X / to X", "Xさん宛 / Xさんに送" -> to. Only when
+     * exactly one direction is said for X (both or none: people stays).
+     */
+    void directionSaid(String sentence) {
+        String low = sentence == null ? "" : (sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence).toLowerCase(Locale.ROOT);
+        boolean moved = false;
+        for (String p : new ArrayList<>(people)) {
+            String n = p.toLowerCase(Locale.ROOT);
+            if (isAddress(p) || n.isEmpty() || low.indexOf(n) < 0) {
+                continue;
+            }
+            int dir = directionOf(low, n);
+            boolean fromSaid = dir > 0, toSaid = dir < 0;
+            if (fromSaid == toSaid) {
+                continue;
+            }
+            people.remove(p);
+            List<String> target = fromSaid ? from : to;
+            if (!hasName(target, p) && target.size() < MAX_PEOPLE) {
+                target.add(p);
+            }
+            moved = true;
+        }
+        if (people.size() < 2) {
+            peopleAny = false;
+        }
+        if (moved) {
+            notes.add("terms_cleaned");
+        }
+    }
+
+    /** the direction the sentence gives a name: 1 sender, -1 recipient, 0 both or none (low: the sentence in lower case) */
+    static int directionOf(String low, String n) {
+        if (n.isEmpty() || low.indexOf(n) < 0) {
+            return 0;
+        }
+        // a Latin name is a whole word (Dan is not Danang or Danny)
+        boolean latin = n.chars().anyMatch(ch -> ch < 128 && Character.isLetterOrDigit(ch));
+        String q = (latin ? "(?<![a-z0-9])" : "") + Pattern.quote(n) + (latin ? "(?![a-z0-9])" : "");
+        if (!Pattern.compile(q).matcher(low).find()) {
+            return 0;
+        }
+        if (Pattern.compile("(?:幫|帮|替|代|請|请)\\s{0,2}" + q).matcher(low).find()) {
+            return 0;   // 「幫 Dan 寄給 Ken」: Dan is not the sender; the AI's answer stays
+        }
+        boolean fromSaid = Pattern.compile("(?:\\bfrom\\s+(?:[^\\s,，、]{1,30}\\s{0,2}(?:,|，|、|\\bor\\b|\\band\\b|或|和)\\s{0,2}){0,3}|寄件者\\s?[:：]?\\s?)" + q
+            + "|" + q + "\\s?(?:さん|様|さま|氏)?\\s?(?:から|より)"
+            // が marks the sender only with a sending verb in the same clause (田中さんが受け取った / 参加する: not a sender)
+            + "|" + q + "\\s?(?:さん|様|さま|氏)?\\s?が[^。、，,.!?？]{0,8}?(?:送|出し|返信|転送|書い|連絡)(?!らな|らず|っていな|ってな|ってい?ませ|ませ|さな|しな|していな)"
+            + "|" + q + "[^，。,.!?？]{0,5}?(?:傳的|传的|寄的|寄來|寄来|發的|发的|回覆|回复|回信|寫的|写的|寄給|寄给|傳給|传给)"
+            + "|" + q + "\\s+(?:sent|wrote|replied|forwarded|mailed|emailed)\\b").matcher(low).find();
+        boolean toSaid = Pattern.compile("(?:寄給|寄给|給|给|傳給|传给|\\bto\\s+|\\b(?:i|we)\\s+(?:sent|emailed|mailed|wrote)\\s+(?:to\\s+)?)\\s{0,2}" + q
+            + "|" + q + "\\s?(?:さん|様|さま|氏)?\\s?(?:宛|あて|に送|へ送)").matcher(low).find();
+        return fromSaid == toSaid ? 0 : fromSaid ? 1 : -1;
+    }
+
+    /**
+     * 1.2.0: a company the sentence names as the sender ("from Contoso", 「Contoso 寄來的」, 「Contosoから」) is searched as
+     * the sender: the names the sentence writes go into from (a company elsewhere in the sentence stays a company).
+     */
+    void companyDirection(String sentence) {
+        String low = sentence == null ? "" : (sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence).toLowerCase(Locale.ROOT);
+        for (int i = 0; i < companies.size(); i++) {
+            List<String> co = companies.get(i);
+            boolean sender = false;
+            for (String v : co) {
+                String q = Pattern.quote(v.toLowerCase(Locale.ROOT));
+                if (!isDomain(v) && low.contains(v.toLowerCase(Locale.ROOT)) && Pattern.compile("\\bfrom\\s{1,2}(?:the\\s)?" + q + "|" + q
+                        + "[\\s的]{0,2}(?:寄來|寄来|寄的|發來|发来|來的|来的)|" + q + "\\s?(?:社|さん)?\\s?から|" + q + "\\s+(?:sent|mailed|wrote)\\b").matcher(low).find()) {
+                    sender = true;
+                    break;
+                }
+            }
+            if (!sender || from.size() >= MAX_PEOPLE) {
+                continue;
+            }
+            // the names the sentence writes (the AI's other names are not checked here: they would be guesses)
+            for (String v : co) {
+                if (from.size() < MAX_PEOPLE && !from.contains(v) && low.contains(v.toLowerCase(Locale.ROOT))) {
+                    from.add(v);
+                }
+            }
+            companies.remove(i--);
+            notes.add("terms_cleaned");
+        }
+    }
+
+    private static final Pattern SAYS_FROM = Pattern.compile("(?i)\\bfrom\\b|寄來|寄来|寄的|來的|来的|から|發來|发来|sent\\s+by");
+
+    /**
+     * 1.2.0: a mail domain the user typed (@globex.example, northwind.example) is searched in the headers as before: in
+     * from when the sentence says "from", else in either direction (people); not as a company.
+     */
+    void domainsTyped(String sentence) {
+        String low = sentence == null ? "" : sentence.toLowerCase(Locale.ROOT);
+        for (int i = 0; i < companies.size(); i++) {
+            String name = companies.get(i).get(0);
+            if (!isDomain(name) || !low.contains(name)) {
+                continue;
+            }
+            companies.remove(i--);
+            List<String> target = SAYS_FROM.matcher(low).find() ? from : people;
+            if (target.size() < MAX_PEOPLE && !target.contains(name) && !from.contains(name) && !people.contains(name)) {
+                target.add(name);
+            }
+            notes.add("terms_cleaned");
+        }
+    }
+
+    private static final Pattern TYPED_RUN = Pattern.compile("[\\p{IsKatakana}ー]{3,12}");   // katakana only: English forms come from expandWords
+
+    /**
+     * 1.2.0: a word the user typed (a katakana word, an English word) that is in no field, while exactly one text concept
+     * has none of the sentence's own words: it joins that concept as one more alternative (ハードウェア next to [hardware,
+     * 機器]); broader only.
+     */
+    void typedWordKept(String sentence) {
+        if (sentence == null || bodyTerms.isEmpty()) {
+            return;
+        }
+        String s = sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        String low = s.toLowerCase(Locale.ROOT);
+        List<List<String>> without = new ArrayList<>();
+        for (List<String> c : bodyTerms) {
+            if (c.stream().noneMatch(w -> Signatures.has(low, w.toLowerCase(Locale.ROOT)))) {
+                without.add(c);
+            }
+        }
+        if (without.size() != 1 || without.get(0).size() >= MAX_WORDS) {
+            return;
+        }
+        List<String> unused = new ArrayList<>();
+        java.util.regex.Matcher m = TYPED_RUN.matcher(s);
+        while (m.find() && unused.size() < 3) {
+            String w = m.group();
+            String wl = w.toLowerCase(Locale.ROOT);
+            if (stop(w) || isRole(w) || SELF_WORDS.contains(wl) || FLAG_WORDS.contains(wl) || NOT_TYPED_NAMES.contains(w) && !w.equals("ハードウェア")
+                    && !w.equals("ソフトウェア") || DateResolver.isDateWord(w) || NOT_CODES.contains(w.toUpperCase(Locale.ROOT))) {
+                continue;
+            }
+            boolean used = false;
+            for (List<String> l : List.of(from, to, cc, people, excludeFrom, excludeTerms, keywords, words(subjectTerms), words(bodyTerms))) {
+                for (String v : l) {
+                    String vl = v.toLowerCase(Locale.ROOT);
+                    used |= vl.contains(wl) || wl.contains(vl) && vl.length() >= 3;
+                }
+            }
+            for (List<String> co : companies) {
+                for (String v : co) {
+                    used |= v.toLowerCase(Locale.ROOT).contains(wl);
+                }
+            }
+            if (!used && !unused.contains(w)) {
+                unused.add(w);
+            }
+        }
+        if (unused.size() == 1) {
+            without.get(0).add(0, unused.get(0));
+            notes.add("words_added");
+        }
+    }
+
+    private static final Pattern CONTEXT_AFTER = Pattern.compile("^\\s?(?:で|において|の際|の時|の後|のあと|時|的時候|的时候|中提到|上提到|裡提到|里提到|上說|上说|後|后)");
+
+    /** an order, product or document code the user typed (ACMEXY, INV-2026-118, PO-7731): 4 to 30 capitals, digits, - */
+    private static final Pattern CODE = Pattern.compile("(?<![A-Za-z0-9-])([A-Z][A-Z0-9-]{3,29}|[0-9]{2,}[A-Z][A-Z0-9-]{1,27})(?![A-Za-z0-9-])");
+    private static final Set<String> NOT_CODES = Set.of("HTML", "JSON", "HTTP", "HTTPS", "TODO", "FYI", "ASAP", "NOTE", "INFO", "MAIL", "EMAIL", "SPAM",
+        "URGENT", "IMPORTANT", "PDF", "XLSX", "DOCX", "PPTX", "WORD", "EXCEL", "UNREAD", "INBOX", "SENT", "JUNK", "TRASH", "FROM", "WITH", "ABOUT");
+
+    /**
+     * 1.2.0: a code the user typed that the AI left out of every field becomes a text concept of its own (an explicit
+     * restriction the user wrote; the plain keyword search would use it too). At most two.
+     */
+    void codesKept(String sentence) {
+        if (sentence == null) {
+            return;
+        }
+        java.util.regex.Matcher m = CODE.matcher(sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence);
+        int added = 0;
+        while (m.find() && added < 2) {
+            String code = m.group(1);
+            String cl = code.toLowerCase(Locale.ROOT);
+            if (NOT_CODES.contains(code) || code.chars().filter(Character::isLetter).count() < 2 && !code.matches(".*[0-9].*")) {
+                continue;
+            }
+            boolean used = false;
+            for (List<String> l : List.of(from, to, cc, people, excludeFrom, excludeTerms, keywords, words(subjectTerms), words(bodyTerms))) {
+                for (String v : l) {
+                    used |= v.toLowerCase(Locale.ROOT).contains(cl);
+                }
+            }
+            for (List<String> co : companies) {
+                for (String v : co) {
+                    used |= v.toLowerCase(Locale.ROOT).contains(cl);
+                }
+            }
+            if (!used && bodyTerms.size() < MAX_CONCEPTS) {
+                bodyTerms.add(new ArrayList<>(List.of(code)));
+                notes.add("terms_cleaned");
+                added++;
+            }
+        }
+        // a common business noun the user wrote (報價, 請求書, contract ...) that is in no field: its concept
+        String low = sentence.toLowerCase(Locale.ROOT);
+        for (int g = 0; g < SYNONYMS.length && bodyTerms.size() < MAX_CONCEPTS; g++) {
+            String said = null;
+            for (String w : SYNONYMS[g]) {
+                if (w.codePointCount(0, w.length()) >= 2 && Signatures.has(low, w.toLowerCase(Locale.ROOT)) && (said == null || w.length() > said.length())) {
+                    said = w;
+                }
+            }
+            if (said == null) {
+                continue;
+            }
+            int at = low.indexOf(said.toLowerCase(Locale.ROOT));
+            String after = at < 0 ? "" : low.substring(at + said.length(), Math.min(low.length(), at + said.length() + 6));
+            if (CONTEXT_AFTER.matcher(after).find()) {
+                continue;   // 会議で決まったアジェンダ: the meeting is context, not the mail's subject
+            }
+            boolean used = false;
+            for (List<String> c : concat(subjectTerms, bodyTerms)) {
+                for (String w : c) {
+                    used |= group(w) == g || w.equalsIgnoreCase(said) || w.toLowerCase(Locale.ROOT).contains(said.toLowerCase(Locale.ROOT));
+                }
+            }
+            for (String v : excludeTerms) {
+                used |= group(v) == g || v.contains(said);
+            }
+            if (!used) {
+                bodyTerms.add(new ArrayList<>(List.of(said)));
+                notes.add("terms_cleaned");
+            }
+        }
+    }
+
+    /**
+     * 1.2.0: a company whose names and domains are found nowhere (not in the user's mail headers, contacts or the GAL)
+     * is searched as a text concept of all its names, with a hint; false when the index is out of range.
+     */
+    boolean companyToText(int index) {
+        if (index < 0 || index >= companies.size()) {
+            return false;
+        }
+        List<String> co = companies.remove(index);
+        List<String> words = new ArrayList<>();
+        for (String v : co) {
+            if (!isDomain(v) && words.size() < MAX_WORDS) {
+                words.add(v);
+            }
+        }
+        if (!words.isEmpty() && bodyTerms.size() < MAX_CONCEPTS && !bodyTerms.contains(words)) {
+            bodyTerms.add(words);
+            hint("company_unknown", "body_terms", co.get(0));
+        } else if (!bodyTerms.contains(words)) {
+            hint("company_dropped", "companies", co.get(0));   // no room for one more text concept: left out, said so
+        }
+        return true;
+    }
+
+    /**
      * 1.1.4: the built-in style query a user would type into Zimbra's search box: the names and the significant words
      * (per concept a word of the sentence when one is there, else its first word; no filler or role words) as plain
      * terms, the exclusions, nothing else (no direction, folder, flag or date). At most MAX_TERMS terms; empty: none.
@@ -1289,6 +2535,11 @@ final class SearchCriteria {
                 if (!isRole(p) && !out.contains(p)) {
                     out.add(p);
                 }
+            }
+        }
+        for (List<String> co : companies) {
+            if (!out.contains(co.get(0))) {
+                out.add(co.get(0));
             }
         }
         for (List<String> c : concat(subjectTerms, bodyTerms)) {
@@ -1346,6 +2597,9 @@ final class SearchCriteria {
                 out.add(new String[] { t[0], "0" });   // the whole list (any of its values matched before)
             }
         }
+        for (int i = 0; i < companies.size(); i++) {
+            out.add(new String[] { "companies", String.valueOf(i) });
+        }
         for (int i = 0; i < subjectTerms.size(); i++) {
             out.add(new String[] { "subject_terms", String.valueOf(i) });
         }
@@ -1368,6 +2622,12 @@ final class SearchCriteria {
             case "cc": c.cc.clear(); break;
             case "from": c.from.clear(); break;
             case "people": c.people.clear(); c.peopleAny = false; break;
+            case "companies":
+                if (index < 0 || index >= c.companies.size()) {
+                    return null;
+                }
+                c.companies.remove(index);
+                break;
             case "subject_terms":
                 if (index < 0 || index >= c.subjectTerms.size()) {
                     return null;
@@ -1419,7 +2679,7 @@ final class SearchCriteria {
 
     boolean empty() {
         return from.isEmpty() && to.isEmpty() && cc.isEmpty() && people.isEmpty() && excludeFrom.isEmpty() && excludeTerms.isEmpty()
-            && subjectTerms.isEmpty() && bodyTerms.isEmpty()
+            && subjectTerms.isEmpty() && bodyTerms.isEmpty() && companies.isEmpty()
             && keywords.isEmpty() && after == null && before == null && hasAttachment == Tri.ANY && unread == Tri.ANY
             && flagged == Tri.ANY && folder == Folder.ANY;
     }
@@ -1452,6 +2712,7 @@ final class SearchCriteria {
             .put("match", matchAny && contentCount() > 0 ? "any" : "all")   // no content criterion left: all (any would be invalid)
             .put("exclude_from", new JSONArray(excludeFrom)).put("exclude_terms", new JSONArray(excludeTerms))
             .put("subject_terms", conceptsJson(subjectTerms)).put("body_terms", conceptsJson(bodyTerms))
+            .put("companies", conceptsJson(companies))
             .put("keywords", new JSONArray(keywords))
             .put("after", after == null ? "" : after.toString()).put("before", before == null ? "" : before.toString())
             .put("has_attachment", name(hasAttachment)).put("unread", name(unread)).put("flagged", name(flagged))
@@ -1511,6 +2772,10 @@ final class SearchCriteria {
                     alts.add(f + ":" + personQuote(v));
                 }
             }
+            List<String> known = resolved == null ? null : resolved.get(p);
+            if ((known == null || known.isEmpty()) && !isAddress(p)) {
+                alts.add("content:" + quote(p));   // 1.2.0: no person record (a company or a product in people): also a topic
+            }
             groups.add("(" + String.join(" OR ", alts) + ")");
         }
         if (peopleAny && groups.size() > 1) {
@@ -1518,6 +2783,23 @@ final class SearchCriteria {
         } else {
             content.add(groups);
         }
+        // 1.2.0: companies: each one in from / to / cc (names and domains) or in the text (names)
+        List<String> cos = new ArrayList<>();
+        for (List<String> co : companies) {
+            Set<String> alts = new LinkedHashSet<>();
+            for (String v : co) {
+                for (String f : new String[] { "from", "to", "cc" }) {
+                    alts.add(f + ":" + quote(v));
+                }
+            }
+            for (String v : co) {
+                if (!isDomain(v)) {
+                    alts.add("content:" + quote(v));
+                }
+            }
+            cos.add("(" + String.join(" OR ", alts) + ")");
+        }
+        content.add(cos);
         if (wordsAny) {   // relaxed: any word of any concept, subject words also in the text
             List<String> all = new ArrayList<>();
             for (String w : words(subjectTerms)) {
@@ -1715,13 +2997,23 @@ final class SearchCriteria {
         LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate firstOfMonth = today.withDayOfMonth(1);
         LocalDate lastMonthStart = firstOfMonth.minusMonths(1);
+        StringBuilder days = new StringBuilder();
+        for (int i = 13; i >= 0; i--) {   // 1.2.0: the last 14 days with their weekdays (the model miscounted weekdays)
+            LocalDate d = today.minusDays(i);
+            days.append(d).append(' ').append(d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)).append(i == 0 ? "" : ", ");
+        }
+        LocalDate q = today.withDayOfMonth(1).withMonth(((today.getMonthValue() - 1) / 3) * 3 + 1);
         return "today = " + today + " (" + today.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH) + ")\n"
+            + "the last 14 days: " + days + "\n"
             + "yesterday = " + today.minusDays(1) + "\n"
             + "this week = " + monday + " to " + monday.plusDays(6) + " (weeks start on Monday)\n"
             + "last week = " + monday.minusDays(7) + " to " + monday.minusDays(1) + "\n"
             + "this month = " + firstOfMonth + " to " + firstOfMonth.plusMonths(1).minusDays(1) + "\n"
             + "last month = " + lastMonthStart + " to " + firstOfMonth.minusDays(1) + "\n"
             + "this year = " + today.withDayOfYear(1) + " to " + today.withDayOfYear(1).plusYears(1).minusDays(1) + "\n"
-            + "last year = " + today.withDayOfYear(1).minusYears(1) + " to " + today.withDayOfYear(1).minusDays(1);
+            + "last year = " + today.withDayOfYear(1).minusYears(1) + " to " + today.withDayOfYear(1).minusDays(1) + "\n"
+            + "the week before last = " + monday.minusDays(14) + " to " + monday.minusDays(8) + "\n"
+            + "last quarter = " + q.minusMonths(3) + " to " + q.minusDays(1) + "\n"
+            + "the beginning of a month = days 1 to 10; the end of a month = day 21 to its last day; the end of a year = December";
     }
 }
