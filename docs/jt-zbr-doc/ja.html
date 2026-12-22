@@ -103,10 +103,12 @@
     <figure><a class="shotlink" href="shots/en/briefcase-menu.webp" data-shot="briefcase-menu" data-cap="s_menu"><img src="shots/en/briefcase-menu.webp" alt="" loading="lazy"></a><figcaption data-t="s_menu"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/view-tab.webp" data-shot="view-tab" data-cap="s_view"><img src="shots/en/view-tab.webp" alt="" loading="lazy"></a><figcaption data-t="s_view"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/edit-tab.webp" data-shot="edit-tab" data-cap="s_edit"><img src="shots/en/edit-tab.webp" alt="" loading="lazy"></a><figcaption data-t="s_edit"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/coedit.webp" data-shot="coedit" data-cap="s_coedit"><img src="shots/en/coedit.webp" alt="" loading="lazy"></a><figcaption data-t="s_coedit"></figcaption></figure>
   </div>
   <h3 class="shots-h" data-t="s_cool_h"></h3>
   <div class="shots">
     <figure><a class="shotlink" href="shots/en/cool-edit.webp" data-shot="cool-edit" data-cap="s_cool_edit"><img src="shots/en/cool-edit.webp" alt="" loading="lazy"></a><figcaption data-t="s_cool_edit"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/cool-coedit.webp" data-shot="cool-coedit" data-cap="s_cool_coedit"><img src="shots/en/cool-coedit.webp" alt="" loading="lazy"></a><figcaption data-t="s_cool_coedit"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/cool-preview.webp" data-shot="cool-preview" data-cap="s_cool_preview"><img src="shots/en/cool-preview.webp" alt="" loading="lazy"></a><figcaption data-t="s_cool_preview"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/cool-attachment.webp" data-shot="cool-attachment" data-cap="s_cool_att"><img src="shots/en/cool-attachment.webp" alt="" loading="lazy"></a><figcaption data-t="s_cool_att"></figcaption></figure>
   </div>
@@ -190,9 +192,9 @@ bash jt-zbr-doc-install.sh</pre></div>
     <div class="iblock c-upgrade" id="cli" style="grid-column: 1 / -1">
       <div class="ihead"><span class="ic">$</span><div><h3 data-t="cli_h"></h3><p data-th="cli_d"></p></div></div>
       <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>jt-zbr-doc-config show
-jt-zbr-doc-config set servers.office.url=https://office.example.com servers.office.name=OxOOL servers.office.allowIps=192.0.2.10/32 servers.office.default=true
+jt-zbr-doc-config set servers.office.url=https://office.example.com servers.office.name=OxOOL servers.office.kind=oxool servers.office.allowIps=192.0.2.10/32
 jt-zbr-doc-config set zimbraUrl=https://mail.example.com
-jt-zbr-doc-config set formatMap.odt=office
+jt-zbr-doc-config set strategy=format servers.office.formats=odt,ods,odp
 jt-zbr-doc-config set viewOnly=true maxSizeMB=50 tokenTtlMin=480 openIn=window zimbraDocs=yield
 jt-zbr-doc-config regenerate</pre></div>
       <ul class="ticks"><li data-th="cli1"></li><li data-th="cli2"></li><li data-th="cli3"></li></ul>
@@ -243,7 +245,7 @@ su - zimbra -c "zmprov ma user@example.com +zimbraZimletAvailableZimlets +jt_zbr
   <h3 data-t="ver_h"></h3>
   <ul class="ticks"><li data-t="ver1"></li><li data-t="ver2"></li><li data-t="ver3"></li><li data-t="ver4"></li><li data-t="ver5"></li><li data-t="ver6"></li></ul>
   <h3 data-t="lim_h"></h3>
-  <ul class="ticks"><li data-t="lim1"></li><li data-t="lim2"></li><li data-th="lim3"></li><li data-t="lim4"></li><li data-t="lim5"></li></ul>
+  <ul class="ticks"><li data-t="lim1"></li><li data-t="lim2"></li><li data-th="lim3"></li><li data-t="lim4"></li></ul>
 </div></section>
 
 <footer><div class="wrap">
@@ -278,12 +280,13 @@ const T = {
   f5_h: 'Modern web client', f5: 'On Network Edition: "View online" next to attachments, an attachment viewer with "Save to Briefcase and edit", and "View online" / "Edit online" in the Briefcase. Documents open in a new browser tab.',
   f6_h: 'Zimbra Docs stays', f6: 'On Network Edition "Edit with Zimbra Docs" stays available next to the plugin\'s entries; or the administrator leaves the Briefcase to Zimbra Docs (zimbraDocs=yield).',
   f7_h: 'Several mailbox servers', f7: 'A WOPI call may reach any mailbox server; it is forwarded, signed, to the server that holds the mailbox.',
-  f8_h: 'Administration Console', f8: 'Document servers with Test connection, file type to server table, allowed file types, view only, size limit, token lifetime, opening place; recent sessions and unusual use. Also on the command line.',
+  f8_h: 'Administration Console', f8: 'Document servers with Test connection, switching strategy, allowed file types, view only, size limit, token lifetime, opening place; recent sessions and unusual use. Also on the command line.',
   f9_h: 'Three languages', f9: 'English, 繁體中文 and 日本語 in the web client and the Administration Console; the editor opens in the user\'s Zimbra language.',
   s_h: 'Screenshots', s_sub: 'Test environment (Zimbra Open Source Edition with OxOffice Online and Collabora Online), fictional documents and names only.',
   s_classic_h: 'Classic web client', s_admin_h: 'Administration Console',
   s_cool_h: 'With Collabora Online (tested with CODE 26.04)',
   s_cool_edit: 'A Briefcase document open for editing in Collabora Online, in a Zimbra tab',
+  s_cool_coedit: 'Two users editing the same shared document at the same time in Collabora Online',
   s_cool_preview: 'The Briefcase reading pane showing the document in Collabora Online (read only)',
   s_cool_att: 'A mail attachment open in Collabora Online',
   s_nco_h: 'With NCODS (tested with Euro-Office DocumentServer 9.3.8)',
@@ -296,6 +299,7 @@ const T = {
   s_menu: 'Briefcase right-click menu',
   s_view: 'A spreadsheet open read-only in a Zimbra tab',
   s_edit: 'A document open for editing in a Zimbra tab; every save is a new Briefcase revision',
+  s_coedit: 'Two users editing the same shared document at the same time in OxOffice Online: the user list and the other user\'s cursor',
   sa_settings: 'Settings: two document servers (Collabora Online and OxOffice Online) in priority order, the switching strategy, each server\'s kind, limit and status',
   s_modern_note: 'Screenshots of the Modern web client will follow: it is part of Zimbra Network Edition, and this test environment runs the Open Source Edition.',
   h_h: 'How it works', h_sub: 'The document server gets an access token for one file, one user and one mode; never a Zimbra login token.',
@@ -332,7 +336,7 @@ const T = {
   i1c: 'Asks before restarting mailboxd (webmail, IMAP and ActiveSync stop for one to two minutes).',
   i2_h: 'Add the document server', i2_d: 'Administration Console → Home → Configure → jt-zbr-doc.',
   i2a: 'Set up the document server for Zimbra first (see <a href="#server">Document server</a>).',
-  i2b: 'Add the server: ID, name, URL such as <code>https://office.example.com</code>, its source IP address such as <code>192.0.2.10/32</code>; make it the default, click Test connection, then Save.',
+  i2b: 'Add the server: ID, name, kind, URL such as <code>https://office.example.com</code>, its source IP address such as <code>192.0.2.10/32</code>; click Test connection, then Save. With several servers, put them in order and choose the switching strategy.',
   i2c: 'Check the Zimbra external URL, for example <code>https://mail.example.com</code>: it must be exactly the address the document server uses.',
   i2d: 'Users reload the web client (F5 / Ctrl+R / Cmd+R).',
   u_h: 'Upgrade', u_d: 'Run the installer of the new version on every mailbox server.',
@@ -343,7 +347,7 @@ const T = {
   cli_h: 'Command line',
   cli_d: '<code>jt-zbr-doc-config</code> (installed by the installer, run as root) changes the same settings as the Administration Console page.',
   cli1: 'Same checks as the settings page; if one value is invalid, nothing is saved. Running mailbox servers use a change within a minute, no restart.',
-  cli2: 'Keys: <code>servers.&lt;id&gt;.name|type|url|default|allowIps</code>, <code>formatMap.&lt;ext&gt;</code>, <code>allowedFormats</code>, <code>viewOnly</code>, <code>maxSizeMB</code>, <code>tokenTtlMin</code>, <code>openIn</code>, <code>zimbraDocs</code>, <code>zimbraUrl</code>; <code>unset servers.&lt;id&gt;</code>, <code>import FILE</code>, <code>regenerate</code>.',
+  cli2: 'Keys: <code>servers.&lt;id&gt;.name|kind|url|allowIps|enabled|use|maxDocs|formats|default</code>, <code>strategy</code>, <code>allowedFormats</code>, <code>viewOnly</code>, <code>maxSizeMB</code>, <code>tokenTtlMin</code>, <code>openIn</code>, <code>zimbraDocs</code>, <code>hideZimbraDocs</code>, <code>zimbraUrl</code>; <code>unset servers.&lt;id&gt;</code>, <code>import FILE</code>, <code>regenerate</code>.',
   cli3: 'Every change is written to the system log (tag <code>jt-zbr-doc</code>). A save over a change made meanwhile in the console (or the other way round) is refused.',
   t_h: 'Troubleshooting',
   t_d: '<b>Users do not see the plugin?</b> An account with its own <code>zimbraZimletAvailableZimlets</code> list ignores the COS list, and the server checks the same list.',
@@ -393,7 +397,6 @@ const T = {
   lim2: 'No new blank documents, no "Save as" and no renaming from the editor. Attachments are view only: save them to the Briefcase to edit.',
   lim3: 'The Modern web client part passed its offline tests and a check on a running Network Edition 10.1.22 server (Briefcase buttons, opening a document); not every Modern screen has been tried yet; <code>--no-modern</code> installs the Classic part only.',
   lim4: 'Several mailbox servers: forwarding is built in and its checks are tested, but not yet on an installation with more than one mailbox server.',
-  lim5: 'No automatic switch to another document server when the default one cannot be reached.',
   sec_policy: 'Security policy', lb_open: 'Open full size', close: 'Close',
   disc: 'Disclaimer: provided "as is", without warranty of any kind (AGPL-3.0, sections 15 and 16). Not affiliated with Synacor, Inc. (Zimbra) or the makers of OxOffice Online; all names are trademarks of their owners. Test in a non-production environment first.',
   copy: 'Copy', copied: 'Copied',
@@ -417,12 +420,13 @@ const T = {
   f5_h: 'Modern 網頁版', f5: 'Network Edition 上：附件旁的「線上檢視」、附件檢視器裡的「存到公事包並編輯」，以及公事包的「線上檢視」、「線上編輯」。文件開在新的瀏覽器分頁。',
   f6_h: '保留 Zimbra Docs', f6: 'Network Edition 上，「用 Zimbra Docs 編輯」與外掛的項目並存；管理員也可以把公事包讓給 Zimbra Docs (zimbraDocs=yield)。',
   f7_h: '多台信箱伺服器', f7: 'WOPI 請求可能送到任何一台信箱伺服器，會加上簽章後轉送到信箱所在的那一台。',
-  f8_h: '管理主控台', f8: '文件伺服器與測試連線、檔案類型對應伺服器、允許的檔案類型、只允許檢視、大小上限、權杖時效、開啟位置；最近的工作階段與異常使用。也可以用命令列設定。',
+  f8_h: '管理主控台', f8: '文件伺服器與測試連線、切換策略、允許的檔案類型、只允許檢視、大小上限、權杖時效、開啟位置；最近的工作階段與異常使用。也可以用命令列設定。',
   f9_h: '三種語言', f9: '網頁版與管理主控台有 English、繁體中文與日本語；編輯器使用使用者在 Zimbra 設定的語言。',
   s_h: '畫面', s_sub: '測試環境 (Zimbra Open Source Edition 加上 OxOffice Online 與 Collabora Online)，只用虛構的文件與人名。',
   s_classic_h: 'Classic 網頁版', s_admin_h: '管理主控台',
   s_cool_h: '搭配 Collabora Online (已用 CODE 26.04 測試)',
   s_cool_edit: '在 Zimbra 分頁以 Collabora Online 編輯公事包文件',
+  s_cool_coedit: '兩位使用者在 Collabora Online 同時編輯同一份分享文件',
   s_cool_preview: '公事包閱讀窗格以 Collabora Online 顯示文件 (唯讀)',
   s_cool_att: '以 Collabora Online 開啟郵件附件',
   s_nco_h: '搭配 NCODS (已用 Euro-Office DocumentServer 9.3.8 測試)',
@@ -435,6 +439,7 @@ const T = {
   s_menu: '公事包的右鍵選單',
   s_view: '在 Zimbra 分頁以唯讀開啟的試算表',
   s_edit: '在 Zimbra 分頁編輯文件；每次存檔都是公事包的新版本',
+  s_coedit: '兩位使用者在 OxOffice Online 同時編輯同一份分享文件：使用者清單與對方的游標',
   sa_settings: '設定：依優先順序排列的兩台文件伺服器 (Collabora Online 與 OxOffice Online)、切換策略、每台的種類、上限與狀態',
   s_modern_note: 'Modern 網頁版的畫面之後補上：Modern 網頁版屬於 Zimbra Network Edition，而這個測試環境是 Open Source Edition。',
   h_h: '運作方式', h_sub: '文件伺服器拿到的是只限一個檔案、一位使用者、一種模式的存取權杖，拿不到 Zimbra 的登入權杖。',
@@ -471,7 +476,7 @@ const T = {
   i1c: '重啟 mailboxd 前會先詢問 (網頁郵件、IMAP 與 ActiveSync 會中斷一到兩分鐘)。',
   i2_h: '新增文件伺服器', i2_d: '管理主控台 → 首頁 → 設定 → jt-zbr-doc。',
   i2a: '先在文件伺服器端完成 Zimbra 需要的設定 (見<a href="#server">文件伺服器</a>)。',
-  i2b: '新增伺服器：ID、名稱、網址例如 <code>https://office.example.com</code>、來源 IP 例如 <code>192.0.2.10/32</code>；設為預設伺服器，按「測試連線」，再按「儲存」。',
+  i2b: '新增伺服器：ID、名稱、種類、網址例如 <code>https://office.example.com</code>、來源 IP 例如 <code>192.0.2.10/32</code>；按「測試連線」，再按「儲存」。有多台時，排好順序並選擇切換策略。',
   i2c: '確認 Zimbra 對外網址，例如 <code>https://mail.example.com</code>：必須完全等於文件伺服器使用的網址。',
   i2d: '使用者重新整理網頁版 (F5 / Ctrl+R / Cmd+R)。',
   u_h: '升級', u_d: '在每一台信箱伺服器執行新版的安裝程式。',
@@ -482,7 +487,7 @@ const T = {
   cli_h: '命令列設定',
   cli_d: '<code>jt-zbr-doc-config</code> (由安裝程式安裝，以 root 執行) 可以修改與管理主控台設定頁相同的設定。',
   cli1: '檢查方式與設定頁相同；只要有一個值不合法就全部不儲存。執行中的信箱伺服器在一分鐘內套用，不需要重新啟動。',
-  cli2: '可用的鍵：<code>servers.&lt;id&gt;.name|type|url|default|allowIps</code>、<code>formatMap.&lt;副檔名&gt;</code>、<code>allowedFormats</code>、<code>viewOnly</code>、<code>maxSizeMB</code>、<code>tokenTtlMin</code>、<code>openIn</code>、<code>zimbraDocs</code>、<code>zimbraUrl</code>；另有 <code>unset servers.&lt;id&gt;</code>、<code>import FILE</code> 與 <code>regenerate</code>。',
+  cli2: '可用的鍵：<code>servers.&lt;id&gt;.name|kind|url|allowIps|enabled|use|maxDocs|formats|default</code>、<code>strategy</code>、<code>allowedFormats</code>、<code>viewOnly</code>、<code>maxSizeMB</code>、<code>tokenTtlMin</code>、<code>openIn</code>、<code>zimbraDocs</code>、<code>hideZimbraDocs</code>、<code>zimbraUrl</code>；另有 <code>unset servers.&lt;id&gt;</code>、<code>import FILE</code> 與 <code>regenerate</code>。',
   cli3: '每次變更都會寫入系統記錄 (標記 <code>jt-zbr-doc</code>)。管理主控台與命令列不會蓋掉對方在這段期間做的變更。',
   t_h: '疑難排解',
   t_d: '<b>使用者看不到外掛？</b>帳號若有自己的 <code>zimbraZimletAvailableZimlets</code> 清單，就不會套用 COS 的清單，伺服器端也檢查同一份清單。',
@@ -532,7 +537,6 @@ const T = {
   lim2: '不能新增空白文件，編輯器也不能「另存新檔」或重新命名。附件只能檢視：要編輯請先存到公事包。',
   lim3: 'Modern 網頁版的部分已通過離線測試，也在執行中的 Network Edition 10.1.22 伺服器上檢查過 (公事包的按鈕、開啟文件)，但還沒有試過每一個畫面；<code>--no-modern</code> 只裝 Classic 的部分。',
   lim4: '多台信箱伺服器：轉送功能已內建，轉送的檢查也已測試，但還沒有在多台信箱伺服器的環境實際測試。',
-  lim5: '預設的文件伺服器連不上時，不會自動改用其他文件伺服器。',
   sec_policy: '資安政策', lb_open: '開啟原始大小', close: '關閉',
   disc: '免責聲明：本外掛依「現狀」提供，不附任何擔保 (AGPL-3.0 第 15、16 條)。與 Synacor, Inc. (Zimbra) 及 OxOffice Online 的開發者無關；所有名稱都是其所有者的商標。請先在非正式環境測試。',
   copy: '複製', copied: '已複製',
@@ -556,12 +560,13 @@ const T = {
   f5_h: 'Modern Web クライアント', f5: 'Network Edition：添付ファイルの横の「オンラインで表示」、添付ファイルビューアーの「ブリーフケースに保存して編集」、ブリーフケースの「オンラインで表示」「オンラインで編集」。文書は新しいブラウザータブで開きます。',
   f6_h: 'Zimbra Docs も使える', f6: 'Network Edition では「Zimbra Docs で編集」もプラグインの項目と並んで使えます。管理者はブリーフケースを Zimbra Docs に任せることもできます（zimbraDocs=yield）。',
   f7_h: '複数のメールボックスサーバー', f7: 'WOPI リクエストはどのメールボックスサーバーに届いても、署名を付けてメールボックスのあるサーバーへ転送されます。',
-  f8_h: '管理コンソール', f8: '文書サーバーと接続テスト、ファイルの種類とサーバーの対応、許可するファイルの種類、表示のみ、サイズの上限、トークンの有効期間、開き方。最近のセッションと異常な利用。コマンドラインでも設定できます。',
+  f8_h: '管理コンソール', f8: '文書サーバーと接続テスト、切り替え方式、許可するファイルの種類、表示のみ、サイズの上限、トークンの有効期間、開き方。最近のセッションと異常な利用。コマンドラインでも設定できます。',
   f9_h: '3 つの言語', f9: 'Web クライアントと管理コンソールは English、繁體中文、日本語。エディターはユーザーが Zimbra で設定した言語で開きます。',
   s_h: 'スクリーンショット', s_sub: 'テスト環境（Zimbra Open Source Edition と OxOffice Online、Collabora Online）。架空の文書と名前のみを使っています。',
   s_classic_h: 'Classic Web クライアント', s_admin_h: '管理コンソール',
   s_cool_h: 'Collabora Online との組み合わせ（CODE 26.04 でテスト）',
   s_cool_edit: 'Zimbra のタブで、ブリーフケースの文書を Collabora Online で編集',
+  s_cool_coedit: '共有した同じ文書を 2 人が Collabora Online で同時に編集',
   s_cool_preview: 'ブリーフケースの閲覧ウィンドウで、文書を Collabora Online で表示（読み取り専用）',
   s_cool_att: 'メールの添付ファイルを Collabora Online で表示',
   s_nco_h: 'NCODS との組み合わせ（Euro-Office DocumentServer 9.3.8 でテスト）',
@@ -574,6 +579,7 @@ const T = {
   s_menu: 'ブリーフケースの右クリックメニュー',
   s_view: 'Zimbra のタブで読み取り専用で開いたスプレッドシート',
   s_edit: 'Zimbra のタブで文書を編集。保存するたびにブリーフケースの新しいバージョンになります',
+  s_coedit: '共有した同じ文書を 2 人が OxOffice Online で同時に編集。ユーザー一覧と相手のカーソル',
   sa_settings: '設定：優先順に並べた 2 台の文書サーバー（Collabora Online と OxOffice Online）、切り替え方式、サーバーごとの種類、上限、状態',
   s_modern_note: 'Modern Web クライアントのスクリーンショットは後日追加します。Modern Web クライアントは Zimbra Network Edition の機能で、このテスト環境は Open Source Edition です。',
   h_h: '仕組み', h_sub: '文書サーバーが受け取るのは 1 つのファイル、1 人のユーザー、1 つのモードに限ったアクセストークンで、Zimbra のログイントークンは受け取りません。',
@@ -610,7 +616,7 @@ const T = {
   i1c: 'mailboxd を再起動する前に確認します（Web メール、IMAP、ActiveSync が 1〜2 分止まります）。',
   i2_h: '文書サーバーを追加', i2_d: '管理コンソール → ホーム → 設定 → jt-zbr-doc。',
   i2a: '先に文書サーバー側で Zimbra 用の設定をします（<a href="#server">文書サーバー</a>を参照）。',
-  i2b: 'サーバーを追加：ID、名前、<code>https://office.example.com</code> などの URL、<code>192.0.2.10/32</code> などの送信元 IP アドレス。既定のサーバーにして「接続テスト」を押し、「保存」します。',
+  i2b: 'サーバーを追加：ID、名前、種類、<code>https://office.example.com</code> などの URL、<code>192.0.2.10/32</code> などの送信元 IP アドレス。「接続テスト」を押し、「保存」します。複数ある場合は順番を決め、切り替え方式を選びます。',
   i2c: 'Zimbra の外部 URL（例：<code>https://mail.example.com</code>）を確認します。文書サーバーが使うアドレスと完全に同じでなければなりません。',
   i2d: 'ユーザーは Web クライアントを再読み込みします（F5 / Ctrl+R / Cmd+R）。',
   u_h: 'アップグレード', u_d: 'すべてのメールボックスサーバーで新しいバージョンのインストーラーを実行します。',
@@ -621,7 +627,7 @@ const T = {
   cli_h: 'コマンドライン',
   cli_d: '<code>jt-zbr-doc-config</code>（インストーラーが追加、root で実行）で、管理コンソールの設定ページと同じ設定を変更できます。',
   cli1: '設定ページと同じ確認を行い、1 つでも不正な値があれば何も保存しません。動作中のメールボックスサーバーには 1 分以内に反映され、再起動は不要です。',
-  cli2: 'キー：<code>servers.&lt;id&gt;.name|type|url|default|allowIps</code>、<code>formatMap.&lt;拡張子&gt;</code>、<code>allowedFormats</code>、<code>viewOnly</code>、<code>maxSizeMB</code>、<code>tokenTtlMin</code>、<code>openIn</code>、<code>zimbraDocs</code>、<code>zimbraUrl</code>。ほかに <code>unset servers.&lt;id&gt;</code>、<code>import FILE</code>、<code>regenerate</code>。',
+  cli2: 'キー：<code>servers.&lt;id&gt;.name|kind|url|allowIps|enabled|use|maxDocs|formats|default</code>、<code>strategy</code>、<code>allowedFormats</code>、<code>viewOnly</code>、<code>maxSizeMB</code>、<code>tokenTtlMin</code>、<code>openIn</code>、<code>zimbraDocs</code>、<code>hideZimbraDocs</code>、<code>zimbraUrl</code>。ほかに <code>unset servers.&lt;id&gt;</code>、<code>import FILE</code>、<code>regenerate</code>。',
   cli3: '変更はすべてシステムログ（タグ <code>jt-zbr-doc</code>）に記録されます。管理コンソールとコマンドラインは、その間に相手が行った変更を上書きしません。',
   t_h: 'トラブルシューティング',
   t_d: '<b>ユーザーにプラグインが表示されない？</b> アカウントが独自の <code>zimbraZimletAvailableZimlets</code> の一覧を持っていると COS の一覧は使われず、サーバー側も同じ一覧を確認します。',
@@ -671,7 +677,6 @@ const T = {
   lim2: '新しい空の文書の作成、エディターからの「名前を付けて保存」や名前の変更はできません。添付ファイルは表示のみで、編集するにはブリーフケースに保存します。',
   lim3: 'Modern Web クライアントの部分はオフラインのテストに合格し、稼働中の Network Edition 10.1.22 サーバーでも確認しました（ブリーフケースのボタン、文書の表示）。すべての画面はまだ試していません。<code>--no-modern</code> で Classic の部分だけをインストールできます。',
   lim4: '複数のメールボックスサーバー：転送の機能とその確認処理のテストは済んでいますが、複数のメールボックスサーバーがある環境ではまだ試していません。',
-  lim5: '既定の文書サーバーに接続できない場合、ほかの文書サーバーへ自動で切り替えることはしません。',
   sec_policy: 'セキュリティポリシー', lb_open: '原寸で開く', close: '閉じる',
   disc: '免責事項：「現状のまま」提供され、いかなる保証もありません（AGPL-3.0 第 15 条・第 16 条）。Synacor, Inc.（Zimbra）および OxOffice Online の開発元とは関係がありません。名称はそれぞれの所有者の商標です。まず本番以外の環境でテストしてください。',
   copy: 'コピー', copied: 'コピーしました',
