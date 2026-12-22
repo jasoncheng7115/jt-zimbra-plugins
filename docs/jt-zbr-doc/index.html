@@ -114,6 +114,7 @@
   <h3 class="shots-h" data-t="s_nco_h"></h3>
   <div class="shots">
     <figure><a class="shotlink" href="shots/en/ncods-edit.webp" data-shot="ncods-edit" data-cap="s_nco_edit"><img src="shots/en/ncods-edit.webp" alt="" loading="lazy"></a><figcaption data-t="s_nco_edit"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/ncods-coedit.webp" data-shot="ncods-coedit" data-cap="s_nco_coedit"><img src="shots/en/ncods-coedit.webp" alt="" loading="lazy"></a><figcaption data-t="s_nco_coedit"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/ncods-preview.webp" data-shot="ncods-preview" data-cap="s_nco_preview"><img src="shots/en/ncods-preview.webp" alt="" loading="lazy"></a><figcaption data-t="s_nco_preview"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/ncods-convert.webp" data-shot="ncods-convert" data-cap="s_nco_convert"><img src="shots/en/ncods-convert.webp" alt="" loading="lazy"></a><figcaption data-t="s_nco_convert"></figcaption></figure>
   </div>
@@ -273,7 +274,7 @@ const T = {
   car_prev: 'Previous picture', car_next: 'Next picture',
   f_h: 'Features', f_sub: 'Office files open where they already are: in the Briefcase and in mail.',
   f1_h: 'Briefcase', f1: '"View online" and "Edit online" in the toolbar and the right-click menu. Every save becomes a new Briefcase revision; Zimbra keeps the older ones.',
-  f2_h: 'Editing together', f2: 'Everybody who opens the same document, also in a shared folder, joins the same editing session. Zimbra\'s share permissions apply: read-only shares open read-only, a revoked share cannot save.',
+  f2_h: 'Editing together', f2: 'Everybody who opens the same document, also in a shared folder, joins the same editing session and sees the others type, in the Classic and the Modern web client. Zimbra\'s share permissions apply: read-only shares open read-only, a revoked share cannot save. Tested with two users: OxOOL, COOL and NCODS in Classic, COOL in Modern.',
   f3_h: 'Zimbra tab or browser tab', f3: 'Classic web client: documents open in a Zimbra tab inside the web client or in a new browser tab; several at once, each in its own tab. The Briefcase reading pane shows supported files in the online viewer, older versions (#1, #2 ...) read only, and PDF files in Zimbra\'s built-in PDF viewer.',
   f4_h: 'Mail attachments', f4: '"View online" opens an attachment read-only. "Save to Briefcase and edit" saves a copy to a Briefcase folder you choose and opens it for editing.',
   f5_h: 'Modern web client', f5: 'On Network Edition: "View online" next to attachments, an attachment viewer with "Save to Briefcase and edit", and "View online" / "Edit online" in the Briefcase. Documents open in a new browser tab.',
@@ -281,7 +282,7 @@ const T = {
   f7_h: 'Several mailbox servers', f7: 'A WOPI call may reach any mailbox server; it is forwarded, signed, to the server that holds the mailbox.',
   f8_h: 'Administration Console', f8: 'Document servers with Test connection, switching strategy, allowed file types, view only, size limit, token lifetime, opening place; recent sessions and unusual use. Also on the command line.',
   f9_h: 'Three languages', f9: 'English, 繁體中文 and 日本語 in the web client and the Administration Console; the editor opens in the user\'s Zimbra language.',
-  s_h: 'Screenshots', s_sub: 'Test environment (Zimbra Open Source Edition with OxOffice Online and Collabora Online), fictional documents and names only.',
+  s_h: 'Screenshots', s_sub: 'Test environment (Zimbra Open Source Edition with OxOffice Online, Collabora Online and NCODS), fictional documents and names only.',
   s_classic_h: 'Classic web client', s_admin_h: 'Administration Console',
   s_cool_h: 'With Collabora Online (tested with CODE 26.04)',
   s_cool_edit: 'A Briefcase document open for editing in Collabora Online, in a Zimbra tab',
@@ -290,6 +291,7 @@ const T = {
   s_cool_att: 'A mail attachment open in Collabora Online',
   s_nco_h: 'With NCODS (tested with Euro-Office DocumentServer 9.3.8)',
   s_nco_edit: 'A Briefcase document open for editing in NCODS, in a Zimbra tab',
+  s_nco_coedit: 'Two users editing the same shared document at the same time in NCODS; it is saved to the Briefcase when the last one closes it',
   s_nco_preview: 'The Briefcase reading pane showing the document in NCODS (read only)',
   s_nco_convert: 'Edit online on an older .doc file that no document server in the settings can edit: the offer to create an editable .docx copy in the same folder (0.9.1, conversion by NCODS)',
   s_att: 'Mail attachments: View online and Save to Briefcase and edit',
@@ -413,7 +415,7 @@ const T = {
   car_prev: '上一張', car_next: '下一張',
   f_h: '功能', f_sub: 'Office 檔案在原本的位置就能開啟：公事包與郵件。',
   f1_h: '公事包', f1: '工具列與右鍵選單的「線上檢視」與「線上編輯」。每次存檔都會成為公事包的新版本，Zimbra 保留舊版本。',
-  f2_h: '多人同時編輯', f2: '開啟同一份文件的人 (包含分享資料夾裡的文件) 會進入同一個編輯工作階段。依照 Zimbra 的分享權限：唯讀分享以唯讀開啟，分享收回後不能存檔。',
+  f2_h: '多人同時編輯', f2: '開啟同一份文件的人 (包含分享資料夾裡的文件) 會進入同一個編輯工作階段，即時看到彼此輸入的內容，Classic 與 Modern 網頁版都可以。依照 Zimbra 的分享權限：唯讀分享以唯讀開啟，分享收回後不能存檔。已用兩位使用者實測：Classic 搭配 OxOOL、COOL 與 NCODS，Modern 搭配 COOL。',
   f3_h: 'Zimbra 分頁或瀏覽器分頁', f3: 'Classic 網頁版：文件開在網頁版裡的 Zimbra 分頁或新的瀏覽器分頁；可同時開啟多份，每份各有自己的分頁。公事包閱讀窗格以線上檢視器顯示支援的檔案，舊版本 (#1、#2…) 以唯讀方式顯示，PDF 則用 Zimbra 內建的 PDF 檢視器。',
   f4_h: '郵件附件', f4: '「線上檢視」以唯讀開啟附件。「存到公事包並編輯」把複本存到你選的公事包資料夾，並以編輯模式開啟。',
   f5_h: 'Modern 網頁版', f5: 'Network Edition 上：附件旁的「線上檢視」、附件檢視器裡的「存到公事包並編輯」，以及公事包的「線上檢視」、「線上編輯」。文件開在新的瀏覽器分頁。',
@@ -421,7 +423,7 @@ const T = {
   f7_h: '多台信箱伺服器', f7: 'WOPI 請求可能送到任何一台信箱伺服器，會加上簽章後轉送到信箱所在的那一台。',
   f8_h: '管理主控台', f8: '文件伺服器與測試連線、切換策略、允許的檔案類型、只允許檢視、大小上限、權杖時效、開啟位置；最近的工作階段與異常使用。也可以用命令列設定。',
   f9_h: '三種語言', f9: '網頁版與管理主控台有 English、繁體中文與日本語；編輯器使用使用者在 Zimbra 設定的語言。',
-  s_h: '畫面', s_sub: '測試環境 (Zimbra Open Source Edition 加上 OxOffice Online 與 Collabora Online)，只用虛構的文件與人名。',
+  s_h: '畫面', s_sub: '測試環境 (Zimbra Open Source Edition 加上 OxOffice Online、Collabora Online 與 NCODS)，只用虛構的文件與人名。',
   s_classic_h: 'Classic 網頁版', s_admin_h: '管理主控台',
   s_cool_h: '搭配 Collabora Online (已用 CODE 26.04 測試)',
   s_cool_edit: '在 Zimbra 分頁以 Collabora Online 編輯公事包文件',
@@ -430,6 +432,7 @@ const T = {
   s_cool_att: '以 Collabora Online 開啟郵件附件',
   s_nco_h: '搭配 NCODS (已用 Euro-Office DocumentServer 9.3.8 測試)',
   s_nco_edit: '在 Zimbra 分頁以 NCODS 編輯公事包文件',
+  s_nco_coedit: '兩位使用者在 NCODS 同時編輯同一份分享文件；最後一位關閉文件時存回公事包',
   s_nco_preview: '公事包閱讀窗格以 NCODS 顯示文件 (唯讀)',
   s_nco_convert: '舊格式 .doc 按「線上編輯」，而設定中沒有文件伺服器能編輯它：詢問是否在同一個資料夾建立可編輯的 .docx 副本 (0.9.1，由 NCODS 轉換)',
   s_att: '郵件附件：「線上檢視」與「存到公事包並編輯」',
@@ -553,7 +556,7 @@ const T = {
   car_prev: '前の画像', car_next: '次の画像',
   f_h: '機能', f_sub: 'Office ファイルを、今ある場所（ブリーフケースとメール）でそのまま開きます。',
   f1_h: 'ブリーフケース', f1: 'ツールバーと右クリックメニューに「オンラインで表示」と「オンラインで編集」。保存するたびにブリーフケースの新しいバージョンになり、古いバージョンは Zimbra が保持します。',
-  f2_h: '共同編集', f2: '同じ文書を開いた人は（共有フォルダー内の文書も含めて）同じ編集セッションに入ります。Zimbra の共有権限に従い、読み取り専用の共有は読み取り専用で開き、取り消した共有では保存できません。',
+  f2_h: '共同編集', f2: '同じ文書を開いた人は（共有フォルダー内の文書も含めて）同じ編集セッションに入り、互いの入力がすぐに見えます。Classic と Modern のどちらの Web クライアントでも使えます。Zimbra の共有権限に従い、読み取り専用の共有は読み取り専用で開き、取り消した共有では保存できません。2 人のユーザーで確認済み：Classic は OxOOL、COOL、NCODS、Modern は COOL。',
   f3_h: 'Zimbra のタブかブラウザータブ', f3: 'Classic Web クライアント：Web クライアント内の Zimbra のタブ、または新しいブラウザータブで開きます。複数の文書を同時に、それぞれのタブで開けます。ブリーフケースの閲覧ウィンドウでは対応ファイルをオンラインビューアーで、古い版（#1、#2…）は読み取り専用で、PDF は Zimbra 標準の PDF ビューアーで表示します。',
   f4_h: 'メールの添付ファイル', f4: '「オンラインで表示」で添付ファイルを読み取り専用で開きます。「ブリーフケースに保存して編集」は、選んだブリーフケースのフォルダーにコピーを保存し、編集モードで開きます。',
   f5_h: 'Modern Web クライアント', f5: 'Network Edition：添付ファイルの横の「オンラインで表示」、添付ファイルビューアーの「ブリーフケースに保存して編集」、ブリーフケースの「オンラインで表示」「オンラインで編集」。文書は新しいブラウザータブで開きます。',
@@ -561,7 +564,7 @@ const T = {
   f7_h: '複数のメールボックスサーバー', f7: 'WOPI リクエストはどのメールボックスサーバーに届いても、署名を付けてメールボックスのあるサーバーへ転送されます。',
   f8_h: '管理コンソール', f8: '文書サーバーと接続テスト、切り替え方式、許可するファイルの種類、表示のみ、サイズの上限、トークンの有効期間、開き方。最近のセッションと異常な利用。コマンドラインでも設定できます。',
   f9_h: '3 つの言語', f9: 'Web クライアントと管理コンソールは English、繁體中文、日本語。エディターはユーザーが Zimbra で設定した言語で開きます。',
-  s_h: 'スクリーンショット', s_sub: 'テスト環境（Zimbra Open Source Edition と OxOffice Online、Collabora Online）。架空の文書と名前のみを使っています。',
+  s_h: 'スクリーンショット', s_sub: 'テスト環境（Zimbra Open Source Edition と OxOffice Online、Collabora Online、NCODS）。架空の文書と名前のみを使っています。',
   s_classic_h: 'Classic Web クライアント', s_admin_h: '管理コンソール',
   s_cool_h: 'Collabora Online との組み合わせ（CODE 26.04 でテスト）',
   s_cool_edit: 'Zimbra のタブで、ブリーフケースの文書を Collabora Online で編集',
@@ -570,6 +573,7 @@ const T = {
   s_cool_att: 'メールの添付ファイルを Collabora Online で表示',
   s_nco_h: 'NCODS との組み合わせ（Euro-Office DocumentServer 9.3.8 でテスト）',
   s_nco_edit: 'Zimbra のタブで、ブリーフケースの文書を NCODS で編集',
+  s_nco_coedit: '共有した同じ文書を 2 人が NCODS で同時に編集。最後の人が閉じるとブリーフケースに保存されます',
   s_nco_preview: 'ブリーフケースの閲覧ウィンドウで、文書を NCODS で表示（読み取り専用）',
   s_nco_convert: '設定済みのどの文書サーバーも編集できない旧形式の .doc で「オンラインで編集」：同じフォルダーに編集できる .docx のコピーを作成するかの確認（0.9.1、変換は NCODS）',
   s_att: 'メールの添付ファイル：「オンラインで表示」と「ブリーフケースに保存して編集」',
