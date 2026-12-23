@@ -30,7 +30,7 @@ var JtAiSearchCore = (function() {
 	C.SORTS = ["dateDesc", "dateAsc", "nameAsc", "nameDesc", "subjAsc", "subjDesc"];
 	C.PANES = ["right", "bottom", "off"];
 	/* the "Add criterion" menu: groups with a separator between them */
-	C.ADD_GROUPS = [["people", "people_match", "from", "to", "cc", "companies"], ["subject_terms", "body_terms"], ["exclude_from", "exclude_terms"],
+	C.ADD_GROUPS = [["people", "people_match", "from", "to", "cc", "companies"], ["subject_terms", "body_terms", "amount"], ["exclude_from", "exclude_terms"],
 		["after", "before"], ["has_attachment", "unread", "flagged", "folder"]];
 	C.PERSON_LISTS = ["from", "to", "cc", "people", "exclude_from"];
 	C.EXCLUDE = ["exclude_from", "exclude_terms"];
@@ -42,8 +42,14 @@ var JtAiSearchCore = (function() {
 	C.ALWAYS = ["exclude_from", "exclude_terms", "after", "before", "folder"];
 	C.MATCH = ["all", "any"];
 	/* fields in the order of the chips and of the "add" list */
-	C.FIELDS = ["people", "people_match", "from", "to", "cc", "companies", "subject_terms", "body_terms", "keywords", "exclude_from", "exclude_terms",
+	C.FIELDS = ["people", "people_match", "from", "to", "cc", "companies", "subject_terms", "body_terms", "keywords", "amount", "exclude_from", "exclude_terms",
 		"after", "before", "has_attachment", "unread", "flagged", "folder"];
+	/* 1.2.3: the amount condition: null or {op, value, value2 (between only), currency}; "$" is any dollar, "" any currency */
+	C.AMOUNT_OPS = ["gte", "gt", "lte", "lt", "between", "approx"];
+	C.CURRENCIES = ["", "$", "\u00a5", "TWD", "USD", "EUR", "JPY", "CNY", "HKD", "GBP", "SGD", "KRW", "AUD", "CAD", "CHF"];
+	C.MAX_AMOUNT = 1e13;
+	C.MAX_AMOUNT_CHECK = 1000;   // mails read per search (200 per request), and ids sent with one search
+	C.AMOUNT_QUERY_IDS = 300;    // ids in the query for "Open in Mail"
 	/* Zimbra's fixed system folder ids -> label keys */
 	C.SYSTEM_FOLDERS = { "2": "s_folder_inbox", "3": "s_folder_trash", "4": "s_folder_junk", "5": "s_folder_sent", "6": "s_folder_drafts" };
 
@@ -60,7 +66,7 @@ var JtAiSearchCore = (function() {
 	C.kind = function(field) {
 		return has(C.LISTS, field) ? "list" : has(C.CONCEPTS, field) ? "concept" : field === "companies" ? "company" : has(C.DATES, field) ? "date"
 			: has(C.TRI, field) ? "tri" : field === "folder" ? "folder"
-			: field === "people_match" ? "match" : "";
+			: field === "people_match" ? "match" : field === "amount" ? "amount" : "";
 	};
 
 	C.maxLen = function(field) {
@@ -90,7 +96,7 @@ var JtAiSearchCore = (function() {
 
 	/* empty criteria (every field present) */
 	C.blank = function() {
-		return { from: [], to: [], cc: [], people: [], people_match: "all", companies: [], subject_terms: [], body_terms: [], keywords: [],
+		return { from: [], to: [], cc: [], people: [], people_match: "all", companies: [], subject_terms: [], body_terms: [], keywords: [], amount: null,
 			exclude_from: [], exclude_terms: [], after: "", before: "", has_attachment: "any", unread: "any", flagged: "any", folder: "any",
 			match: "all" };
 	};
@@ -141,6 +147,10 @@ var JtAiSearchCore = (function() {
 		o.people_match = c.people_match === "any" ? "any" : "all";
 		// match = any without a content criterion is refused by the server: then all
 		o.match = c.match === "any" && C.contentCount(o) > 0 ? "any" : "all";
+		o.amount = C.copyAmount(c.amount);
+		if (o.amount && C.contentCount(o) < 2) {
+			o.match = "all";   // 1.2.3: any of one criterion is the same as all, and the amount is applied with all only
+		}
 		return o;
 	};
 
@@ -247,6 +257,10 @@ var JtAiSearchCore = (function() {
 				if (c[f]) {
 					out.push({ field: f, index: 0, kind: k, value: c[f] });
 				}
+			} else if (k === "amount") {
+				if (c[f]) {
+					out.push({ field: f, index: 0, kind: k, value: c[f] });
+				}
 			} else if (k === "match") {
 				if (c[f] === "any" && c.people && c.people.length > 1) {
 					out.push({ field: f, index: 0, kind: k, value: c[f] });
@@ -265,6 +279,8 @@ var JtAiSearchCore = (function() {
 			o[field].splice(index, 1);
 		} else if (k === "date") {
 			o[field] = "";
+		} else if (k === "amount") {
+			o.amount = null;
 		} else if (k === "match") {
 			o[field] = "all";
 		} else if (k) {
@@ -335,6 +351,14 @@ var JtAiSearchCore = (function() {
 			}
 			return C.validDate(value) ? (o[field] = value, o) : null;
 		}
+		if (k === "amount") {
+			v = typeof value === "string" ? C.parseAmount(value) : C.copyAmount(value);
+			if (!v) {
+				return null;
+			}
+			o.amount = v;
+			return C.copy(o);
+		}
 		if (k === "tri") {
 			if (value !== "yes" && value !== "no" && value !== "any") {
 				return null;
@@ -370,7 +394,7 @@ var JtAiSearchCore = (function() {
 				continue;   // only the fallback fills it; body text covers the same for the user
 			}
 			if ((k === "list" && c[f].length < C.maxCount(f)) || (k === "concept" && c[f].length < C.MAX_CONCEPTS) || (k === "company" && c[f].length < C.MAX_COMPANIES)
-					|| (k === "date" && !c[f]) || (k === "tri" && c[f] === "any")
+					|| ((k === "date" || k === "amount") && !c[f]) || (k === "tri" && c[f] === "any")
 					|| (k === "folder" && c.folder === "any") || (k === "match" && c.people.length > 1 && c.people_match === "all")) {
 				out.push(f);
 			}
@@ -402,7 +426,15 @@ var JtAiSearchCore = (function() {
 			sep = sep === "," ? ", " : sep;
 			return t("s_f_companies") + t("colon") + chip.value + (chip.alts && chip.alts.length ? " (" + chip.alts.join(sep) + ")" : "");
 		}
+		if (k === "amount") {
+			return t("s_f_amount") + t("colon") + C.amountText(chip.value, t);
+		}
 		return t("s_f_" + chip.field) + t("colon") + chip.value;
+	};
+
+	/* the text a chip's editor starts with */
+	C.editText = function(chip) {
+		return chip && chip.kind === "amount" ? C.amountInput(chip.value) : chip && chip.value || "";
 	};
 
 	/* the label of a value in an option list */
@@ -468,6 +500,20 @@ var JtAiSearchCore = (function() {
 	C.HINTS = ["person_unknown", "role_word_dropped", "folder_inferred_dropped", "date_swapped", "date_dropped", "self_dropped", "folder_to_me_dropped",
 		"date_resolved", "name_as_typed", "instructions_ignored", "company_unknown", "signature_word", "signature_only", "signature_included", "company_dropped",
 		"person_at_company", "name_part_unknown", "amount_dropped", "company_headers", "company_broadened"];
+	/* the hints to show: 1.2.3: not "the amount was left out" while it is applied; the broader search of a company when
+	   the amount check used it (that key is made here, the server does not send it) */
+	C.shownHints = function(s) {
+		var out = [], i, h, applied = C.amountApplied(s.criteria), broader = C.amountListed(s) && s.amount.companyText;
+		for (i = 0; s.hints && i < s.hints.length; i++) {
+			h = s.hints[i];
+			if (h.code === "company_headers" && broader) {
+				out.push({ code: "company_amount", field: h.field, value: h.value });
+			} else if (h.code !== "amount_dropped" || !applied) {
+				out.push(h);
+			}
+		}
+		return out;
+	};
 	C.hints = function(list) {
 		var out = [], i, h;
 		for (i = 0; list && i < list.length && out.length < 20; i++) {
@@ -729,6 +775,548 @@ var JtAiSearchCore = (function() {
 	C.itemId = function(row) {
 		var id = String(row && row.id);
 		return /^[1-9][0-9]{0,9}$/.test(id) ? id : null;
+	};
+
+	/* ---- 1.2.3: amount comparison ------------------------------------------------------------------------------------
+	 * search (page 1, without the amount) -> searchAmounts (the server reads the amounts of the newest 200 mails found) ->
+	 * search with the ids of the matches (the page shown, in any sort; later pages and sorts send the ids again).
+	 * The state of a client's search (its object "s"): criteria, page, relax, text, hints, sigAll, companyText, phase, and
+	 *   amount   null, or what the check found (amountState)
+	 *   base     page 1 without the amount ("Show all results"), baseSort its sort
+	 *   pending  page 1 is known but not drawn yet: the amounts are being checked
+	 */
+	C.amountNum = function(v) {
+		return typeof v === "number" && v >= 0 && v <= C.MAX_AMOUNT;
+	};
+	C.copyAmount = function(a) {
+		var o, cur, v;
+		if (!a || typeof a !== "object" || !has(C.AMOUNT_OPS, a.op) || !C.amountNum(a.value)) {
+			return null;
+		}
+		cur = a.currency == null ? "" : a.currency;
+		if (!has(C.CURRENCIES, cur) || (a.op === "between" && !C.amountNum(a.value2))) {
+			return null;
+		}
+		o = { op: a.op, value: a.value, currency: cur };
+		if (a.op === "between") {
+			v = a.value2;
+			o.value = Math.min(a.value, v);
+			o.value2 = Math.max(a.value, v);
+		}
+		return o;
+	};
+
+	/* what may be typed for a currency (upper case; the longer ones first), and its code */
+	C.CURRENCY_WORDS = [["NT$", "TWD"], ["US$", "USD"], ["HK$", "HKD"], ["S$", "SGD"], ["A$", "AUD"], ["C$", "CAD"], ["TWD", "TWD"], ["USD", "USD"], ["EUROS", "EUR"], ["EURO", "EUR"], ["DOLLARS", "$"], ["DOLLAR", "$"],
+		["EUR", "EUR"], ["JPY", "JPY"], ["CNY", "CNY"], ["HKD", "HKD"], ["GBP", "GBP"], ["SGD", "SGD"], ["KRW", "KRW"], ["AUD", "AUD"], ["CAD", "CAD"],
+		["CHF", "CHF"], ["\u20ac", "EUR"], ["\u00a3", "GBP"], ["\u20a9", "KRW"], ["\u5186", "JPY"], ["$", "$"], ["\u00a5", "\u00a5"], ["\u5143", ""]];
+
+	/* takes a currency off the start or the end of p.s into p.cur; false: two different ones */
+	C.takeCurrency = function(p) {
+		var i, k, w, n, found;
+		for (k = 0; k < 2; k++) {
+			found = false;
+			for (i = 0; !found && i < C.CURRENCY_WORDS.length; i++) {
+				w = C.CURRENCY_WORDS[i];
+				n = w[0].length;
+				if (k ? p.s.length >= n && p.s.substring(p.s.length - n) === w[0] : p.s.substring(0, n) === w[0]) {
+					if (p.cur && w[1] && p.cur !== w[1]) {
+						return false;
+					}
+					p.cur = w[1] || p.cur;   // "3000 yuan" in Chinese alone: any currency, as in a sentence
+					p.s = C.trim(k ? p.s.substring(0, p.s.length - n) : p.s.substring(n));
+					found = true;
+				}
+			}
+		}
+		return true;
+	};
+
+	/* a typed number: 3000, 3,000, 3.000,50, 3 000, 3'000.5; one separator before exactly three digits groups thousands,
+	   else it is the decimal one. NaN when it is none. */
+	C.parseNumber = function(text) {
+		var s = String(text), dot, comma, dec = "", m = /^(.*[0-9]) ?([KM\u842c\u4e07\u5343])$/.exec(s);
+		if (m) {   // 3k, 1.5M, and the Chinese ten thousand and thousand
+			return C.parseNumber(m[1]) * (m[2] === "K" || m[2] === "\u5343" ? 1000 : m[2] === "M" ? 1000000 : 10000);
+		}
+		if (s.length > 30 || !/^[0-9]/.test(s)) {
+			return NaN;
+		}
+		if (/^[0-9]{1,3}([ '][0-9]{3})+([.,][0-9]{1,4})?$/.test(s)) {
+			s = s.replace(/[ ']/g, "");
+			m = /^([0-9]+)[.,]([0-9]+)$/.exec(s);
+			return m ? parseFloat(m[1] + "." + m[2]) : parseFloat(s);
+		}
+		dot = s.lastIndexOf(".");
+		comma = s.lastIndexOf(",");
+		if (dot >= 0 && comma >= 0) {
+			dec = dot > comma ? "." : ",";
+		} else if ((dot >= 0 || comma >= 0) && s.split(dot >= 0 ? "." : ",").length === 2 && !/^[1-9][0-9]{0,2}[.,][0-9]{3}$/.test(s)) {
+			dec = dot >= 0 ? "." : ",";
+		}
+		if (dec) {
+			m = s.split(dec);
+			if (m.length !== 2 || !/^[0-9]{1,8}$/.test(m[1])) {
+				return NaN;
+			}
+			s = m[0];
+			dec = "." + m[1];
+		}
+		if (!/^[0-9]+$/.test(s) && !/^[0-9]{1,3}(,[0-9]{2,3})*,[0-9]{3}$/.test(s) && !/^[0-9]{1,3}(\.[0-9]{3})+$/.test(s)) {
+			return NaN;
+		}
+		return parseFloat(s.replace(/[.,]/g, "") + dec);
+	};
+
+	/* the amount as typed in the chip's editor: ">= 3000 EUR", ">3000", "<= 5000", "3000-5000 USD", "~3000"; else null */
+	C.parseAmount = function(text) {
+		var ops = { ">=": "gte", "=>": "gte", ">": "gt", "<=": "lte", "=<": "lte", "<": "lt", "~": "approx" }, m, parts, a, b, p = { s: "", cur: "" };
+		// full-width characters of an input method, and the usual signs for the same
+		p.s = String(text == null ? "" : text).substring(0, 200).replace(/[\uff01-\uff5e]/g, function(c) {
+			return String.fromCharCode(c.charCodeAt(0) - 0xfee0);
+		}).replace(/\uffe5/g, "\u00a5").replace(/\u2265/g, ">=").replace(/\u2264/g, "<=").replace(/[\u301c\u2248]/g, "~").replace(/[\u2013\u2014]/g, "-");
+		p.s = C.trim(p.s).toUpperCase();
+		if (!p.s || p.s.length > C.MAX_TERM) {
+			return null;
+		}
+		m = /^([A-Z$\u00a5\u20ac\u00a3\u20a9]*) ?(>=|=>|<=|=<|>|<|~) ?(.*)$/.exec(p.s);
+		if (m) {
+			// "EUR >= 3000": the currency before the sign goes to the number
+			a = { s: m[1] + m[3], cur: "" };
+			b = m[1] ? { s: m[1], cur: "" } : null;
+			if ((b && (!C.takeCurrency(b) || b.s)) || !C.takeCurrency(a)) {
+				return null;
+			}
+			return C.copyAmount({ op: ops[m[2]], value: C.parseNumber(a.s), currency: a.cur });
+		}
+		parts = p.s.split(/ ?[~\-] ?/);
+		if (parts.length !== 2) {
+			return null;
+		}
+		a = { s: parts[0], cur: "" };
+		b = { s: parts[1], cur: "" };
+		if (!C.takeCurrency(a) || !C.takeCurrency(b) || (a.cur && b.cur && a.cur !== b.cur)) {
+			return null;
+		}
+		return C.copyAmount({ op: "between", value: C.parseNumber(a.s), value2: C.parseNumber(b.s), currency: a.cur || b.cur });
+	};
+
+	/* the amount as text for the editor (parseAmount reads it back) */
+	C.amountInput = function(a) {
+		var signs = { gte: ">= ", gt: "> ", lte: "<= ", lt: "< ", between: "", approx: "~" };
+		a = C.copyAmount(a);
+		return a ? signs[a.op] + C.amountPlain(a.value) + (a.op === "between" ? "-" + C.amountPlain(a.value2) : "") + (a.currency ? " " + a.currency : "") : "";
+	};
+	/* without separators; three decimals would read as thousands ("3.125") */
+	C.amountPlain = function(n) {
+		return n === Math.floor(n) ? String(n) : n.toFixed(2);
+	};
+	C.amountNumber = function(n) {
+		var p = C.amountPlain(n).split(".");
+		return p[0].replace(/(\d)(?=(\d{3})+$)/g, "$1,") + (p.length > 1 ? "." + p[1] : "");
+	};
+
+	/* a text with its {0}, {1}: also when t() takes no arguments */
+	C.fill = function(text, args) {
+		return String(text).replace(/\{([0-9])\}/g, function(m, k) {
+			return args[k] === undefined ? m : String(args[k]);
+		});
+	};
+	/* "at least EUR 3,000", "3,000 EUR ..." in the word order of the language */
+	C.amountText = function(a, t) {
+		var n, o = C.copyAmount(a);
+		if (!o) {
+			return "";
+		}
+		n = C.amountNumber(o.value);
+		if (o.op === "between") {
+			n = C.fill(t("s_amount_between"), [n, C.amountNumber(o.value2)]);
+		}
+		if (o.currency) {
+			n = o.currency.length === 1 ? o.currency + n : C.fill(t("s_amountCur"), [n, o.currency]);
+		}
+		return o.op === "between" ? n : C.fill(t("s_amount_" + o.op), [n]);
+	};
+
+	/* the amount is part of the search: set, and every criterion must match */
+	C.amountApplied = function(c) {
+		return !!(c && c.amount && c.match !== "any");
+	};
+	/* the chip of an amount that is not applied (match = any) */
+	C.amountOff = function(c, chip) {
+		return !!(chip && chip.kind === "amount" && !C.amountApplied(c));
+	};
+
+	/* ids: every id read as a match or as unclear, newest scan first; matches / unclear: [{id, text}] / [id] */
+	C.amountState = function() {
+		return { matches: [], unclear: [], ids: [], checked: 0, left: 0, more: false, capped: false, cursor: null, lo: "", hi: "", mixed: false, currency: "",
+			companyText: false, showUnclear: false, showAll: false, failed: false, nextFailed: false };
+	};
+	C.amountId = function(v) {
+		return typeof v === "number" && v === Math.floor(v) && v > 0 && v <= 2147483647;
+	};
+	C.amountCount = function(v) {
+		return typeof v === "number" && v > 0 && v < 1e9 ? Math.floor(v) : 0;
+	};
+	/* the text of a match; "" when the mail is none */
+	C.amountOf = function(a, id) {
+		var i;
+		for (i = 0; a && i < a.matches.length; i++) {
+			if (String(a.matches[i].id) === String(id)) {
+				return a.matches[i].text;
+			}
+		}
+		return "";
+	};
+	/* the value and the currency sign of an amount text of the server ("EUR 3,250.00", "NT$ 35,000") */
+	C.shownValue = function(text) {
+		return parseFloat(String(text).replace(/[^0-9.]/g, ""));
+	};
+	C.shownUnit = function(text) {
+		return String(text).replace(/[0-9.,\s]/g, "");
+	};
+	C.amountRange = function(a, lo, hi, first) {
+		if (!lo || !hi || (!first && (a.mixed || C.shownUnit(lo) !== C.shownUnit(a.lo)))) {
+			a.mixed = true;
+			a.lo = a.hi = "";
+			return;
+		}
+		a.lo = first || C.shownValue(lo) < C.shownValue(a.lo) ? lo : a.lo;
+		a.hi = first || C.shownValue(hi) > C.shownValue(a.hi) ? hi : a.hi;
+	};
+
+	/* one answer of searchAmounts added to the state (its numbers are those of this request) */
+	C.amountMerge = function(a, d) {
+		var i, m, first = !a.matches.length, seen = {}, list = d && d.matches || [], un = d && d.unclear || [];
+		for (i = 0; i < a.ids.length; i++) {
+			seen["m" + a.ids[i]] = true;
+		}
+		for (i = 0; i < list.length && a.matches.length < C.MAX_AMOUNT_CHECK && a.ids.length < 2 * C.MAX_AMOUNT_CHECK; i++) {
+			m = list[i];
+			if (m && C.amountId(m.id) && !seen["m" + m.id]) {
+				seen["m" + m.id] = true;
+				a.ids.push(m.id);
+				a.matches.push({ id: m.id, text: C.trim(typeof m.text === "string" ? m.text : "").substring(0, 60) });
+			}
+		}
+		for (i = 0; i < un.length && a.unclear.length < C.MAX_AMOUNT_CHECK && a.ids.length < 2 * C.MAX_AMOUNT_CHECK; i++) {
+			if (C.amountId(un[i]) && !seen["m" + un[i]]) {
+				seen["m" + un[i]] = true;
+				a.ids.push(un[i]);
+				a.unclear.push(un[i]);
+			}
+		}
+		if (list.length && a.matches.length) {
+			C.amountRange(a, typeof d.lo === "string" ? d.lo : "", typeof d.hi === "string" ? d.hi : "", first);
+		}
+		a.checked += C.amountCount(d && d.checked);
+		a.left += C.amountCount(d && d.left);
+		a.cursor = d && d.cursor && typeof d.cursor === "object" ? d.cursor : null;
+		a.more = !!(d && d.more === true);
+		a.capped = !!(d && d.capped === true);
+		a.currency = d && typeof d.currency === "string" && has(C.CURRENCIES, d.currency) ? d.currency : a.currency;
+		a.companyText = a.companyText || !!(d && d.companyText === true);
+		return a;
+	};
+
+	/* the ids of the list: the matches, with the unclear mails when asked for; the newest scan first, at most 1000 */
+	C.amountIds = function(a) {
+		var out = [], i, match = {};
+		for (i = 0; a && i < a.matches.length; i++) {
+			match["m" + a.matches[i].id] = true;
+		}
+		for (i = 0; a && i < a.ids.length && out.length < C.MAX_AMOUNT_CHECK; i++) {
+			if (a.showUnclear || match["m" + a.ids[i]] === true) {
+				out.push(a.ids[i]);
+			}
+		}
+		return out;
+	};
+	/* the list shows the mails with a matching amount (not all results) */
+	C.amountListed = function(s) {
+		return !!(s.amount && !s.amount.failed && !s.amount.showAll && s.amount.matches.length && C.amountApplied(s.criteria));
+	};
+	C.amountCanNext = function(a) {
+		return !!(a && a.more && a.cursor && a.checked < C.MAX_AMOUNT_CHECK);
+	};
+
+	/* a new sentence, a changed criterion, "Exact matches only" ...: nothing of the last check is used again */
+	C.amountReset = function(s) {
+		s.amount = null;
+		s.base = null;
+		s.baseSort = "";
+		s.pending = false;
+	};
+	/* the page to draw: none while the amounts of page 1 are being checked */
+	C.listPage = function(s) {
+		return s.pending ? null : s.page;
+	};
+	/* a search is on its way: match and the amount buttons are disabled */
+	C.busy = function(s) {
+		return s.phase === "interpreting" || s.phase === "searching" || s.phase === "amounts";
+	};
+
+	/* the relaxation of a page: what its next page (and the amount check) has to ask for */
+	C.pageRelax = function(mode, page) {
+		return mode === "none" ? "none" : page && page.baseline ? "baseline" : page && page.relaxed && page.relaxed.length ? page.relaxed : null;
+	};
+
+	/* a search starts: its request; ids (searchIds): the page of the mails with a matching amount */
+	C.searchIds = function(s) {
+		return C.amountListed(s) ? C.amountIds(s.amount) : null;
+	};
+	C.searchStart = function(s, offset, tz, sort, first, ids) {
+		s.phase = "searching";
+		s.error = null;
+		s.status = 0;
+		if (ids) {
+			return C.idsBody(ids, offset, tz, sort, s.criteria.folder);
+		}
+		if (!offset) {
+			s.companyCount = null;   // counted again with every search that is not a next page
+		}
+		return C.searchBody(s.criteria, offset, tz, first, C.pageRelax(s.relax, offset > 0 ? s.page : null), sort, s.text, s.sigAll, s.companyText);
+	};
+	/* folder: mails moved to Junk or Trash since the check are left out, unless that folder is searched */
+	C.idsBody = function(ids, offset, tz, sort, folder) {
+		return { action: "search", ids: ids.slice(0, C.MAX_AMOUNT_CHECK), offset: Math.max(0, Math.min(C.MAX_OFFSET, offset || 0)), limit: C.PAGE,
+			tz: tz || "", sort: has(C.SORTS, sort) ? sort : "dateDesc",
+			folder: has(C.FOLDERS, folder) ? folder : "any" };
+	};
+
+	/* the answer of a search; returns "scan" when the amounts of the mails found are to be checked now */
+	/* 1.2.3: the hints shown and those of a new answer, each once; those every first page sends again (first: true) are not
+	   kept from the search before, so a hint about a criterion that was changed or removed goes away */
+	C.HINTS_PER_SEARCH = ["company_headers", "signature_word", "signature_only", "signature_included"];
+	C.mergeHints = function(old, add, first) {
+		var out = [], seen = {}, i, h, k, all = (old || []).concat(add || []), n = (old || []).length;
+		for (i = 0; i < all.length && out.length < 20; i++) {
+			h = all[i];
+			k = h.code + "\n" + h.field + "\n" + h.value;
+			if (seen[k] !== true && !(first && i < n && has(C.HINTS_PER_SEARCH, h.code))) {
+				seen[k] = true;
+				out.push(h);
+			}
+		}
+		return out;
+	};
+	/* 409: the mail server still works on the request before (it ends soon): asked again after this many ms, 0: no more */
+	C.retryAfter = function(status, tries) {
+		return status === 409 && tries < 6 ? 400 + tries * 300 : 0;
+	};
+	C.searchDone = function(s, status, d, offset, sort, ids) {
+		s.phase = "done";
+		if (status !== 200 || !d || !d.results) {
+			return C.searchFailed(s, status, d, sort, ids);
+		}
+		if (ids) {
+			s.pending = false;
+			if (s.amount) {
+				s.amount.pageFailed = false;
+				s.amount.shownUnclear = s.amount.showUnclear;   // what the list has: the state to go back to when the next one fails
+			}
+			s.page = C.idsPage(s.base, d, ids.length);
+			return "";
+		}
+		s.page = d;
+		s.criteria = C.copy(d.criteria);
+		if (d.companyBroadened === true) {
+			s.companyText = true;   // 1.2.2: the next pages search the same way
+		}
+		if (d.companyText && typeof d.companyText.count === "number") {
+			s.companyCount = d.companyText;   // 1.2.2: the broader search's count (page 1), kept for the button on later pages
+		}
+		s.hints = C.mergeHints(s.hints, C.hints(d.hints), !offset);
+		if (!offset) {
+			s.base = d;
+			s.baseSort = sort;
+			if (!s.amount && C.amountApplied(s.criteria) && C.hasResults(d)) {
+				s.pending = true;
+				return "scan";
+			}
+		}
+		return "";
+	};
+	/* page 1 without the amount is shown when the page of the matches cannot be loaded */
+	C.searchFailed = function(s, status, d, sort, ids) {
+		s.pending = false;
+		if (ids && s.amount && s.page && s.page.mailIds) {
+			s.amount.pageFailed = true;
+			s.amount.showUnclear = s.amount.shownUnclear === true;   // a sort or a next page that failed: the list shown and what is known stay
+			return "";
+		}
+		s.page = null;
+		if (ids) {
+			s.amount = C.amountState();
+			s.amount.failed = true;
+			if (s.base && s.baseSort === sort) {
+				s.page = s.base;
+				return "";
+			}
+		}
+		s.error = d && d.error ? d.error : status ? "internal" : "network";
+		return "";
+	};
+	/* the page of the matches: its rows and paging; everything about the criteria stays that of page 1 */
+	C.idsPage = function(base, d, count) {
+		var o = {}, k;
+		for (k in base) {
+			if (Object.prototype.hasOwnProperty.call(base, k)) {
+				o[k] = base[k];
+			}
+		}
+		o.results = d.results;
+		o.offset = d.offset || 0;
+		o.more = d.more === true;
+		o.capped = d.capped === true;
+		o.today = d.today || o.today;
+		o.mailQuery = typeof d.query === "string" ? d.query : "";
+		o.mailIds = count;
+		return o;
+	};
+	/* "Open in Mail": the query to run, and the text of its tooltip */
+	C.openQuery = function(p) {
+		return p ? p.mailIds ? p.mailQuery : p.query || "" : "";
+	};
+	C.openTipKey = function(p) {
+		return p && p.mailIds > C.AMOUNT_QUERY_IDS ? "s_amountOpenTip" : "s_btnOpenInMailTip";
+	};
+
+	/* the amount check starts (or goes on with the older mails): its request */
+	C.amountStart = function(s, tz) {
+		var a = s.amount && !s.amount.failed ? s.amount : null;
+		s.phase = "amounts";
+		s.error = null;
+		s.status = 0;
+		return C.searchAmountsBody(s.criteria, tz, C.pageRelax(s.relax, s.base), s.text, s.sigAll, s.companyText || !!(a && a.companyText),
+			!!(s.base && s.base.signatureOnly), a ? a.cursor : null);
+	};
+	C.searchAmountsBody = function(c, tz, relax, sentence, sigAll, companyText, signatureOnly, cursor) {
+		var b = C.searchBody(c, 0, tz, false, relax, null, sentence, sigAll, companyText);
+		b.action = "searchAmounts";
+		delete b.offset;
+		delete b.limit;
+		if (signatureOnly) {
+			b.signatureOnly = true;
+		}
+		b.cursor = cursor || null;
+		return b;
+	};
+	/* the answer of the check; returns what to do next: "search" (load the page to show) or "draw" */
+	C.amountDone = function(s, status, d, sort) {
+		var ok = status === 200 && !!d && !!d.matches && typeof d.matches.length === "number", a = s.amount && !s.amount.failed ? s.amount : null;
+		var before = C.amountListed(s) ? C.amountIds(a).length : 0;
+		s.phase = "done";
+		if (!ok && a) {
+			a.nextFailed = true;   // what is known stays
+		} else {
+			s.amount = a = a || C.amountState();
+			a.nextFailed = false;
+			if (ok) {
+				C.amountMerge(a, d);
+			}
+			a.failed = !a.checked;
+		}
+		if (C.amountListed(s) && C.amountIds(a).length !== before) {
+			return "search";
+		}
+		s.pending = false;
+		return s.page ? "draw" : C.showBase(s, sort);
+	};
+	C.showBase = function(s, sort) {
+		if (s.base && s.baseSort === sort) {
+			s.page = s.base;
+			return "draw";
+		}
+		return "search";
+	};
+
+	/* a button of the line under the chips; returns "scan", "search" or "draw" */
+	C.amountAction = function(s, id, sort) {
+		var a = s.amount;
+		if (!a || C.busy(s)) {
+			return "";
+		}
+		if (id === "check" || id === "next") {
+			return "scan";
+		}
+		a.pageFailed = false;
+		a.showUnclear = id === "unclear";
+		a.showAll = id === "all";
+		return a.showAll ? C.showBase(s, sort) : "search";
+	};
+
+	/* sentences in a row: a space between them, but not after a full-width stop */
+	C.sentences = function(list) {
+		var out = "", i;
+		for (i = 0; i < list.length; i++) {
+			out += (out && !/\u3002$/.test(out) ? " " : "") + list[i];
+		}
+		return out;
+	};
+	/* the line under the chips: {text, busy, disabled, buttons: [{id, label}]}, or null; from numbers only */
+	C.amountLine = function(s, t) {
+		var a = s.amount, text = [], checking = s.phase === "amounts" || s.pending, o;
+		if (!C.amountApplied(s.criteria) || (!a && !checking)) {
+			return null;
+		}
+		if (a && !a.failed && !s.pending) {
+			text = C.amountSummary(a, t, C.hasResults(s.page));
+		} else if (!checking) {
+			text = [t("s_amountFailed")];
+		}
+		if (checking) {
+			text.push(t("s_amountChecking"));
+		}
+		o = { text: C.sentences(text), busy: checking, disabled: C.busy(s), buttons: [] };
+		if (a && !s.pending) {
+			o.buttons = C.amountButtons(a, t);
+		}
+		return o;
+	};
+	C.amountSummary = function(a, t, shown) {
+		var n = a.matches.length, all = !a.more && !a.capped, out = [], m;
+		if (!n) {
+			out.push(C.fill(t(all ? "s_amountNoneAll" : "s_amountNone"), [a.checked]));
+			if (a.unclear.length) {
+				out.push(C.fill(t("s_amountUnread"), [a.unclear.length]));
+			}
+		} else {
+			m = C.fill(t(!a.lo ? "s_amountN" : a.lo === a.hi ? "s_amountNOne" : "s_amountNRange"), [n, a.lo, a.hi]);
+			out.push(C.fill(t(all ? "s_amountAll" : "s_amountSome"), [a.checked, m]));
+		}
+		if (shown && (!n || a.showAll)) {
+			out.push(t("s_amountAllShown"));
+		}
+		if (n && a.showUnclear) {
+			out.push(C.fill(t("s_amountUnclearShown"), [Math.max(0, C.amountIds(a).length - n)]));
+		}
+		if (a.nextFailed) {
+			out.push(t("s_amountNextFailed"));
+		}
+		if (a.pageFailed) {
+			out.push(t("s_amountPageFailed"));
+		}
+		return out;
+	};
+	C.amountButtons = function(a, t) {
+		var out = [], n = a.matches.length;
+		if (a.failed) {
+			return [{ id: "check", label: t("s_amountCheck") }];
+		}
+		if (n && (a.showUnclear || a.showAll)) {
+			out.push({ id: "only", label: t("s_amountOnly") });
+		}
+		if (n && !a.showUnclear && !a.showAll && a.unclear.length) {
+			out.push({ id: "unclear", label: C.fill(t(a.currency ? "s_amountUnclearCur" : "s_amountUnclear"), [a.unclear.length, a.currency]) });
+		}
+		if (C.amountCanNext(a)) {
+			out.push({ id: "next", label: t("s_amountNext") });
+		}
+		if (n && !a.showAll) {
+			out.push({ id: "all", label: t("s_amountShowAll") });
+		}
+		return out;
 	};
 
 	return C;

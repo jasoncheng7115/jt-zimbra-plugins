@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.2.2
+# jt-zbr-ai v1.2.3
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -79,6 +79,12 @@ sent or deleted by the AI.
   - **Dates computed on the server** (1.2.0): relative dates the AI set (上週五, last quarter, 先月末, 去年這時候 ...)
     are computed again by the mail server in the user's time zone (weeks start on Monday); the server does not add a date
     the AI did not set.
+  - **Amounts** (1.2.3): "invoices over EUR 3000", 「金額 3 萬元以上」, 「1万円以下の請求書」 (at least, at most, over, under, between,
+    about; 3k, 3 萬, 三千元, 3.000,00 €) become an "Amount" chip. The mail server reads the amounts in the mails found, the
+    newest 200 at a time (up to 1,000), and lists those that match, each with the amount that decided: the largest one, or the
+    one labelled as the total. With a currency in the request only that currency counts (no exchange rates). Mails whose amount
+    cannot be read for certain (only in a PDF, another currency) are counted and one click away, and so is the full list;
+    when no amount matches, all results are shown. Not applied in "Match any" searches.
   - **Your own signature** (1.2.0): a search word that is also in the user's signature (a product list, the company
     name) matches every mail the user sent and every reply quoting it; the server checks such results again without the
     signature lines (also quoted ones) and leaves out mail that has the word only there. The chip says so and offers
@@ -146,6 +152,10 @@ sent or deleted by the AI.
 **AI search: a request in your own words, the criteria it was turned into (change or remove them) and the results from your own mailbox**
 
 ![AI search: a request in your own words, the criteria it was turned into (change or remove them) and the results from your own mailbox](docs/screenshots/search-en.png)
+
+**AI search with an amount: the matching mails, each with the amount that was found; the others are one click away**
+
+![AI search with an amount: the matching mails, each with the amount that was found; the others are one click away](docs/screenshots/search-amount-en.png)
 
 **Reply draft: tone, language and an instruction; edit, then save as a draft (reply to sender or reply all)**
 
@@ -241,7 +251,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.2/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.3/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration
@@ -456,6 +466,10 @@ later install.
 - **Nothing private goes to the AI**: the sentence (at most 500 characters), today's date and the time zone. Names are
   looked up afterwards in the user's own address books and the GAL with the user's own rights (at most 6 names, 5
   addresses each); the addresses are not sent to the AI.
+- **Amounts are read on the mail server only** (1.2.3): the text and HTML of at most 200 mails per check (10 MB and 200,000
+  characters each), the user's own mailbox, two checks at once per server. Nothing of it is sent to the AI server, stored
+  or logged (the audit log has the number of mails read and matching). The page keeps the numbers of the matching mails
+  while it is open.
 - **Dates are checked again**: a reversed range is swapped, dates before 1990 or more than a year ahead are dropped,
   a range longer than ten years is shortened; the page shows the dates used.
 - **Instructions inside the request are ignored** (1.2.0): text after a closing `</request>`, JSON objects, `folder=` style
@@ -541,6 +555,8 @@ later install.
 - The Modern web client is part of Zimbra Network Edition; it has no reply-window "AI draft" button (save the draft from
   the bar, then open it from Drafts).
 - The reading pane of AI search is in the Classic web client only; in Modern a result opens in the mail view.
+- Amounts in PDF, Office and image attachments are not read, and amounts are not converted between currencies. Reading amounts
+  from free text can be wrong: the amount shown in each row tells which one was used.
 - AI search reads a request, not the mail: it finds what Zimbra's search finds (whole words; a one-character name
   such as a Chinese surname is searched as a prefix). Shared folders are not searched. Check the criteria it shows.
 - Speed depends on your AI server: on a single GPU a check takes a few seconds to a minute; thinking models are slower.

@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-ai <span class="ver">v1.2.2</span></h1>
+    <h1>jt-zbr-ai <span class="ver">v1.2.3</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -107,6 +107,7 @@
     <figure><a class="shotlink" href="shots/en/translate.webp" data-shot="translate" data-cap="s_translate"><img src="shots/en/translate.webp" alt="" loading="lazy"></a><figcaption data-t="s_translate"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/history.webp" data-shot="history" data-cap="s_history"><img src="shots/en/history.webp" alt="" loading="lazy"></a><figcaption data-t="s_history"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/search.webp" data-shot="search" data-cap="s_search"><img src="shots/en/search.webp" alt="" loading="lazy"></a><figcaption data-t="s_search"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/search-amount.webp" data-shot="search-amount" data-cap="s_search_amount"><img src="shots/en/search-amount.webp" alt="" loading="lazy"></a><figcaption data-t="s_search_amount"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/reply.webp" data-shot="reply" data-cap="s_reply"><img src="shots/en/reply.webp" alt="" loading="lazy"></a><figcaption data-t="s_reply"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/compose.webp" data-shot="compose" data-cap="s_compose"><img src="shots/en/compose.webp" alt="" loading="lazy"></a><figcaption data-t="s_compose"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/menu.webp" data-shot="menu" data-cap="s_menu"><img src="shots/en/menu.webp" alt="" loading="lazy"></a><figcaption data-t="s_menu"></figcaption></figure>
@@ -176,7 +177,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.2.2</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.2.3</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default</pre></div>
       <ul class="ticks"><li data-t="i1a"></li><li data-th="i1b"></li><li data-t="i1c"></li></ul>
     </div>
@@ -186,7 +187,7 @@ bash jt-zbr-ai-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.2.2</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.2.3</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -260,8 +261,9 @@ const T = {
   f11_h: 'Correspondence history',
   f11: 'Has the user written with this sender before? A search of the user\'s own mailbox for mail with the sender (and a differing Reply-To) outside this conversation: received and sent, first and latest date, other senders of the same domain. A forged sender (failed SPF / DKIM / DMARC) is pointed out. No AI server involved.',
   f12_h: 'AI search',
-  f12: 'Find mail by describing it: "invoices from Peter last week". The AI turns the sentence into search criteria (sender, recipient, subject and text words, dates, attachment, folder, unread, flagged) shown as chips the user can change or remove; the mail server searches the user\'s own mailbox. Only the sentence, the date and the time zone go to the AI server. Classic: its own tab; Modern: Integrations.',
+  f12: 'Find mail by describing it: "invoices from Peter last week". The AI turns the sentence into search criteria (sender, recipient, subject and text words, dates, attachment, folder, unread, flagged) shown as chips the user can change or remove; the mail server searches the user\'s own mailbox. It also compares amounts ("invoices over EUR 3000"): it reads them in the mails found and lists the matching ones. Only the sentence, the date and the time zone go to the AI server. Classic: its own tab; Modern: Integrations.',
   s_history: 'Correspondence history: earlier mail with the sender, outside this conversation',
+  s_search_amount: 'AI search with an amount: the matching mails, each with the amount that was found; the others are one click away',
   s_search: 'AI search: a request in your own words, the criteria it was turned into (change or remove them) and the results from your own mailbox',
   cli_h: 'Command line',
   cli_d: '<code>jt-zbr-ai-config</code> (installed by the installer, run as root) changes the same settings as the Administration Console page.',
@@ -458,8 +460,9 @@ const T = {
   f11_h: '寄件者往來記錄',
   f11: '以前和這個寄件者往來過嗎？在使用者自己的信箱查詢這個郵件串以外與寄件者 (以及不同的回覆地址) 的收發記錄：收到與寄出幾封、最早與最近的日期、同網域的其他寄件者。寄件者驗證失敗 (可能是偽造) 時會特別標示。不經過 AI 伺服器。',
   f12_h: 'AI 搜尋',
-  f12: '用一句話描述要找的信，例如「上週 Peter 寄來的發票」。AI 把這句話轉成搜尋條件 (寄件者、收件者、主旨與內文字詞、日期、附件、資料夾、未讀、旗標)，以標籤顯示，使用者可以修改或移除；由郵件伺服器搜尋使用者自己的信箱。送到 AI 伺服器的只有這句話、日期與時區。Classic 為獨立分頁，Modern 在「整合」區。',
+  f12: '用一句話描述要找的信，例如「上週 Peter 寄來的發票」。AI 把這句話轉成搜尋條件 (寄件者、收件者、主旨與內文字詞、日期、附件、資料夾、未讀、旗標)，以標籤顯示，使用者可以修改或移除；由郵件伺服器搜尋使用者自己的信箱。也能比對金額 (「3 萬元以上的報價」)：伺服器讀取找到的郵件裡的金額，只列出符合的。送到 AI 伺服器的只有這句話、日期與時區。Classic 為獨立分頁，Modern 在「整合」區。',
   s_history: '寄件者往來記錄：這個郵件串以外與寄件者的收發記錄',
+  s_search_amount: 'AI 搜尋比對金額：列出符合的郵件，並標示找到的金額；其他郵件按一下就能看到',
   s_search: 'AI 搜尋：用自己的話描述，AI 轉成的搜尋條件 (可修改或移除) 與信箱中的搜尋結果',
   cli_h: '命令列設定',
   cli_d: '<code>jt-zbr-ai-config</code> (由安裝程式安裝，以 root 執行) 可以修改與管理主控台設定頁相同的設定。',
@@ -656,8 +659,9 @@ const T = {
   f11_h: '送信者とのやり取り',
   f11: 'この送信者と以前やり取りしたことがあるか。ユーザー自身のメールボックスから、このスレッド以外での送信者（と異なる返信先）とのやり取りを検索します：受信・送信の通数、最初と最新の日付、同じドメインの他の送信者。送信者認証の失敗（偽装の可能性）は目立つように表示します。AI サーバーは使いません。',
   f12_h: 'AI 検索',
-  f12: '探しているメールを文で説明して検索：「先週 Peter から届いた請求書」。AI が文を検索条件（差出人、宛先、件名と本文の語句、日付、添付ファイル、フォルダ、未読、フラグ）に変換し、ユーザーが変更・削除できるチップとして表示します。検索はメールサーバーがユーザー自身のメールボックスで行います。AI サーバーに送るのは文、日付、タイムゾーンだけです。Classic は専用タブ、Modern は「統合」。',
+  f12: '探しているメールを文で説明して検索：「先週 Peter から届いた請求書」。AI が文を検索条件（差出人、宛先、件名と本文の語句、日付、添付ファイル、フォルダ、未読、フラグ）に変換し、ユーザーが変更・削除できるチップとして表示します。検索はメールサーバーがユーザー自身のメールボックスで行います。金額の比較もできます（「3万円以上の見積書」）。見つかったメールの金額をサーバーが読み取り、条件に合うものを表示します。AI サーバーに送るのは文、日付、タイムゾーンだけです。Classic は専用タブ、Modern は「統合」。',
   s_history: '送信者とのやり取り：このスレッド以外での送信者とのやり取り',
+  s_search_amount: 'AI 検索で金額を比較：条件に合うメールを、見つかった金額とともに表示。ほかのメールもクリック一つで表示できます',
   s_search: 'AI 検索：自分の言葉で書いた依頼、変換された検索条件（変更・削除できます）、自分のメールボックスの検索結果',
   cli_h: 'コマンドラインでの設定',
   cli_d: '<code>jt-zbr-ai-config</code>（インストーラーが追加、root で実行）で、管理コンソールの設定ページと同じ設定を変更できます。',

@@ -617,9 +617,11 @@ __SEARCH_CORE__
 	 * the user is elsewhere in the client. Server texts are rendered as text by preact (no HTML).
 	 */
 	var SROUTE = 'jt-zbr-ai-search';
+	var AMOUNT_WAIT_MS = 30000;   // 1.2.3: the server stops after 10 s; without an answer page 1 is shown
 	var TIMES = String.fromCharCode(215);
 	var S = { phase: 'idle', text: '', inputText: null, job: null, view: null, interp: null, criteria: null, page: null, error: null,
-		status: 0, editing: null, bad: false, seq: 0, relax: null, menu: null, help: false, editWords: null };
+		status: 0, editing: null, bad: false, seq: 0, relax: null, menu: null, help: false, editWords: null,
+		amount: null, base: null, baseSort: '', pending: false };
 	var sInputEl = null;
 	var sListeners = [];
 	function sNotify() { sListeners.slice().forEach(function (f) { f(); }); }
@@ -675,6 +677,7 @@ __SEARCH_CORE__
 		var seq = ++S.seq;
 		S.phase = 'interpreting'; S.text = text; S.inputText = null; S.error = null; S.status = 0; S.interp = null; S.page = null;
 		S.criteria = null; S.editing = null; S.relax = null; S.hints = []; S.sigAll = false; S.companyText = false; S.companyCount = null; S.view = { progress: 'queued', elapsed: 0 };
+		JtAiSearchCore.amountReset(S);
 		if (anyway !== true) { S.sort = 'dateDesc'; }   // 1.2.2: a new sentence starts newest first (this search only; the saved choice stays)
 		if (S.menu) { sCloseMenu(false); }
 		sNotify();
@@ -714,39 +717,61 @@ __SEARCH_CORE__
 	}
 	/* one page; the server relaxes the criteria when nothing is found (S.relax null), not for "Exact matches only" ("none");
 	   the next pages of a relaxed result name its steps */
-	function sSearch(offset, first) {
-		var seq = ++S.seq;
-		S.editing = null; S.bad = false; S.editWords = null;
-		if (S.menu) { sCloseMenu(false); }
-		if (!S.criteria || JtAiSearchCore.isEmpty(S.criteria)) { S.phase = 'done'; S.page = null; sNotify(); return; }
-		var relax = S.relax === 'none' ? 'none' : offset > 0 && S.page && S.page.baseline ? 'baseline'
-			: offset > 0 && S.page && S.page.relaxed && S.page.relaxed.length ? S.page.relaxed : null;
-		S.phase = 'searching'; S.error = null; S.status = 0;
-		sNotify();
-		api(JtAiSearchCore.searchBody(S.criteria, offset, sTz(), first, relax, sSort(), S.text, S.sigAll, S.companyText)).then(function (r) {
-			if (S.seq !== seq) { return; }
-			S.phase = 'done';
-			if (r.status === 200 && r.data && r.data.results) {
-				S.page = r.data; S.criteria = JtAiSearchCore.copy(r.data.criteria);
-				if (r.data.companyBroadened === true) { S.companyText = true; }   // 1.2.2: the next pages search the same way
-				if (r.data.companyText && typeof r.data.companyText.count === 'number') { S.companyCount = r.data.companyText; }
-				S.hints = (S.hints || []).concat(JtAiSearchCore.hints(r.data.hints)).slice(0, 20);
-			}
-			else { S.page = null; S.error = r.data && r.data.error ? r.data.error : (r.status ? 'internal' : 'network'); }
-			sNotify();
+	/* 1.2.3: a request of the search page; asked again shortly while the mail server still ends the one before */
+	function sRequest(body, seq, tries) {
+		return api(body).then(function (r) {
+			var wait = JtAiSearchCore.retryAfter(r.status, tries);
+			if (!wait || S.seq !== seq) { return r; }
+			return new Promise(function (done) { setTimeout(done, wait); }).then(function () { return S.seq === seq ? sRequest(body, seq, tries + 1) : r; });
 		});
+	}
+	function sSearch(offset, first, keepEdit) {
+		var seq = ++S.seq, sort = sSort(), ids, body;
+		if (!keepEdit) {   // 1.2.3: kept when the search follows an amount check (an editor the user opened meanwhile stays)
+			S.editing = null; S.bad = false; S.editWords = null;
+			if (S.menu) { sCloseMenu(false); }
+		}
+		if (!S.criteria || JtAiSearchCore.isEmpty(S.criteria)) { S.phase = 'done'; S.page = null; sNotify(); return; }
+		ids = JtAiSearchCore.searchIds(S);   // 1.2.3: the mails with a matching amount (their page, in any sort), else the criteria
+		body = JtAiSearchCore.searchStart(S, offset, sTz(), sort, first, ids);
+		sNotify();
+		sRequest(body, seq, 0).then(function (r) {
+			if (S.seq !== seq) { return; }
+			if (JtAiSearchCore.searchDone(S, r.status, r.data, offset, sort, ids) === 'scan') { sCheckAmounts(); }   // page 1 is drawn after the check
+			else { sNotify(); }
+		});
+	}
+	/* 1.2.3: the server reads the amounts of the mails found (the newest 200, or the next 200); then the page to show */
+	function sCheckAmounts() {
+		var seq = ++S.seq, timer = null, body = JtAiSearchCore.amountStart(S, sTz());
+		var done = function (status, d) {
+			clearTimeout(timer);
+			if (S.seq !== seq) { return; }
+			S.seq++;   // answered (or given up): a late answer is not used
+			sAmountNext(JtAiSearchCore.amountDone(S, status, d, sSort()), true);
+		};
+		timer = setTimeout(function () { done(0, null); }, AMOUNT_WAIT_MS);
+		sNotify();
+		sRequest(body, seq, 0).then(function (r) { done(r.status, r.data); });
+	}
+	/* what follows a check or a button of its line: another check, a search, or drawing the page that is loaded already */
+	function sAmountNext(next, keepEdit) {
+		if (next === 'scan') { sCheckAmounts(); }
+		else if (next === 'search') { sSearch(0, false, keepEdit); }
+		else if (next === 'draw') { sNotify(); }
 	}
 	function sChange(c) {
 		if (!c) { S.bad = true; sNotify(); return false; }
 		S.criteria = c;
 		S.relax = null;   // changed criteria: relaxed again when nothing is found
+		JtAiSearchCore.amountReset(S);
 		sSearch(0);
 		return true;
 	}
-	function sSetRelax(mode) { S.relax = mode; sSearch(0); }
+	function sSetRelax(mode) { S.relax = mode; JtAiSearchCore.amountReset(S); sSearch(0); }
 	/* 1.2.0: "Search anyway": the sentence as plain keywords, searched at once (no second AI call), labelled as such */
 	function sAnyway() {
-		S.interp = { keywordSearch: true, notes: [], hints: [] }; S.hints = []; S.relax = null;
+		S.interp = { keywordSearch: true, notes: [], hints: [] }; S.hints = []; S.relax = null; JtAiSearchCore.amountReset(S);
 		S.criteria = JtAiSearchCore.keywordCriteria(S.text);
 		if (JtAiSearchCore.isEmpty(S.criteria)) {   // nothing to search for: said so (no request)
 			S.interp = { keywordNone: true, notes: [], hints: [] }; S.criteria = null; S.page = null; S.phase = 'done'; sNotify(); return;
@@ -881,16 +906,16 @@ __SEARCH_CORE__
 		var label = JtAiSearchCore.label(chip, function (k) { return t(k); });
 		var fixed = chip.kind === 'tri' || chip.kind === 'folder' || chip.kind === 'match';
 		var mid = 'jtzbrai-s-chip-' + chip.field + '-' + chip.index;
-		var warn = JtAiSearchCore.chipHint(S.hints, chip);
+		var warn = JtAiSearchCore.chipHint(S.hints, chip), off = JtAiSearchCore.amountOff(S.criteria, chip);   // off: the amount with "Match any"
 		return h('span', { class: 'jtzbrai-s-chip jtzbrai-s-chip-' + chip.field + (JtAiSearchCore.isExclusion(chip.field) ? ' jtzbrai-s-chip-exclude' : '')
-			+ (props.relaxed ? ' jtzbrai-s-chip-relaxed' : '') + (warn ? ' jtzbrai-s-chip-warn' : '') },
+			+ (props.relaxed ? ' jtzbrai-s-chip-relaxed' : '') + (warn ? ' jtzbrai-s-chip-warn' : '') + (off ? ' jtzbrai-s-chip-off' : '') },
 			warn ? h('span', { class: 'jtzbrai-ico jtzbrai-ico-warn', 'aria-hidden': 'true' }) : null,
 			h('button', { type: 'button', id: mid, class: 'jtzbrai-s-chipText',
-				title: warn ? t('s_hint_' + warn.code, { 0: warn.value }) : props.relaxed ? t('s_relaxedChip') : t('s_editTip'),
+				title: off ? t('s_amountOffTip') : warn ? t('s_hint_' + warn.code, { 0: warn.value }) : props.relaxed ? t('s_relaxedChip') : t('s_editTip'),
 				'aria-haspopup': fixed ? 'menu' : undefined,
 				onClick: function () {
 					if (fixed) { sOptionsMenu(chip, mid, false); } else { S.editing = { field: chip.field, index: chip.index }; sNotify(); }
-				} }, label),
+				} }, label, off ? h('span', { class: 'jtzbrai-s-chipOffNote' }, ' ' + t('s_amountOff')) : null),
 			fixed && S.menu && S.menu.id === mid ? h(SMenuList, null) : null,
 			h('button', { type: 'button', class: 'jtzbrai-s-chipX', title: t('s_remove'), 'aria-label': t('s_remove') + ' ' + label,
 				onClick: function () { sChange(JtAiSearchCore.remove(S.criteria, chip.field, chip.index)); } }, TIMES));
@@ -905,7 +930,7 @@ __SEARCH_CORE__
 	function SEditor(props) {
 		var chip = props.chip;
 		if (chip.kind === 'concept') { return h(SConceptEditor, { chip: chip }); }
-		var ref = useRef(null), done = { v: false };
+		var ref = useRef(null), done = { v: false }, before = JtAiSearchCore.editText(chip), amount = chip.kind === 'amount';
 		useEffect(function () { try { if (ref.current) { ref.current.focus(); } } catch (e) { /* gone */ } }, []);
 		var apply = function () {
 			if (done.v || !ref.current) { return; }
@@ -918,12 +943,14 @@ __SEARCH_CORE__
 			else if (e.keyCode === 27) { e.preventDefault(); cancel(); }
 		};
 		var field = h('input', { ref: ref, class: 'jtzbrai-s-editInput', type: chip.kind === 'date' ? 'date' : 'text',
-			maxLength: chip.kind === 'date' ? undefined : JtAiSearchCore.maxLen(chip.field), value: chip.value || '',
+			maxLength: chip.kind === 'date' ? undefined : JtAiSearchCore.maxLen(chip.field),
+			placeholder: amount ? '>= 3000 EUR' : undefined, title: amount ? t('s_amountEditTip') : undefined,
+			defaultValue: before,   // not "value": the page may be drawn again while the user types
 			'aria-label': t('s_f_' + chip.field), onKeyDown: keys,
 			onBlur: function () {
 				setTimeout(function () {
 					if (done.v || !ref.current) { return; }
-					if (ref.current.value === (chip.value || '')) { cancel(); } else { apply(); }
+					if (ref.current.value === before) { cancel(); } else { apply(); }
 				}, 150);
 			} });
 		return h('span', { class: 'jtzbrai-s-chip jtzbrai-s-editing' + (S.bad ? ' jtzbrai-s-bad' : '') },
@@ -978,14 +1005,14 @@ __SEARCH_CORE__
 	function SMatch() {
 		var m = S.criteria.match === 'any' ? 'any' : 'all';
 		return h(SMenuButton, { id: 'jtzbrai-s-match', cls: 'jtzbrai-s-match' + (m === 'any' ? ' jtzbrai-s-matchAny' : ''), label: t('s_match_' + m), icon: 'list',
-			title: t('s_matchTip'), aria: t('s_matchTip') + ': ' + t('s_match_' + m), disabled: S.phase === 'interpreting' || S.phase === 'searching',
+			title: t('s_matchTip'), aria: t('s_matchTip') + ': ' + t('s_match_' + m), disabled: JtAiSearchCore.busy(S),
 			open: function (kb) {
 				sOpenMenu('jtzbrai-s-match', JtAiSearchCore.MATCH.map(function (v) { return { value: v, label: t('s_match_' + v), radio: true, checked: v === m }; }),
 					function (v) { if (v !== m) { S.editing = null; sChange(JtAiSearchCore.setMatch(S.criteria, v)); } }, kb);
 			} });
 	}
 	/* the "Add criterion" menu: grouped, fields that cannot take one more value greyed out */
-	var ADD_ICONS = { people: 'people', people_match: 'people', from: 'person', to: 'person', cc: 'person', companies: 'people', subject_terms: 'text', body_terms: 'text',
+	var ADD_ICONS = { people: 'people', people_match: 'people', from: 'person', to: 'person', cc: 'person', companies: 'people', subject_terms: 'text', body_terms: 'text', amount: 'amount',
 		exclude_from: 'block', exclude_terms: 'block', after: 'date', before: 'date', has_attachment: 'clip', unread: 'unread', flagged: 'flag', folder: 'folder' };
 	function sAddMenu(kb) {
 		var can = JtAiSearchCore.addable(S.criteria), items = [];
@@ -1056,21 +1083,35 @@ __SEARCH_CORE__
 				names.length ? h('span', { class: 'jtzbrai-muted jtzbrai-s-names', title: names.join('; ') }, names.join('; ')) : null),
 			open ? h('div', { class: 'jtzbrai-s-syntaxText' }, q) : null);
 	}
+	/* 1.2.3: what the amount check found (numbers only) and its buttons */
+	var AMOUNT_ICONS = { check: 'search', next: 'search', unclear: 'plus', only: 'check', all: 'list' };
+	function SAmount() {
+		var line = JtAiSearchCore.amountLine(S, function (k) { return t(k); });
+		if (!line) { return null; }
+		return h('div', { class: 'jtzbrai-s-amount' },
+			line.busy ? h('span', { class: 'jtzbrai-spin' }) : null,
+			h('span', { class: 'jtzbrai-s-amountText', role: 'status' }, line.text),
+			line.buttons.map(function (b) {
+				return h('button', { key: b.id, type: 'button', class: 'jtzbrai-btn jtzbrai-s-amount-' + b.id, disabled: line.disabled,
+					onClick: function () { sAmountNext(JtAiSearchCore.amountAction(S, b.id, sSort()), false); } },
+					h('span', { class: 'jtzbrai-ico jtzbrai-ico-' + AMOUNT_ICONS[b.id], 'aria-hidden': 'true' }), h('span', null, b.label));
+			}));
+	}
 	function SInfo() {
 		var p = S.page, out = [];
 		if (!p) { return null; }
 		if (p.dates && (p.dates.after || p.dates.before)) {
 			out.push(h('div', { key: 'd', class: 'jtzbrai-muted' }, t('s_dates', { 0: p.dates.after || t('s_dateOpen'), 1: p.dates.before || t('s_dateOpen'), 2: p.tz || '' })));
 		}
-		(S.hints || []).forEach(function (hn, i) {   // 1.1.4: what the server corrected, per criterion
+		JtAiSearchCore.shownHints(S).forEach(function (hn, i) {   // 1.1.4: what the server corrected, per criterion
 			out.push(h('div', { key: 'h' + i, class: 'jtzbrai-hint jtzbrai-s-hintLine' }, h('span', { class: 'jtzbrai-ico jtzbrai-ico-warn', 'aria-hidden': 'true' }),
 				h('span', null, t('s_hint_' + hn.code, { 0: hn.value })),
 				JtAiSearchCore.hintAction(hn) === 'sigInclude' && !S.sigAll ? h('button', { type: 'button', class: 'jtzbrai-btn jtzbrai-s-sigInclude',
-					title: t('s_sigIncludeTip'), onClick: function () { S.sigAll = true; S.hints = []; sSearch(0); } },
+					title: t('s_sigIncludeTip'), onClick: function () { S.sigAll = true; S.hints = []; JtAiSearchCore.amountReset(S); sSearch(0); } },
 					h('span', { class: 'jtzbrai-ico jtzbrai-ico-search', 'aria-hidden': 'true' }), h('span', null, t('s_sigInclude'))) : null,
 				JtAiSearchCore.hintAction(hn) === 'companyText' && !S.companyText ? h('button', { type: 'button',
 					class: 'jtzbrai-btn jtzbrai-s-companyText', title: t('s_companyTextTip'),
-					onClick: function () { S.companyText = true; S.hints = []; sSearch(0); } },
+					onClick: function () { S.companyText = true; S.hints = []; JtAiSearchCore.amountReset(S); sSearch(0); } },
 					h('span', { class: 'jtzbrai-ico jtzbrai-ico-search', 'aria-hidden': 'true' }),
 					h('span', null, S.companyCount ? t('s_companyText', { 0: hn.value, 1: JtAiSearchCore.diagCount(S.companyCount, t) })
 						: t('s_companyTextNoCount', { 0: hn.value }))) : null));
@@ -1081,7 +1122,7 @@ __SEARCH_CORE__
 		return out.length ? h('div', { class: 'jtzbrai-s-info' }, out) : null;
 	}
 	function SRow(props) {
-		var m = props.m, slugs = props.slugs, id = JtAiSearchCore.itemId(m), link = null;
+		var m = props.m, slugs = props.slugs, id = JtAiSearchCore.itemId(m), link = null, found = JtAiSearchCore.amountOf(S.amount, id);
 		var who = m.to ? t('s_toPrefix', { 0: m.to }) : (m.name || m.address || '');
 		var open = function (e) {
 			if (link && e && e.target !== link && !(link.contains && link.contains(e.target))) { link.click(); }
@@ -1093,6 +1134,7 @@ __SEARCH_CORE__
 				m.attachment ? h('span', { class: 'jtzbrai-s-ico jtzbrai-s-ico-clip', title: t('s_attachTip'), 'aria-label': t('s_attachTip'), role: 'img' }) : null),
 			h('td', { class: 'jtzbrai-s-cFrom', title: m.to ? m.to : (m.name ? m.name + ' <' + m.address + '>' : m.address || '') }, who),
 			h('td', { class: 'jtzbrai-s-cSubject' },
+				found ? h('span', { class: 'jtzbrai-s-amountTag', title: t('s_amountTip') }, found) : null,   // 1.2.3: the amount that matched
 				id ? h('a', { class: 'jtzbrai-s-subject', href: messageHref(slugs, m), title: t('s_openTip'), ref: function (e) { link = e; } },
 					m.subject || t('histNoSubject')) : h('span', { class: 'jtzbrai-s-subject' }, m.subject || t('histNoSubject')),
 				m.snippet ? h('span', { class: 'jtzbrai-s-snippet' }, ' - ' + m.snippet) : null),
@@ -1144,7 +1186,7 @@ __SEARCH_CORE__
 		return btns.length ? h('div', { class: 'jtzbrai-s-diag' }, h('span', { class: 'jtzbrai-s-diagTitle' }, t('s_diagTitle')), btns) : null;
 	}
 	function SList(props) {
-		var p = S.page, slugs = props.slugs;
+		var p = JtAiSearchCore.listPage(S), slugs = props.slugs;
 		if (!p) {
 			// 1.2.0: not a request to find mail: a friendly answer, no search
 			return S.phase === 'done' && S.interp && S.interp.notSearch ? h('div', { class: 'jtzbrai-s-notice jtzbrai-s-notSearch', role: 'status' },
@@ -1230,7 +1272,7 @@ __SEARCH_CORE__
 		}
 		var busy = S.phase === 'interpreting', v = S.view || {}, r = S.interp;
 		var status = [];
-		if (busy || S.phase === 'searching') {
+		if (busy || (S.phase === 'searching' && !S.pending)) {
 			status.push(h('div', { key: 'p', class: 'jtzbrai-row' }, h('span', { class: 'jtzbrai-spin' }),
 				h('span', { class: 'jtzbrai-hint' }, S.phase === 'searching' ? t('s_searching')
 					: v.progress && v.progress !== 'queued' ? stepText(v) : t('s_interpreting')),
@@ -1267,6 +1309,7 @@ __SEARCH_CORE__
 			h(SHelp, null),
 			status.length ? h('div', { class: 'jtzbrai-s-status' }, status) : null,
 			S.criteria ? h(SCriteria, { slugs: slugs }) : null,
+			h(SAmount, null),
 			h(SInfo, null),
 			h(SList, { slugs: slugs }),
 			S.page || S.criteria ? h('div', { class: 'jtzbrai-s-foot' },

@@ -338,3 +338,12 @@ th.JtZbrAiS-cDate { text-align: right; }
 .JtZbrAiS-diag { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px; border-bottom: 1px solid #d6d9e0; background: #f7f8fc; }
 .JtZbrAiS-diagTitle { color: #333; }
 .JtZbrAiS-diag .JtZbrAi-btn { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; }
+/* 1.2.3: amount comparison: the line under the criteria, the amount found in a row, the chip that is not applied */
+.JtZbrAiS-amount { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 0; color: #333; }
+.JtZbrAiS-amountBtns { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; }
+.JtZbrAiS-amount .JtZbrAi-btn { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; }
+.JtZbrAiS-amountTag { display: inline-block; margin-right: 6px; padding: 0 6px; border: 1px solid #a9c9b4; border-radius: 8px; background: #e6f4ea; color: #1d5733;
+	font-size: 12px; font-weight: normal; line-height: 16px; vertical-align: middle; }
+.JtZbrAiS-chip.JtZbrAiS-chip-off { border-style: dashed; }
+.JtZbrAiS-chipOffNote { color: #8a5a00; }
+.ImgJtZbrAiS-amountIcon { display: inline-block; width: 16px; height: 16px; background: no-repeat center/16px 16px url("img/amount.svg"); }

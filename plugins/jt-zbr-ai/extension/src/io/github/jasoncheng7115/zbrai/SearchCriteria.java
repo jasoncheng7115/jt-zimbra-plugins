@@ -100,6 +100,8 @@ final class SearchCriteria {
     /** 1.2.2, per search: companies with a verified mail domain searched in the headers only (from / to / cc of the domain);
      *  the broader clause (the name anywhere, also in the text) is one click away (Search: companyText) */
     final Set<Integer> companyHeaders = new HashSet<>();
+    /** 1.2.3: an amount condition, checked in the mails found ({@link Search#amounts}); never part of the query */
+    Amounts.Cond amount;
     /** 1.1.4: what the server changed, per criterion: {code, field, value} (codes, never free text), at most 20 */
     final List<String[]> hints = new ArrayList<>();
 
@@ -206,6 +208,7 @@ final class SearchCriteria {
         }
         if (allowKeywords) {
             terms(o, "keywords", c.keywords);
+            c.amount = Amounts.parse(o.opt("amount"));   // 1.2.3: from the browser; the AI's is checked against the sentence
         }
         c.after = date(o, "after");
         c.before = date(o, "before");
@@ -916,8 +919,22 @@ final class SearchCriteria {
         hint("date_resolved", "dates", r.expr.length() > 40 ? r.expr.substring(0, 40) : r.expr);
     }
 
+    /** 「價格表 2025 以上版本」, "2025 version", 「2025年版」: a version, not a time */
+    private static final Pattern VERSION_YEAR = Pattern.compile("(?i)(?<![0-9])((?:19|20)[0-9]{2})\\s?年?(?:以上|以降|以後|以后|or above|or later|and up)?\\s?[的の]?\\s?(?:版(?![權权面圖图稅税])|version|edition)");
+    private static final Pattern TIME_WORD = Pattern.compile("(?i)[0-9年月日號号天週周昨今去前後后季]|\\b(?:today|yesterday|week|month|year|last|past|this|since|before|after|until|in|on|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)");
+
     void yearSaid(String sentence) {
         String s = sentence == null ? "" : sentence.length() > MAX_TEXT ? sentence.substring(0, MAX_TEXT) : sentence;
+        java.util.regex.Matcher ver = VERSION_YEAR.matcher(s);
+        if (ver.find()) {   // 1.2.3: the AI's dates of that year go when the sentence has nothing else that names a time
+            int vy = Integer.parseInt(ver.group(1));
+            if (!TIME_WORD.matcher(s.substring(0, ver.start()) + " " + s.substring(ver.end())).find() && (after == null || after.getYear() == vy)
+                    && (before == null || before.getYear() >= vy)) {
+                after = null;
+                before = null;
+            }
+            return;
+        }
         String y = yearMarked(s);
         if (y == null) {
             return;
@@ -2137,6 +2154,7 @@ final class SearchCriteria {
         for (List<String> co : companies) {
             c.companies.add(new ArrayList<>(co));
         }
+        c.amount = amount;
         c.notSearch = notSearch;
         c.peopleAny = peopleAny;
         c.matchAny = matchAny;
@@ -2561,61 +2579,21 @@ final class SearchCriteria {
     // ---------------------------------------------------------------- 1.2.2: amounts
     private static final String AMT_CUR = "(NT\\$|US\\$|HK\\$|EUR\\$|(?<![A-Za-z])(?:USD|EUR|JPY|TWD|NTD|NT|CNY|RMB|HKD|GBP|SGD|KRW|AUD|CAD|CHF)(?![A-Za-z])"
         + "|[$\u20ac\u00a5\u00a3\uffe5]|新台幣|台幣|美金|美元|日圓|日幣|歐元|人民幣)";
-    private static final String AMT_NUM = "(?<![A-Za-z0-9\\-])[0-9][0-9,.]{0,14}[萬万千kKmM]?(?![A-Za-z0-9])";
     private static final String AMT_UNIT = "(元|塊|円|圓|(?i:dollars|dollar|euros|euro|yen|ntd|twd|usd|eur|jpy|rmb|cny|hkd|gbp|sgd|krw|aud|cad|chf)(?![a-z]))";
-    private static final String AMT_WORD = "(?:金額|金额|總額|总额|總價|总价|價格|价格|價錢|費用|费用|総額|(?i:amount|total|price|cost)(?![a-z]))";
-    /** 「EUR$ 3000 以上」, 「3000円以上」, 「EUR 3000 以下」: a number with a comparison after it (groups: currency, unit) */
-    private static final Pattern AMOUNT_AFTER = Pattern.compile(AMT_CUR + "?\\s?" + AMT_NUM + "\\s?" + AMT_UNIT
-        + "?\\s?(?:以上|以下|以內|以内|未満|未滿|超過|超过|超)");
-    /** "over $500", "more than 3000 EUR", 「超過 500 元」: a comparison before a number (groups: currency, unit) */
-    private static final Pattern AMOUNT_BEFORE = Pattern.compile("(?:超過|超过|高於|高于|低於|低于|大於|大于|小於|小于|多於|多于|少於|少于|不到|至少|最多|"
-        + "(?i:over|above|under|below|more than|less than|greater than|at least|at most)(?![a-z])|>=|<=|>|<)\\s?" + AMT_CUR + "?\\s?" + AMT_NUM
-        + "\\s?" + AMT_UNIT + "?");
-    /** the amount word right before a condition (金額在, 金額は, amount): taken out with it */
-    private static final Pattern AMOUNT_LEAD = Pattern.compile(AMT_WORD + "\\s?[在為为是がは]?\\s?$");
-    /** a number of days, items or people after it: a count, not an amount (「超過 3 天」, "more than 100 licenses") */
-    private static final Pattern COUNT_AFTER = Pattern.compile("\\s?(?:天|日|週|周|個月|个月|ヶ月|か月|月|年|小時|小时|時間|分鐘|分钟|封|件|個|个|人|名|台|套|次|頁|页|張|张|"
-        + "(?i:days|day|hours|hour|weeks|week|months|month|years|year|minutes|licenses|license|users|user|seats|emails|email|mails|mail|"
-        + "messages|pages|items|times|people|units)(?![a-z]))");
-
     /**
-     * 1.2.2: an amount condition ("金額 3000 以上", "over $500", 「3000円以上」) cannot be searched (Zimbra does not compare
-     * numbers in the text): {the text without it, the conditions taken out}, or null when there is none. A number with a
-     * comparison counts only with a currency, a unit or an amount word (a product code or an order number stays).
+     * 1.2.2, since 1.2.3 by {@link Amounts#condition}: {the text without the amount condition, the words taken out}, or null
      */
     static String[] amountStripped(String text) {
-        if (text == null || text.isEmpty()) {
-            return null;
-        }
-        String t = text.length() > MAX_TEXT ? text.substring(0, MAX_TEXT) : text;
-        StringBuilder out = new StringBuilder(t);
-        List<String> taken = new ArrayList<>();
-        for (Pattern p : new Pattern[] { AMOUNT_AFTER, AMOUNT_BEFORE }) {
-            java.util.regex.Matcher m = p.matcher(out.toString());
-            List<int[]> spans = new ArrayList<>();
-            while (m.find() && spans.size() < 5) {
-                int start = m.start();
-                java.util.regex.Matcher lead = AMOUNT_LEAD.matcher(out.substring(Math.max(0, start - 12), start));
-                boolean led = lead.find();
-                if (m.group(1) == null && m.group(2) == null && !led
-                        || COUNT_AFTER.matcher(out.substring(m.end(), Math.min(out.length(), m.end() + 12))).lookingAt()) {
-                    continue;   // a version, a count or a product number: no currency, unit or amount word right before it
-                }
-                if (led) {
-                    start = Math.max(0, start - 12) + lead.start();
-                }
-                spans.add(new int[] { start, m.end() });
-            }
-            for (int i = spans.size() - 1; i >= 0; i--) {
-                taken.add(0, out.substring(spans.get(i)[0], spans.get(i)[1]).trim());
-                out.replace(spans.get(i)[0], spans.get(i)[1], " ");
-            }
-        }
-        if (taken.isEmpty()) {
-            return null;
-        }
-        String joined = String.join(", ", taken);
-        return new String[] { out.toString().replaceAll("\\s{2,}", " ").trim(), joined.length() > 60 ? joined.substring(0, 60) : joined };
+        Amounts.Said a = Amounts.condition(text);
+        return a == null ? null : new String[] { a.rest, a.words };
+    }
+
+    private static final Pattern FILLER = Pattern.compile("(?i)找出來?|找一下|找到|找|搜尋|搜索|查詢|查|列出|顯示|請幫我|幫我|請|我要|我想要?|所有|全部|的|信件|郵件|邮件|信|金額|金额|有|在|一下"
+        + "|\\b(?:find|show|list|search|get|me|please|all|any|the|my|mails?|e-?mails?|messages?|with|for|of|an?|that|have|has|amounts?)\\b|メール|すべて|全て|を|の|が|は|探して|検索|表示|ください|して|[\\s\\p{P}\\p{S}]");
+
+    /** 1.2.3: nothing but filler is left of a sentence once its amount condition is taken out */
+    static boolean onlyFiller(String rest) {
+        return FILLER.matcher(rest == null ? "" : rest).replaceAll("").isEmpty();
     }
 
     private static final Set<String> AMOUNT_WORDS = Set.of("金額", "金额", "總額", "总额", "總價", "总价", "價格", "价格", "價錢", "費用", "费用", "総額",
@@ -2980,6 +2958,12 @@ final class SearchCriteria {
         return out;
     }
 
+    /** 1.2.3: nothing to search for at all (an amount alone is a search: all mail, then its amounts) */
+    boolean blank() {
+        return empty() && amount == null;
+    }
+
+    /** no criterion for the query (the amount is none) */
     boolean empty() {
         return from.isEmpty() && to.isEmpty() && cc.isEmpty() && people.isEmpty() && excludeFrom.isEmpty() && excludeTerms.isEmpty()
             && subjectTerms.isEmpty() && bodyTerms.isEmpty() && companies.isEmpty()
@@ -3019,7 +3003,7 @@ final class SearchCriteria {
             .put("keywords", new JSONArray(keywords))
             .put("after", after == null ? "" : after.toString()).put("before", before == null ? "" : before.toString())
             .put("has_attachment", name(hasAttachment)).put("unread", name(unread)).put("flagged", name(flagged))
-            .put("folder", folder.name().toLowerCase(Locale.ROOT));
+            .put("folder", folder.name().toLowerCase(Locale.ROOT)).put("amount", amount == null ? JSONObject.NULL : amount.toJson());
         return o;
     }
 
@@ -3095,13 +3079,13 @@ final class SearchCriteria {
         if (wordsAny) {   // relaxed: any word of any concept, subject words also in the text
             List<String> all = new ArrayList<>();
             for (String w : words(subjectTerms)) {
-                all.add("content:" + quote(w));
+                all.add(textWord("content:", w));
             }
             for (String w : words(bodyTerms)) {
-                all.add("content:" + quote(w));
+                all.add(textWord("content:", w));
             }
             for (String w : keywords) {
-                all.add(quote(w));
+                all.add(textWord("", w));
             }
             List<String> uniq = new ArrayList<>(new LinkedHashSet<>(all));
             content.add(uniq.isEmpty() ? List.of() : List.of(uniq.size() == 1 ? uniq.get(0) : "(" + String.join(" OR ", uniq) + ")"));
@@ -3219,9 +3203,17 @@ final class SearchCriteria {
     private static List<String> prefixed(String prefix, List<String> values) {
         List<String> out = new ArrayList<>();
         for (String t : values) {
-            out.add(prefix + quote(t));
+            out.add(textWord(prefix, t));
         }
         return out;
+    }
+
+    private static final Pattern FILE_NAME = Pattern.compile("(?i)[^\\s/:]{1,50}\\.(?:pdf|docx?|xlsx?|pptx?|od[tsp]|csv|txt|zip|7z|rar|jpe?g|png|gif|tiff?|dwg|eml|msg|xml|p7m)");
+
+    /** 1.2.3: a text word; one that is a file name (quote.pdf) also as the name of an attachment */
+    private static String textWord(String prefix, String w) {
+        String t = prefix + quote(w);
+        return !prefix.equals("subject:") && FILE_NAME.matcher(w).matches() ? "(" + t + " OR filename:" + quote(w) + ")" : t;
     }
 
     private static List<String> tri(Tri t, String yes, String no) {

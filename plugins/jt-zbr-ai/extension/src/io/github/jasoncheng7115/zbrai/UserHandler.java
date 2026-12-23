@@ -30,6 +30,11 @@ import com.zimbra.cs.extension.ExtensionHttpHandler;
  *   search {"criteria", "offset", "limit", "tz"} → {"query", "results": [...], ...}  AI search step 2: one page of
  *                                                                   results from the user's own mailbox (no AI server)
  *
+ *   search {"ids": [...], "offset", "limit", "tz", "sort"} → one page of these mails (those whose amount matches)
+ *   searchAmounts {"criteria", "sentence", "relax", "signature", "companyText", "signatureOnly", "cursor", "tz"}
+ *                                         → {"matches": [{"id", "text"}], "unclear": [ids], "checked", "left", "more", "cursor", ...}
+ *                                                                   the amounts of the mails found, against criteria.amount
+ *
  * Who the user is comes only from the Zimbra session. Every action requires: valid session, not a
  * delegated (admin view-mail) session, CSRF token + marker header, active account, the jt_zbr_ai
  * zimlet enabled for the account, and the feature allowed for the account's COS.
@@ -87,6 +92,9 @@ public class UserHandler extends ExtensionHttpHandler {
                     return;
                 case "search":
                     search(acct, at, body, resp);
+                    return;
+                case "searchAmounts":
+                    searchAmounts(acct, at, body, resp);
                     return;
                 case "cancel":
                     if (!Jobs.cancel(acct.getId(), body.optString("job", null))) {
@@ -292,7 +300,14 @@ public class UserHandler extends ExtensionHttpHandler {
             throw new Http.Reject(403, "feature_disabled");
         }
         JSONObject criteria = body.optJSONObject("criteria");
-        if (criteria == null) {
+        java.util.List<Integer> ids = null;   // 1.2.3: a page of the mails whose amount matches
+        if (body.has("ids")) {
+            try {
+                ids = Search.ids(body.opt("ids"), Search.MAX_IDS);
+            } catch (SearchCriteria.Invalid e) {
+                throw new Http.Reject(400, "criteria");
+            }
+        } else if (criteria == null) {
             throw new Http.Reject(400, "criteria");
         }
         int offset = body.optInt("offset", 0), limit = body.optInt("limit", 50);
@@ -311,10 +326,16 @@ public class UserHandler extends ExtensionHttpHandler {
                 if (!perDay(SEARCHES, acct.getId(), SEARCH_PER_DAY)) {
                     throw new Http.Reject(429, "search_limit");
                 }
-                Anomalies.record("burst", Anomalies.WARN, acct.getName(), "", "", 60);
+                if (ids == null) {   // the amounts and the pages of an amount search belong to one search: not counted as a burst
+                    Anomalies.record("burst", Anomalies.WARN, acct.getName(), "", "", 60);
+                    java.util.concurrent.atomic.AtomicBoolean older = AMOUNTS_RUNNING.get(acct.getId());
+                    if (older != null) {
+                        older.set(true);   // a new search: the amounts of the one before are not needed
+                    }
+                }
                 JSONObject r;
                 try {
-                    r = Search.run(acct, at, criteria, offset, limit, zone, body.optBoolean("first", false),
+                    r = ids != null ? Search.page(acct, ids, offset, limit, zone, Search.sortBy(body.opt("sort")), body.optString("folder", "")) : Search.run(acct, at, criteria, offset, limit, zone, body.optBoolean("first", false),
                         Search.Relax.parse(body.opt("relax")), Search.sortBy(body.opt("sort")),
                         Search.sentence(body.opt("sentence") instanceof String ? (String) body.opt("sentence") : null),
                         "include".equals(body.opt("signature")), body.optBoolean("companyText", false));
@@ -336,6 +357,59 @@ public class UserHandler extends ExtensionHttpHandler {
             }
         } finally {
             SEARCH_RUNNING.remove(acct.getId());
+        }
+    }
+
+    /** 1.2.3: reading mails for their amounts takes longer than a search: slots of its own, so searches never wait for it */
+    private static final java.util.concurrent.Semaphore AMOUNT_SLOTS = new java.util.concurrent.Semaphore(2);
+    /** one check at a time per account, beside its searches (so a click during the check works); true: not needed any more */
+    private static final java.util.Map<String, java.util.concurrent.atomic.AtomicBoolean> AMOUNTS_RUNNING = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * 1.2.3: the amounts of the mails a search found, against the amount condition of its criteria ({@link Search#amounts}).
+     * The user's own mailbox only; no AI server. The audit record has counts, never amounts or words.
+     */
+    private void searchAmounts(Account acct, AuthToken at, JSONObject body, HttpServletResponse resp) throws Exception {
+        if (!Feature.allowed(Settings.get(), "search", acct)) {
+            throw new Http.Reject(403, "feature_disabled");
+        }
+        JSONObject criteria = body.optJSONObject("criteria");
+        if (criteria == null) {
+            throw new Http.Reject(400, "criteria");
+        }
+        java.time.ZoneId zone = Search.zone(body.optString("tz", null), acct);
+        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicBoolean older = AMOUNTS_RUNNING.putIfAbsent(acct.getId(), cancelled);
+        if (older != null) {
+            older.set(true);
+            throw new Http.Reject(409, "active");   // the older check ends at its next mail; the browser asks again
+        }
+        try {
+            if (!AMOUNT_SLOTS.tryAcquire()) {
+                throw new Http.Reject(503, "queue");
+            }
+            try {
+                if (!perDay(SEARCHES, acct.getId(), SEARCH_PER_DAY)) {
+                    throw new Http.Reject(429, "search_limit");
+                }
+                JSONObject r;
+                try {
+                    r = Search.amounts(acct, at, criteria, zone, Search.Relax.parse(body.opt("relax")),
+                        Search.sentence(body.opt("sentence") instanceof String ? (String) body.opt("sentence") : null),
+                        "include".equals(body.opt("signature")), body.optBoolean("companyText", false), body.optBoolean("signatureOnly", false), body.opt("cursor"), cancelled);
+                } catch (SearchCriteria.Invalid e) {
+                    throw new Http.Reject(400, "criteria");
+                } catch (Feature.UserError e) {
+                    throw new Http.Reject(400, e.code);
+                }
+                Audit.user(acct.getName(), "search amounts checked=" + r.getInt("checked") + " matches=" + r.getJSONArray("matches").length()
+                    + " unclear=" + r.getJSONArray("unclear").length() + (r.getBoolean("more") ? " more" : ""));
+                Http.sendJson(resp, 200, r);
+            } finally {
+                AMOUNT_SLOTS.release();
+            }
+        } finally {
+            AMOUNTS_RUNNING.remove(acct.getId(), cancelled);
         }
     }
 

@@ -22,7 +22,8 @@ JtZbrAi.prototype._initSearch = function() {
 		return;
 	}
 	this._s = { phase: "idle", text: "", inputText: null, job: null, view: null, interp: null, criteria: null, page: null, error: null,
-		status: 0, editing: null, bad: false, seq: 0, sel: -1, first: false, relax: null };
+		status: 0, editing: null, bad: false, seq: 0, sel: -1, first: false, relax: null,
+		amount: null, base: null, baseSort: "", pending: false };
 	this._sPrefs = JtAiSearchCore.prefs(this.getUserProperty ? this.getUserProperty("searchPrefs") : null);
 	try {
 		this._searchApp = this.createApp(this._t("s_tab"), "JtZbrAiS-tabIcon", this._t("s_tabTip"));
@@ -161,6 +162,12 @@ JtZbrAi.prototype._sRender = function() {
 	}
 	this._sStatus = top.appendChild(el("div", "JtZbrAiS-status"));
 	this._sCrit = top.appendChild(el("div", "JtZbrAiS-crit"));
+	// 1.2.3: what the amount check found, with its buttons; the text is a live region, so it stays in the page
+	this._sAmount = top.appendChild(el("div", "JtZbrAiS-amount"));
+	this._sAmountSpin = this._sAmount.appendChild(el("span", "JtZbrAi-spin"));
+	this._sAmountText = this._sAmount.appendChild(el("span", "JtZbrAiS-amountText"));
+	this._sAmountText.setAttribute("role", "status");
+	this._sAmountBtns = this._sAmount.appendChild(el("span", "JtZbrAiS-amountBtns"));
 	this._sInfo = top.appendChild(el("div", "JtZbrAiS-info"));
 	// 1.1.3: one toolbar row over the whole results area (list and pane): the count on the left, "Open the message" on
 	// the right; the pane starts with the message itself
@@ -245,6 +252,7 @@ JtZbrAi.prototype._sAsk = function(anyway) {
 	s.sigAll = false;
 	s.companyText = false;
 	s.companyCount = null;
+	JtAiSearchCore.amountReset(s);
 	if (anyway !== true) {
 		s.sort = "dateDesc";   // 1.2.2: a new sentence starts newest first (this search only; the saved choice stays)
 	}
@@ -333,12 +341,15 @@ JtZbrAi.prototype._sCancel = function() {
 };
 
 /* one page of results for the current criteria (no AI) */
-/* one page of results for the current criteria (no AI); first: the first search after the AI step */
-JtZbrAi.prototype._sSearch = function(offset, first, keepSel) {
-	var s = this._s, me = this;
+/* one page of results for the current criteria (no AI); first: the first search after the AI step; keepEdit: the search
+   that follows an amount check (an editor the user opened meanwhile stays) */
+JtZbrAi.prototype._sSearch = function(offset, first, keepSel, keepEdit) {
+	var s = this._s, me = this, ids, body, sort = this._sSort();
 	var seq = ++s.seq, selId = keepSel && s.page && s.sel >= 0 && s.page.results[s.sel] ? JtAiSearchCore.itemId(s.page.results[s.sel]) : null;
-	s.editing = null;
-	s.bad = false;
+	if (!keepEdit) {
+		s.editing = null;
+		s.bad = false;
+	}
 	s.sel = -1;
 	this._sClearPane();
 	if (!s.criteria || JtAiSearchCore.isEmpty(s.criteria)) {
@@ -347,43 +358,71 @@ JtZbrAi.prototype._sSearch = function(offset, first, keepSel) {
 		this._sUpdate();
 		return;
 	}
-	var relax = s.relax === "none" ? "none" : offset > 0 && s.page && s.page.baseline ? "baseline"
-		: offset > 0 && s.page && s.page.relaxed && s.page.relaxed.length ? s.page.relaxed : null;
-	s.phase = "searching";
-	s.error = null;
-	s.status = 0;
-	this._sUpdate();
-	this._api(JtAiSearchCore.searchBody(s.criteria, offset, this._sTz(), first, relax, this._sSort(), s.text, s.sigAll,
-		s.companyText), function(status, d) {
-		me._sSearched(seq, status, d, selId);
+	ids = JtAiSearchCore.searchIds(s);   // 1.2.3: the mails with a matching amount (their page, in any sort), else the criteria
+	body = JtAiSearchCore.searchStart(s, offset, this._sTz(), sort, first, ids);
+	this._sUpdate(keepEdit);
+	this._sRequest(body, seq, 0, function(status, d) {
+		if (s.seq === seq) {
+			me._sSearched(JtAiSearchCore.searchDone(s, status, d, offset, sort, ids), selId, keepEdit);
+		}
 	});
 };
 
-JtZbrAi.prototype._sSearched = function(seq, status, d, selId) {
+/* 1.2.3: a request of the search page; asked again shortly while the mail server still ends the one before */
+JtZbrAi.prototype._sRequest = function(body, seq, tries, cb) {
+	var me = this;
+	this._api(body, function(status, d) {
+		var wait = JtAiSearchCore.retryAfter(status, tries);
+		if (wait && me._s.seq === seq) {
+			setTimeout(function() {
+				if (me._s.seq === seq) {
+					me._sRequest(body, seq, tries + 1, cb);
+				}
+			}, wait);
+		} else {
+			cb(status, d);
+		}
+	});
+};
+
+JtZbrAi.prototype._sSearched = function(next, selId, keepEdit) {
 	var s = this._s, i;
-	if (s.seq !== seq) {
+	if (next === "scan") {
+		this._sCheckAmounts();   // 1.2.3: page 1 is drawn after the check
 		return;
 	}
-	s.phase = "done";
-	if (status === 200 && d && d.results) {
-		s.page = d;
-		s.criteria = JtAiSearchCore.copy(d.criteria);
-		if (d.companyBroadened === true) {
-			s.companyText = true;   // 1.2.2: the next pages search the same way
-		}
-		if (d.companyText && typeof d.companyText.count === "number") {
-			s.companyCount = d.companyText;   // 1.2.2: the broader search's count (page 1), kept for the button on later pages
-		}
-		s.hints = (s.hints || []).concat(JtAiSearchCore.hints(d.hints)).slice(0, 20);
-	} else {
-		s.page = null;
-		s.error = d && d.error ? d.error : (status ? "internal" : "network");
-	}
-	this._sUpdate();
+	this._sUpdate(keepEdit);
 	for (i = 0; selId && s.page && i < s.page.results.length; i++) {
 		if (JtAiSearchCore.itemId(s.page.results[i]) === selId && this._sPaneLoc !== "off") {
 			this._sSelect(i);
 		}
+	}
+};
+
+/* 1.2.3: the server reads the amounts of the mails found (the newest 200, or the next 200); then the page to show */
+JtZbrAi.prototype._sCheckAmounts = function() {
+	var s = this._s, me = this, seq = ++s.seq;
+	var body = JtAiSearchCore.amountStart(s, this._sTz());
+	this._sUpdate();
+	this._sRequest(body, seq, 0, function(status, d) {
+		if (s.seq === seq) {
+			me._sAmountNext(JtAiSearchCore.amountDone(s, status, d, me._sSort()), false);
+		}
+	});
+};
+
+/* what follows a check or a button of its line: another check, a search, or drawing the page that is loaded already */
+JtZbrAi.prototype._sAmountNext = function(next, otherList) {
+	if (next === "scan") {
+		this._sCheckAmounts();
+	} else if (next === "search") {
+		this._sSearch(0, false, false, !otherList);
+	} else if (next === "draw") {
+		if (otherList) {
+			this._s.sel = -1;
+			this._sClearPane();
+		}
+		this._sUpdate(!otherList);
 	}
 };
 
@@ -394,6 +433,7 @@ JtZbrAi.prototype._sChange = function(c) {
 	}
 	this._s.criteria = c;
 	this._s.relax = null;   // changed criteria: relaxed again when nothing is found
+	JtAiSearchCore.amountReset(this._s);
 	this._sSearch(0);
 	return true;
 };
@@ -407,7 +447,7 @@ JtZbrAi.clear = function(e) {
 	return e;
 };
 
-JtZbrAi.prototype._sUpdate = function() {
+JtZbrAi.prototype._sUpdate = function(keepEdit) {
 	if (!this._sRoot) {
 		return;
 	}
@@ -418,7 +458,10 @@ JtZbrAi.prototype._sUpdate = function() {
 		this._sInput.value = s.text || "";
 	}
 	this._sRenderStatus();
-	this._sRenderCriteria();
+	if (!keepEdit || !s.editing) {   // 1.2.3: what the user types while the amounts are checked is not drawn over
+		this._sRenderCriteria();
+	}
+	this._sRenderAmount();
 	this._sRenderInfo();
 	this._sRenderList();
 	this._sRenderFoot();
@@ -427,7 +470,7 @@ JtZbrAi.prototype._sUpdate = function() {
 
 JtZbrAi.prototype._sRenderStatus = function() {
 	var s = this._s, el = JtZbrAi.el, box = JtZbrAi.clear(this._sStatus), row;
-	if (s.phase === "interpreting" || s.phase === "searching") {
+	if (s.phase === "interpreting" || (s.phase === "searching" && !s.pending)) {
 		row = box.appendChild(el("div", "JtZbrAi-row"));
 		row.appendChild(el("span", "JtZbrAi-spin"));
 		row.appendChild(el("span", "JtZbrAi-hint", s.phase === "searching" ? this._t("s_searching")
@@ -525,7 +568,7 @@ JtZbrAi.prototype._sMatch = function() {
 		}, "ImgListView");
 	b.setAttribute("data-value", cur);
 	b.setAttribute("aria-label", this._t("s_matchTip") + ": " + this._t("s_match_" + cur));
-	b.disabled = this._s.phase === "interpreting" || this._s.phase === "searching";
+	b.disabled = JtAiSearchCore.busy(this._s);
 	return b;
 };
 
@@ -599,15 +642,18 @@ JtZbrAi.prototype._sChip = function(chip, relaxed) {
 	if (s.editing && s.editing.field === chip.field && s.editing.index === chip.index) {
 		return this._sEditor(chip);
 	}
-	var warn = JtAiSearchCore.chipHint(s.hints, chip);
+	var warn = JtAiSearchCore.chipHint(s.hints, chip), off = JtAiSearchCore.amountOff(s.criteria, chip);
 	var c = el("span", "JtZbrAiS-chip JtZbrAiS-chip-" + chip.field + (JtAiSearchCore.isExclusion(chip.field) ? " JtZbrAiS-chip-exclude" : "")
-		+ (relaxed ? " JtZbrAiS-chip-relaxed" : "") + (warn ? " JtZbrAiS-chip-warn" : ""));
+		+ (relaxed ? " JtZbrAiS-chip-relaxed" : "") + (warn ? " JtZbrAiS-chip-warn" : "") + (off ? " JtZbrAiS-chip-off" : ""));
 	if (warn) {
 		c.appendChild(el("span", "ImgWarning JtZbrAi-zimg JtZbrAiS-warnIcon")).setAttribute("aria-hidden", "true");
 	}
 	var label = c.appendChild(el("button", "JtZbrAiS-chipText", JtAiSearchCore.label(chip, function(k) { return me._t(k); })));
 	label.type = "button";
-	label.title = warn ? this._t("s_hint_" + warn.code, { 0: warn.value }) : relaxed ? this._t("s_relaxedChip") : this._t("s_editTip");
+	if (off) {   // 1.2.3: the amount with "Match any"
+		label.appendChild(el("span", "JtZbrAiS-chipOffNote", " " + this._t("s_amountOff")));
+	}
+	label.title = off ? this._t("s_amountOffTip") : warn ? this._t("s_hint_" + warn.code, { 0: warn.value }) : relaxed ? this._t("s_relaxedChip") : this._t("s_editTip");
 	label.onclick = function() {
 		if (chip.kind === "tri" || chip.kind === "folder" || chip.kind === "match") {
 			me._sOptionsMenu(chip, label, false);
@@ -634,7 +680,7 @@ JtZbrAi.prototype._sEditor = function(chip) {
 	}
 	var el = JtZbrAi.el, me = this, box = el("span", "JtZbrAiS-chip JtZbrAiS-editing" + (this._s.bad ? " JtZbrAiS-bad" : ""));
 	box.appendChild(el("span", "JtZbrAiS-editLabel", this._t("s_f_" + chip.field) + this._t("colon")));
-	var input, done = false;
+	var input, done = false, before = JtAiSearchCore.editText(chip);
 	var apply = function() {
 		if (done) {
 			return;
@@ -656,13 +702,17 @@ JtZbrAi.prototype._sEditor = function(chip) {
 	if (chip.kind === "date") {
 		input.placeholder = "yyyy-mm-dd";
 		input.maxLength = 10;
+	} else if (chip.kind === "amount") {
+		input.placeholder = ">= 3000 EUR";
+		input.title = this._t("s_amountEditTip");
+		input.maxLength = JtAiSearchCore.MAX_TERM;
 	} else {
 		input.maxLength = JtAiSearchCore.maxLen(chip.field);
 	}
-	input.value = chip.value || "";
+	input.value = before;
 	input.onblur = function() {
 		window.setTimeout(function() {
-			if (!done && input.value === (chip.value || "")) {
+			if (!done && input.value === before) {
 				cancel();
 			} else if (!done) {
 				apply();
@@ -700,9 +750,33 @@ JtZbrAi.prototype._sEditor = function(chip) {
 	return box;
 };
 
+/* 1.2.3: what the amount check found (numbers only) and its buttons */
+JtZbrAi.prototype._sRenderAmount = function() {
+	var me = this, box = JtZbrAi.clear(this._sAmountBtns), i, b;
+	var line = JtAiSearchCore.amountLine(this._s, function(k) { return me._t(k); });
+	var icons = { check: "ImgSearch", next: "ImgSearch", unclear: "ImgPlus", only: "ImgCheck", all: "ImgListView" };
+	this._sAmount.style.display = line ? "" : "none";
+	this._sAmountSpin.style.display = line && line.busy ? "" : "none";
+	if (this._sAmountText.textContent !== (line ? line.text : "")) {
+		this._sAmountText.textContent = line ? line.text : "";
+	}
+	for (i = 0; line && i < line.buttons.length; i++) {
+		b = box.appendChild(this._button("JtZbrAiS-amount-" + line.buttons[i].id, line.buttons[i].label, null, this._sAmountClick(line.buttons[i].id),
+			icons[line.buttons[i].id]));
+		b.disabled = line.disabled;
+	}
+};
+
+JtZbrAi.prototype._sAmountClick = function(id) {
+	var me = this;
+	return function() {
+		me._sAmountNext(JtAiSearchCore.amountAction(me._s, id, me._sSort()), true);
+	};
+};
+
 /* names found, the resolved dates, what the server changed */
 JtZbrAi.prototype._sRenderInfo = function() {
-	var s = this._s, el = JtZbrAi.el, me = this, box = JtZbrAi.clear(this._sInfo), p = s.page, i;
+	var s = this._s, el = JtZbrAi.el, me = this, box = JtZbrAi.clear(this._sInfo), p = s.page, i, hints = JtAiSearchCore.shownHints(s);
 	if (!p) {
 		return;
 	}
@@ -710,23 +784,25 @@ JtZbrAi.prototype._sRenderInfo = function() {
 		box.appendChild(el("div", "JtZbrAi-muted", this._t("s_dates", { 0: p.dates.after || this._t("s_dateOpen"),
 			1: p.dates.before || this._t("s_dateOpen"), 2: p.tz || "" })));
 	}
-	for (i = 0; s.hints && i < s.hints.length; i++) {   // 1.1.4: what the server corrected, per criterion
+	for (i = 0; i < hints.length; i++) {   // 1.1.4: what the server corrected, per criterion
 		var hl = box.appendChild(el("div", "JtZbrAi-hint JtZbrAiS-hintLine"));
 		hl.appendChild(el("span", "ImgWarning JtZbrAi-zimg")).setAttribute("aria-hidden", "true");
-		hl.appendChild(el("span", null, this._t("s_hint_" + s.hints[i].code, { 0: s.hints[i].value })));
-		if (JtAiSearchCore.hintAction(s.hints[i]) === "sigInclude" && !s.sigAll) {   // 1.2.0
+		hl.appendChild(el("span", null, this._t("s_hint_" + hints[i].code, { 0: hints[i].value })));
+		if (JtAiSearchCore.hintAction(hints[i]) === "sigInclude" && !s.sigAll) {   // 1.2.0
 			hl.appendChild(this._button("JtZbrAiS-sigInclude", this._t("s_sigInclude"), this._t("s_sigIncludeTip"), function() {
 				me._s.sigAll = true;
 				me._s.hints = [];
+				JtAiSearchCore.amountReset(me._s);
 				me._sSearch(0);
 			}, "ImgSearch"));
 		}
-		if (JtAiSearchCore.hintAction(s.hints[i]) === "companyText" && !s.companyText) {   // 1.2.2: on every page
-			hl.appendChild(this._button("JtZbrAiS-companyText", s.companyCount ? this._t("s_companyText", { 0: s.hints[i].value,
-				1: JtAiSearchCore.diagCount(s.companyCount, function(k, a) { return me._t(k, a); }) }) : this._t("s_companyTextNoCount", { 0: s.hints[i].value }),
+		if (JtAiSearchCore.hintAction(hints[i]) === "companyText" && !s.companyText) {   // 1.2.2: on every page
+			hl.appendChild(this._button("JtZbrAiS-companyText", s.companyCount ? this._t("s_companyText", { 0: hints[i].value,
+				1: JtAiSearchCore.diagCount(s.companyCount, function(k, a) { return me._t(k, a); }) }) : this._t("s_companyTextNoCount", { 0: hints[i].value }),
 				this._t("s_companyTextTip"), function() {
 				me._s.companyText = true;
 				me._s.hints = [];
+				JtAiSearchCore.amountReset(me._s);
 				me._sSearch(0);
 			}, "ImgSearch"));
 		}
@@ -738,7 +814,7 @@ JtZbrAi.prototype._sRenderInfo = function() {
 };
 
 JtZbrAi.prototype._sRenderList = function() {
-	var s = this._s, el = JtZbrAi.el, me = this, box = JtZbrAi.clear(this._sList), pager = JtZbrAi.clear(this._sPager), p = s.page, i;
+	var s = this._s, el = JtZbrAi.el, me = this, box = JtZbrAi.clear(this._sList), pager = JtZbrAi.clear(this._sPager), p = JtAiSearchCore.listPage(s), i;
 	var notice = JtZbrAi.clear(this._sNotice);
 	this._sRows = [];
 	notice.style.display = "none";
@@ -832,7 +908,7 @@ JtZbrAi.prototype._sRenderList = function() {
  */
 JtZbrAi.prototype._sRenderResBar = function() {
 	var s = this._s, el = JtZbrAi.el, me = this, bar = JtZbrAi.clear(this._sResBar);
-	bar.style.display = s.page ? "" : "none";
+	bar.style.display = JtAiSearchCore.listPage(s) ? "" : "none";
 	bar.appendChild(this._sCount);
 	bar.appendChild(el("span", "JtZbrAiS-grow"));
 	if (this._sPaneLoc !== "off") {
@@ -861,10 +937,11 @@ JtZbrAi.prototype._sRenderResBar = function() {
 		}
 		return true;
 	};
-	var open = bar.appendChild(this._button("JtZbrAiS-openInMail", this._t("s_btnOpenInMail"), this._t("s_btnOpenInMailTip"), function() { me._sOpenInMail(); },
+	var openTip = this._t(JtAiSearchCore.openTipKey(s.page));   // 1.2.3: at most the newest 300 of the mails with a matching amount
+	var open = bar.appendChild(this._button("JtZbrAiS-openInMail", this._t("s_btnOpenInMail"), openTip, function() { me._sOpenInMail(); },
 		"ImgMailApp"));
 	open.setAttribute("aria-label", this._t("s_btnOpenInMail"));
-	this._sSetEnabled(open, JtAiSearchCore.hasResults(s.page) && !!s.page.query, this._t("s_btnOpenInMailTip"), this._t("s_noResultsTip"));
+	this._sSetEnabled(open, JtAiSearchCore.hasResults(s.page) && !!JtAiSearchCore.openQuery(s.page), openTip, this._t("s_noResultsTip"));
 	this._sOpenBtn = bar.appendChild(this._button("JtZbrAiS-openMsg", this._t("s_openTip"), this._t("s_openDblTip"), function() { me._sOpenSelected(); },
 		"ImgOpenInNewWindow"));
 	this._sOpenBtn.setAttribute("aria-label", this._t("s_openTip"));
@@ -873,7 +950,7 @@ JtZbrAi.prototype._sRenderResBar = function() {
 
 /* 1.1.4: nothing exact: which single criterion, left out, finds mail (buttons that leave it out; no AI) */
 JtZbrAi.prototype._sRenderDiag = function() {
-	var s = this._s, el = JtZbrAi.el, me = this, box = JtZbrAi.clear(this._sDiag), p = s.page;
+	var s = this._s, el = JtZbrAi.el, me = this, box = JtZbrAi.clear(this._sDiag), p = JtAiSearchCore.listPage(s);
 	var list = p ? JtAiSearchCore.diagnosis(p.diagnosis) : [], i;
 	box.style.display = list.length ? "" : "none";
 	if (!list.length) {
@@ -903,6 +980,7 @@ JtZbrAi.prototype._sAnyway = function() {
 	s.interp = { keywordSearch: true, notes: [], hints: [] };
 	s.hints = [];
 	s.relax = null;
+	JtAiSearchCore.amountReset(s);
 	s.criteria = JtAiSearchCore.keywordCriteria(s.text);
 	if (JtAiSearchCore.isEmpty(s.criteria)) {
 		s.interp = { keywordNone: true, notes: [], hints: [] };   // nothing to search for: said so (no request)
@@ -945,7 +1023,10 @@ JtZbrAi.prototype._sRow = function(m, index) {
 	var who = m.to ? this._t("s_toPrefix", { 0: m.to }) : (m.name || m.address || "");
 	var from = tr.appendChild(el("td", "JtZbrAiS-cFrom", who));
 	from.title = m.to ? m.to : (m.name ? m.name + " <" + m.address + ">" : m.address || "");
-	var subj = tr.appendChild(el("td", "JtZbrAiS-cSubject"));
+	var subj = tr.appendChild(el("td", "JtZbrAiS-cSubject")), found = JtAiSearchCore.amountOf(this._s.amount, id);
+	if (found) {   // 1.2.3: the amount that matched
+		subj.appendChild(el("span", "JtZbrAiS-amountTag", found)).title = this._t("s_amountTip");
+	}
 	subj.appendChild(el("span", "JtZbrAiS-subject", m.subject || this._t("histNoSubject")));
 	if (m.snippet) {
 		subj.appendChild(el("span", "JtZbrAiS-snippet", " - " + m.snippet));
@@ -1030,7 +1111,7 @@ JtZbrAi.prototype._sSelect = function(index) {
 
 /* up / down: the previous / next result in the pane; Enter: open it in Mail */
 JtZbrAi.prototype._sListKey = function(ev) {
-	var s = this._s, p = s.page, k = ev.keyCode;
+	var s = this._s, p = JtAiSearchCore.listPage(s), k = ev.keyCode;
 	if (!JtAiSearchCore.hasResults(p) || (k !== 38 && k !== 40 && k !== 13)) {
 		return true;
 	}
@@ -1412,6 +1493,7 @@ JtZbrAi.prototype._sMenuButton = function(cls, label, title, open, icon) {
 
 JtZbrAi.prototype._sSetRelax = function(mode) {
 	this._s.relax = mode;
+	JtAiSearchCore.amountReset(this._s);
 	this._sSearch(0);
 };
 
@@ -1425,7 +1507,7 @@ JtZbrAi.prototype._sSetEnabled = function(btn, on, tip, offTip) {
 JtZbrAi.prototype._sAddMenu = function(btn, kb) {
 	var me = this, can = JtAiSearchCore.addable(this._s.criteria), items = [], g, i, f;
 	var icons = { people: "ImgGroup", people_match: "ImgGroup", from: "ImgContact", to: "ImgContact", cc: "ImgContact", companies: "ImgGroup", subject_terms: "ImgMessage",
-		body_terms: "ImgMessage", exclude_from: "ImgCancel", exclude_terms: "ImgCancel", after: "ImgDate", before: "ImgDate",
+		body_terms: "ImgMessage", amount: "ImgJtZbrAiS-amountIcon", exclude_from: "ImgCancel", exclude_terms: "ImgCancel", after: "ImgDate", before: "ImgDate",
 		has_attachment: "ImgAttachment", unread: "ImgUnreadMessage", flagged: "ImgFlagRed", folder: "ImgFolder" };
 	for (g = 0; g < JtAiSearchCore.ADD_GROUPS.length; g++) {
 		if (g) {
@@ -1746,8 +1828,8 @@ JtZbrAi.prototype._sOpen = function(id) {
 /* "Open in Mail": the query the server built, in the normal mail list */
 JtZbrAi.prototype._sOpenInMail = function() {
 	var p = this._s.page;
-	if (JtAiSearchCore.hasResults(p) && p.query) {
-		this._sOpenByQuery(p.query, this._sSort());
+	if (JtAiSearchCore.hasResults(p) && JtAiSearchCore.openQuery(p)) {
+		this._sOpenByQuery(JtAiSearchCore.openQuery(p), this._sSort());
 	}
 };
 

@@ -248,6 +248,52 @@ final class MailReader {
         return new Object[] { clip(text, maxChars), c.attachments.length() > 0 };
     }
 
+    /** 1.2.3: at most this much text of a mail is read for its amounts */
+    static final int MAX_AMOUNT_TEXT = 200_000;
+    /** reply headers in German and French, for the amounts only (the other features keep {@link #QUOTE_START}) */
+    private static final Pattern QUOTE_START_MORE = Pattern.compile("(?m)^[ \\t]*(?:Am|Le) [^\\n]{1,200}(?:schrieb|a écrit)[^\\n]{0,120}:[ \\t]*$"
+        + "|^[ \\t]*(?:Von|De)[ \\t\\u00a0]?:[^\\n]*\\n(?:[^\\n]*\\n){0,2}[ \\t]*(?:Gesendet|Datum|Envoyé|Date)[ \\t\\u00a0]?:");
+    private static final Pattern DOCUMENT = Pattern.compile("(?i)\\.(?:pdf|docx?|xlsx?|xlsm|pptx?|od[tsp]|rtf|zip|7z|rar|xml|p7m|html?|csv|tsv|txt|eml|msg|xps|pages|numbers)$|/(?:pdf|msword|rtf|zip|rfc822|html|csv|vnd\\.(?:openxmlformats|oasis|ms-excel))");
+    private static final Pattern GAPS = Pattern.compile("[ \\t\\n\\r\\x01\\x02]+");
+
+    /**
+     * 1.2.3: the text of a mail for reading its amounts: {own text with the subject, quoted earlier mail, whether it carries a
+     * document or was cut}. Table cells are separated by a tab and rows by a newline, inline tags do not split a number,
+     * no-break and thin spaces are kept (they group digits), and the start of the quoted history is found.
+     */
+    static Object[] amountText(MimeMessage mm, String subject) throws Exception {
+        Collect c = new Collect();
+        c.cells = true;
+        walk(mm, c, 0);
+        boolean hasHtml = c.htmlText.toString().replace(String.valueOf(QUOTE_MARK), "").trim().length() > 0;
+        String text = hasHtml ? c.htmlText.toString() : c.plain.toString().replace("\r", "");
+        boolean document = c.cut || c.document || text.length() > MAX_AMOUNT_TEXT;
+        text = INVISIBLE.matcher(clip(text, MAX_AMOUNT_TEXT)).replaceAll("");
+        for (int i = 0; i < c.attachments.length() && !document; i++) {
+            JSONObject a = c.attachments.getJSONObject(i);
+            document = DOCUMENT.matcher(a.optString("name")).find() || DOCUMENT.matcher(a.optString("type")).find();
+        }
+        int at = quoteStart(text, subject);
+        if (subject == null || !FORWARD_SUBJECT.matcher(subject).find()) {
+            Matcher m = QUOTE_START_MORE.matcher(text);
+            if (m.find() && (at < 0 || m.start() < at) && !text.substring(0, m.start()).trim().isEmpty()) {
+                at = m.start();
+            }
+        }
+        String own = at < 0 ? text : text.substring(0, at), quoted = at < 0 ? "" : text.substring(at);
+        String mark = String.valueOf(QUOTE_MARK);
+        return new Object[] { (subject == null ? "" : clip(subject, 1000)) + "\n" + own.replace(mark, ""), quoted.replace(mark, ""), document };
+    }
+
+    /** the marks of {@link #html} for cells, rows and inline tags as white space */
+    private static String gaps(String s) {
+        String t = s.replaceAll("(?<=[0-9.,])\\x01+(?=[0-9.,])", "");
+        return GAPS.matcher(t).replaceAll(m -> {
+            String g = m.group();
+            return g.indexOf('\n') >= 0 ? "\n" : g.indexOf('\t') >= 0 ? "\t" : g.indexOf('\u0002') >= 0 ? "\n" : " ";
+        });
+    }
+
     /**
      * True when the plain-text alternative is mostly text that the HTML part (what the user sees) does not contain:
      * compares 8-character pieces of both, letters and digits only, so formatting differences do not count.
@@ -306,6 +352,9 @@ final class MailReader {
         final JSONArray attachments = new JSONArray();
         final StringBuilder hidden = new StringBuilder();   // invisible HTML text: never shown to the model
         final Set<String> hiddenClasses = new java.util.HashSet<>();   // CSS classes that hide text
+        boolean cells;   // 1.2.3: table cells and rows are kept apart, currency entities decoded (amounts)
+        boolean cut;     // 1.2.3: more text than read for the amounts
+        boolean document;   // 1.2.3: a picture sent as an attachment (a scanned invoice; not a logo shown in the text)
     }
 
     private static void walk(Part p, Collect c, int depth) throws Exception {
@@ -329,11 +378,22 @@ final class MailReader {
         }
         boolean attachment = Part.ATTACHMENT.equalsIgnoreCase(disp) || fileName != null || p.isMimeType("message/rfc822");
         if (attachment) {
+            c.document |= c.cells && Part.ATTACHMENT.equalsIgnoreCase(disp) && p.isMimeType("image/*");
+            if (c.attachments.length() >= 20) {
+                c.document = true;   // not all names are looked at
+            }
             if (c.attachments.length() < 20) {
                 String type = p.getContentType() == null ? "" : p.getContentType().split(";")[0].trim();
                 c.attachments.put(new JSONObject().put("name", clip(fileName == null ? "" : utf8Fix(fileName), 200)).put("type", clip(type, 100)));
             }
             return;
+        }
+        if (c.cells && c.plain.length() + c.htmlText.length() > MAX_AMOUNT_TEXT) {
+            c.cut = true;
+            return;
+        }
+        if (c.cells && p.getSize() > (p.isMimeType("text/html") ? MAX_HTML : MAX_PART)) {
+            c.cut = true;   // read in part or not at all
         }
         if (p.isMimeType("text/plain")) {
             String t = text(p);
@@ -393,6 +453,9 @@ final class MailReader {
         while (i < n) {
             int lt = h.indexOf('<', i);
             String seg = h.substring(i, lt < 0 ? n : lt);
+            if (c.cells) {   // white space of the source is no row or cell
+                seg = seg.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').replace('\u0001', ' ').replace('\u0002', ' ');
+            }
             if (!seg.isEmpty()) {
                 if (hiddenDepth > 0) {
                     if (hidden.length() < 20000) {
@@ -447,7 +510,10 @@ final class MailReader {
                 vis.append('\n').append(QUOTE_MARK);
                 quoteMarked = true;
             }
-            if (BLOCK.contains(name)) {
+            if (c.cells) {   // a row, a cell, a line inside a cell (weaker than a cell), an inline tag
+                (hiddenDepth > 0 ? hidden : vis).append(name.equals("tr") || name.equals("table") ? '\n' : name.equals("td") || name.equals("th") ? '\t'
+                    : BLOCK.contains(name) ? '\u0002' : '\u0001');
+            } else if (BLOCK.contains(name)) {
                 (hiddenDepth > 0 ? hidden : vis).append('\n');
             } else {
                 (hiddenDepth > 0 ? hidden : vis).append(' ');
@@ -478,7 +544,7 @@ final class MailReader {
         if (linkText != null) {
             addLink(c, linkText.toString(), href, linkQuoted);
         }
-        c.htmlText.append(entities(vis.toString())).append('\n');
+        c.htmlText.append(c.cells ? gaps(moneyEntities(vis.toString())) : entities(vis.toString())).append('\n');
         if (c.hidden.length() < 20000) {
             c.hidden.append(entities(hidden.toString())).append(' ');
         }
@@ -594,6 +660,12 @@ final class MailReader {
         try (InputStream in = p.getInputStream()) {
             return new String(in.readNBytes(MAX_PART), StandardCharsets.UTF_8);
         }
+    }
+
+    /** 1.2.3: {@link #entities} with the currency signs, and with the spaces that group digits kept as they are */
+    private static String moneyEntities(String s) {
+        return entities(s.replace("&nbsp;", "\u00a0").replace("&#160;", "\u00a0").replace("&thinsp;", "\u2009").replace("&euro;", "\u20ac").replace("&pound;", "\u00a3")
+            .replace("&yen;", "\u00a5").replace("&rsquo;", "\u2019"));
     }
 
     private static String entities(String s) {

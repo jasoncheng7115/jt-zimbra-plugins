@@ -346,3 +346,14 @@ html.jtzbrai-dark .jtzbrai-s-alwaysLabel { color: #a4a8b8; }
 html.jtzbrai-dark .jtzbrai-s-chip.jtzbrai-s-chip-warn { background: #3a3018; color: #f3d48a; }
 .jtzbrai-s-diag { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px; margin-bottom: 6px; border: 1px solid #d6d9e0; border-radius: 6px; }
 html.jtzbrai-dark .jtzbrai-s-diag { border-color: #3a3d4a; }
+/* 1.2.3: amount comparison: the line under the criteria, the amount found in a row, the chip that is not applied */
+.jtzbrai-s-amount { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; }
+.jtzbrai-s-amount .jtzbrai-btn { padding: 1px 8px; }
+.jtzbrai-s-amount .jtzbrai-btn[disabled] { opacity: .5; cursor: default; }
+.jtzbrai-s-amountTag { display: inline-block; margin-right: 6px; padding: 0 6px; border: 1px solid #a9c9b4; border-radius: 8px; background: #e6f4ea; color: #1d5733;
+	font-size: 12px; font-weight: normal; line-height: 16px; vertical-align: middle; }
+.jtzbrai-s-chip.jtzbrai-s-chip-off { border-style: dashed; }
+.jtzbrai-s-chipOffNote { color: #8a5a00; }
+html.jtzbrai-dark .jtzbrai-s-amountTag { background: #1f3a2a; border-color: #3f6b50; color: #9fe0b8; }
+html.jtzbrai-dark .jtzbrai-s-chipOffNote { color: #f3d48a; }
+.jtzbrai-ico-amount { background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1.8' y='4' width='12.4' height='8' rx='1'/%3E%3Ccircle cx='8' cy='8' r='1.7'/%3E%3C/svg%3E") no-repeat center/14px 14px; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1.8' y='4' width='12.4' height='8' rx='1'/%3E%3Ccircle cx='8' cy='8' r='1.7'/%3E%3C/svg%3E") no-repeat center/14px 14px; }

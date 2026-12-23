@@ -2,6 +2,27 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.3
+
+- AI search compares amounts. "fabrikam invoices over EUR 3000", 「金額 3 萬元以上的報價」 or 「1万円以下の請求書」 used to find
+  all the mails and leave the amounts to you. Now the mail server reads the amounts in the mails found and lists the ones that
+  match, each with the amount that decided. At least, at most, over, under, between and about are understood, also as 3k, 3 萬,
+  三千元, 3.000,00 € or 千円.
+  - The newest 200 mails are read at a time; "Check the next 200" continues, up to 1,000.
+  - A currency in the request counts only amounts in that currency (no exchange rates); without one, any currency counts.
+  - For each mail the largest amount decides, or an amount labelled as the total. Amounts in earlier mail quoted below a reply
+    count only when the reply itself has none. Share capital is ignored; a limit of liability or a late fee never decides alone.
+  - The other mails stay one click away: those whose amount cannot be read for certain (only a PDF, another currency) are counted and can be
+    listed, too, and so can all results. When no amount matches, or the check fails, all results are shown, as before.
+  - Amounts in PDF and Office attachments are not read.
+  - The amount is a criterion like the others: change it, remove it, or add it. It is not applied in searches with "or".
+  - The amounts never go to the AI server, and nothing of them is stored or logged.
+- A request with only an amount (「3000 元以上的信」) works, without the AI server.
+- A file name in a request (quote.pdf) is also looked for among the attachment names.
+- A version is no longer read as a year (「價格表 2025 以上版本」).
+- The amount condition is no longer lost when the AI server cannot be reached.
+- Fixed: the number on the "Also search mails that only mention ..." button could be an old one (Classic).
+
 ## 1.2.2
 
 - AI search, sort: a new sentence always starts with Date, newest first (Classic and Modern; the sort the user saved is
