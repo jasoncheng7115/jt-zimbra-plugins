@@ -14,6 +14,27 @@ grep -q "version=\"$V\"" zimlet-classic/jt_zbr_pmg/jt_zbr_pmg.xml || { echo "zim
 # so upgrades that do not touch the extension never restart mailboxd.
 EV=$(cat extension/VERSION)
 [[ "$EV" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || { echo "bad extension/VERSION $EV" >&2; exit 1; }
+# The installer replaces the jar (and restarts mailboxd) only when that number differs from the installed one: refuse a
+# build whose extension sources differ from the last released tag while extension/VERSION is still the released one.
+# The tags are in the public repository: this one, or next to the workspace (read only, nothing is fetched).
+ext_version_check() {   # ext_version_check <repository> : 0 = fine, 1 = VERSION must be raised, 2 = no released tag found
+    local tag p=plugins/jt-zbr-pmg/extension old new
+    tag=$(git -C "$1" tag -l 'jt-zbr-pmg-v[0-9]*' 2>/dev/null | sort -V | tail -1) || true
+    [ -n "$tag" ] || return 2
+    old=$(git -C "$1" ls-tree -r "$tag" -- "$p/src" "$p/res" | sed -E "s#^[0-9]+ blob ([0-9a-f]+)\t$p/#\1 #" | LC_ALL=C sort)
+    [ -n "$old" ] || return 2
+    new=$(cd extension && find src res -type f | while IFS= read -r f; do printf '%s %s\n' "$(git hash-object --no-filters "$f")" "$f"; done | LC_ALL=C sort)
+    [ "$old" = "$new" ] || [ "$(git -C "$1" show "$tag:$p/VERSION")" != "$(cat extension/VERSION)" ] || return 1
+}
+rc=2
+for repo in ../.. ../github; do
+    rc=0; ext_version_check "$repo" || rc=$?
+    [ "$rc" = 2 ] || break
+done
+case "$rc" in
+    1) echo "extension sources changed since the last release but extension/VERSION is still $EV: raise it" >&2; exit 1 ;;
+    2) echo "WARNING: no released tag found: not checked whether extension/VERSION ($EV) must be raised" >&2 ;;
+esac
 sed -i "s/^Implementation-Version: .*/Implementation-Version: $EV/" extension/MANIFEST.MF
 VLINE="my \$VERSION   = '$V';   # set by release.sh"
 sed -i "s|^my .VERSION   = .*|$VLINE|" pmg/jt-zbr-pmg

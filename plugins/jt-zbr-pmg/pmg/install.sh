@@ -43,4 +43,6 @@ install -d -m 0700 /var/lib/jt-zbr-pmg
 systemctl daemon-reload
 systemctl enable jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
 systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
+echo "Domain lists of the enrolled Zimbra servers (a server without one that was enrolled before 1.0 is marked as legacy now):"
+/usr/local/sbin/jt-zbr-pmg domains
 systemctl --no-pager --lines=0 status jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket || true

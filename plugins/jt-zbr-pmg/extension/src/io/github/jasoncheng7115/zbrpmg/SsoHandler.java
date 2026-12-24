@@ -38,7 +38,7 @@ import com.zimbra.cs.servlet.util.CsrfUtil;
  *                                     through PMG), the PMG sign-out URL (Zimbra logout) and PMG's spam score
  *                                     thresholds (one cached PMG call per server every 10 minutes; missing = unknown)
  *
- * Every action that reaches PMG is limited per account (RATE_* per minute) → 429.
+ * Every action is limited per account (RATE_* per minute) → 429; info is also cached (see PmgClient.info).
  *
  * Who the user is comes ONLY from the Zimbra auth cookie. Every action requires: valid
  * session, not a delegated (admin view-mail) session, CSRF token + marker header, active
@@ -55,9 +55,12 @@ public class SsoHandler extends ExtensionHttpHandler {
     private static final String MARKER_HEADER = "X-JtZbrPmg";
     private static final long COUNT_CACHE_MS = 60_000;
     private static final int MAX_BODY = 4096;
-    /** Calls per account per minute that reach PMG: sign-ins, and everything else (count, status, list changes). */
+    /** Calls per account per minute: sign-ins, everything else that reaches PMG (count, status, list changes), info
+     *  (the web clients ask once per page load, the new-tab page also now and then). */
     private static final int RATE_SSO = 10;
     private static final int RATE_PMG = 60;
+    private static final int RATE_INFO = 30;
+    static final int MAX_RATE = 20000;
 
     /** account email + since → [timestamp, count]; keeps tab badges from hammering PMG. */
     private final Map<String, long[]> countCache = new ConcurrentHashMap<>();
@@ -160,19 +163,20 @@ public class SsoHandler extends ExtensionHttpHandler {
             sendJson(resp, 400, "{\"error\":\"action\"}");
             return;
         }
-        if ("info".equals(action)) {   // local, plus PMG's spam levels (cached, see PmgClient.spamLevels)
+        String kind = "sso".equals(action) || "info".equals(action) ? action : "pmg";
+        int limit = "sso".equals(kind) ? RATE_SSO : "info".equals(kind) ? RATE_INFO : RATE_PMG;
+        if (!rateOk(kind, email, limit)) {
+            ZimbraLog.extensions.warn("%s: %s refused for %s: too many requests (limit per minute)", JtZbrPmgExtension.NAME, action, email);
+            Anomalies.record("rate_limit", Anomalies.WARN, email, ip, ("sso".equals(kind) ? "sign-in" : kind) + " limit " + limit + "/min");
+            sendJson(resp, 429, "{\"error\":\"rate\"}");
+            return;
+        }
+        if ("info".equals(action)) {   // local (cached), plus PMG's spam levels (cached, see PmgClient.spamLevels)
             try {
                 sendJson(resp, 200, PmgClient.info(cfg).toString());
             } catch (Exception e) {
                 sendJson(resp, 500, "{\"error\":\"info\"}");
             }
-            return;
-        }
-        if (!rateOk("sso".equals(action) ? "sso" : "pmg", email, "sso".equals(action) ? RATE_SSO : RATE_PMG)) {
-            ZimbraLog.extensions.warn("%s: %s refused for %s: too many requests (limit per minute)", JtZbrPmgExtension.NAME, action, email);
-            Anomalies.record("rate_limit", Anomalies.WARN, email, ip, ("sso".equals(action) ? "sign-in" : "pmg") + " limit "
-                + ("sso".equals(action) ? RATE_SSO : RATE_PMG) + "/min");
-            sendJson(resp, 429, "{\"error\":\"rate\"}");
             return;
         }
 
@@ -219,11 +223,18 @@ public class SsoHandler extends ExtensionHttpHandler {
         }
     }
 
+    int rateSize() {
+        return rate.size();
+    }
+
     /** Fixed one-minute window per kind and account. */
-    private boolean rateOk(String kind, String email, int limit) {
+    boolean rateOk(String kind, String email, int limit) {
         long now = System.currentTimeMillis();
-        if (rate.size() > 20000) {
-            rate.clear();
+        if (rate.size() >= MAX_RATE) {
+            rate.values().removeIf(w -> now - w[0] >= 60_000);   // windows that are over
+            if (rate.size() >= MAX_RATE) {
+                rate.clear();
+            }
         }
         long[] w = rate.compute(kind + "|" + email, (k, v) -> (v == null || now - v[0] >= 60_000) ? new long[] { now, 0 } : v);
         synchronized (w) {

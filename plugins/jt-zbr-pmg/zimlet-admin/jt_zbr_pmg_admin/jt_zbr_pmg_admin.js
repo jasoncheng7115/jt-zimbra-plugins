@@ -24,7 +24,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
     ];
     var LOCAL = { "zimbra.relays": 1, "zimbra.amavisPorts": 1 };
     /* PMG settings shown read only, with the command that changes them on PMG */
-    var PMG_CONF = ["api_allow", "sso_allow", "redirect_url", "rate_ticket", "rate_sso", "rate_rotate", "rotate_overlap",
+    var PMG_CONF = ["api_allow", "sso_allow", "redirect_url", "rate_ticket", "rate_sso", "rate_refused", "rate_rotate", "rotate_overlap",
         "max_cert_days", "code_ttl", "user_lookup", "ldap_profiles", "domain_sync", "legacy_all_domains", "allowed_domains",
         "api_port", "sso_port"];
     var LEVELS = { ok: 1, warn: 1, fail: 1, info: 1 };
@@ -255,7 +255,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         if (id === "sync" && lv !== "fail") { a[2] = stamp(a[2]); }
         if (id === "sync" && lv === "fail" && M.hasOwnProperty(key + "_" + String(a[1]))) { key = key + "_" + String(a[1]); }
         if ((id === "api" || id === "rest" || id === "sso") && lv !== "ok") { a[1] = tc("code_", a[1]); }
-        if ((id === "domains" && a[0] === "legacy") || id === "header" || id === "tls") {
+        if ((id === "domains" && (a[0] === "legacy" || a[0] === "nolist")) || id === "header" || id === "tls") {
             if (M.hasOwnProperty(key + "_" + a[0])) { key = key + "_" + a[0]; }
             if (id === "tls") { a[0] = a[1]; a[1] = a[2]; }
         }
@@ -311,7 +311,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         box.appendChild(el("table", { cls: "jtpmg-table" }, [el("thead", {}, [el("tr", {}, [el("th", { text: t("pmg_key") }), el("th", { text: t("pmg_value") }), el("th", { text: t("pmg_change") })])]), tb]));
         var name = typeof p.name === "string" ? p.name : "";
         var doms = p.domains instanceof Array ? p.domains : null;
-        box.appendChild(field(t("pmg_domains"), el("span", { cls: "jtpmg-wrap", text: doms ? (doms.length ? doms.join(", ") : t("pmg_empty")) : t("pmg_legacy") }),
+        box.appendChild(field(t("pmg_domains"), el("span", { cls: "jtpmg-wrap", text: doms ? (doms.length ? doms.join(", ") : t("pmg_empty")) : t(p.noList === true ? "pmg_nolist" : "pmg_legacy") }),
             tf("pmg_domains_hint", [name])));
         box.appendChild(field(t("pmg_relay"), el("span", { text: String(typeof p.relayCount === "number" ? p.relayCount : "-") }), t("pmg_relay_hint")));
         var prof = p.ldapProfiles instanceof Array ? p.ldapProfiles : [];

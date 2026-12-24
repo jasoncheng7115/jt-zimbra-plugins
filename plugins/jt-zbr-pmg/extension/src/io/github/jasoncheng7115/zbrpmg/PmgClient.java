@@ -66,7 +66,7 @@ final class PmgClient {
     private static volatile String ctxStamp = "";
     private static volatile long certNotAfter;
     private static volatile long lastRotateAttempt;
-    private static final Map<String, Object[]> tickets = new ConcurrentHashMap<>();   // email → {ticket, csrf, until}
+    static final TicketCache TICKETS = new TicketCache(5000);
 
     private PmgClient() {
     }
@@ -135,9 +135,23 @@ final class PmgClient {
     /**
      * For the zimlets: the IP addresses PMG delivers mail from (pmg.relays, else the host of pmg.api.url, resolved),
      * the PMG sign-out URL on the SSO port and PMG's spam score thresholds. Nothing secret: all of it is visible to the
-     * user anyway (the score and what PMG did with the mail).
+     * user anyway (the score and what PMG did with the mail). The same for every user: the part that needs DNS and LDAP
+     * is kept for a minute and looked up by one thread at a time, so page loads cannot pile up behind a slow name server.
      */
     static JSONObject info(Config cfg) throws Exception {
+        JSONObject out = new JSONObject(INFO.get(cfg.id, () -> infoBase(cfg), INFO_WAIT_MS));
+        JSONObject levels = spamLevels(cfg);
+        if (levels != null && levels.length() > 0) {
+            out.put("spam", levels);
+        }
+        return out;
+    }
+
+    private static final OneFlight<String> INFO = new OneFlight<>();
+    private static final long INFO_MS = 60_000, INFO_FAIL_MS = 10_000, INFO_WAIT_MS = 5000;
+
+    private static OneFlight.Loaded<String> infoBase(Config cfg) throws Exception {
+        boolean complete = true;
         JSONArray ips = new JSONArray();
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
         String hosts = cfg.relays.isEmpty() ? hostOf(cfg.apiUrl) : cfg.relays;
@@ -150,6 +164,7 @@ final class PmgClient {
                     seen.add(a.getHostAddress().toLowerCase(Locale.ROOT).replaceAll("%.*$", ""));
                 }
             } catch (Exception e) {
+                complete = false;
                 ZimbraLog.extensions.warn("%s: cannot resolve the PMG relay host %s: %s", JtZbrPmgExtension.NAME, h, e.getMessage());
             }
         }
@@ -172,6 +187,7 @@ final class PmgClient {
                 }
             }
         } catch (Exception e) {
+            complete = false;
             ZimbraLog.extensions.warn("%s: cannot list the Zimbra servers: %s", JtZbrPmgExtension.NAME, e.getMessage());
         }
         for (String h : (cfg.zimbraHosts + "," + cfg.zimbraRelays).split("[\\s,]+")) {
@@ -191,6 +207,7 @@ final class PmgClient {
                     zrs.add(a.getHostAddress().toLowerCase(Locale.ROOT).replaceAll("%.*$", ""));
                 }
             } catch (Exception e) {
+                complete = false;
                 ZimbraLog.extensions.warn("%s: cannot resolve the upstream Zimbra relay %s: %s", JtZbrPmgExtension.NAME, h, e.getMessage());
             }
         }
@@ -212,11 +229,7 @@ final class PmgClient {
         String logout = sso.matches("https://[A-Za-z0-9.\\-]+(:\\d+)?/sso") ? sso.substring(0, sso.length() - 4) + "/logout" : "";
         JSONObject out = new JSONObject().put("relays", ips).put("hosts", hostNames).put("zrelays", zr).put("amavisPorts", ports)
                 .put("logout", logout).put("version", JtZbrPmgExtension.version());
-        JSONObject levels = spamLevels(cfg);
-        if (levels != null && levels.length() > 0) {
-            out.put("spam", levels);
-        }
-        return out;
+        return new OneFlight.Loaded<>(out.toString(), complete ? INFO_MS : INFO_FAIL_MS);   // a failed lookup: soon again
     }
 
     private static final long SPAM_CACHE_MS = 10L * 60 * 1000;
@@ -289,9 +302,20 @@ final class PmgClient {
         int status = (Integer) r[0];
         JSONObject res = parse((String) r[1], status);
         if (status != 200 || !res.optBoolean("ok", false)) {
-            throw new IOException("jt-zbr-pmg API " + path + " → HTTP " + status + ": " + res.optString("error", "?"));
+            String error = res.optString("error", "?");
+            forget(error, req.optString("email", ""));
+            throw new IOException("jt-zbr-pmg API " + path + " → HTTP " + status + ": " + error);
         }
         return res;
+    }
+
+    /** PMG no longer accepts this server, or the domain of this account: its kept tickets are not used any more. */
+    static void forget(String error, String email) {
+        if (error.equals("client not enrolled")) {
+            TICKETS.clear();
+        } else if (!email.isEmpty() && (error.equals("domain not bound") || error.equals("domain not allowed"))) {
+            TICKETS.dropDomain(email);
+        }
     }
 
     // ------------------------------------------------------------------ PMG REST API (user ticket)
@@ -321,8 +345,9 @@ final class PmgClient {
     }
 
     private static Object[] ticket(Config cfg, String email, boolean fresh) throws Exception {
-        Object[] t = tickets.get(email);
-        if (!fresh && t != null && System.currentTimeMillis() < (Long) t[2]) {
+        long gen = TICKETS.begin(cfg.id + "|" + keyStamp(cfg));   // other settings or another client key: all dropped
+        Object[] t = fresh ? null : TICKETS.get(email, System.currentTimeMillis());
+        if (t != null) {
             return t;
         }
         JSONObject res = api(cfg, "/ticket", new JSONObject().put("email", email));
@@ -332,10 +357,7 @@ final class PmgClient {
             throw new IOException("bad ticket from PMG");
         }
         t = new Object[] { ticket, csrf, System.currentTimeMillis() + TICKET_CACHE_MS };
-        if (tickets.size() > 5000) {
-            tickets.clear();
-        }
-        tickets.put(email, t);
+        TICKETS.put(gen, email, t);
         return t;
     }
 
@@ -489,15 +511,20 @@ final class PmgClient {
     private static JSONObject parse(String text, int status) throws IOException {
         try {
             return new JSONObject(text);
-        } catch (Exception e) {
+        } catch (Exception | StackOverflowError e) {   // org.json parses recursively
             throw new IOException("HTTP " + status + ", non-JSON reply");
         }
     }
 
-    private static SSLContext context(Config cfg) throws Exception {
-        String stamp = cfg.clientKeystore + "@" + new File(cfg.clientKeystore).lastModified() + "|"
+    /** Changes whenever the client key, its password or the trust anchor is replaced. */
+    private static String keyStamp(Config cfg) {
+        return cfg.clientKeystore + "@" + new File(cfg.clientKeystore).lastModified() + "|"
                 + new File(cfg.clientPasswordFile).lastModified() + "|"
                 + cfg.pmgTlsAnchor + "@" + new File(cfg.pmgTlsAnchor).lastModified();
+    }
+
+    private static SSLContext context(Config cfg) throws Exception {
+        String stamp = keyStamp(cfg);
         SSLContext c = ctx;
         if (c != null && stamp.equals(ctxStamp)) {
             return c;

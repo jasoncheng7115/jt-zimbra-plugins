@@ -16,6 +16,7 @@ Build: copy the Zimbra jars listed in the plugin README into `lib-compile/`, the
 | `src/.../PmgClient.java` | mutual-TLS client for the PMG component, PMG REST calls with the user's ticket, automatic key rotation |
 | `src/.../Config.java` | `config.properties`, reloaded when changed |
 | `src/.../AdminHandler.java` | `POST /service/extension/jt-zbr-pmg-admin` for the Administration Console page (admin port, global administrators): `get`, `test`, `save`, `status`, `activity`, `anomalies` |
+| `src/.../TicketCache.java`, `src/.../OneFlight.java` | PMG tickets kept per account (dropped when settings, key or enrolment change); the page information, cached, one lookup at a time |
 | `src/.../Console.java` | console settings: strict checks, shared keys in LDAP (admin zimlet config), atomic write of `config.properties`, sync every minute |
 | `src/.../Status.java` | the status checklist and the connection test |
 | `src/.../Activity.java`, `Anomalies.java`, `Syslog.java` | recent actions (memory, 200), unusual use (30 days), system log (tag `jt-zbr-pmg`) |
@@ -34,6 +35,7 @@ Zimbra 伺服器 extension `jt-zbr-pmg`（Java 17），端點為 `POST /service/
 | `src/.../PmgClient.java` | 連 PMG 元件的雙向 TLS 用戶端、以使用者 ticket 呼叫 PMG REST、金鑰自動輪替 |
 | `src/.../Config.java` | 讀取 `config.properties`，檔案變更時自動重新載入 |
 | `src/.../AdminHandler.java` | 管理主控台頁面使用的 `POST /service/extension/jt-zbr-pmg-admin` (管理連接埠、全域管理員)：`get`、`test`、`save`、`status`、`activity`、`anomalies` |
+| `src/.../TicketCache.java`, `src/.../OneFlight.java` | 每個帳號保留的 PMG ticket (設定、金鑰或登記狀態變更時捨棄)；快取的頁面資訊，同時只有一個查詢 |
 | `src/.../Console.java` | 主控台設定：嚴格檢查、共用的值存在 LDAP (管理 zimlet 的設定)、原子性寫入 `config.properties`、每分鐘同步 |
 | `src/.../Status.java` | 狀態檢查清單與連線測試 |
 | `src/.../Activity.java`、`Anomalies.java`、`Syslog.java` | 最近活動 (記憶體，200 筆)、異常使用 (30 天)、系統記錄 (標記 `jt-zbr-pmg`) |
@@ -52,6 +54,7 @@ Zimbra サーバー extension `jt-zbr-pmg`（Java 17）。エンドポイント�
 | `src/.../PmgClient.java` | PMG コンポーネント向けの相互 TLS クライアント、ユーザーのチケットによる PMG REST 呼び出し、鍵の自動ローテーション |
 | `src/.../Config.java` | `config.properties` の読み込み（変更時に自動再読み込み） |
 | `src/.../AdminHandler.java` | 管理コンソールのページ用 `POST /service/extension/jt-zbr-pmg-admin`（管理ポート、グローバル管理者）：`get`、`test`、`save`、`status`、`activity`、`anomalies` |
+| `src/.../TicketCache.java`, `src/.../OneFlight.java` | アカウントごとに保持する PMG チケット（設定、鍵、登録状態が変わると破棄）。キャッシュしたページ情報、検索は一度に 1 つ |
 | `src/.../Console.java` | コンソールの設定：厳密な確認、共通の値は LDAP（管理 zimlet の設定）、`config.properties` のアトミックな書き込み、毎分の同期 |
 | `src/.../Status.java` | 状態チェックリストと接続テスト |
 | `src/.../Activity.java`、`Anomalies.java`、`Syslog.java` | 最近のアクティビティ（メモリー、200 件）、異常な利用（30 日）、システムログ（タグ `jt-zbr-pmg`） |

@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.1.4
+# jt-zbr-pmg v1.1.5
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -160,7 +160,7 @@ Run as **root**. Examples: Zimbra `mail.example.com` (192.0.2.10), PMG `pmg.exam
 
 **1. On the PMG host**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.4/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.5/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 It installs the PMG component, runs `jt-zbr-pmg check` (see [Prerequisites on PMG](#prerequisites-on-pmg)) and prints
@@ -168,7 +168,7 @@ the exact command for step 2, including a one-time token (valid for one hour).
 
 **2. On the Zimbra server** — paste the command printed in step 1, for example:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.4/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.5/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <fingerprint> --all-cos
 ```
 It checks PMG's certificate against the fingerprint (`--pmg-fp`), creates this server's key (the private key stays
@@ -199,9 +199,12 @@ domain of the Zimbra server (`zmprov gad`, alias domains included), or the domai
 `--domains a.example,b.example`. Every later run of the installer (upgrade, re-run) sends the current list again.
 
 PMG does not simply trust the list. A domain is added with the server's key alone only when PMG itself delivers that
-domain's mail to that server's address (PMG GUI → Mail Proxy → Transports, or the default relay). Any other domain
-needs a one-time token from the PMG administrator; at enrolment the token covers the domains sent. A domain that PMG
-accepts only because of the token is removed from every other server's list.
+domain's mail to that server's address (PMG GUI → Mail Proxy → Transports, or the default relay) **and** no other
+enrolled server has the domain: a route alone does not show who a domain belongs to when servers share an address.
+Any other domain needs a one-time token from the PMG administrator, or the admin command; at enrolment the token covers
+the domains sent. With a token, a domain that PMG delivers to that server is shared with the servers that have it; a
+domain that PMG does not deliver to it is removed from every other server's list. Domains that servers share already
+stay shared. A server without a list has no domain (exception: servers enrolled before 1.0, see [Upgrade](#upgrade)).
 
 - **Domain added to Zimbra later**: run on that Zimbra server, as root (no download, no restart):
   ```
@@ -209,7 +212,7 @@ accepts only because of the token is removed from every other server's list.
   ```
   Until then its users see "Your mail domain is not registered for this Zimbra server on Proxmox Mail Gateway" in the
   Proxmox MG tab, and `mailbox.log` names the command.
-- **A domain PMG does not deliver to that server** (for example several mailbox servers behind one Zimbra MTA, or a
+- **A domain that another server has, or that PMG does not deliver to that server** (for example several mailbox servers behind one Zimbra MTA, or a
   transport by host name that resolves to another address) is added only with the administrator's consent: on PMG
   `jt-zbr-pmg token`, then on Zimbra `printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --sync-domains --token -`.
   The installer lists the domains PMG did not accept. Mailbox servers that must share a domain: on PMG
@@ -392,7 +395,11 @@ Each run on a Zimbra server also re-sends its domain list to PMG.
 **Upgrading from 0.x to 1.0**
 - Upgrade PMG first. The installer replaces the shared socket of 0.x by one socket per port
   (`jt-zbr-pmg-sso.socket` 8007, `jt-zbr-pmg-api.socket` 8008).
-- Zimbra servers enrolled with 0.x have no domain list yet. They keep working for every relay domain (PMG writes a
+- After the upgrade, check `jt-zbr-pmg list` on PMG for servers shown as "legacy" (see below) and give each a list: run
+  the installer with `--sync-domains` on that Zimbra server, or `jt-zbr-pmg domains <server> set <domain,...>` on PMG.
+- Zimbra servers enrolled with 0.x have no domain list yet. Later versions mark them once as "legacy", when the PMG
+  side is upgraded (shown by `jt-zbr-pmg list`, `domains` and `check`); a server enrolled later, or one whose list is
+  lost, is not marked and has no domain. Marked servers keep working for every relay domain (PMG writes a
   warning to syslog, and `jt-zbr-pmg check` shows it; `legacy_all_domains = no` turns that off) until the 1.0
   installer runs on them. That run sends the server's domains; PMG accepts the ones it delivers to that server's
   address, and from then on the list applies. Before upgrading the Zimbra servers, check on PMG that every domain is
@@ -455,14 +462,15 @@ administrator cannot loosen PMG's security.
 | `tls_pem` | `/etc/pmg/pmg-api.pem` | TLS certificate and key (PMG's own, renewed by PMG) |
 | `code_ttl` | `30` | lifetime of a one-time SSO code, seconds |
 | `rate_ticket` / `rate_sso` | `30` / `10` | per-account requests per minute |
+| `rate_refused` | `120` | requests refused for the address or its domain that are logged one by one, per Zimbra server and minute; above it, one line says so. They do not count for the account |
 | `rate_rotate` | `5` | key rotations per client per day |
 | `rotate_overlap` | `7` | days an old key keeps working after a rotation |
 | `max_cert_days` | `400` | longest accepted validity for a rotated client certificate |
 | `allowed_domains` | empty | restrict to these domains; empty = all PMG relay domains |
 | `user_lookup` | `auto` | `auto`: the LDAP account's primary address if a PMG LDAP profile knows the address, otherwise the address itself; `ldap`: LDAP profiles only |
 | `ldap_profiles` | empty | LDAP profiles to use, in this order; empty = all enabled profiles, by name |
-| `domain_sync` | `auto` | `auto`: a Zimbra server may add a domain with its key when PMG delivers that domain to the server's address; any other domain needs a one-time token. `token`: every change needs a one-time token or the admin command |
-| `legacy_all_domains` | `yes` | a server enrolled before 1.0 without a domain list: `yes` every relay domain until its first list, `no` none |
+| `domain_sync` | `auto` | `auto`: a Zimbra server may add a domain with its key when PMG delivers that domain to the server's address and no other server has it; any other domain needs a one-time token. `token`: every change needs a one-time token or the admin command |
+| `legacy_all_domains` | `yes` | a server marked "legacy" (enrolled before 1.0, no domain list): `yes` every relay domain until its first list, `no` none. Any other server without a list has none |
 
 After changing `sso_allow` or `api_allow`, run `jt-zbr-pmg apply-allow`: it writes the allow lists into the two
 systemd sockets as well (`IPAddressDeny=any` and `IPAddressAllow=`). Inside an LXC container systemd cannot apply them;
@@ -497,7 +505,7 @@ Everything the installer sets up can be checked and changed from the command lin
 | `jt-zbr-pmg list` | enrolled Zimbra servers: name, key fingerprint (SHA-256), valid until, when a previous key stops working, number of domains |
 | `jt-zbr-pmg token [--ttl=SECONDS]` | prints a one-time token (default one hour) for enrolling another Zimbra server, or for adding a domain that another server already has; used with the installer's `--token -` |
 | `jt-zbr-pmg domains [<server> [set\|add\|remove <domain,...>]]` | shows the domain lists of the enrolled Zimbra servers, or changes one |
-| `jt-zbr-pmg revoke <fingerprint\|name>` | removes the key(s) of a Zimbra server (and its domain list when no key is left); that server can no longer call PMG |
+| `jt-zbr-pmg revoke <fingerprint\|name>` | removes the key(s) of a Zimbra server (and its domain list when no key is left); that server can no longer call PMG. One-time codes it has not used yet stop working; PMG tickets already issued stay valid until they expire (2 hours) |
 | `jt-zbr-pmg apply-allow` | writes `sso_allow` / `api_allow` into the systemd sockets as address filters |
 | `jt-zbr-pmg add-header` | adds `X-PMG-Spam-Info` to PMG's active inbound rule that sets `X-SPAM-LEVEL` (or creates a rule); it only adds. Needed when antispam on Zimbra removes `X-Spam-*` headers |
 | `jt-zbr-pmg remove-header` | removes what `add-header` created (the installer's `--uninstall --purge` runs it) |
@@ -545,14 +553,20 @@ and then `sso.baseUrl` and `pmg.api.url` on every Zimbra server.
   involved, so there is no CA key that could be misused.
 - **Automatic key rotation**: 30 days before the client certificate expires, the extension creates a new key on the
   Zimbra server and registers it with the current key. PMG accepts the old key for 7 more days.
-  Revoke a server at any time with `jt-zbr-pmg revoke <name>`.
+  Revoke a server at any time with `jt-zbr-pmg revoke <name>`; a rotation running at the same moment does not bring it
+  back.
+- **What revoking does not do**: PMG's quarantine tickets are signed, not stored, so PMG cannot take back a single one.
+  After a server is revoked or loses a domain, it gets no new tickets and its unused one-time codes are refused, but a
+  ticket already issued (also the login cookie of a browser that is signed in) stays valid until it expires, 2 hours
+  after it was issued. The Zimbra side drops the tickets it keeps when its settings or key change and when PMG answers
+  that the server is not enrolled or the domain is not accepted.
 - **Least privilege**: only quarantine-user tickets can be issued, only for addresses in PMG relay domains that are
   also in the domain list of the asking Zimbra server, and only for the account signed in to that server. A Zimbra
   server cannot add a domain that another enrolled server has without a one-time token from the PMG administrator.
   PMG's ticket signing key stays on PMG.
 - **Browser**: only ever receives a one-time code that is valid for 30 seconds. Every call to the extension needs a
   valid Zimbra session and CSRF token; delegated (admin "view mail") sessions are refused. Calls that reach PMG are
-  limited per account (sign-in 10, others 60 per minute); request bodies over 4 KB are refused.
+  limited per account (sign-in 10, others 60 per minute; the page information the zimlets read once per page load 30); request bodies over 4 KB are refused.
 - **Signing out**: logging out of Zimbra expires PMG's login cookie in the browser (`POST /logout` on port 8007; a
   plain link cannot sign anyone out).
 - **Embedded PMG page**: the frame may run PMG's own scripts, forms, pop-ups and downloads, but cannot navigate the
@@ -569,7 +583,7 @@ and then `sso.baseUrl` and `pmg.api.url` on every Zimbra server.
 - **Sandbox on PMG**: one short-lived process per connection, no Linux capabilities, read-only file system except
   its own state directories, system call filter; one socket per port with its own connection limits, CPU, memory and
   task limits for all connections together, and (outside LXC containers) the allow lists as systemd address filters.
-- **Audit log**: PMG logs every request, refusal, enrolment and key rotation to syslog (tag `jt-zbr-pmg`);
+- **Audit log**: PMG logs every request, refusal, enrolment and key rotation to syslog (tag `jt-zbr-pmg`; above `rate_refused` per minute, refusals only as a summary);
   Zimbra logs to `mailbox.log` (prefix `jt-zbr-pmg:`), and writes settings changes (administrator, values before and
   after) and unusual use to the system log as well (tag `jt-zbr-pmg`).
 - **Administration Console page**: admin port only, global administrators only (delegated administrators and
@@ -580,7 +594,7 @@ and then `sso.baseUrl` and `pmg.api.url` on every Zimbra server.
   The console therefore signs what it stores (HMAC-SHA256, key derived from `zimbraAuthTokenKey`, which Zimbra returns
   empty to delegated administrators); a mailbox server applies stored settings only with a valid signature and not
   older than the revision it applied, and otherwise keeps its `config.properties` and records the event as unusual
-  use (`settings_rejected`, high). Every connection test is written to the system log (`connection_test`).
+  use (`settings_rejected`, high). Size and nesting of the stored text are limited before it is parsed. Every connection test is written to the system log (`connection_test`).
 - **Installer**: checks the package's SHA-256; in zimbra-owned directories it writes only as zimbra and refuses symbolic
   links; the extension directory is owned by root; COS names and domains from LDAP, the host name and the values of
   the settings file are checked before use; for calls to PMG with the server's key, the key and its password are

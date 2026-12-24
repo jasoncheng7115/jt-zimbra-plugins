@@ -419,7 +419,7 @@ final class Console {
 
     // ---------------------------------------------------------------- LDAP (shared keys)
 
-    /** The stored config cannot be parsed (not JSON, broken XML): rejected like unsigned settings. */
+    /** The stored config cannot be parsed (not JSON, broken XML, too large or too deep): rejected like unsigned settings. */
     static final class Malformed extends Exception {
         private static final long serialVersionUID = 1L;
         final int hash;
@@ -448,7 +448,7 @@ final class Console {
         String raw = z.getAttr(Provisioning.A_zimbraZimletHandlerConfig, null);
         try {
             return parseConfig(raw);
-        } catch (Exception e) {
+        } catch (Exception | StackOverflowError e) {
             throw new Malformed(String.valueOf(raw).hashCode());
         }
     }
@@ -690,9 +690,22 @@ final class Console {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 
+    /** What the console stores is a few KB: 4 elements, one JSON object with one more in it. */
+    static final int MAX_XML = 65_536;
+    static final int MAX_TAGS = 100;
+    static final int MAX_BRACKETS = 50;
+
+    /**
+     * The settings in a zimlet config, or null when there are none. Anybody who may write the LDAP attribute decides what
+     * it holds, and the signature is inside, so the size and the nesting are limited before anything is parsed: every
+     * "<" (XML) and every "{" or "[" (JSON) counts, wherever it stands, which also limits the depth of both.
+     */
     static JSONObject parseConfig(String xml) throws Exception {
-        if (xml == null || xml.isEmpty() || xml.length() > 200_000) {
+        if (xml == null || xml.isEmpty()) {
             return null;
+        }
+        if (xml.length() > MAX_XML || count(xml, '<', '<') > MAX_TAGS) {
+            throw new IllegalArgumentException("stored settings too large");
         }
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -712,10 +725,27 @@ final class Console {
             Element p = (Element) props.item(i);
             if ("settings".equals(p.getAttribute("name"))) {
                 String t = p.getTextContent();
-                return t == null || t.trim().isEmpty() ? null : new JSONObject(t);
+                if (t == null || t.trim().isEmpty()) {
+                    return null;
+                }
+                if (count(t, '{', '[') > MAX_BRACKETS) {
+                    throw new IllegalArgumentException("stored settings nested too deeply");
+                }
+                return new JSONObject(t);
             }
         }
         return null;
+    }
+
+    private static int count(String s, char a, char b) {
+        int n = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == a || c == b) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /** "key: old -> new" for the audit log (values are plain settings, no secrets). */

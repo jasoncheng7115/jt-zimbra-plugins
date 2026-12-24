@@ -51,6 +51,10 @@ final class Config {
     /** Zimbra's amavis ports in Received headers; the first is the inbound one (mail from outside). */
     final String amavisPorts;
 
+    /** Different for every Config object: a changed config.properties gives a new one (see {@link #get}). */
+    final long id = SEQ.incrementAndGet();
+    private static final java.util.concurrent.atomic.AtomicLong SEQ = new java.util.concurrent.atomic.AtomicLong();
+
     private static volatile Config cached;
     private static volatile long cachedMtime = -1;
 

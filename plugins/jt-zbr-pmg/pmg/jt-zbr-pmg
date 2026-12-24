@@ -28,8 +28,8 @@
 # address itself (user_lookup = auto; "ldap" refuses unknown addresses). Everything else (quarantine, lists) the
 # Zimbra side does through PMG's own REST API with that user's ticket, i.e. never with more rights than the user has.
 # A server adds a domain with its key alone only if PMG itself delivers that domain's mail to the server's address
-# (transport table / default relay); otherwise a one-time token (or the admin CLI) is needed. A token-backed claim
-# removes the domain from every other server's list.
+# (transport table / default relay) and no other enrolled server has it; otherwise a one-time token (or the admin CLI) is
+# needed. A domain accepted only because of the token (PMG does not deliver it to that server) leaves every other list.
 #
 # Admin CLI (root shell on PMG):
 #   jt-zbr-pmg enroll <name> <client-cert.pem|-> [--domains=a,b]  pin a client certificate ("-" = read it from stdin)
@@ -53,6 +53,7 @@ use IO::Socket::IP;
 use IO::Socket::SSL;
 use Net::SSLeay;
 use Digest::SHA qw(sha256_hex);
+use IO::Handle;
 use Fcntl qw(:flock O_WRONLY O_CREAT O_EXCL O_RDWR);
 use JSON::PP qw(encode_json decode_json);
 use URI::Escape qw(uri_escape);
@@ -62,13 +63,21 @@ use Encode qw(encode);
 use Errno qw(ENOENT);
 use Socket qw(getaddrinfo getnameinfo SOCK_STREAM NI_NUMERICHOST);
 
-my $VERSION   = '1.1.4';   # set by release.sh
+my $VERSION   = '1.1.5';   # set by release.sh
 my $CONF_FILE = $ENV{JT_ZBR_PMG_CONF} // '/etc/jt-zbr-pmg/jt-zbr-pmg.conf';
 my $STATE_DIR = '/var/lib/jt-zbr-pmg';
 my $RUN_DIR   = '/run/jt-zbr-pmg';
 my $CLIENTS   = "$STATE_DIR/clients";
 my $DOMAINS_DIR = "$STATE_DIR/domains";       # one file per client name: its domains, one per line
+my $LEGACY    = "$STATE_DIR/legacy-clients";  # the clients marked "legacy", one per line; there = the marking is done
 my $MAX_DOMAINS = 5000;
+# rate-limit state (/run): the window of each kind in seconds, and the most files one client may have for the kinds
+# whose key comes from requests (one file per account address)
+my %RATE_WINDOW = (ticket => 60, sso => 60, ssoall => 60, refused => 60, refusedlog => 60, spamlevels => 3600,
+    status => 3600, domains => 3600, legacy => 3600, enroll => 3600, rotate => 86400);
+my %RATE_CAPPED = (ticket => 1, sso => 1, enroll => 1);
+my $RATE_FILES  = 4000;
+my $SSO_PER_CLIENT = 1000;   # one-time codes one client may get per minute, all accounts together (bounds codes/)
 my @SOCKETS   = ('jt-zbr-pmg-sso.socket', 'jt-zbr-pmg-api.socket');
 # \z, not $: "$" also matches before a trailing newline
 my $EMAIL_RE  = qr/^[a-z0-9._%+\-]{1,64}@[a-z0-9.\-]{1,190}\z/;
@@ -88,6 +97,8 @@ my %C = (
     code_ttl       => 30,
     rate_ticket    => 30,     # per account per minute
     rate_sso       => 10,     # per account per minute
+    rate_refused   => 120,    # per client per minute: ticket / sso requests refused for the address or its domain that are
+                              # logged one by one (the answer is the same above it)
     rate_rotate    => 5,      # per client per day
     rotate_overlap => 7,      # days the old key keeps working after a rotation
     max_cert_days  => 400,    # longest validity accepted for a rotated client cert
@@ -96,9 +107,11 @@ my %C = (
     ldap_profiles  => '',     # LDAP profiles to use, in this order; empty = all enabled profiles by name
     domain_sync    => 'auto', # auto = a Zimbra server may add a domain to its own list with its key only when PMG
                               # itself delivers that domain's mail to the server's address (transport table / default
-                              # relay); any other domain needs a one-time token. token = every change needs a token
-    legacy_all_domains => 'yes', # a server enrolled before 1.0 that has no list yet: yes = every relay domain (until
-                              # its first sync), no = none
+                              # relay) and no other server has it; any other domain needs a one-time token. token =
+                              # every change needs a token
+    legacy_all_domains => 'yes', # a server marked "legacy" (it had no list when this PMG side was upgraded, i.e. enrolled
+                              # before 1.0): yes = every relay domain until its first list, no = none. Any other server
+                              # without a list has no domain
 );
 if (open(my $fh, '<', $CONF_FILE)) {
     while (my $l = <$fh>) {
@@ -159,9 +172,9 @@ sub ldap_profile_ids {
 #     links). The Zimbra server is authenticated (mTLS, pinned key) and only asks for the account
 #     that is signed in to it; the domain must be a PMG relay domain.
 #  Both the requested address AND the quarantine address it resolves to (an alias in one domain can belong to an
-#  account in another) must be in a PMG relay domain AND in the calling Zimbra server's own domain list. A client
-#  enrolled before 1.0 has no list yet: every relay domain while legacy_all_domains = yes (with a warning), until its
-#  installer syncs a list.
+#  account in another) must be in a PMG relay domain AND in the calling Zimbra server's own domain list. No list = no
+#  domain, except for a client marked "legacy" (see state_locked): every relay domain while legacy_all_domains = yes
+#  (with a warning), until its installer syncs a list.
 sub domain_ok {
     my ($addr, $client) = @_;
     die "bad email\n" if ($addr // '') !~ $EMAIL_RE;
@@ -169,10 +182,10 @@ sub domain_ok {
     die "domain not allowed\n" if !relay_domains()->{$domain};
     my $bound = client_domains($client->{name});
     if (!defined($bound)) {
-        die "domain not bound\n" if lc($C{legacy_all_domains} // 'yes') ne 'yes';
+        die "domain not bound\n" if !legacy_open($client);
         syslog('warning', 'client %s has no domain list (enrolled before 1.0): it may request tickets for every relay domain '
             . '- run jt-zbr-pmg-install.sh (or --sync-domains) on that Zimbra server, or: jt-zbr-pmg domains %s set <domains>',
-            $client->{name}, $client->{name}) if rate_ok('legacy', $client->{name}, 1, 3600);
+            $client->{name}, $client->{name}) if rate_ok('legacy', $client->{name}, '', 1);
     } elsif (!$bound->{$domain}) {
         die "domain not bound\n";
     }
@@ -203,29 +216,53 @@ sub resolve_pmail {
     return $pmail;
 }
 
-# Sliding-window rate limit in /run (per key, per window seconds). Returns 1 if allowed.
+# Sliding-window rate limit in /run. One directory per $scope (the client; "enroll" for enrolments), one file per kind and
+# key in it, so a client can use up neither another client's limits nor its files. Returns 1 if allowed (and counts it).
+# A refused call changes nothing: a file not written for a whole window holds no live entry and can go.
 sub rate_ok {
-    my ($kind, $key, $limit, $window) = @_;
-    my $dir = "$RUN_DIR/rate";
-    -d $dir or mkdir($dir, 0700);
-    if (int(rand(50)) == 0 && opendir(my $dh, $dir)) {   # now and then: forget windows older than a day
-        for my $e (grep { /^[a-z]+-[0-9a-f]{64}\z/ } readdir($dh)) {
-            my $p = "$dir/$e";
-            unlink($p) if (stat($p))[9] < time() - 86400;
-        }
-        closedir($dh);
-    }
+    my ($kind, $scope, $key, $limit) = @_;
+    my $window = $RATE_WINDOW{$kind} or die "rate kind $kind\n";
+    my $base = "$RUN_DIR/rate";
+    my $dir = "$base/" . substr(sha256_hex($scope), 0, 32);
+    for my $d ($base, $dir) { -d $d or mkdir($d, 0700) or -d $d or return 0 }
     my $f = "$dir/$kind-" . sha256_hex($key);
-    sysopen(my $fh, $f, O_RDWR | O_CREAT, 0600) or return 0;
-    flock($fh, LOCK_EX) or return 0;
-    my $now = time();
-    my @t = grep { $_ > $now - $window } split(/\s+/, join('', <$fh>));
-    my $ok = @t < $limit;
-    push @t, $now if $ok;
-    seek($fh, 0, 0); truncate($fh, 0);
-    print $fh join(' ', @t);
-    close($fh);
-    return $ok;
+    return 0 if !-e $f && rate_files($dir) >= $RATE_FILES && $RATE_CAPPED{$kind};
+    for (1 .. 5) {
+        sysopen(my $fh, $f, O_RDWR | O_CREAT, 0600) or return 0;
+        flock($fh, LOCK_EX) or return 0;
+        my ($mine, $there) = ((stat($fh))[1], (stat($f))[1]);
+        next if !defined($there) || $mine != $there;   # rate_files of another process removed it meanwhile: open again
+        my $now = time();
+        my @t = grep { $_ > $now - $window } split(/\s+/, join('', <$fh>));
+        return 0 if @t >= $limit;
+        seek($fh, 0, 0); truncate($fh, 0);
+        print $fh join(' ', @t, $now);
+        close($fh) or return 0;
+        return 1;
+    }
+    return 0;
+}
+
+# The number of files in a rate directory, after removing the expired ones (when there are many, else now and then).
+sub rate_files {
+    my ($dir) = @_;
+    opendir(my $dh, $dir) or return 0;
+    my @f = grep { /^[a-z]+-[0-9a-f]{64}\z/ } readdir($dh);
+    closedir($dh);
+    return scalar(@f) if @f < 500 && int(rand(50));
+    my ($now, $n) = (time(), 0);
+    for my $e (@f) {
+        my $m = (stat("$dir/$e"))[9] // next;
+        my ($kind) = $e =~ /^([a-z]+)-/;
+        if ($m < $now - ($RATE_WINDOW{$kind} // 86400) - 1) { unlink("$dir/$e") } else { $n++ }
+    }
+    if (opendir(my $bh, "$RUN_DIR/rate")) {   # files of versions before the per-client directories
+        for my $e (grep { /^[a-z]+-[0-9a-f]{64}\z/ } readdir($bh)) {
+            unlink("$RUN_DIR/rate/$e") if ((stat("$RUN_DIR/rate/$e"))[9] // 0) < $now - 86400;
+        }
+        closedir($bh);
+    }
+    return $n;
 }
 
 # Spam score thresholds of PMG's own rule database, for the Zimbra verdict bar (colour and its explanation). Only active
@@ -377,7 +414,7 @@ sub header_fields {
 sub status_for {
     my ($client, $peer) = @_;
     my $now = time();
-    my $rows = clients_locked(sub { [ map { {%$_} } grep { $_->{name} eq $client->{name} } @{ $_[0] } ] });
+    my $rows = [ grep { $_->{name} eq $client->{name} } @{ load_clients() } ];
     my @keys = map { { fp => $_->{fp}, not_after => $_->{not_after} + 0, retire => ($_->{retire} // 0) + 0,
         current => ($_->{fp} eq $client->{fp} ? JSON::PP::true : JSON::PP::false) } }
         grep { !$_->{retire} || $_->{retire} > $now } @$rows;
@@ -386,6 +423,8 @@ sub status_for {
     my @mine = defined($cur) ? sort keys %$cur : ();
     my $out = { ok => JSON::PP::true, version => $VERSION, name => $client->{name}, keys => \@keys,
         domains => defined($cur) ? \@mine : undef,
+        # no list: true = every relay domain (enrolled before 1.0), false = no domain at all
+        legacy => (!defined($cur) && legacy_open($client) ? JSON::PP::true : JSON::PP::false),
         not_relay => [ grep { !$relay->{$_} } @mine ],
         relay_count => scalar(keys %$relay) };
     my $ci = eval { tls_info() };
@@ -406,7 +445,7 @@ sub status_for {
     my $count = sub { my $v = $C{$_[0]} // ''; my $n = scalar(grep { $_ ne '' } split(/[\s,]+/, $v)); $n ? "$n $_[1]" : '' };
     $out->{conf} = {
         (map { ($_ => '' . ($C{$_} // '')) } qw(sso_port api_port redirect_url code_ttl rate_ticket
-            rate_sso rate_rotate rotate_overlap max_cert_days user_lookup ldap_profiles domain_sync legacy_all_domains)),
+            rate_sso rate_refused rate_rotate rotate_overlap max_cert_days user_lookup ldap_profiles domain_sync legacy_all_domains)),
         sso_allow => $count->('sso_allow', 'address(es)'),
         api_allow => $count->('api_allow', 'address(es)'),
         allowed_domains => $count->('allowed_domains', 'domain(s)'),
@@ -426,7 +465,7 @@ sub client_domains {
     my $f = domains_file($_[0]) // return {};
     my $fh;
     if (!open($fh, '<', $f)) {
-        return undef if $! == ENOENT;   # no list yet (enrolled before 1.0)
+        return undef if $! == ENOENT;   # no list
         syslog('err', 'domains: cannot read %s: %s - no domain allowed for this client', $f, $!);
         return {};
     }
@@ -439,22 +478,28 @@ sub client_domains {
     return \%d;
 }
 
-sub domains_lock {
-    -d $STATE_DIR or mkdir($STATE_DIR, 0700) or die "state dir: $!\n";
-    sysopen(my $lk, "$STATE_DIR/domains.lock", O_RDWR | O_CREAT, 0600) or die "lock: $!\n";
-    flock($lk, LOCK_EX) or die "lock: $!\n";
-    return $lk;
+# A client without a list that may still use every relay domain: marked at the upgrade, and legacy_all_domains = yes.
+sub legacy_open { return $_[0]{legacy} && lc($C{legacy_all_domains} // 'yes') eq 'yes' ? 1 : 0 }
+
+# Replaces a state file in one step: complete or not at all. Only under the state lock, so a temporary file that is
+# already there was left by a process that was killed. (Its name starts with a dot: never a client name.)
+sub write_state {
+    my ($f, $txt) = @_;
+    my ($dir, $base) = $f =~ m{^(.*)/([^/]+)\z} or die "state file\n";
+    my $tmp = "$dir/.$base.tmp";
+    unlink($tmp);
+    sysopen(my $fh, $tmp, O_WRONLY | O_CREAT | O_EXCL, 0600) or die "$base: $!\n";
+    my $ok = (print $fh $txt) && $fh->flush() && $fh->sync() && close($fh) && rename($tmp, $f);
+    if (!$ok) { my $e = "$!"; unlink($tmp); die "$base: $e\n" }
 }
 
+# Only inside state_locked ($txn: what to put back when the change fails)
 sub write_domains {
-    my ($name, $list) = @_;
+    my ($txn, $name, $list) = @_;
     my $f = domains_file($name) // die "bad name\n";
     -d $DOMAINS_DIR or mkdir($DOMAINS_DIR, 0700) or die "domains dir: $!\n";
-    my $tmp = "$f.tmp.$$";
-    sysopen(my $fh, $tmp, O_WRONLY | O_CREAT | O_EXCL, 0600) or die "domains: $!\n";
-    print $fh map { "$_\n" } sort @$list;
-    close($fh) or die "domains: $!\n";
-    rename($tmp, $f) or die "domains: $!\n";
+    push @{ $txn->{undo} }, [ $f, -e $f ? slurp($f) : undef ];
+    write_state($f, join('', map { "$_\n" } sort @$list));
 }
 
 sub delete_domains { my $f = domains_file($_[0]); unlink($f) if $f }
@@ -472,12 +517,13 @@ sub parse_domains {
     return (\@ok, \@bad);
 }
 
+sub key_live { my ($r) = @_; my $now = time(); return $r->{not_after} > $now && (!$r->{retire} || $r->{retire} >= $now) }
+
 # Names that have a live (not expired, not retired) key.
-sub live_names {
-    my $now = time();
-    my $rows = clients_locked(sub { [ map { {%$_} } @{ $_[0] } ] });
-    return { map { $_->{name} => 1 } grep { $_->{not_after} > $now && (!$_->{retire} || $_->{retire} > $now) } @$rows };
-}
+sub live_names { return { map { $_->{name} => 1 } grep { key_live($_) } @{ $_[0] } } }
+
+# Is this key still a valid key of this client? For checks inside the state lock: a revoke that came first wins.
+sub key_of { my ($rows, $fp, $name) = @_; return scalar(grep { $_->{fp} eq $fp && $_->{name} eq $name && key_live($_) } @$rows) }
 
 # ---- where PMG delivers a domain's mail: its transport table (/etc/pmg/transport, written from the PMG GUI
 # "Transports"), else the default relay of "Mail Proxy" (pmg.conf, section mail). Returns {ip => 1}.
@@ -545,41 +591,70 @@ sub routed_domains {
     return [ grep { routed_ips($_)->{$ip} } sort keys %{ relay_domains() } ];
 }
 
-# Replace the domain list of client $name with $want (array). Accepted without a token: domains already in its list,
-# and (domain_sync = auto) domains PMG itself delivers to the client's address $ip. Anything else needs $consent (a
-# one-time token, or the admin CLI). A domain that only the token allowed ($take) is removed from every other
-# client's list.
+# Replace the domain list of client $name with $want (array, or a function of the current list: {domain => 1} -> list).
+# Accepted without a token: domains already in its list, and (domain_sync = auto) domains PMG itself delivers to the
+# client's address and no other enrolled client has. Anything else needs consent (a one-time token, or the admin CLI):
+# the route alone does not show who a domain belongs to (shared relays, NAT). Options:
+#   consent  a token was presented, or the admin CLI
+#   take     a domain that only the token allowed (PMG does not deliver it to $ip) is removed from every other list
+#   ip       the client's address
+#   fp       the calling key: must still be valid when the list is written (a revoke that came first wins)
+#   key      a clients row to add in the same change: the list is written first, the key last
+#   fresh    key is a new enrolment: the name must be free, a list left under it counts for nothing
+#   inferred the domains were not named by anybody (taken from PMG's routes): those of other clients are left out
 # Returns (\@accepted, \@refused [{domain, reason}]).
 sub sync_domains {
-    my ($name, $want, $consent, $ip, $take) = @_;
-    my $lk = domains_lock();
-    my $cur = client_domains($name);
+    my ($name, $want, %o) = @_;
     my $auto = lc($C{domain_sync} // 'auto') eq 'auto';
-    my (@acc, @ref, @bytoken);
-    for my $d (@$want) {
-        if ($cur && $cur->{$d}) { push @acc, $d; next }
-        if ($auto && defined($ip) && routed_ips($d)->{ lc($ip =~ s/^::ffff://ir) }) { push @acc, $d; next }
-        if ($consent) { push @acc, $d; push @bytoken, $d; next }
-        push @ref, { domain => $d, reason => $auto ? 'PMG does not deliver this domain to this server: a token is needed'
-            : 'domain_sync = token: a token is needed' };
+    my %route;
+    if ($auto && defined($o{ip}) && ref($want) eq 'ARRAY') {   # name lookups can be slow: before the lock
+        # a new enrolment starts from nothing: a list left under its name (expired key, killed revoke) must not hide a route
+        my $have = $o{fresh} ? {} : client_domains($name) // {};
+        my $ip = lc($o{ip} =~ s/^::ffff://ir);
+        $route{$_} = 1 for grep { !$have->{$_} && routed_ips($_)->{$ip} } @$want;
     }
-    my @taken;
-    if ($take && @bytoken) {   # domains claimed only by a token leave any earlier claimant
-        my %mine = map { $_ => 1 } @bytoken;
-        my $live = live_names();
-        if (opendir(my $dh, $DOMAINS_DIR)) {
-            for my $n (grep { $_ =~ $NAME_RE && $_ ne $name && $live->{$_} } readdir($dh)) {
-                my $d = client_domains($n) or next;
-                my @lost = grep { $mine{$_} } keys %$d;
-                next if !@lost;
-                write_domains($n, [ grep { !$mine{$_} } keys %$d ]);
-                push @taken, "$n:" . join(',', sort @lost);
+    my ($cur, @acc, @ref, @taken);
+    state_locked(sub {
+        my ($rows, $txn) = @_;
+        die "client not enrolled\n" if defined($o{fp}) && !key_of($rows, $o{fp}, $name);
+        my $live = live_names($rows);
+        die "name taken\n" if $o{fresh} && $live->{$name};
+        $cur = $o{fresh} ? undef : client_domains($name);
+        # a legacy client may use every relay domain today: its first list may keep the ones routed to it
+        my $open = !defined($cur) && !$o{fresh} && grep { $_->{name} eq $name && legacy_open($_) } @$rows;
+        my (%held, @bytoken);
+        my %other = map { $_ => client_domains($_) // {} } grep { $_ ne $name } keys %$live;
+        for my $n (keys %other) { $held{$_} = 1 for keys %{ $other{$n} } }
+        my @want = ref($want) eq 'CODE' ? $want->($cur // {}) : @$want;
+        die "too many domains\n" if @want > $MAX_DOMAINS;
+        for my $d (@want) {
+            if ($cur && $cur->{$d}) { push @acc, $d }
+            elsif ($o{inferred} ? !$held{$d} : $route{$d} && (!$held{$d} || $open)) { push @acc, $d }
+            elsif ($o{consent} && !$o{inferred}) { push @acc, $d; push @bytoken, $d if !$route{$d} }
+            else {
+                push @ref, { domain => $d, reason => $held{$d} && ($route{$d} || $o{inferred})
+                    ? "another enrolled Zimbra server has this domain: a token is needed, or on PMG: jt-zbr-pmg domains $name add $d"
+                    : $auto ? 'PMG does not deliver this domain to this server: a token is needed'
+                    : 'domain_sync = token: a token is needed' };
             }
-            closedir($dh);
         }
-    }
-    write_domains($name, \@acc);
-    close($lk);
+        if ($o{take} && @bytoken) {   # domains claimed only by a token leave any earlier claimant
+            my %mine = map { $_ => 1 } @bytoken;
+            # last, when this client has its list and key: a crash on the way leaves the domain shared, never without a server
+            for my $n (sort keys %other) {
+                my @lost = sort grep { $mine{$_} } keys %{ $other{$n} };
+                push @{ $txn->{after} }, sub {
+                    if (eval { write_domains({}, $n, [ grep { !$mine{$_} } keys %{ $other{$n} } ]); 1 }) { push @taken, "$n:" . join(',', @lost) }
+                    else { syslog('err', 'domains: %s and %s now share %s: not removed from %s (%s)', $name, $n, join(',', @lost), $n, ($@ || '') =~ s/\n//gr) }
+                } if @lost;
+            }
+        }
+        write_domains($txn, $name, \@acc);
+        if ($o{key}) {   # written by state_locked after the list
+            @$rows = grep { $_->{fp} ne $o{key}{fp} } @$rows;
+            push @$rows, { %{ $o{key} } };
+        }
+    });
     syslog('notice', 'domains: removed from earlier claimants by a token-backed claim of %s: %s', $name, join(' ', @taken)) if @taken;
     my %old = %{ $cur // {} };
     my @added = grep { !$old{$_} } @acc;
@@ -638,40 +713,154 @@ sub cert_info {
     return { fp => $fp, not_after => $na, not_before => $nb, strong => $strong };
 }
 
-# clients file: one line per pinned key: <fp> <name> <not_after> <added> <retire_after|0>
-sub clients_locked {
-    my ($code) = @_;   # $code->(\@rows) may modify rows; returns its result
-    -d $STATE_DIR or mkdir($STATE_DIR, 0700) or die "state dir: $!\n";
-    sysopen(my $fh, $CLIENTS, O_RDWR | O_CREAT, 0600) or die "clients: $!\n";
-    flock($fh, LOCK_EX) or die "lock: $!\n";
-    my @rows;
-    while (my $l = <$fh>) {
-        next if $l =~ /^\s*(?:#|\z)/;
-        my ($fp, $name, $na, $added, $retire) = split(' ', $l);
-        push @rows, { fp => $fp, name => $name, not_after => $na, added => $added, retire => $retire // 0 };
+# clients file, one line per pinned key: <fp> <name> <not_after> <added> <retire_after|0> <legacy|->
+# "legacy": the client had no domain list when this PMG side was upgraded to format 2 of this file. The first program run
+# after the upgrade marks such clients, once (state_locked); a client enrolled later is never marked, so a list that is
+# missing for any other reason means no domain. The mark goes away with the first list. The marked names are also kept in
+# $LEGACY, which versions before format 2 do not know: after a downgrade (they rewrite this file without the marks) and
+# another upgrade, only those names are marked again.
+my $CLIENTS_HEAD = '# jt-zbr-pmg pinned client certificates, format 2: sha256 name not_after added retire_after flags';
+
+# → (\@rows, 1 when the file has format 2)
+sub read_clients {
+    my (@rows, $v2);
+    my $fh;
+    if (!open($fh, '<', $CLIENTS)) {
+        return (\@rows, 0) if $! == ENOENT;
+        die "clients: $!\n";
     }
-    my $before = join("\n", map { "$_->{fp}$_->{retire}" } @rows);
-    my $res = $code->(\@rows);
-    my $after = join("\n", map { "$_->{fp}$_->{retire}" } @rows);
-    if ($after ne $before) {
-        seek($fh, 0, 0); truncate($fh, 0);
-        print $fh "# jt-zbr-pmg pinned client certificates: sha256 name not_after added retire_after\n";
-        print $fh join(' ', @$_{qw(fp name not_after added retire)}), "\n" for @rows;
+    while (my $l = <$fh>) {
+        $v2 = 1 if $l =~ /^# jt-zbr-pmg .*, format 2:/;
+        next if $l =~ /^\s*(?:#|\z)/;
+        my ($fp, $name, $na, $added, $retire, $flag) = split(' ', $l);
+        next if !defined($added) || $na !~ /^\d+\z/;
+        push @rows, { fp => $fp, name => $name, not_after => $na, added => $added, retire => $retire // 0,
+            legacy => $v2 && ($flag // '') eq 'legacy' ? 1 : 0 };
     }
     close($fh);
+    return (\@rows, $v2 ? 1 : 0);
+}
+
+sub clients_text {
+    return join("\n", $CLIENTS_HEAD, map { my $r = $_; join(' ', @$r{qw(fp name not_after added retire)}, $r->{legacy} ? 'legacy' : '-') } @{ $_[0] }) . "\n";
+}
+
+sub legacy_text { return join("\n", '# jt-zbr-pmg: clients marked as legacy (do not delete this file)', sort keys %{ { map { $_->{name} => 1 } grep { $_->{legacy} } @{ $_[0] } } }) . "\n" }
+
+sub write_legacy {   # before the clients file: once that has format 2, the marking is recorded here as well
+    my ($rows, $txn) = @_;
+    my $new = legacy_text($rows);
+    my $old = -e $LEGACY ? slurp($LEGACY) : undef;
+    return if defined($old) && $old eq $new;
+    push @{ $txn->{undo} }, [ $LEGACY, $old ];
+    write_state($LEGACY, $new);
+}
+
+sub mark_legacy {
+    my ($rows) = @_;
+    my $done = -e $LEGACY;   # marked at an earlier upgrade: nobody new
+    my %was = $done ? map { $_ => 1 } grep { $_ =~ $NAME_RE } split(/\n/, slurp($LEGACY)) : ();
+    my %none;
+    for my $r (@$rows) {
+        $none{ $r->{name} } //= ($done && !$was{ $r->{name} }) || defined(client_domains($r->{name})) ? 0 : 1;
+        $r->{legacy} = $none{ $r->{name} };
+    }
+    return sort grep { $none{$_} } keys %none;
+}
+
+sub lock_wait {   # the kernel frees the lock of a process that dies; one that hangs must not hold up the others
+    my ($fh) = @_;
+    for (1 .. 100) {
+        return 1 if flock($fh, LOCK_EX | LOCK_NB);
+        select(undef, undef, undef, 0.1);
+    }
+    return 0;
+}
+
+# Every change of the state (keys and domain lists) runs in here, under one lock: $code->(\@rows, $txn) may modify the
+# rows and call write_domains($txn, ...). The clients file is written last, in one step, so a key never works before its
+# list is there. When $code dies or a write up to then fails, what was written is put back and nothing has changed; a
+# process killed before leaves at most a list without a key, which counts for nothing. push @{ $txn->{after} }: what only
+# takes something away (lists of removed clients, domains that moved); runs once the clients file is written, still under
+# the lock. A process killed there leaves a domain shared, or a list without a key. Readers need no lock (load_clients).
+# Not reentrant.
+sub state_locked {
+    my ($code) = @_;
+    -d $STATE_DIR or mkdir($STATE_DIR, 0700) or die "state dir: $!\n";
+    sysopen(my $lk, "$STATE_DIR/state.lock", O_RDWR | O_CREAT, 0600) or die "lock: $!\n";
+    lock_wait($lk) or die "lock: another process holds the state lock\n";
+    my ($rows, $v2) = read_clients();
+    if (!$v2 && -e $CLIENTS) {   # first run after the upgrade
+        # a connection still served by the old program writes this file in place, under a lock on the file itself
+        open(my $old, '+<', $CLIENTS) or die "clients: $!\n";
+        lock_wait($old) or die "lock: another process holds the clients file\n";
+        ($rows, $v2) = read_clients();
+        my @marked = mark_legacy($rows);
+        write_legacy($rows, {});
+        write_state($CLIENTS, clients_text($rows));
+        syslog('warning', 'upgrade: client(s) without a domain list marked as legacy: %s - they keep every relay domain while '
+            . 'legacy_all_domains = yes, until their first list (run jt-zbr-pmg-install.sh --sync-domains on that Zimbra server, '
+            . 'or: jt-zbr-pmg domains <name> set <domains>)', join(', ', @marked)) if @marked;
+    }
+    my $before = clients_text($rows);
+    my $txn = { undo => [], after => [] };
+    my $res;
+    my $done = eval {
+        $res = $code->($rows, $txn);
+        my $now = time();
+        @$rows = grep { !($_->{retire} && $_->{retire} < $now) } @$rows;   # drop retired keys
+        for my $r (grep { $_->{legacy} } @$rows) { $r->{legacy} = 0 if defined(client_domains($r->{name})) }
+        write_legacy($rows, $txn);
+        my $text = clients_text($rows);
+        write_state($CLIENTS, $text) if $text ne $before;
+        1;
+    };
+    if (!$done) {
+        my $err = $@ || "state\n";
+        for my $u (reverse @{ $txn->{undo} }) {
+            my ($f, $txt) = @$u;
+            my $ok = defined($txt) ? eval { write_state($f, $txt); 1 } : (unlink($f) || !-e $f);
+            syslog('err', 'state: could not put back %s after a failed change', $f) if !$ok;
+        }
+        die $err;
+    }
+    $_->() for @{ $txn->{after} };
+    close($lk);
     return $res;
+}
+
+# The pinned keys, without a lock (the file is always replaced in one step).
+sub load_clients {
+    my ($rows, $v2) = read_clients();
+    return $rows if $v2 || !@$rows;
+    my $err = eval { state_locked(sub { 1 }); 1 } ? '' : ($@ || 'error');
+    ($rows, $v2) = read_clients();
+    if (!$v2) {   # the mark cannot be written now (disk full): the same answer from memory, tried again next time
+        syslog('err', 'upgrade: cannot rewrite %s: %s', $CLIENTS, $err =~ s/\n//gr);
+        mark_legacy($rows);
+    }
+    return $rows;
 }
 
 sub client_by_fp {
     my ($fp) = @_;
-    my $now = time();
-    return clients_locked(sub {
-        my ($rows) = @_;
-        @$rows = grep { !($_->{retire} && $_->{retire} < $now) } @$rows;   # drop retired keys
-        for my $r (@$rows) {
-            return { %$r } if $r->{fp} eq $fp && $r->{not_after} > $now;
-        }
-        return undef;
+    my ($r) = grep { $_->{fp} eq $fp && key_live($_) } @{ load_clients() };
+    return $r;
+}
+
+# Removes the keys $match selects, and the domain list of every name left without a key (after the keys: a list without
+# a key gives nothing). Returns the number of keys.
+sub remove_keys {
+    my ($match, $fp, $name) = @_;   # $fp, $name: the calling key, which must still be valid
+    return state_locked(sub {
+        my ($rows, $txn) = @_;
+        die "client not enrolled\n" if defined($fp) && !key_of($rows, $fp, $name);
+        my $c = @$rows;
+        my %gone = map { $_->{name} => 1 } grep { $match->($_) } @$rows;
+        @$rows = grep { !$match->($_) } @$rows;
+        delete $gone{ $_->{name} } for @$rows;   # names that still have a key keep their domain list
+        push @{ $txn->{after} }, sub { delete_domains($_) for keys %gone };
+        return $c - @$rows;
     });
 }
 
@@ -699,24 +888,29 @@ if (@ARGV && $ARGV[0] ne 'serve') {
         my $ci = cert_info($pem // '');
         die "weak key (need EC P-256 or RSA >= 3072)\n" if !$ci->{strong};
         die "certificate expired\n" if $ci->{not_after} <= time();
-        clients_locked(sub {
-            my ($rows) = @_;
-            @$rows = grep { $_->{fp} ne $ci->{fp} } @$rows;
-            push @$rows, { fp => $ci->{fp}, name => $name, not_after => $ci->{not_after}, added => time(), retire => 0 };
-        });
+        # admin: no token needed, nothing taken from other servers; list and key in one change
+        my ($acc, $ref) = sync_domains($name, $doms, consent => 1, inferred => (defined($dopt) && $dopt =~ /^--ip=/ ? 1 : 0),
+            key => { fp => $ci->{fp}, name => $name, not_after => $ci->{not_after}, added => time(), retire => 0 });
         syslog('notice', 'enroll: client %s key %s (valid until %s) by admin CLI', $name, $ci->{fp}, scalar gmtime($ci->{not_after}));
         printf "enrolled %s  sha256:%s  valid until %s UTC\n", $name, $ci->{fp}, scalar gmtime($ci->{not_after});
-        sync_domains($name, $doms, 1);   # admin: no token needed, nothing taken from other servers
-        printf "domains of %s: %s\n", $name, @$doms ? join(', ', @$doms)
+        printf "domains of %s: %s\n", $name, @$acc ? join(', ', @$acc)
             : "none yet (its installer syncs them, or: jt-zbr-pmg domains $name set <domain,...>)";
+        printf "not added: %s (%s)\n", $_->{domain}, $_->{reason} for @$ref;
     } elsif ($cmd eq 'domains') {
         # show / change the domain list of an enrolled Zimbra server (admin consent: may take over shared domains)
         my ($name, $verb, $arg) = @ARGV;
-        my $live = live_names();
+        my $rows = load_clients();
+        my $live = live_names($rows);
+        my $none = sub {   # what a client without a list may use
+            my ($n) = @_;
+            return !grep({ $_->{name} eq $n && $_->{legacy} } @$rows) ? '(no list: no domain; send or set one)'
+                : legacy_open({ legacy => 1 }) ? '(legacy, no list: every relay domain, enrolled before 1.0)'
+                : '(legacy, no list: no domain, legacy_all_domains = no)';
+        };
         if (!defined($name)) {
             for my $n (sort keys %$live) {
                 my $d = client_domains($n);
-                printf "%-28s %s\n", $n, !defined($d) ? '(no list: every relay domain, enrolled before 1.0)'
+                printf "%-28s %s\n", $n, !defined($d) ? $none->($n)
                     : %$d ? join(', ', sort keys %$d) : '(empty)';
             }
             exit 0;
@@ -726,16 +920,17 @@ if (@ARGV && $ARGV[0] ne 'serve') {
             die "usage: jt-zbr-pmg domains <name> set|add|remove <domain,...>\n" if $verb !~ /^(?:set|add|remove)\z/ || !defined($arg);
             my ($doms, $bad) = parse_domains($arg);
             die "invalid domain(s): @$bad\n" if @$bad;
-            my %cur = %{ client_domains($name) // {} };
-            my @want = $verb eq 'set' ? @$doms
-                : $verb eq 'add' ? (sort keys %cur, grep { !$cur{$_} } @$doms)
-                : do { my %rm = map { $_ => 1 } @$doms; grep { !$rm{$_} } sort keys %cur };
-            die "too many domains\n" if @want > $MAX_DOMAINS;
-            sync_domains($name, \@want, 1);
+            my $want = sub {   # of the list as it is under the lock
+                my ($cur) = @_;
+                my %rm = map { $_ => 1 } @$doms;
+                return $verb eq 'set' ? @$doms : $verb eq 'add' ? (sort(keys %$cur), grep { !$cur->{$_} } @$doms)
+                    : grep { !$rm{$_} } sort keys %$cur;
+            };
+            sync_domains($name, $want, consent => 1);
             syslog('notice', 'domains: list of %s changed by admin CLI (%s)', $name, $verb);
         }
         my $d = client_domains($name);
-        print defined($d) ? join("\n", sort keys %$d) . (%$d ? "\n" : '') : "(no list: every relay domain)\n";
+        print defined($d) ? join("\n", sort keys %$d) . (%$d ? "\n" : '') : $none->($name) . "\n";
     } elsif ($cmd eq 'add-header') {
         # Add "X-PMG-Spam-Info: __SPAM_INFO__" to PMG's header rule (or create a rule) — additive only.
         # Needed because a Zimbra server with antispam (amavis) strips X-Spam-* headers such as X-SPAM-LEVEL.
@@ -890,7 +1085,7 @@ if (@ARGV && $ARGV[0] ne 'serve') {
             . "jt-zbr-pmg itself (add a firewall rule for ports $C{sso_port}/$C{api_port} as well)") if $virt eq 'lxc';
 
         # 2. enrolled Zimbra servers
-        my $rows = clients_locked(sub { [ map { {%$_} } @{ $_[0] } ] });
+        my $rows = load_clients();
         my @live = grep { !$_->{retire} } @$rows;
         for my $r (grep { $_->{retire} && $_->{retire} > time() } @$rows) {
             $ok->(sprintf("Zimbra server %s: previous key (after rotation) stops working on %s UTC", $r->{name}, scalar gmtime($r->{retire})));
@@ -904,8 +1099,11 @@ if (@ARGV && $ARGV[0] ne 'serve') {
             my %seen;
             for my $n (grep { !$seen{$_}++ } map { $_->{name} } @live) {
                 my $d = client_domains($n);
-                if (!defined($d)) {
-                    $note->("Zimbra server $n has no domain list (enrolled before 1.0): "
+                if (!defined($d) && !grep { $_->{name} eq $n && $_->{legacy} } @$rows) {
+                    $note->("Zimbra server $n has no domain list: no domain is allowed, its users cannot open the quarantine",
+                        "run jt-zbr-pmg-install.sh --sync-domains on that server, or: jt-zbr-pmg domains $n set <domain,...>");
+                } elsif (!defined($d)) {
+                    $note->("Zimbra server $n has no domain list (legacy: enrolled before 1.0): "
                         . (lc($C{legacy_all_domains} // 'yes') eq 'yes' ? 'it may request tickets for every relay domain' : 'no domain is allowed (legacy_all_domains = no)'),
                         "run jt-zbr-pmg-install.sh (or: jt-zbr-pmg-install.sh --sync-domains) on that server, or: jt-zbr-pmg domains $n set <domain,...>");
                 } else {
@@ -1029,28 +1227,18 @@ if (@ARGV && $ARGV[0] ne 'serve') {
         syslog('notice', 'token: enrolment token created by admin CLI (valid %d s)', $ttl);
         print "$token\n";
     } elsif ($cmd eq 'list') {
-        clients_locked(sub {
-            my ($rows) = @_;
-            printf "%-24s %-66s %-26s %-26s %s\n", 'NAME', 'SHA256', 'VALID UNTIL (UTC)', 'RETIRES', 'DOMAINS';
-            for (@$rows) {
-                my $d = client_domains($_->{name});
-                printf "%-24s %-66s %-26s %-26s %s\n", $_->{name}, $_->{fp}, scalar gmtime($_->{not_after}),
-                    $_->{retire} ? scalar gmtime($_->{retire}) : '-', defined($d) ? scalar(keys %$d) : 'all (no list)';
-            }
-        });
+        printf "%-24s %-66s %-26s %-26s %s\n", 'NAME', 'SHA256', 'VALID UNTIL (UTC)', 'RETIRES', 'DOMAINS';
+        for (@{ load_clients() }) {
+            next if $_->{retire} && $_->{retire} < time();
+            my $d = client_domains($_->{name});
+            printf "%-24s %-66s %-26s %-26s %s\n", $_->{name}, $_->{fp}, scalar gmtime($_->{not_after}),
+                $_->{retire} ? scalar gmtime($_->{retire}) : '-', defined($d) ? scalar(keys %$d)
+                : !$_->{legacy} ? 'none (no list)' : legacy_open($_) ? 'all (legacy, no list)' : 'none (legacy, no list)';
+        }
     } elsif ($cmd eq 'revoke') {
         my ($what) = @ARGV;
         die "usage: jt-zbr-pmg revoke <fingerprint|name>\n" if !$what;
-        my %gone;
-        my $n = clients_locked(sub {
-            my ($rows) = @_;
-            my $c = @$rows;
-            $gone{ $_->{name} } = 1 for grep { $_->{fp} eq lc($what) || $_->{name} eq $what } @$rows;
-            @$rows = grep { $_->{fp} ne lc($what) && $_->{name} ne $what } @$rows;
-            delete $gone{ $_->{name} } for @$rows;   # names that still have a key keep their domain list
-            return $c - @$rows;
-        });
-        delete_domains($_) for keys %gone;
+        my $n = remove_keys(sub { $_[0]{fp} eq lc($what) || $_[0]{name} eq $what });
         syslog('notice', 'revoke: %s (%d key(s) removed) by admin CLI', $what, $n);
         print "removed $n key(s)\n";
     } else {
@@ -1158,9 +1346,15 @@ if (!$is_api) {
         close($fh);
     }
     unlink($claimed);
-    my ($pmail, $lang, $expires) = split(/\t/, ($rec // '') =~ s/\n//r);
-    if (!$expires || $expires !~ /^\d+\z/ || time() > $expires || ($pmail // '') !~ $EMAIL_RE) {
-        syslog('warning', 'sso: invalid or expired code from %s', $peer);
+    my ($pmail, $lang, $expires, $cname, $cfp, $email) = split(/\t/, ($rec // '') =~ s/\n//r);
+    my $why = !$expires || $expires !~ /^\d+\z/ || time() > $expires || ($pmail // '') !~ $EMAIL_RE ? 'invalid or expired code' : '';
+    if ($why eq '') {   # the server that got the code: its key and both domains must still be valid now
+        my $by = eval { client_by_fp($cfp // '') };
+        $why = !$by || $by->{name} ne ($cname // '') ? 'code of a server that is no longer enrolled'
+            : eval { domain_ok($email, $by); domain_ok($pmail, $by); 1 } ? '' : 'code for a domain the server no longer has';
+    }
+    if ($why ne '') {
+        syslog('warning', 'sso: %s from %s', $why, $peer);
         my $page = "<!doctype html><meta charset=utf-8><title>Proxmox MG</title><body style='font:15px system-ui;margin:3em'>"
             . "<p>此登入連結已失效或已使用過。請回到 Zimbra，重新點選「Proxmox MG」頁籤。</p>"
             . "<p style='color:#888'>This sign-in link has expired. Please reopen the Proxmox MG tab in Zimbra.</p>";
@@ -1234,12 +1428,12 @@ if (!$client && $target eq '/api/v1/enroll' && $method eq 'POST' && $fp =~ /^[0-
     $req = {} if ref($req) ne 'HASH';
     my $token = !ref($req->{token}) ? ($req->{token} // '') : '';
     my $name = !ref($req->{name}) ? lc($req->{name} // '') : '';
-    if (!rate_ok('enroll', $peer, 10, 3600)) {
+    if (!rate_ok('enroll', 'enroll', $peer, 10)) {
         syslog('warning', 'api enroll: refused key sha256:%s from %s (rate limit: 10 attempts per hour)', $fp, $peer);
         json_out(429, { ok => JSON::PP::false, error => 'rate' });
         exit 0;
     }
-    # domain list of the new server (strict: one bad entry refuses the enrolment; no list = enrolled the 0.x way)
+    # domain list of the new server (strict: one bad entry refuses the enrolment)
     my ($doms, $bad) = parse_domains($req->{domains});
     if (@$bad || @$doms > $MAX_DOMAINS || (defined($req->{domains}) && ref($req->{domains}) ne 'ARRAY')) {
         syslog('warning', 'api enroll: refused key sha256:%s from %s (invalid domain list: %s)', $fp, $peer, join(' ', @$bad[0 .. ($#$bad < 4 ? $#$bad : 4)]));
@@ -1261,26 +1455,27 @@ if (!$client && $target eq '/api/v1/enroll' && $method eq 'POST' && $fp =~ /^[0-
         json_out(400, { ok => JSON::PP::false, error => 'unacceptable certificate' });
         exit 0;
     }
-    my $taken = 0;
-    clients_locked(sub {
-        my ($rows) = @_;
-        # a name already in use stays with its owner: re-enrolling a server needs `jt-zbr-pmg revoke <name>` first
-        $taken = grep { $_->{name} eq $name && (!$_->{retire} || $_->{retire} > time()) && $_->{not_after} > time() } @$rows;
-        return if $taken;
-        @$rows = grep { $_->{fp} ne $fp } @$rows;
-        push @$rows, { fp => $fp, name => $name, not_after => $na, added => time(), retire => 0 };
-    });
-    if ($taken) {
-        syslog('warning', 'api enroll: refused key sha256:%s from %s: the name %s is already enrolled (revoke it first)', $fp, $peer, $name);
-        json_out(409, { ok => JSON::PP::false, error => "name $name is already enrolled: on PMG run jt-zbr-pmg revoke $name, then enrol again" });
+    # The token is the admin's consent for the domains sent (those PMG does not deliver here leave any earlier claimant). No
+    # list sent (installer before 1.0): the relay domains PMG itself delivers to this server's address and no other
+    # server has - never "all". List and key are one change; a name already in use stays with its owner: re-enrolling a
+    # server needs `jt-zbr-pmg revoke <name>` first.
+    my $inferred = !@$doms;
+    $doms = routed_domains($peer) if $inferred;
+    my ($acc) = eval { sync_domains($name, $doms, consent => 1, ip => $peer, take => 1, inferred => $inferred, fresh => 1,
+        key => { fp => $fp, name => $name, not_after => $na, added => time(), retire => 0 }) };
+    if (!$acc) {
+        my $err = ($@ || 'error') =~ s/\n//gr;
+        if ($err eq 'name taken') {
+            syslog('warning', 'api enroll: refused key sha256:%s from %s: the name %s is already enrolled (revoke it first)', $fp, $peer, $name);
+            json_out(409, { ok => JSON::PP::false, error => "name $name is already enrolled: on PMG run jt-zbr-pmg revoke $name, then enrol again" });
+        } else {
+            syslog('err', 'api enroll: key sha256:%s name=%s from %s not enrolled, nothing changed: %s', $fp, $name, $peer, $err);
+            json_out(502, { ok => JSON::PP::false, error => 'internal' });
+        }
         exit 0;
     }
     syslog('notice', 'api enroll: client %s key sha256:%s from %s enrolled with a one-time token (valid until %s UTC)',
         $name, $fp, $peer, scalar gmtime($na));
-    # The token is the admin's consent for the domains sent (they leave any earlier claimant). No list sent (installer
-    # before 1.0): the relay domains PMG itself delivers to this server's address - never "all".
-    $doms = routed_domains($peer) if !@$doms;
-    my ($acc) = sync_domains($name, $doms, 1, $peer, 1);
     json_out(200, { ok => JSON::PP::true, domains => scalar(@$acc) });
     exit 0;
 }
@@ -1304,8 +1499,10 @@ my $acct = $email =~ $EMAIL_RE ? $email : '?';
 
 my $res = eval {
     if ($target eq '/api/v1/ticket') {
-        die "rate\n" if !rate_ok('ticket', $email, $C{rate_ticket}, 60);
+        domain_ok($email, $client);   # before anything counts for the address: see "refused" below
+        die "rate\n" if !rate_ok('ticket', $client->{name}, $email, $C{rate_ticket});
         my $pmail = resolve_pmail($email, $client);
+        die "client not enrolled\n" if !client_by_fp($fp);   # revoked meanwhile (the LDAP lookup can take a while)
         require PMG::Ticket;
         my $user = "$pmail\@quarantine";
         my $out = { ok => JSON::PP::true, username => $user,
@@ -1314,7 +1511,9 @@ my $res = eval {
         syslog('info', 'api ticket: %s account=%s pmail=%s ok', $who, $email, $pmail);
         $out;
     } elsif ($target eq '/api/v1/sso') {
-        die "rate\n" if !rate_ok('sso', $email, $C{rate_sso}, 60);
+        domain_ok($email, $client);
+        die "rate\n" if !rate_ok('sso', $client->{name}, $email, $C{rate_sso})
+            || !rate_ok('ssoall', $client->{name}, '', $SSO_PER_CLIENT);
         my $pmail = resolve_pmail($email, $client);
         my $lang = !ref($req->{lang}) ? ($req->{lang} // '') : '';
         $lang = '' if $lang !~ /^[a-z]{2,3}(?:_[A-Z]{2,3})?\z/;
@@ -1325,7 +1524,7 @@ my $res = eval {
             for my $f (readdir($dh)) {
                 next if $f !~ /^[0-9a-f]{64}/;
                 my @st = stat("$dir/$f") or next;
-                unlink("$dir/$f") if $st[9] < $now - 300;
+                unlink("$dir/$f") if $st[9] < $now - 130;   # longer than any code_ttl
             }
             closedir($dh);
         }
@@ -1335,12 +1534,12 @@ my $res = eval {
         my $code = unpack('H*', $bytes);
         my $ttl = ($C{code_ttl} =~ /^\d+\z/ && $C{code_ttl} >= 5 && $C{code_ttl} <= 120) ? $C{code_ttl} : 30;
         sysopen(my $fh, "$dir/" . sha256_hex($code), O_WRONLY | O_CREAT | O_EXCL, 0600) or die "internal\n";
-        print $fh join("\t", $pmail, $lang, $now + $ttl), "\n";
+        print $fh join("\t", $pmail, $lang, $now + $ttl, $client->{name}, $fp, $email), "\n";   # checked again when redeemed
         close($fh) or die "internal\n";
         syslog('info', 'api sso: %s account=%s pmail=%s code issued (ttl %ds)', $who, $email, $pmail, $ttl);
         { ok => JSON::PP::true, code => $code };
     } elsif ($target eq '/api/v1/spamlevels') {
-        die "rate\n" if !rate_ok('spamlevels', $client->{name}, 120, 3600);
+        die "rate\n" if !rate_ok('spamlevels', $client->{name}, '', 120);
         my $lv = spam_levels();
         syslog('info', 'api spamlevels: %s mark=%s quarantine=%s block=%s', $who,
             map { $lv->{$_} // '-' } qw(mark quarantine block));
@@ -1348,40 +1547,34 @@ my $res = eval {
     } elsif ($target eq '/api/v1/status') {
         # read only: this server's own keys and domain list, PMG's header rule, SPF, certificate and settings (no
         # secrets) for the Zimbra Administration Console. Nothing here can change PMG.
-        die "rate\n" if !rate_ok('status', $client->{name}, 120, 3600);
+        die "rate\n" if !rate_ok('status', $client->{name}, '', 120);
         my $st = status_for($client, $peer);
         syslog('info', 'api status: %s read the status', $who);
         $st;
     } elsif ($target eq '/api/v1/unenroll') {
         # A Zimbra server removing ITS OWN keys (all keys with its name) when jt-zbr-pmg is uninstalled.
-        my $n = clients_locked(sub {
-            my ($rows) = @_;
-            my $c = @$rows;
-            @$rows = grep { $_->{name} ne $client->{name} } @$rows;
-            return $c - @$rows;
-        });
-        delete_domains($client->{name});
+        my $n = remove_keys(sub { $_[0]{name} eq $client->{name} }, $fp, $client->{name});
         syslog('notice', 'api unenroll: %s removed its own %d key(s)', $who, $n);
         { ok => JSON::PP::true, removed => $n };
     } elsif ($target eq '/api/v1/rotate') {
-        die "rate\n" if !rate_ok('rotate', $client->{name}, $C{rate_rotate}, 86400);
+        die "rate\n" if !rate_ok('rotate', $client->{name}, '', $C{rate_rotate});
         my $ci = cert_info(!ref($req->{cert}) ? ($req->{cert} // '') : '');
         die "weak key\n" if !$ci->{strong};
         my $now = time();
         die "bad validity\n" if $ci->{not_before} > $now + 300 || $ci->{not_after} <= $now
             || $ci->{not_after} > $now + $C{max_cert_days} * 86400;
         die "same key\n" if $ci->{fp} eq $fp;
-        my $foreign = 0;
-        clients_locked(sub { my ($rows) = @_; $foreign = grep { $_->{fp} eq $ci->{fp} && $_->{name} ne $client->{name} } @$rows; });
-        die "bad key: belongs to another client\n" if $foreign;
         my $retire = $now + $C{rotate_overlap} * 86400;
-        clients_locked(sub {
+        state_locked(sub {
             my ($rows) = @_;
+            # everything the request was let in for, again under the lock: a revoke or unenroll that came first wins
+            die "client not enrolled\n" if !key_of($rows, $fp, $client->{name});
+            die "bad key: belongs to another client\n" if grep { $_->{fp} eq $ci->{fp} && $_->{name} ne $client->{name} } @$rows;
+            my ($own) = grep { $_->{fp} eq $fp } @$rows;
             @$rows = grep { $_->{fp} ne $ci->{fp} } @$rows;
-            for my $r (@$rows) {
-                $r->{retire} = $retire if $r->{fp} eq $fp && (!$r->{retire} || $r->{retire} > $retire);
-            }
-            push @$rows, { fp => $ci->{fp}, name => $client->{name}, not_after => $ci->{not_after}, added => $now, retire => 0 };
+            $own->{retire} = $retire if !$own->{retire} || $own->{retire} > $retire;
+            push @$rows, { fp => $ci->{fp}, name => $client->{name}, not_after => $ci->{not_after}, added => $now, retire => 0,
+                legacy => $own->{legacy} };
         });
         syslog('notice', 'api rotate: %s new key sha256:%s (valid until %s UTC); old key retires %s UTC',
             $who, $ci->{fp}, scalar gmtime($ci->{not_after}), scalar gmtime($retire));
@@ -1390,7 +1583,7 @@ my $res = eval {
         # The caller's OWN domain list: {} reads it; {"domains":[...]} replaces it (installer on every install /
         # upgrade / --sync-domains). A domain PMG does not deliver to this server's address needs {"token": ...};
         # with domain_sync = token every change needs one (also the first list of a client enrolled before 1.0).
-        die "rate\n" if !rate_ok('domains', $client->{name}, 30, 3600);
+        die "rate\n" if !rate_ok('domains', $client->{name}, '', 30);
         die "bad name\n" if $client->{name} !~ $NAME_RE;
         my $cur = client_domains($client->{name});
         if (!exists($req->{domains})) {
@@ -1410,7 +1603,7 @@ my $res = eval {
             my %now = map { $_ => 1 } @$doms;
             die "token required\n" if !defined($cur) || grep({ !$cur->{$_} } @$doms) || grep({ !$now{$_} } keys %$cur);
         }
-        my ($acc, $ref) = sync_domains($client->{name}, $doms, $consent, $peer, $consent);
+        my ($acc, $ref) = sync_domains($client->{name}, $doms, consent => $consent, take => $consent, ip => $peer, fp => $fp);
         { ok => JSON::PP::true, domains => [ sort @$acc ], refused => $ref };
     } else {
         die "not found\n";
@@ -1419,10 +1612,17 @@ my $res = eval {
 if (!$res) {
     my $e = ($@ // 'error') =~ s/\n//gr;
     my $status = $e eq 'not found' ? 404 : $e eq 'rate' ? 429
-        : $e =~ /^(?:domain not bound|token required)\z/ ? 403
+        : $e =~ /^(?:domain not bound|token required|client not enrolled)\z/ ? 403
         : $e =~ /^(bad |unknown user|domain not allowed|weak key|same key|not a certificate)/ ? 400 : 502;
     $e = 'internal' if $status == 502;
-    syslog('warning', 'api %s: %s account=%s refused: %s', $target =~ s{^/api/v1/}{}r, $who, $acct, ($@ // '') =~ s/\n//gr);
+    # refused requests count per client, for no account; above the limit they still get the real reason (the user is told
+    # what to do, the Zimbra side drops its tickets), but no longer a log line each
+    my $quiet = $e =~ /^(?:bad email|domain not allowed|domain not bound)\z/ && !rate_ok('refused', $client->{name}, '', $C{rate_refused});
+    if ($quiet) {
+        syslog('warning', 'api: %s: more than %s refused requests per minute, not logged one by one', $who, $C{rate_refused})
+            if rate_ok('refusedlog', $client->{name}, '', 1);
+    }
+    syslog('warning', 'api %s: %s account=%s refused: %s', $target =~ s{^/api/v1/}{}r, $who, $acct, ($@ // '') =~ s/\n//gr) if !$quiet;
     json_out($status, { ok => JSON::PP::false, error => $e });
     exit 0;
 }

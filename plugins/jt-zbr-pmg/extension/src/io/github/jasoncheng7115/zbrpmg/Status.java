@@ -135,7 +135,9 @@ final class Status {
             // domains: Zimbra's domains that PMG does not sign in for this server
             Set<String> zd = zimbraDomains();
             Object dl = pmg.opt("domains");
-            if (!(dl instanceof JSONArray)) {
+            if (noList(pmg)) {
+                items.put(item("domains", "fail", "nolist"));
+            } else if (!(dl instanceof JSONArray)) {
                 items.put(item("domains", "warn", "legacy"));
             } else {
                 Set<String> bound = new TreeSet<>();
@@ -242,6 +244,11 @@ final class Status {
         return out;
     }
 
+    /** No domain list and not marked "legacy" on PMG: no domain at all (a PMG side that does not say is an older one). */
+    static boolean noList(JSONObject pmg) {
+        return !(pmg.opt("domains") instanceof JSONArray) && Boolean.FALSE.equals(pmg.opt("legacy"));
+    }
+
     /** What the page shows of PMG's own settings: read only, change on PMG with the jt-zbr-pmg command. */
     private static JSONObject readOnly(JSONObject pmg) throws Exception {
         JSONObject o = new JSONObject();
@@ -249,6 +256,7 @@ final class Status {
         o.put("conf", conf == null ? new JSONObject() : conf);
         o.put("name", pmg.optString("name", ""));
         o.put("domains", pmg.opt("domains") instanceof JSONArray ? pmg.get("domains") : JSONObject.NULL);
+        o.put("noList", noList(pmg));
         o.put("relayCount", pmg.optInt("relay_count", 0));
         o.put("ldapProfiles", pmg.optJSONArray("ldap_profiles") == null ? new JSONArray() : pmg.getJSONArray("ldap_profiles"));
         JSONArray keys = pmg.optJSONArray("keys");

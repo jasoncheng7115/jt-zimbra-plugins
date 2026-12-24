@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.1.4
+# jt-zbr-pmg v1.1.5
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -125,14 +125,14 @@ zmproxyctl restart                                         # 每台 proxy 伺服
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.4/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.5/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.4/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.5/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記 (連同這台伺服器的郵件網域)、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。
@@ -148,14 +148,14 @@ printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token
 
 只有地址，以及它在 PMG LDAP 設定檔中所屬的隔離區地址，都屬於 PMG 的轉送網域，**而且**在提出要求的那台 Zimbra 伺服器的網域清單中，PMG 才會讓使用者登入。安裝程式會送出這份清單：Zimbra 伺服器上的所有網域 (`zmprov gad`，包含別名網域)，或以 `--domains a.example,b.example` 指定的網域。之後每次執行安裝程式 (升級、重新執行) 都會再送一次目前的清單。
 
-PMG 不會直接相信這份清單。只有 PMG 自己會把該網域的郵件送到這台伺服器的位址時 (PMG 管理介面 → Mail Proxy → Transports，或預設的轉送主機)，才會只憑伺服器金鑰加入該網域；其他網域都需要 PMG 管理員給的一次性 token，登記時的 token 則涵蓋當時送出的網域。只因為 token 才被接受的網域，會從其他伺服器的清單中移除。
+PMG 不會直接相信這份清單。只有 PMG 自己會把該網域的郵件送到這台伺服器的位址時 (PMG 管理介面 → Mail Proxy → Transports，或預設的轉送主機)，**而且**沒有其他已登記的伺服器擁有該網域，才會只憑伺服器金鑰加入：多台伺服器共用位址時，只看轉送路徑無法判斷網域屬於誰。其他網域都需要 PMG 管理員給的一次性 token 或管理指令，登記時的 token 則涵蓋當時送出的網域。使用 token 時，PMG 會送到這台伺服器的網域會與原本擁有它的伺服器共用；PMG 不會送到這台伺服器的網域，則會從其他伺服器的清單中移除。目前已經共用的網域維持共用。沒有清單的伺服器沒有任何網域 (例外：1.0 之前登記的伺服器，見[升級](#升級))。
 
 - **之後在 Zimbra 新增網域**：在那台 Zimbra 伺服器上以 root 執行 (不需下載、不需重新啟動)：
   ```
   bash jt-zbr-pmg-install.sh --sync-domains
   ```
   在這之前，該網域的使用者在 Proxmox MG 頁籤會看到「此 Zimbra 伺服器尚未在 Proxmox Mail Gateway 登記您的郵件網域」，`mailbox.log` 也會寫出要執行的指令。
-- **PMG 不會送到這台伺服器的網域** (例如多台信箱伺服器共用一台 Zimbra MTA，或 Transport 設定的主機名稱解析到其他位址)，要有管理員同意才會加入：在 PMG 執行 `jt-zbr-pmg token`，再於 Zimbra 執行 `printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --sync-domains --token -`。安裝程式會列出 PMG 沒有接受的網域。需要共用網域的信箱伺服器：在 PMG 執行 `jt-zbr-pmg domains <伺服器> add <網域>` (管理指令不會從其他伺服器移除網域)。
+- **其他伺服器已擁有，或 PMG 不會送到這台伺服器的網域** (例如多台信箱伺服器共用一台 Zimbra MTA，或 Transport 設定的主機名稱解析到其他位址)，要有管理員同意才會加入：在 PMG 執行 `jt-zbr-pmg token`，再於 Zimbra 執行 `printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --sync-domains --token -`。安裝程式會列出 PMG 沒有接受的網域。需要共用網域的信箱伺服器：在 PMG 執行 `jt-zbr-pmg domains <伺服器> add <網域>` (管理指令不會從其他伺服器移除網域)。
 - 在 PMG 上，`jt-zbr-pmg domains` 列出所有清單；`jt-zbr-pmg domains <伺服器> set|add|remove <網域,...>` 修改其中一份。在 `/etc/jt-zbr-pmg/jt-zbr-pmg.conf` 設定 `domain_sync = token` 時，清單的任何變更都需要 token。
 - 這份清單只限制登入 (隔離區 ticket)。哪些 Zimbra 伺服器可以連線，仍由 `api_allow` 與已登記的金鑰決定。
 
@@ -293,7 +293,8 @@ bash jt-zbr-pmg-install.sh
 
 **從 0.x 升級到 1.0**
 - 先升級 PMG。安裝程式會把 0.x 共用的 socket 換成每個連接埠各一個 (`jt-zbr-pmg-sso.socket` 8007、`jt-zbr-pmg-api.socket` 8008)。
-- 以 0.x 登記的 Zimbra 伺服器還沒有網域清單。在這些伺服器執行 1.0 安裝程式之前，它們仍可用於所有轉送網域 (PMG 會在 syslog 寫入警告，`jt-zbr-pmg check` 也會顯示；設定 `legacy_all_domains = no` 可關閉)。1.0 安裝程式執行時會送出該伺服器的網域，PMG 接受會送到該伺服器位址的網域，之後清單就開始生效。升級 Zimbra 伺服器之前，請先在 PMG 確認每個網域都轉送到它的 Zimbra 伺服器 (管理介面 → Mail Proxy → Transports)；轉送到其他位址的網域，請以 token 執行 Zimbra 安裝程式 (`printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --token -`)，或之後以 `jt-zbr-pmg domains <伺服器> add <網域>` 加入。最後用 `jt-zbr-pmg domains` 確認結果。
+- 升級後，請在 PMG 執行 `jt-zbr-pmg list`，查看是否有顯示為「legacy」的伺服器 (見下一項)，並為每一台建立清單：在該 Zimbra 伺服器以 `--sync-domains` 執行安裝程式，或在 PMG 執行 `jt-zbr-pmg domains <伺服器> set <網域,...>`。
+- 以 0.x 登記的 Zimbra 伺服器還沒有網域清單。之後的版本會在 PMG 端升級時將它們標記一次為「legacy」(`jt-zbr-pmg list`、`domains` 與 `check` 都會顯示)；之後才登記的伺服器，或清單遺失的伺服器不會被標記，也就沒有任何網域。在有標記的伺服器執行 1.0 安裝程式之前，它們仍可用於所有轉送網域 (PMG 會在 syslog 寫入警告，`jt-zbr-pmg check` 也會顯示；設定 `legacy_all_domains = no` 可關閉)。1.0 安裝程式執行時會送出該伺服器的網域，PMG 接受會送到該伺服器位址的網域，之後清單就開始生效。升級 Zimbra 伺服器之前，請先在 PMG 確認每個網域都轉送到它的 Zimbra 伺服器 (管理介面 → Mail Proxy → Transports)；轉送到其他位址的網域，請以 token 執行 Zimbra 安裝程式 (`printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --token -`)，或之後以 `jt-zbr-pmg domains <伺服器> add <網域>` 加入。最後用 `jt-zbr-pmg domains` 確認結果。
 - 1.0 的 extension 需要重新啟動 mailboxd (安裝程式會詢問)。在那之前不會顯示判定資訊列，因為 zimlet 要向 extension 取得 PMG 的位址。
 
 ## 移除
@@ -341,14 +342,15 @@ bash jt-zbr-pmg-install.sh --uninstall           # 加上 --purge 會一併刪�
 | `tls_pem` | `/etc/pmg/pmg-api.pem` | TLS 憑證與金鑰 (使用 PMG 自己的憑證，由 PMG 自動更新) |
 | `code_ttl` | `30` | 一次性 SSO 代碼的有效秒數 |
 | `rate_ticket` / `rate_sso` | `30` / `10` | 每個帳號每分鐘的請求上限 |
+| `rate_refused` | `120` | 每台 Zimbra 伺服器每分鐘因地址或網域而被拒絕的請求中，逐筆記錄的上限；超過時只記錄一行說明。這些請求不計入帳號的次數 |
 | `rate_rotate` | `5` | 每個用戶端每天的金鑰輪替上限 |
 | `rotate_overlap` | `7` | 金鑰輪替後，舊金鑰繼續有效的天數 |
 | `max_cert_days` | `400` | 輪替時接受的用戶端憑證最長效期 |
 | `allowed_domains` | 空白 | 限定這些網域；空白表示 PMG 的所有轉送網域 |
 | `user_lookup` | `auto` | `auto`：PMG 的 LDAP 設定檔有這個地址時用該帳號的主要地址，否則直接用這個地址；`ldap`：只用 LDAP 設定檔 |
 | `ldap_profiles` | 空白 | 要使用的 LDAP 設定檔及順序；空白表示所有啟用的設定檔，依名稱排序 |
-| `domain_sync` | `auto` | `auto`：PMG 會把該網域送到伺服器的位址時，Zimbra 伺服器可以只憑金鑰加入該網域，其他網域需要一次性 token；`token`：清單的任何變更都需要一次性 token 或管理指令 |
-| `legacy_all_domains` | `yes` | 1.0 之前登記、還沒有網域清單的伺服器：`yes` 在第一份清單之前可用所有轉送網域，`no` 不可用任何網域 |
+| `domain_sync` | `auto` | `auto`：PMG 會把該網域送到伺服器的位址，而且沒有其他伺服器擁有該網域時，Zimbra 伺服器可以只憑金鑰加入該網域，其他網域需要一次性 token；`token`：清單的任何變更都需要一次性 token 或管理指令 |
+| `legacy_all_domains` | `yes` | 標記為「legacy」的伺服器 (1.0 之前登記、沒有網域清單)：`yes` 在第一份清單之前可用所有轉送網域，`no` 不可用任何網域。其他沒有清單的伺服器不可用任何網域 |
 
 修改 `sso_allow` 或 `api_allow` 後，請執行 `jt-zbr-pmg apply-allow`：它會把允許清單也寫進兩個 systemd socket (`IPAddressDeny=any` 與 `IPAddressAllow=`)。在 LXC 容器中 systemd 無法套用這些設定，此時由程式本身的檢查與防火牆負責。
 
@@ -381,7 +383,7 @@ bash jt-zbr-pmg-install.sh --uninstall           # 加上 --purge 會一併刪�
 | `jt-zbr-pmg list` | 已登記的 Zimbra 伺服器：名稱、金鑰指紋 (SHA-256)、有效期限、舊金鑰何時停用、網域數量 |
 | `jt-zbr-pmg token [--ttl=秒數]` | 產生一次性代碼 (預設一小時)，用於登記另一台 Zimbra 伺服器，或加入已屬於另一台伺服器的網域；搭配安裝程式的 `--token -` |
 | `jt-zbr-pmg domains [<伺服器> [set\|add\|remove <網域,...>]]` | 列出已登記 Zimbra 伺服器的網域清單，或修改其中一份 |
-| `jt-zbr-pmg revoke <指紋\|名稱>` | 移除某台 Zimbra 伺服器的金鑰 (沒有剩下金鑰時也刪除其網域清單)，該伺服器之後無法再呼叫 PMG |
+| `jt-zbr-pmg revoke <指紋\|名稱>` | 移除某台 Zimbra 伺服器的金鑰 (沒有剩下金鑰時也刪除其網域清單)，該伺服器之後無法再呼叫 PMG。它尚未使用的一次性代碼會失效；PMG 已簽發的 ticket 在到期 (2 小時) 之前仍然有效 |
 | `jt-zbr-pmg apply-allow` | 把 `sso_allow`、`api_allow` 寫進 systemd socket，作為位址篩選 |
 | `jt-zbr-pmg add-header` | 在 PMG 設定 `X-SPAM-LEVEL` 的進站規則加上 `X-PMG-Spam-Info` (沒有這種規則時會新增一條)，只會新增、不會刪除。Zimbra 的防垃圾郵件功能會移除 `X-Spam-*` 標頭時需要 |
 | `jt-zbr-pmg remove-header` | 移除 `add-header` 建立的項目 (安裝程式的 `--uninstall --purge` 會執行) |
@@ -416,16 +418,17 @@ systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
 - **防火牆**：PMG 上的 8007、8008 埠只給您的 Zimbra 伺服器與使用者網段使用，請在防火牆封鎖來自網際網路的連線。程式本身也會檢查允許清單，但防火牆能更早攔住不該來的連線。
 - Zimbra 與 PMG 之間**不使用 SSH，也不儲存任何密碼**。兩台伺服器以雙向 TLS 的 HTTPS 溝通。
 - PMG 以**指紋固定**用戶端金鑰，並限制來源位址。過程中不使用憑證機構 (CA)，因此也不存在可能被濫用的 CA 金鑰。
-- **自動輪替金鑰**：用戶端憑證到期前 30 天，extension 會在 Zimbra 伺服器上產生新金鑰，並以目前的金鑰向 PMG 登記；舊金鑰在 PMG 上繼續有效 7 天。隨時可以用 `jt-zbr-pmg revoke <名稱>` 撤銷某台伺服器。
+- **自動輪替金鑰**：用戶端憑證到期前 30 天，extension 會在 Zimbra 伺服器上產生新金鑰，並以目前的金鑰向 PMG 登記；舊金鑰在 PMG 上繼續有效 7 天。隨時可以用 `jt-zbr-pmg revoke <名稱>` 撤銷某台伺服器；同時進行中的輪替不會讓它恢復。
+- **撤銷無法做到的事**：PMG 的隔離區 ticket 是簽章而不是儲存的，因此 PMG 無法收回單一 ticket。伺服器被撤銷或失去某個網域之後，拿不到新的 ticket，尚未使用的一次性代碼也會被拒絕；但已經簽發的 ticket (包括已登入的瀏覽器中的登入 cookie) 在到期之前仍然有效，也就是簽發後 2 小時。Zimbra 端會在設定或金鑰變更時，以及 PMG 回應伺服器未登記或網域不被接受時，捨棄自己保留的 ticket。
 - **最小權限**：只能簽發隔離區使用者的 ticket，地址必須屬於 PMG 的轉送網域，而且在提出要求的 Zimbra 伺服器的網域清單中，並且只能是該伺服器上目前登入的帳號。沒有 PMG 管理員給的一次性 token，Zimbra 伺服器無法加入已屬於另一台已登記伺服器的網域。PMG 的 ticket 簽章金鑰不會離開 PMG。
-- **瀏覽器**：只會拿到 30 秒內有效、只能使用一次的代碼。每次呼叫 extension 都需要有效的 Zimbra 工作階段與 CSRF token；管理員代登入 (「檢視郵件」) 的工作階段會被拒絕。會連到 PMG 的呼叫有每個帳號的次數上限 (登入每分鐘 10 次、其他 60 次)；超過 4 KB 的請求內容會被拒絕。
+- **瀏覽器**：只會拿到 30 秒內有效、只能使用一次的代碼。每次呼叫 extension 都需要有效的 Zimbra 工作階段與 CSRF token；管理員代登入 (「檢視郵件」) 的工作階段會被拒絕。會連到 PMG 的呼叫有每個帳號的次數上限 (登入每分鐘 10 次、其他 60 次；zimlet 每次載入頁面時讀取一次的頁面資訊為 30 次)；超過 4 KB 的請求內容會被拒絕。
 - **登出**：登出 Zimbra 時，瀏覽器中 PMG 的登入 cookie 會被清除 (8007 埠的 `POST /logout`；一般的連結無法讓人登出)。
 - **內嵌的 PMG 頁面**：框架內可以執行 PMG 自己的程式、表單、彈出視窗與下載，但不能讓 Zimbra 頁面跳轉。
 - **判定資訊列**：只對經過 PMG 的郵件顯示。最新的幾個 `Received` 標頭必須符合 Zimbra 自己寫入的格式：LMTP 投遞，接著是 Zimbra MTA 自己的幾站 (來自 127.0.0.1 的 Postfix、`zimbra.amavisPorts` 中連接埠的 amavis，每個連接埠一次)，在收信用的 amavis 那一站正下方，必須是 PMG 位址送到 Zimbra MTA 的那一站，或是受信任的上游 Zimbra MTA (`zimbra.relays`) 送來的那一站，之後再以同樣規則檢查上游伺服器自己的幾站。`X-PMG-Spam-Info` 必須剛好出現一次 (有這個標頭時不使用 `X-SPAM-LEVEL`)。標頭內容以文字顯示，解析前先截到固定長度。無法從標頭分辨的情況：信箱擁有者，或對擁有者共用資料夾有寫入權限的人，直接放進去的郵件 (IMAP 上傳、匯入) 若複製了這些標頭；以及本機寄出的郵件不經過收信用 amavis 連接埠的伺服器上，在本機送出的那一站下方偽造的收信站。
 - **PMG 上的執行隔離**：每個連線一個短暫的程序，不具任何 Linux capability，除了自己的狀態目錄外檔案系統皆為唯讀，並限制系統呼叫；每個連接埠各有一個 socket 與自己的連線上限，所有連線合計的 CPU、記憶體與程序數也有上限，在 LXC 容器之外還會把允許清單設成 systemd 的位址篩選。
-- **稽核記錄**：PMG 會把每一次請求、拒絕、登記與金鑰輪替記錄到 syslog (tag `jt-zbr-pmg`)；Zimbra 則記錄在 `mailbox.log` (前綴 `jt-zbr-pmg:`)，設定變更 (管理員、變更前後的值) 與異常使用也會寫入系統記錄 (tag `jt-zbr-pmg`)。
+- **稽核記錄**：PMG 會把每一次請求、拒絕、登記與金鑰輪替記錄到 syslog (tag `jt-zbr-pmg`；拒絕次數每分鐘超過 `rate_refused` 時，超過的部分只記錄摘要)；Zimbra 則記錄在 `mailbox.log` (前綴 `jt-zbr-pmg:`)，設定變更 (管理員、變更前後的值) 與異常使用也會寫入系統記錄 (tag `jt-zbr-pmg`)。
 - **管理主控台頁面**：只限管理連接埠、只限全域管理員 (拒絕委派管理員與代理登入的工作階段)，需要 CSRF 權杖與標記標頭，伺服器會再檢查每個值；資料一律以文字顯示。它無法變更 PMG 的設定。
-- **主控台設定加上簽章**：共用設定存在 LDAP，是管理 zimlet 的設定，而 Zimbra 的 ConfigureZimletRequest 允許任何委派管理員不經過主控台頁面就取代這份設定。因此主控台儲存時加上簽章 (HMAC-SHA256，金鑰由 `zimbraAuthTokenKey` 衍生，Zimbra 對委派管理員回傳的這個值是空的)；信箱伺服器只套用簽章正確、而且不比已套用版本舊的設定，否則維持自己的 `config.properties`，並記錄為異常使用 (`settings_rejected`，高)。每次連線測試都寫入系統記錄 (`connection_test`)。
+- **主控台設定加上簽章**：共用設定存在 LDAP，是管理 zimlet 的設定，而 Zimbra 的 ConfigureZimletRequest 允許任何委派管理員不經過主控台頁面就取代這份設定。因此主控台儲存時加上簽章 (HMAC-SHA256，金鑰由 `zimbraAuthTokenKey` 衍生，Zimbra 對委派管理員回傳的這個值是空的)；信箱伺服器只套用簽章正確、而且不比已套用版本舊的設定，否則維持自己的 `config.properties`，並記錄為異常使用 (`settings_rejected`，高)。儲存的內容在解析之前會先限制大小與巢狀深度。每次連線測試都寫入系統記錄 (`connection_test`)。
 - **安裝程式**：核對安裝包的 SHA-256；在 zimbra 擁有的目錄中只以 zimbra 身分寫入，並拒絕符號連結；擴充程式目錄屬於 root；從 LDAP 取得的 COS 名稱與網域、主機名稱及設定檔中的值先驗證再使用；用伺服器金鑰呼叫 PMG 時，金鑰與密碼以 zimbra 身分讀進只有 root 能存取的暫存目錄 (先檢查密碼格式)，curl 以 root 執行，任何機密都不會交給 zimbra 的程序；伺服器回應印出前會去除控制字元；一次性 token 只從標準輸入讀取。
 - **每一版的驗證與測試**：測試主機 (Zimbra、PMG、Samba AD) 上的認證組合測試 (Zimbra 內建、外部 LDAP、AD 與 PMG LDAP 設定檔的各種組合)；惡意郵件標頭的 XSS 測試；原始碼掃描 (Semgrep、SpotBugs 加 FindSecBugs、ShellCheck、Zimbra 伺服器端編譯所需的 ES3 語法檢查)；正規表示式壓力測試；GitHub 上每次變更由 CodeQL 掃描；每一版都經過獨立的資安審查，並先安裝在正式環境驗證後才發佈。
 

@@ -2,6 +2,37 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.5
+
+Security fixes on the PMG side and in the extension, after an outside source review. As usual, upgrade PMG first, then
+every Zimbra server.
+
+- **A Zimbra server without a domain list on PMG now has no domain.** Until now such a server could request sign-ins for
+  every relay domain while `legacy_all_domains = yes`, also when its list was missing for another reason than an
+  enrolment before 1.0. When the PMG side is upgraded, the servers that have no list at that moment are marked once as
+  "legacy" and keep working as before until their first list; `jt-zbr-pmg list`, `domains` and `check` and syslog show
+  them. After the upgrade, check `jt-zbr-pmg list` and give each legacy server a list. `legacy_all_domains = no` still
+  turns them off.
+- Enrolment writes the domain list and the key as one change, the key last; when one of them fails, nothing is changed.
+  A domain that a token moves leaves the other servers' lists after that, so an interrupted enrolment leaves it shared.
+- A key rotation, a domain sync or a de-registration checks again, together with the change itself, that the calling key
+  is still valid: a `revoke` at the same moment wins. State files are replaced in one step, and sign-ins no longer wait
+  for a running change.
+- **A domain that another enrolled server has is no longer added only because PMG delivers it to the asking server**; it
+  needs a one-time token or `jt-zbr-pmg domains <server> add <domain>`. Domains that servers share already stay shared.
+- Rate limits: the address and its domain are checked before a request counts for the address, and each Zimbra server
+  has its own count per address. Refused requests count for no account, and above `rate_refused`
+  (default 120 a minute per server) they are no longer logged one by one.
+  The number of files kept for the limits is bounded.
+- One-time sign-in codes are bound to the server that got them and are checked again when they are used: a code stops
+  working when the server is revoked or loses the domain. The Zimbra side drops the PMG tickets it keeps when its
+  settings or key change or PMG no longer accepts the server or the domain. The README now says what revoking cannot do:
+  a PMG ticket already issued stays valid until it expires (2 hours).
+- The page information the zimlets read is kept for a minute and limited to 30 requests per account and minute.
+- Console settings stored in LDAP are checked for size and nesting before they are parsed. Deeply nested content could
+  keep the settings page from opening.
+- The extension changed, so the installer restarts mailboxd (it asks first; `--yes` restarts without asking).
+
 ## 1.1.4
 
 - Modern web client: when the web client's Content Security Policy does not allow the PMG quarantine page inside the
