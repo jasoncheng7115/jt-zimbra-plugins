@@ -2,9 +2,6 @@ package io.github.jasoncheng7115.zbrdoc;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.PublicKey;
@@ -238,7 +235,7 @@ final class Discovery {
         }
         String product = "", version = "";
         try {
-            JSONObject c = new JSONObject(new String(httpGet(serverUrl + "/hosting/capabilities", 65536), StandardCharsets.UTF_8));
+            JSONObject c = Bounded.json(new String(httpGet(serverUrl + "/hosting/capabilities", 65536), StandardCharsets.UTF_8), 65536);
             product = Anomalies.clean(c.optString("productName", ""), 80);
             version = Anomalies.clean(c.optString("productVersion", ""), 40);
         } catch (Exception e) {
@@ -339,12 +336,6 @@ final class Discovery {
             }
         }
         return fam == null ? "" : fam;
-    }
-
-    /** The JDK reports a certificate for another host name as a plain IOException ("HTTPS hostname wrong ..."). */
-    static boolean tlsName(IOException e) {
-        String m = String.valueOf(e.getMessage());
-        return m.contains("HTTPS hostname wrong") || m.contains("hostname") && m.contains("certificate");
     }
 
     static String origin(String url) {
@@ -454,7 +445,8 @@ final class Discovery {
 
     /**
      * GET (form null) or POST of an application/x-www-form-urlencoded body, with the same rules: no proxy, no
-     * redirects, strict host name check, no link-local/any/multicast address, timeouts, size limit.
+     * redirects, strict host name check, no link-local/any/multicast address (checked for the very addresses the
+     * connection uses, see {@link Pinned}), timeouts, size limit.
      */
     static byte[] http(String url, byte[] form, int max, int timeoutMs) throws IOException {
         return http(url, form, max, timeoutMs, 3 * timeoutMs);
@@ -462,7 +454,6 @@ final class Discovery {
 
     /** As above; totalMs: the whole call (connect, send, read) must end within it. */
     static byte[] http(String url, byte[] form, int max, int timeoutMs, int totalMs) throws IOException {
-        long callDeadline = System.currentTimeMillis() + Math.max(1, totalMs);
         URI u;
         try {
             u = URI.create(url);
@@ -473,90 +464,6 @@ final class Discovery {
         if (!(scheme.equals("http") || scheme.equals("https")) || u.getHost() == null || u.getRawUserInfo() != null) {
             throw new IOException("url");
         }
-        InetAddress[] addrs;
-        try {
-            addrs = InetAddress.getAllByName(u.getHost());
-        } catch (Exception e) {
-            throw new IOException("dns");
-        }
-        for (InetAddress a : addrs) {
-            if (a.isLinkLocalAddress() || a.isAnyLocalAddress() || a.isMulticastAddress()) {
-                throw new IOException("address");
-            }
-        }
-        HttpURLConnection c;
-        try {
-            c = (HttpURLConnection) u.toURL().openConnection(java.net.Proxy.NO_PROXY);
-        } catch (Exception e) {
-            throw new IOException("url");
-        }
-        if (c instanceof javax.net.ssl.HttpsURLConnection) {
-            // the JDK checks the certificate's host name first and asks this verifier only on a mismatch; Zimbra's
-            // global verifier accepts mismatches by default (ssl_allow_mismatched_certs), so refuse them here: a
-            // certificate for another name must never be able to serve discovery (proof keys, editor URLs)
-            ((javax.net.ssl.HttpsURLConnection) c).setHostnameVerifier((h, sess) -> false);
-        }
-        c.setInstanceFollowRedirects(false);
-        c.setConnectTimeout(timeoutMs);
-        c.setReadTimeout(timeoutMs);
-        c.setUseCaches(false);
-        c.setRequestProperty("User-Agent", "jt-zbr-doc");
-        try {
-            if (form != null) {
-                c.setRequestMethod("POST");
-                c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-                c.setDoOutput(true);
-                c.setFixedLengthStreamingMode(form.length);
-                try (java.io.OutputStream out = c.getOutputStream()) {
-                    out.write(form);
-                } catch (javax.net.ssl.SSLException e) {
-                    throw new IOException("tls");
-                } catch (java.net.SocketTimeoutException e) {
-                    throw new IOException("timeout");
-                } catch (IOException e) {
-                    throw new IOException(tlsName(e) ? "tls" : "connect");
-                }
-            }
-            int code;
-            try {
-                code = c.getResponseCode();
-            } catch (javax.net.ssl.SSLException e) {
-                throw new IOException("tls");
-            } catch (java.net.SocketTimeoutException e) {
-                throw new IOException("timeout");
-            } catch (IOException e) {
-                throw new IOException(tlsName(e) ? "tls" : "connect");
-            }
-            if (code >= 300 && code < 400) {
-                throw new IOException("redirect");
-            }
-            if (code != 200) {
-                throw new IOException("http_" + code);
-            }
-            long len = c.getContentLengthLong();
-            if (len > max) {
-                throw new IOException("too_large");
-            }
-            try (InputStream in = c.getInputStream()) {
-                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-                byte[] buf = new byte[16384];
-                int n;
-                long deadline = callDeadline;
-                while ((n = in.read(buf)) != -1) {
-                    if (bos.size() + n > max) {
-                        throw new IOException("too_large");
-                    }
-                    if (System.currentTimeMillis() > deadline) {
-                        throw new IOException("timeout");
-                    }
-                    bos.write(buf, 0, n);
-                }
-                return bos.toByteArray();
-            } catch (java.net.SocketTimeoutException e) {
-                throw new IOException("timeout");
-            }
-        } finally {
-            c.disconnect();
-        }
+        return Pinned.call(u, form, max, timeoutMs, totalMs);
     }
 }

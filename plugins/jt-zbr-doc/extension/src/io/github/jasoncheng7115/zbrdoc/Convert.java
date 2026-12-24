@@ -345,8 +345,8 @@ final class Convert {
             while (System.currentTimeMillis() < deadline) {
                 JSONObject st;
                 try {
-                    st = new JSONObject(new String(Discovery.http(handler, null, 65536, cap(HANDLER_TIMEOUT_MS, deadline), left(deadline)),
-                        StandardCharsets.UTF_8));
+                    st = Bounded.json(new String(Discovery.http(handler, null, 65536, cap(HANDLER_TIMEOUT_MS, deadline), left(deadline)),
+                        StandardCharsets.UTF_8), 65536);
                 } catch (org.json.JSONException e) {
                     fail(j, "convert_failed", "unreadable status");
                     return;

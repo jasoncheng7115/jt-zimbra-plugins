@@ -15,6 +15,10 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 
 import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManager;
 import javax.servlet.ReadListener;
 import javax.servlet.ServletInputStream;
 import javax.servlet.http.HttpServletRequest;
@@ -23,7 +27,7 @@ import javax.servlet.http.HttpServletResponse;
 
 import org.json.JSONObject;
 
-import com.zimbra.common.net.SocketFactories;
+import com.zimbra.common.net.TrustManagers;
 import com.zimbra.common.util.ZimbraLog;
 import com.zimbra.cs.account.Account;
 import com.zimbra.cs.account.Provisioning;
@@ -42,7 +46,9 @@ import com.zimbra.cs.httpclient.URLUtil;
  * are inside the signed header, so the receiver checks the HMAC before it reads a single byte of the body (an
  * unauthenticated caller cannot make it buffer anything), then reads exactly the signed length (Content-Length must
  * match; more data is refused) and compares the hash. The receiving server checks the token and the permissions again. The target comes only from Zimbra's server list (Provisioning.getServer of the
- * owner account), never from the request. With every mailbox on one server nothing is ever forwarded.
+ * owner account), never from the request. Calls go over HTTPS only, to a certificate that Zimbra's trust store accepts and that is for the
+ * target's service host name ({@link #open}); otherwise nothing is sent. With every mailbox on one server nothing is ever
+ * forwarded.
  */
 final class Forward {
 
@@ -172,17 +178,157 @@ final class Forward {
         return s;
     }
 
-    private static HttpURLConnection open(String url, String method) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(java.net.Proxy.NO_PROXY);
-        if (c instanceof HttpsURLConnection) {
-            ((HttpsURLConnection) c).setSSLSocketFactory(SocketFactories.defaultSSLSocketFactory());   // Zimbra's trust store
+    /** A call that was not made (or got no answer); reason: a short code, {@link #explain} has the text. */
+    static final class LinkException extends IOException {
+        private static final long serialVersionUID = 1L;
+        final String reason;
+
+        LinkException(String reason) {
+            super(reason);
+            this.reason = reason;
         }
+
+        /** the other server has no secure connection to offer: the administrator must change something */
+        boolean insecure() {
+            return reason.equals("https_required") || reason.startsWith("tls");
+        }
+    }
+
+    /**
+     * Zimbra gives an http URL for a server with zimbraMailMode "http", also when https is asked for
+     * (URLUtil.getServiceURL): refused, the request would carry the access token and the file in clear text.
+     */
+    static String httpsOnly(String url) throws LinkException {
+        java.net.URI u;
+        try {
+            u = java.net.URI.create(url);
+        } catch (IllegalArgumentException e) {
+            throw new LinkException("url");
+        }
+        if (!"https".equalsIgnoreCase(u.getScheme())) {
+            throw new LinkException("https_required");
+        }
+        if (u.getHost() == null || u.getRawUserInfo() != null) {
+            throw new LinkException("url");
+        }
+        return url;
+    }
+
+    /** built once; the unit tests put their own here */
+    static volatile SSLSocketFactory tls;
+
+    /**
+     * Certificates are checked against Zimbra's trust store (public authorities and Zimbra's own CA, which
+     * "zmcertmgr deployca" puts there), always: SocketFactories.defaultSSLSocketFactory() would accept any certificate
+     * when ssl_allow_untrusted_certs is set.
+     */
+    private static SSLSocketFactory tls() throws LinkException {
+        SSLSocketFactory f = tls;
+        if (f == null) {
+            try {
+                SSLContext c = SSLContext.getInstance("TLSv1.3")   /* TLS 1.3 and 1.2 */;
+                c.init(null, new TrustManager[] { TrustManagers.customTrustManager() }, null);
+                tls = f = c.getSocketFactory();
+            } catch (Exception | LinkageError e) {
+                throw new LinkException("tls_setup");
+            }
+        }
+        return f;
+    }
+
+    /**
+     * Prepares a call to another mailbox server: HTTPS only, certificate chain and host name checked during the
+     * handshake, before anything of the request is sent; no redirects, no proxy, one connection per call (a connection
+     * kept from an earlier call could be closed by the other side just when a file is being saved).
+     */
+    static HttpURLConnection open(String url, String method) throws IOException {
+        HttpsURLConnection c = (HttpsURLConnection) new URL(httpsOnly(url)).openConnection(java.net.Proxy.NO_PROXY);
+        c.setSSLSocketFactory(tls());
+        // the JDK compares the names itself and asks this verifier only on a mismatch; Zimbra's global one accepts
+        // mismatches by default (ssl_allow_mismatched_certs)
+        c.setHostnameVerifier((h, session) -> false);
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(10_000);
         c.setReadTimeout(180_000);
         c.setUseCaches(false);
         c.setRequestMethod(method);
+        c.setRequestProperty("Connection", "close");
         return c;
+    }
+
+    /** Short code of a failed call. */
+    static String reason(Exception e) {
+        if (e instanceof LinkException) {
+            return ((LinkException) e).reason;
+        }
+        String m = String.valueOf(e.getMessage());
+        if (m.contains("HTTPS hostname wrong")) {
+            return "tls_name";
+        }
+        if (e instanceof SSLException) {
+            Throwable t = e;
+            for (int i = 0; t != null && i < 10; i++, t = t.getCause()) {
+                if (t instanceof java.security.cert.CertificateException || t instanceof java.security.cert.CertPathBuilderException
+                    || t instanceof java.security.cert.CertPathValidatorException) {
+                    return "tls_untrusted";
+                }
+            }
+            return "tls";
+        }
+        return e instanceof java.net.SocketTimeoutException ? "timeout" : e instanceof java.net.UnknownHostException ? "dns"
+            : e instanceof java.net.ConnectException || e instanceof java.net.NoRouteToHostException ? "connect"
+            : e.getClass().getSimpleName();
+    }
+
+    static String explain(String reason) {
+        switch (reason) {
+            case "https_required":
+                return "that server offers only http (zimbraMailMode). Nothing was sent. Requests between mailbox servers need "
+                    + "https: set zimbraMailMode of that server to https, both or redirect";
+            case "tls_name":
+                return "its certificate is for another host name. Nothing was sent. The certificate must contain the server's "
+                    + "zimbraServiceHostname";
+            case "tls_untrusted":
+                return "its certificate is not from an authority in this server's Zimbra trust store, or has expired. Nothing was "
+                    + "sent. Deploy a valid certificate there, or its CA here (zmcertmgr deployca), then restart "
+                    + "mailboxd on this server: it reads the trust store only when it starts";
+            case "tls":
+                return "the TLS handshake failed. Nothing was sent";
+            case "tls_setup":
+                return "this server's Zimbra trust store cannot be read. Nothing was sent";
+            default:
+                return "no usable answer";
+        }
+    }
+
+    /** target|reason -> when it was written to mailbox.log with the full explanation */
+    private static final java.util.Map<String, Long> TOLD = new java.util.HashMap<>();
+    private static final int MAX_TOLD = 500;
+    private static final long TELL_MS = 10 * 60_000L;
+
+    /** true when this failure has not been explained in the last ten minutes (an editor repeats its calls). */
+    static boolean tell(String target, String reason, long now) {
+        synchronized (TOLD) {
+            TOLD.values().removeIf(t -> now - t > TELL_MS || now < t);
+            if (TOLD.size() >= MAX_TOLD || TOLD.containsKey(target + "|" + reason)) {
+                return false;
+            }
+            TOLD.put(target + "|" + reason, now);
+            return true;
+        }
+    }
+
+    /** Logs a failed call for the administrator (never a URL: it would carry the token) and returns its reason. */
+    private static String failed(Exception e, String target, String user) {
+        String why = reason(e);
+        Events.log("fwd", "user", user, "target", target, "status", "failed", "reason", why);
+        if (tell(target, why, System.currentTimeMillis())) {
+            ZimbraLog.extensions.warn("%s: call to mailbox server %s failed (%s): %s", JtZbrDocExtension.NAME, target, why, explain(why));
+        }
+        if (new LinkException(why).insecure()) {
+            Anomalies.record("fwd_insecure", Anomalies.HIGH, "", "", target + ": " + explain(why), 1);
+        }
+        return why;
     }
 
     /** Spools the request body (at most max bytes) to a private temporary file while hashing it. */
@@ -242,10 +388,14 @@ final class Forward {
     static void wopi(HttpServletRequest req, HttpServletResponse resp, String method, String rest, Account owner, String user,
         String ip, long maxBytes) throws IOException {
         Path body = null;
+        HttpURLConnection c = null;
+        String name = "-";
         try {
             Server target = homeServer(owner);
+            name = target.getName();
             String path = "/service/extension/" + JtZbrDocExtension.NAME + "/fwd" + WopiConnector.CALLBACK + rest;
             String query = req.getQueryString();
+            c = open(URLUtil.getServiceURL(target, path, true) + (query == null ? "" : "?" + query), method);   // before the body is read
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             if ("POST".equals(method)) {
                 body = spool(req.getInputStream(), maxBytes, md);
@@ -253,8 +403,6 @@ final class Forward {
             byte[] sha = md.digest();
             long len = body == null ? 0 : Files.size(body);
             long ts = System.currentTimeMillis();
-            String url = URLUtil.getServiceURL(target, path, true) + (query == null ? "" : "?" + query);
-            HttpURLConnection c = open(url, method);
             java.util.Map<String, String> sent = new java.util.HashMap<>();
             for (String h : REQUEST_HEADERS) {
                 String v = req.getHeader(h);
@@ -275,7 +423,7 @@ final class Forward {
                 }
             }
             int code = c.getResponseCode();
-            Events.log("fwd", "user", user, "target", target.getName(), "status", String.valueOf(code));
+            Events.log("fwd", "user", user, "target", name, "status", String.valueOf(code));
             resp.setStatus(code);
             Http.noStore(resp);
             for (String h : RESPONSE_HEADERS) {
@@ -291,12 +439,14 @@ final class Forward {
                 }
             }
         } catch (Exception e) {
-            ZimbraLog.extensions.warn("%s: forward failed: %s", JtZbrDocExtension.NAME, e.getClass().getSimpleName());
-            Events.log("fwd", "user", user, "status", "failed");
+            failed(e, name, user);
             if (!resp.isCommitted()) {
                 Http.sendStatus(resp, 502);
             }
         } finally {
+            if (c != null) {
+                c.disconnect();
+            }
             if (body != null) {
                 Files.deleteIfExists(body);
             }
@@ -367,8 +517,11 @@ final class Forward {
 
     private static JSONObject metaCall(Account owner, String openerId, String fileId, long maxBytes, boolean edit, boolean convert,
         boolean route, String marker) throws Http.Reject {
+        HttpURLConnection c = null;
+        String name = "-";
         try {
             Server target = homeServer(owner);
+            name = target.getName();
             String path = "/service/extension/" + JtZbrDocExtension.NAME + "/fwd/meta";
             JSONObject req = new JSONObject().put("opener", openerId).put("fileId", fileId).put("max", maxBytes);
             if (route) {
@@ -382,7 +535,7 @@ final class Forward {
             }
             byte[] body = req.toString().getBytes(StandardCharsets.UTF_8);
             long ts = System.currentTimeMillis();
-            HttpURLConnection c = open(URLUtil.getServiceURL(target, path, true), "POST");
+            c = open(URLUtil.getServiceURL(target, path, true), "POST");
             c.setRequestProperty(HEADER, sign(Keys.forwardKey(), "POST", path, null, ts, body.length,
                 MessageDigest.getInstance("SHA-256").digest(body), h -> null));
             c.setRequestProperty("Content-Type", "application/json");
@@ -399,13 +552,17 @@ final class Forward {
                 throw new Http.Reject(502, "server");
             }
             try (InputStream in = c.getInputStream()) {
-                return new JSONObject(new String(Http.readLimited(in, 65536), StandardCharsets.UTF_8));
+                return Bounded.json(new String(Http.readLimited(in, 65536), StandardCharsets.UTF_8), 65536);
             }
         } catch (Http.Reject r) {
             throw r;
         } catch (Exception e) {
-            ZimbraLog.extensions.warn("%s: forward (meta) failed: %s", JtZbrDocExtension.NAME, e.getClass().getSimpleName());
-            throw new Http.Reject(502, "server");
+            String why = failed(e, name, openerId);
+            throw new Http.Reject(502, new LinkException(why).insecure() ? "server_link" : "server");
+        } finally {
+            if (c != null) {
+                c.disconnect();
+            }
         }
     }
 

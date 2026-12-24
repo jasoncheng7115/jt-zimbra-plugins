@@ -2,6 +2,38 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.2
+
+**Before upgrading an installation with more than one mailbox server**
+
+- Requests between mailbox servers (documents shared by a user on another server) now need HTTPS, a certificate from an
+  authority in the Zimbra trust store, and the server's `zimbraServiceHostname` in that certificate. Where a server has
+  `zimbraMailMode` `http`, or a certificate that does not match or is not trusted, **documents on that server can no
+  longer be opened from the other servers** until this is corrected. A single mailbox server is not affected.
+- To check before upgrading, on every mailbox server as zimbra, for each other one (here `mbox2.example.com`):
+  - `zmprov gs mbox2.example.com zimbraMailMode zimbraServiceHostname zimbraMailSSLPort`: the mode must not be `http`;
+  - `openssl s_client -connect mbox2.example.com:8443 -verify_hostname mbox2.example.com </dev/null | grep Verif`, with
+    the port from the first command, and `-CAfile /opt/zimbra/conf/ca/ca.pem` for Zimbra's own CA: it must report OK.
+  - After adding a CA (`zmcertmgr deployca`), restart mailboxd: it reads the trust store only when it starts.
+- Upgrade all mailbox servers together, as before.
+
+Changes
+
+- Security: requests between mailbox servers as described above. When one is refused, nothing is sent, the user gets a
+  clear message, and `mailbox.log`, the system log and **Unusual use** name the server and the reason.
+- Security: stricter rules for locks. Read-only sessions cannot change a lock, and a lock belongs to the document server
+  that took it. An editing session whose write permission was withdrawn can still release its own lock.
+- NCODS: when the last save of a session meets any conflict, the edit is kept as a separate document next to the file;
+  before, only when the file had a newer version.
+- Security: discovery and conversion requests connect only to addresses that were checked. The host name in the document
+  server's certificate is now compared by another library: a certificate for an IP address whose host name is only in the
+  common name (CN), not in the subject alternative names, was accepted before and is refused now. Public certificates and
+  certificates with the host name in the subject alternative names are not affected.
+- Stored settings that are far too large or too deeply nested are refused before they are read; the last good settings
+  stay in use.
+- Documentation: how soon a change of settings or permissions takes effect on the other mailbox servers.
+- The extension changed, so mailboxd needs a restart (the installer handles it).
+
 ## 1.0.1
 
 - Modern web client: the plugin's buttons, panels and messages now follow a light / dark switch of the operating system

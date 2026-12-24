@@ -97,7 +97,7 @@ final class Bindings {
         if (now - b.last < (b.confirmed ? IDLE_MS : PENDING_MS) && now >= b.last - 60_000L) {
             return true;
         }
-        return Locks.current(fileId, now) != null;
+        return Locks.editing(fileId, now);
     }
 
     /** The server an open file is bound to, or null (inactive bindings are removed). */
@@ -119,7 +119,7 @@ final class Bindings {
             MAP.remove(fileId);
             return null;
         }
-        if (key != null && b.key != null && !key.equals(b.key) && Locks.current(fileId, now) == null) {
+        if (key != null && b.key != null && !key.equals(b.key) && !Locks.editing(fileId, now)) {
             MAP.remove(fileId);
             stale++;
             return null;
@@ -185,11 +185,17 @@ final class Bindings {
      * A WOPI request of server (named in the token) used the file: refresh its binding to that server. Without an
      * active binding, bind it to server only when mayBind (the current strategy would choose that server for the
      * format right now, see {@link Router#mayAdopt}) or when that server's session holds the file's WOPI lock;
-     * otherwise the request goes on and the file stays unbound. False: the file is bound to another server.
+     * otherwise the request goes on and the file stays unbound. The lock decides when the two disagree: a server that
+     * holds the file's lock is the one where it is being edited, whatever the binding says.
+     * False: the file is in use on another server (bound to it, or locked there).
      */
     static synchronized boolean touch(String fileId, String server, String accountId, long now, boolean mayBind, String key) {
         B b = MAP.get(fileId);
-        if (b != null && active(fileId, b, now)) {
+        String editor = Locks.editor(fileId, now);
+        if (editor != null && !editor.isEmpty() && !editor.equals(server)) {
+            return false;
+        }
+        if (b != null && active(fileId, b, now) && (b.server.equals(server) || !server.equals(editor))) {
             if (!b.server.equals(server)) {
                 return false;
             }
@@ -206,7 +212,7 @@ final class Bindings {
         if (b != null) {
             MAP.remove(fileId);
         }
-        if (!mayBind && !server.equals(Locks.holder(fileId, now))) {
+        if (!mayBind && !server.equals(editor)) {
             return true;   // an old session on a server the strategy no longer uses (or a busy one): do not pin the file
         }
         int all = 0;
@@ -241,7 +247,7 @@ final class Bindings {
         String oldest = null;
         long at = Long.MAX_VALUE;
         for (Map.Entry<String, B> e : MAP.entrySet()) {
-            if (e.getValue().last < at && Locks.current(e.getKey(), now) == null) {
+            if (e.getValue().last < at && !Locks.editing(e.getKey(), now)) {
                 oldest = e.getKey();
                 at = e.getValue().last;
             }
@@ -275,7 +281,7 @@ final class Bindings {
                 if (pending.merge(b.creator + "|" + b.server, 1, Integer::sum) <= 1) {
                     out.merge(b.server, 1, Integer::sum);
                 }
-            } else if (Locks.current(e.getKey(), now) != null || (now - b.last < COUNT_MS && now >= b.last - 60_000L)) {
+            } else if (Locks.editing(e.getKey(), now) || (now - b.last < COUNT_MS && now >= b.last - 60_000L)) {
                 if (b.loaded.size() > 1) {
                     shared.add(b);   // after the single-loader ones, so they can use whichever loader has room left
                 } else if (charge(b, used, maxDocs)) {

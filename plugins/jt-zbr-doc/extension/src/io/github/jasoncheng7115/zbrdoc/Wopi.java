@@ -167,6 +167,11 @@ final class Wopi {
         try {
             m = Store.meta(opener, owner, ref, cfg.maxBytes());
         } catch (Http.Reject r) {
+            if (releaseAfterRevoke(req, method, contents, c, ref, s.id, now)) {
+                Events.log("unlock", "reason", "no_access", "user", user, "file", fileId, "server", s.id);
+                Http.sendStatus(resp, 200);
+                return;
+            }
             Events.log("deny", "reason", "no_access", "user", user, "file", fileId, "ip", ip);
             Anomalies.record("no_access", Anomalies.WARN, user, ip, "", 3);
             Http.sendStatus(resp, r.status == 404 ? 404 : r.status);
@@ -187,9 +192,15 @@ final class Wopi {
             Http.sendStatus(resp, 401);   // issued only for current documents and NCODS servers
             return;
         }
+        boolean here = true;   // false: the file is in use on another document server
         if (!c.convert()) {
+            String h = Locks.holder(ref.fileId(), now);
+            Settings.Server hs = h == null || h.equals(s.id) ? null : cfg.server(h);
+            if (hs != null && !hs.enabled) {   // as Routing: a disabled server's sessions are refused, its lock is void
+                Locks.clearIfHeldBy(ref.fileId(), h, now);
+            }
             boolean mayBind = Bindings.bound(ref.fileId(), now, cfg.routingKey()) == null && Router.mayAdopt(cfg, m.ext, s, Routing.LIVE);
-            Bindings.touch(ref.fileId(), s.id, opener.getId(), now, mayBind, cfg.routingKey());
+            here = Bindings.touch(ref.fileId(), s.id, opener.getId(), now, mayBind, cfg.routingKey());
         }
         Connector.Formats f = Connectors.get(s.type).formats(s);
         boolean canWrite = c.edit() && !ref.ro() && !cfg.viewOnly() && m.canWrite && f.canEdit(m.ext);
@@ -204,13 +215,15 @@ final class Wopi {
                     Http.sendStatus(resp, 501);
                     return;
                 }
-                putFile(req, resp, opener, owner, ref, m, canWrite, c, cfg, s, ip, now);
+                putFile(req, resp, opener, owner, ref, m, canWrite, c, cfg, s, ip, now, here);
             } else if ("POST".equals(method) && "PUT_RELATIVE".equals(override)) {
                 Convert.putRelative(req, resp, opener, owner, ref, c, cfg, s, ip, base);   // 501 unless a convert token
             } else if ("POST".equals(method) && c.convert()) {
                 Http.sendStatus(resp, 401);   // a convert token never locks or unlocks
             } else if ("POST".equals(method)) {
-                lockOp(req, resp, override == null ? "" : override, ref, m, canWrite, user, ip, now, s.id);
+                if (lockOp(req, resp, override == null ? "" : override, ref, m, c.edit(), canWrite, user, now, s.id) && !here) {
+                    Bindings.touch(ref.fileId(), s.id, opener.getId(), now, false, cfg.routingKey());   // follows the lock
+                }
             } else {
                 Http.sendStatus(resp, 405);
             }
@@ -333,8 +346,50 @@ final class Wopi {
         return null;
     }
 
+    /** The last save of an NCODS session: its last editor has left, so nobody would see a conflict there. */
+    private static boolean exitSave(HttpServletRequest req, Settings.Server s) {
+        return ncods(s) && "true".equalsIgnoreCase(req.getHeader("X-LOOL-WOPI-IsExitSave"));
+    }
+
+    /**
+     * Why a save (edit token and write permission already checked) is a conflict, or null:
+     *  - other_server: another document server holds the file's lock, also when the lock ids are equal;
+     *  - lock: the lock is this server's, but not the one the save names;
+     *  - not_locked: no lock, and the save does not say which version it edited: a file with content could lose newer
+     *    saves (OxOOL does not lock when the document was first opened read-only, e.g. in the reading pane, and an
+     *    editor joins later: that save carries the time stamp and goes through);
+     *  - other_server_unchecked: the same for a file, empty or not, that is open on another server.
+     * A file that is only open (not locked) on another server does not stop a save that names its version: the caller
+     * compares the version, so nothing newer is overwritten, and refusing it could lose the user's edit.
+     * here: {@link Bindings#touch}; checked: the save carries a time stamp; size: of the current version.
+     */
+    static String saveConflict(String cur, boolean heldElsewhere, String lock, boolean here, boolean checked, long size) {
+        if (cur != null) {
+            return heldElsewhere ? "other_server" : cur.equals(lock) ? null : "lock";
+        }
+        if (checked) {
+            return null;
+        }
+        return !here ? "other_server_unchecked" : size > 0 ? "not_locked" : null;
+    }
+
+    private static String failure(String cur, boolean here) {
+        return !here ? "in use on another document server" : cur == null || cur.isEmpty() ? "not locked" : "locked by another session";
+    }
+
+    /**
+     * UNLOCK of an editing session whose user can no longer read the file (share revoked): the one operation that is
+     * still done, and only for the exact lock, from the document server that holds it, with a token issued for editing.
+     */
+    static boolean releaseAfterRevoke(HttpServletRequest req, String method, boolean contents, Tokens.Claims c, Store.Ref ref,
+        String serverId, long now) {
+        String lock = req.getHeader("X-WOPI-Lock");
+        return "POST".equals(method) && !contents && c.edit() && !ref.ro() && "UNLOCK".equals(req.getHeader("X-WOPI-Override"))
+            && Locks.validId(lock) && Locks.releaseWopiLock(ref.fileId(), lock, now, serverId).ok;
+    }
+
     private static void putFile(HttpServletRequest req, HttpServletResponse resp, Account opener, Account owner, Store.Ref ref,
-        Store.Meta m, boolean canWrite, Tokens.Claims c, Settings cfg, Settings.Server s, String ip, long now)
+        Store.Meta m, boolean canWrite, Tokens.Claims c, Settings cfg, Settings.Server s, String ip, long now, boolean here)
         throws IOException, Http.Reject {
         String user = opener.getName();
         if (!canWrite) {
@@ -352,39 +407,36 @@ final class Wopi {
         }
         String lock = req.getHeader("X-WOPI-Lock");
         synchronized (Store.writeLock(ref)) {
-            String cur = Locks.current(ref.fileId(), now);
-            if (cur != null && !cur.equals(lock)) {
-                Events.log("conflict", "reason", "lock", "user", user, "file", m.name);
-                resp.setHeader("X-WOPI-Lock", cur);
-                resp.setHeader("X-WOPI-LockFailureReason", "locked by another session");
+            String cur = Locks.forSave(ref.fileId(), lock, now, s.id);
+            String ts = clientTimestamp(req);
+            Document d = Store.doc(opener, owner, ref.id);   // read inside the write lock: current size and version
+            String refused = saveConflict(cur, Locks.heldElsewhere(ref.fileId(), s.id, now), lock, here, ts != null, d.getSize());
+            if (refused != null) {
+                if (exitSave(req, s)) {   // the editor is gone: a 409 would leave the edit on the document server only
+                    conflictCopy(req, resp, opener, owner, d, cfg, s, user, ip, refused);
+                    return;
+                }
+                Events.log("conflict", "reason", refused, "user", user, "file", m.name, "server", s.id);
+                resp.setHeader("X-WOPI-Lock", cur == null ? "" : cur);
+                resp.setHeader("X-WOPI-LockFailureReason", failure(cur, here));
                 Http.sendStatus(resp, 409);
                 return;
             }
-            String ts0 = clientTimestamp(req);
-            Document d = Store.doc(opener, owner, ref.id);   // read inside the write lock: current size and version
-            if (cur == null && d.getSize() > 0 && ts0 == null) {
-                // a non-empty file that is not locked is written only when the editor says which version it edited
-                // (time stamp compared below); without lock and time stamp a session could overwrite newer saves.
-                // (OxOOL does not lock when the document was first opened read-only, e.g. in the reading pane, and
-                // an editor joins later: that save carries the time stamp and goes through.)
-                Events.log("conflict", "reason", "not_locked", "user", user, "file", m.name);
-                resp.setHeader("X-WOPI-Lock", "");
-                resp.setHeader("X-WOPI-LockFailureReason", "not locked");
-                Http.sendStatus(resp, 409);
-                return;
+            Locks.used(ref.fileId(), lock, now, s.id);
+            if (!here) {
+                Events.log("save_other_server", "user", user, "file", m.name, "server", s.id);
             }
             String current = Core.lastModified(d.getDate(), d.getVersion());
-            String ts = clientTimestamp(req);
             if (ts == null) {
                 Events.log("save_unchecked", "reason", "no_timestamp", "user", user, "file", d.getName(), "version",
                     String.valueOf(d.getVersion()));
             }
             if (ts != null && !Core.sameTime(ts, current)) {
-                if (ncods(s) && "true".equalsIgnoreCase(req.getHeader("X-LOOL-WOPI-IsExitSave"))) {
+                if (exitSave(req, s)) {
                     // NCODS saves only when the last editor has left and shows no conflict to anybody: after a 409
                     // it keeps the edit as a "backup copy" on the server that the next editor gets instead of the
                     // newer Briefcase version. Keep the edit as a separate document next to it instead.
-                    conflictCopy(req, resp, opener, owner, d, cfg, s, user, ip);
+                    conflictCopy(req, resp, opener, owner, d, cfg, s, user, ip, "newer_version");
                     return;
                 }
                 Events.log("conflict", "reason", "newer_version", "user", user, "file", d.getName(), "version",
@@ -428,9 +480,9 @@ final class Wopi {
         }
     }
 
-    /** NCODS exit save of an outdated version: the content becomes a new document next to d (see putFile). */
+    /** NCODS exit save that is in conflict: the content becomes a new document next to d (see putFile). */
     private static void conflictCopy(HttpServletRequest req, HttpServletResponse resp, Account opener, Account owner, Document d,
-        Settings cfg, Settings.Server s, String user, String ip) throws IOException {
+        Settings cfg, Settings.Server s, String user, String ip, String reason) throws IOException {
         Document copy;
         try (InputStream in = new Store.Limited(req.getInputStream(), cfg.maxBytes())) {
             copy = Store.conflictCopy(opener, owner, d, Names.conflictLabel(Core.lang(opener)), in);
@@ -438,15 +490,15 @@ final class Wopi {
             // no right to create items in the folder, quota, too many copies, too large: the edit stays on NCODS only
             // (its backup copy); the administrator should know
             String why = e instanceof ServiceException ? ((ServiceException) e).getCode() : "io";
-            Events.log("conflict", "reason", "newer_version", "user", user, "file", d.getName(), "version",
+            Events.log("conflict", "reason", reason, "user", user, "file", d.getName(), "version",
                 String.valueOf(d.getVersion()), "copy", "failed", "why", why);
-            String reason = ServiceException.PERM_DENIED.equals(why) ? "no permission to add files to the folder"
+            String detail = ServiceException.PERM_DENIED.equals(why) ? "no permission to add files to the folder"
                 : String.valueOf(why).contains("QUOTA") ? "mailbox quota" : "io".equals(why) ? "too large or not readable" : "store error";
-            Anomalies.record("conflict_copy_failed", Anomalies.WARN, user, ip, d.getName() + ": " + reason);
+            Anomalies.record("conflict_copy_failed", Anomalies.WARN, user, ip, d.getName() + ": " + detail);
             Http.sendJson(resp, 409, CONFLICT);
             return;
         }
-        Events.log("conflict", "reason", "newer_version", "user", user, "file", d.getName(), "version",
+        Events.log("conflict", "reason", reason, "user", user, "file", d.getName(), "version",
             String.valueOf(d.getVersion()), "copy", copy.getName(), "server", s.id);
         Events.session("save", user, copy.getName(), "edit", s.id);
         try {
@@ -456,33 +508,48 @@ final class Wopi {
         }
     }
 
-    private static void lockOp(HttpServletRequest req, HttpServletResponse resp, String op, Store.Ref ref, Store.Meta m,
-        boolean canWrite, String user, String ip, long now, String serverId) throws IOException {
+    /**
+     * Lock operations. edit: the token was issued for editing; canWrite: and the user may write right now.
+     * Only a lock of another document server is in the way, not that the file is merely open there: after a restart of
+     * mailboxd all locks are gone, and a live editor's next LOCK must succeed whoever opened the file meanwhile. The
+     * first LOCK wins ({@link Locks} is atomic), and the binding follows it.
+     *  - LOCK (with X-WOPI-OldLock: UnlockAndRelock), REFRESH_LOCK: canWrite. As WOPI says, REFRESH_LOCK and
+     *    UnlockAndRelock of a file that is not locked are a conflict;
+     *  - UNLOCK: edit, also after write permission was withdrawn, and the server that holds the lock;
+     *  - GET_LOCK: edit (the answer is what the other operations need).
+     * True when the operation was done.
+     */
+    static boolean lockOp(HttpServletRequest req, HttpServletResponse resp, String op, Store.Ref ref, Store.Meta m,
+        boolean edit, boolean canWrite, String user, long now, String serverId) throws IOException {
         if (ref.ro()) {   // attachments and older versions: read only, no locks
             Http.sendStatus(resp, op.equals("GET_LOCK") || op.equals("LOCK") || op.equals("UNLOCK") || op.equals("REFRESH_LOCK")
                 ? 401 : 501);
-            return;
+            return false;
         }
         String fid = ref.fileId();
         String lock = req.getHeader("X-WOPI-Lock");
         Locks.Result r;
         switch (op) {
             case "GET_LOCK": {
+                if (!edit) {
+                    Http.sendStatus(resp, 401);
+                    return false;
+                }
                 String cur = Locks.current(fid, now);
                 resp.setHeader("X-WOPI-Lock", cur == null ? "" : cur);
                 Http.sendStatus(resp, 200);
-                return;
+                return false;
             }
             case "LOCK": {
                 // canWrite must stay the first check: NCODS read-only sessions get UserCanWrite true in CheckFileInfo
                 // (see checkFileInfo), so this is what refuses their locks
                 if (!canWrite) {
                     Http.sendStatus(resp, 401);
-                    return;
+                    return false;
                 }
                 if (!Locks.validId(lock)) {
                     Http.sendStatus(resp, 400);
-                    return;
+                    return false;
                 }
                 String old = req.getHeader("X-WOPI-OldLock");
                 if (old != null) {   // UnlockAndRelock
@@ -496,21 +563,27 @@ final class Wopi {
                 // canWrite first, as for LOCK (NCODS read-only sessions)
                 if (!canWrite) {
                     Http.sendStatus(resp, 401);
-                    return;
+                    return false;
                 }
                 if (!Locks.validId(lock)) {
                     Http.sendStatus(resp, 400);
-                    return;
+                    return false;
                 }
-                r = Locks.refreshWopiLock(fid, lock, now);
+                r = Locks.refreshWopiLock(fid, lock, now, serverId);
                 break;
             case "UNLOCK":
-                // releasing one's own lock is always allowed (also after the share was revoked)
                 if (!Locks.validId(lock)) {
                     Http.sendStatus(resp, 400);
-                    return;
+                    return false;
                 }
-                r = Locks.releaseWopiLock(fid, lock, now);
+                if (!edit) {   // never releases it; but see Locks.leave
+                    if (Locks.leave(fid, lock, now, serverId)) {
+                        Events.log("unlock", "reason", "view_token", "user", user, "file", m.name, "server", serverId, "lock", "kept");
+                    }
+                    Http.sendStatus(resp, 401);
+                    return false;
+                }
+                r = Locks.releaseWopiLock(fid, lock, now, serverId);
                 break;
             case "PUT_RELATIVE":
             case "RENAME_FILE":
@@ -518,15 +591,20 @@ final class Wopi {
             case "PUT_USER_INFO":
             default:
                 Http.sendStatus(resp, 501);
-                return;
+                return false;
         }
         if (r.ok) {
             resp.setHeader("X-WOPI-ItemVersion", String.valueOf(m.version));
             Http.sendStatus(resp, 200);
         } else {
+            boolean elsewhere = Locks.heldElsewhere(fid, serverId, now);
             resp.setHeader("X-WOPI-Lock", r.current);
-            resp.setHeader("X-WOPI-LockFailureReason", r.current.isEmpty() ? "not locked" : "locked by another session");
+            resp.setHeader("X-WOPI-LockFailureReason", failure(r.current, !elsewhere));
+            if (elsewhere) {
+                Events.log("conflict", "reason", "other_server", "op", op, "user", user, "file", m.name, "server", serverId);
+            }
             Http.sendStatus(resp, 409);
         }
+        return r.ok;
     }
 }

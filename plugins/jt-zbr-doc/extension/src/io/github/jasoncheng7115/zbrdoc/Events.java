@@ -13,7 +13,8 @@ import com.zimbra.common.util.ZimbraLog;
  * Event log: mailbox.log and the system log (facility user, as jt-zbr-ai), one line per event:
  * {@code jt-zbr-doc: event=open user=... file=... mode=... server=...}.
  * Events: open, save, save_unchecked (no client timestamp to compare), conflict, deny (reason), proof_fail, ip_deny,
- * token_bad, fwd, admin.
+ * token_bad, fwd, admin, unlock (one that is not the normal case), save_other_server (saved while the file is open, not
+ * locked, on another document server).
  * Never file content, tokens or URL query strings.
  *
  * Opens and saves are also kept in memory (newest 200) for the console's "sessions" list.
@@ -179,7 +180,7 @@ final class Events {
         }
         String line = sb.toString();
         boolean warn = !(event.equals("open") || event.equals("save") || event.equals("fwd") || event.equals("admin")
-            || event.equals("save_unchecked"));
+            || event.equals("save_unchecked") || event.equals("unlock"));
         if (warn && sharedBudget && !warnBudget(System.currentTimeMillis())) {
             return;   // a flood of refused requests must not flood mailbox.log
         }

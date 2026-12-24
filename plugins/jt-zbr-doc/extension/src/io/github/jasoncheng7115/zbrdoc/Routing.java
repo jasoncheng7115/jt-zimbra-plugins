@@ -160,17 +160,18 @@ final class Routing {
             synchronized (Bindings.lockFor(fileId)) {
                 long now = System.currentTimeMillis();
                 String bound = Bindings.bound(fileId, now, cfg.routingKey());
-                boolean locked = Locks.current(fileId, now) != null;
-                if (bound == null && locked) {
+                String h = Locks.editor(fileId, now);   // null also for a lock its server has left
+                boolean locked = h != null;
+                if (h != null && !h.isEmpty() && !h.equals(bound)) {
                     // locked by a session the file was not bound to (see Bindings.touch): that server is where it is
                     // being edited, so treat it as bound there
-                    String h = Locks.holder(fileId, now);
-                    bound = h == null || h.isEmpty() ? null : h;
+                    Bindings.drop(fileId);
+                    bound = h;
                 }
                 Router.Pick p = Router.choose(cfg, ext, edit, bound, locked, LIVE);
                 if (p.dropBinding) {
                     Bindings.drop(fileId);
-                    if (p.clearLock && locked && Locks.clearIfHeldBy(fileId, bound, now)) {
+                    if (p.clearLock && Locks.clearIfHeldBy(fileId, bound, now)) {
                         // held by a session of a disabled server (its requests are refused): void
                         Events.log("deny", "reason", "lock_of_disabled_server", "op", "lock_cleared", "user", user, "file", fileName,
                             "server", bound);
@@ -183,6 +184,9 @@ final class Routing {
                 }
                 Bindings.Bound b = Bindings.bind(fileId, p.server.id, accountId, now, cfg.routingKey());
                 if (b == Bindings.Bound.OK) {
+                    if (edit) {
+                        Locks.dropLeft(fileId, p.server.id, now);
+                    }
                     return p.server;
                 }
                 if (b == Bindings.Bound.LIMIT) {

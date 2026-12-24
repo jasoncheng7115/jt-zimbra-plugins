@@ -1,4 +1,4 @@
-# jt-zbr-doc v1.0.1
+# jt-zbr-doc v1.0.2
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -159,7 +159,7 @@ Modern 網頁版的畫面之後補上；Modern 網頁版屬於 Zimbra Network Ed
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v1.0.1/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v1.0.2/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁、命令列工具與 zimlet (Modern 只裝在
@@ -194,7 +194,7 @@ Network Edition)，重啟 mailboxd 前會先詢問 (網頁郵件、IMAP 與 Acti
 | Zimbra Docs (Network Edition) | 兩者都提供 | 或「公事包讓給 Zimbra Docs」 (`yield`) |
 | 隱藏 Zimbra Docs | 開啟 | 外掛能開啟的檔案類型：Classic 公事包的工具列與右鍵選單不顯示 Zimbra 的「編輯」，Modern 公事包不顯示「用 Zimbra Docs 編輯」；Zimbra 自己的網頁文件與其他類型不變。公事包讓給 Zimbra Docs 時呈灰色 (不使用)。使用者重新載入網頁版後生效 |
 | Zimbra 對外網址 | 由 Zimbra 推算 | WOPI 請求使用的網址；請求依這個網址驗證，所以必須完全相符 |
-| 存取權杖金鑰 | — | 「產生新金鑰」會讓所有開啟中的文件與所有存取權杖立即失效，所有信箱伺服器都一樣 |
+| 存取權杖金鑰 | — | 「產生新金鑰」會讓所有開啟中的文件與所有存取權杖失效：在這台信箱伺服器立即生效，其他信箱伺服器在一分鐘內生效 |
 
 允許的來源 IP 是 Zimbra 看到的文件伺服器請求來源。Zimbra 自己的 proxy 已經考慮在內 (使用 proxy 轉送的來源位址)。
 文件伺服器若經過另一台反向代理才連到 Zimbra，Zimbra 看到的是那台反向代理的位址；建議讓文件伺服器直接連到 Zimbra
@@ -480,7 +480,7 @@ systemctl restart oxool
 - 主機頁確認登入的帳號就是票證的帳號，再產生給文件伺服器的**存取權杖**：以 HMAC-SHA256 簽章，綁定使用者、
   檔案 (公事包項目，或郵件與附件部分)、模式 (檢視或編輯)、文件伺服器與到期時間 (預設 10 小時，最多 24 小時)，並有亂數編號。
 - 權杖金鑰由 Zimbra 自己的伺服器金鑰 (`zimbraAuthTokenKey`) 與世代編號衍生而來，設定裡不存任何機密。
-  「產生新金鑰」會讓所有信箱伺服器上的所有權杖立即失效。
+  「產生新金鑰」會讓所有權杖失效：在按下的那台信箱伺服器立即生效，其他信箱伺服器在一分鐘內生效 (見「[變更多久生效](#變更多久生效)」)。
 - Zimbra 的登入權杖不會交給文件伺服器。
 - 存取權杖以表單內容交給編輯器。之後依照 WOPI 協定，文件伺服器呼叫 Zimbra 時會把它放在網址的查詢字串，所以 Zimbra 自己的
   存取記錄 (`/opt/zimbra/log/access_log.*`，只有 zimbra 能讀) 與 Zimbra 前面任何 proxy 的記錄都會有它：這些記錄請只讓
@@ -498,7 +498,10 @@ systemctl restart oxool
   讀不到連線的位址時，拒絕該請求。記錄也使用同一個位址。
 - **存檔**：檢查 WOPI 鎖定；文件在這段期間已被修改時，以衝突拒絕存檔，不會蓋掉較新的版本；每次存檔都是新版本；
   套用大小上限。不支援透過 WOPI 建立、重新命名或刪除檔案。
-- **Discovery** 只從設定的網址讀取：不跟隨重新導向、逾時 10 秒、最多 5 MB，拒絕 link-local 與 multicast 位址。
+- **鎖定**：唯讀權杖不能取得、更新、替換、釋放或讀取鎖定。鎖定屬於取得它的那台文件伺服器：另一台文件伺服器的請求一律得到衝突，
+  鎖定編號相同也一樣。寫入權限被收回的編輯工作階段仍可釋放自己的鎖定，其他操作一律拒絕。
+- **Discovery 與轉換**只使用設定的網址：不跟隨重新導向、逾時 10 秒，discovery 最多 5 MB。主機名稱只解析一次，並且只連線到檢查過的
+  那些位址 (拒絕 link-local 與 multicast 位址)；憑證與主機名稱照樣檢查。
 
 ### 主機頁
 
@@ -514,6 +517,24 @@ systemctl restart oxool
 - 信箱在另一台伺服器時，WOPI 請求在通過上述檢查後轉送，並以 HMAC-SHA256 (金鑰由 Zimbra 的伺服器金鑰衍生) 對方法、路徑、
   查詢字串、時間、長度、內容雜湊、一併轉送的 WOPI 標頭與一次性亂數簽章；最多 60 秒內有效，每個亂數只接受一次。
 - 轉送目標只取自 Zimbra 的伺服器清單，不接受請求指定。接收的伺服器先驗證簽章才讀取內容，再重新檢查權杖與權限。
+- **只用 HTTPS。** 這些請求帶著存取權杖與檔案，所以對方的憑證必須由 Zimbra 信任清單中的憑證機構簽發 (執行過
+  `zmcertmgr deployca` 後，Zimbra 自己的 CA 就在清單中；mailboxd 只在啟動時讀取信任清單，加入 CA 後要重新啟動 mailboxd)，而且要包含那台伺服器的 `zimbraServiceHostname`，不受
+  `ssl_allow_untrusted_certs` 與 `ssl_allow_mismatched_certs` 影響。`zimbraMailMode` 為 `http` 的伺服器不能使用。
+  不符合時不會送出任何內容，文件不會開啟，`mailbox.log`、系統記錄 (`event=fwd status=failed reason=...`) 與「異常使用」
+  會寫出是哪一台與原因：`https_required`、`tls_name` 或 `tls_untrusted`。檢查方式：在每台信箱伺服器以 zimbra 身分，對其他每一台執行
+  `openssl s_client -connect mbox2.example.com:8443 -verify_hostname mbox2.example.com </dev/null | grep Verif`
+  (連接埠為那台的 `zimbraMailSSLPort`；使用 Zimbra 自己的 CA 時加上 `-CAfile`)。
+
+### 變更多久生效
+
+| 變更 | 在進行變更的信箱伺服器 | 在其他信箱伺服器 |
+|---|---|---|
+| 設定：產生新金鑰、停用伺服器、來源位址、只允許檢視、檔案類型 | 立即 | 60 秒內 |
+| 同上，但那台當時讀不到 LDAP | 立即 | LDAP 恢復後才生效；超過 10 分鐘讀不到 LDAP 時，不使用任何文件伺服器 |
+| 資料夾分享 | 下一個請求 (在擁有者的信箱伺服器檢查) | 相同 |
+| 帳號停用或鎖定、從帳號或 COS 移除 zimlet、群組成員 | 下一個請求 | Zimbra 自己的快取到期時：最多 15 分鐘 (`ldap_cache_account_maxage`、`ldap_cache_cos_maxage`、`ldap_cache_group_maxage`)，或執行 `zmprov flushCache -a account` (以及 `cos`、`group`) 立即生效 |
+
+已經開啟的文件仍會顯示在編輯器中；停止的是文件伺服器之後的每個請求 (讀取、存檔、鎖定)。
 
 ### 設定
 
@@ -565,8 +586,9 @@ systemctl restart oxool
   請留意這類副本。(OxOffice Online 與 Collabora Online 會在下次存檔時於編輯器中顯示衝突。)
 - 不能新增空白文件，編輯器也不能「另存新檔」或重新命名。
 - 郵件附件只能檢視；要編輯請先存到公事包。
-- Modern 網頁版的部分是這一版新加入的：已通過離線測試，也在執行中的 Network Edition 10.1.22 伺服器上檢查過 (公事包的按鈕、
-  在新分頁開啟文件)，但還沒有試過 Modern 的每一個畫面。只要裝 Classic 網頁版的部分，請加上 `--no-modern`。Modern 網頁版一律在新的瀏覽器分頁開啟文件。
+- Modern 網頁版的部分已在執行中的 Network Edition 10.1.22 與 10.1.23 伺服器上檢查過 (公事包、窄視窗，以及兩人以 Collabora Online
+  同時編輯一份文件)，但沒有測過每一種畫面與文件伺服器的組合。只要裝 Classic 網頁版的部分，請加上 `--no-modern`。Modern 網頁版在新的瀏覽器分頁
+  開啟文件，窄視窗則開在同一個分頁。
 - Zimbra NE 10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0。Modern 部分已在 NE 10.1.23 (Modern UI 5.0.0) 測試，10.1.22 的
   Modern UI 4.x 也照常可用；Classic 網頁版不受影響。在 10.1.23 上，Zimbra 自己的一些舊版 Modern zimlet 會讓所有
   Modern zimlet 都無法啟動，請見[Modern 網頁版：Zimbra 10.1.23 上所有 Modern zimlet 都無法啟動](#modern-網頁版zimbra-10123-上所有-modern-zimlet-都無法啟動)。
@@ -580,7 +602,8 @@ systemctl restart oxool
 只有開發時需要。`release.sh` 會把發行檔 (安裝包、安裝程式、SHA256SUMS) 建在 `dist/release/`。需要 JDK 17，
 以及 Zimbra 伺服器上的這些 jar (`/opt/zimbra/lib/jars/`)，放在 `extension/lib-compile/`：`zimbrastore.jar`、
 `zimbracommon.jar`、`zimbraclient.jar`、`zimbrasoap.jar`、`javax.servlet-api-3.1.0.jar`、`json.jar`、`mail-1.4.7.jar`、
-`activation-1.1.1.jar`、`guava-28.1-jre.jar`、`commons-lang-2.6.jar`、`log4j-api-2.17.1.jar`、`log4j-core-2.17.1.jar`
+`activation-1.1.1.jar`、`guava-28.1-jre.jar`、`commons-lang-2.6.jar`、`log4j-api-2.17.1.jar`、`log4j-core-2.17.1.jar`、
+`httpclient-4.5.14.jar`、`httpcore-4.4.16.jar`、`commons-logging.jar`
 (版本與 Zimbra 10.1 隨附的相同)。這些 jar 只用來編譯，不屬於本專案。
 
 ## 授權

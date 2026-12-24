@@ -1,6 +1,5 @@
 package io.github.jasoncheng7115.zbrdoc;
 
-import java.io.StringReader;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -23,16 +22,9 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
-
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
-import org.xml.sax.InputSource;
 
 import com.zimbra.common.util.ZimbraLog;
 import com.zimbra.cs.account.Provisioning;
@@ -818,7 +810,7 @@ final class Settings {
             if (Files.size(BACKUP) > 1_000_000) {
                 throw new IllegalStateException("settings copy too large: " + BACKUP);
             }
-            stored = new JSONObject(new String(Files.readAllBytes(BACKUP), StandardCharsets.UTF_8));
+            stored = Bounded.json(new String(Files.readAllBytes(BACKUP), StandardCharsets.UTF_8), 1_000_000);
             stored.remove(SettingsSig.FIELD);
         } else if (stored != null) {
             String why = rejection(stored);
@@ -927,7 +919,7 @@ final class Settings {
             if (!Files.isRegularFile(BACKUP) || Files.size(BACKUP) > 1_000_000) {
                 return null;
             }
-            return new JSONObject(new String(Files.readAllBytes(BACKUP), StandardCharsets.UTF_8));
+            return Bounded.json(new String(Files.readAllBytes(BACKUP), StandardCharsets.UTF_8), 1_000_000);
         } catch (Exception e) {
             return null;
         }
@@ -938,7 +930,7 @@ final class Settings {
             if (!Files.isRegularFile(BACKUP) || Files.size(BACKUP) > 1_000_000) {
                 return null;
             }
-            JSONObject j = new JSONObject(new String(Files.readAllBytes(BACKUP), StandardCharsets.UTF_8));
+            JSONObject j = Bounded.json(new String(Files.readAllBytes(BACKUP), StandardCharsets.UTF_8), 1_000_000);
             j.remove(SettingsSig.FIELD);
             j = normalize(j, null, false);   // must still be valid; only what the extension reads is signed
             SettingsSig.sign(j);             // the local copy is trusted (written by this extension only)
@@ -957,21 +949,9 @@ final class Settings {
         if (xml == null || xml.isEmpty()) {
             return null;
         }
-        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
-        f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        f.setExpandEntityReferences(false);
-        f.setXIncludeAware(false);
-        Document d = f.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
-        NodeList props = d.getElementsByTagName("property");
-        for (int i = 0; i < props.getLength(); i++) {
-            Element p = (Element) props.item(i);
-            if ("settings".equals(p.getAttribute("name"))) {
-                String t = p.getTextContent();
-                return t == null || t.trim().isEmpty() ? null : new JSONObject(t);
-            }
-        }
-        return null;
+        // size, depth and number of values are checked before each parser runs: nothing here is signed or trusted yet
+        String t = Bounded.settingsProperty(xml);
+        return t == null || t.trim().isEmpty() ? null : Bounded.json(t, Bounded.MAX_SETTINGS);
     }
 
     // ---------------------------------------------------------------- admin view / merge

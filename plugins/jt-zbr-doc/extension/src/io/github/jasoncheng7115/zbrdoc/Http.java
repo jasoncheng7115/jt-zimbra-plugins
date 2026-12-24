@@ -125,42 +125,12 @@ final class Http {
     static JSONObject readJson(HttpServletRequest req, int max) throws Reject {
         try {
             String raw = new String(readLimited(req.getInputStream(), max), StandardCharsets.UTF_8).trim();
-            if (!depthOk(raw)) {
-                throw new Reject(400, "body");
-            }
-            return raw.isEmpty() ? new JSONObject() : new JSONObject(raw);
+            return raw.isEmpty() ? new JSONObject() : Bounded.json(raw, max);
         } catch (Reject r) {
             throw r;
         } catch (Exception e) {
             throw new Reject(400, "body");
         }
-    }
-
-    /** Refuses deeply nested JSON before parsing (org.json is recursive). */
-    static boolean depthOk(String s) {
-        int d = 0;
-        boolean str = false, esc = false;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (str) {
-                if (esc) {
-                    esc = false;
-                } else if (c == '\\') {
-                    esc = true;
-                } else if (c == '"') {
-                    str = false;
-                }
-            } else if (c == '"') {
-                str = true;
-            } else if (c == '{' || c == '[') {
-                if (++d > 20) {
-                    return false;
-                }
-            } else if (c == '}' || c == ']') {
-                d--;
-            }
-        }
-        return true;
     }
 
     /** Reads at most max bytes; a longer body is rejected instead of silently cut. */

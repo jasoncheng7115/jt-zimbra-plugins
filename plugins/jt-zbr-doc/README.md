@@ -1,4 +1,4 @@
-# jt-zbr-doc v1.0.1
+# jt-zbr-doc v1.0.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -186,7 +186,7 @@ these screenshots runs the Open Source Edition.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v1.0.1/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v1.0.2/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the
@@ -225,7 +225,7 @@ users cannot change it.
 | Zimbra Docs (Network Edition) | offer both | or leave the Briefcase to Zimbra Docs (`yield`) |
 | Hide Zimbra Docs | on | for file types the plugin opens: no Zimbra "Edit" in the Classic Briefcase toolbar and context menu, no "Edit with Zimbra Docs" in the Modern Briefcase; Zimbra's own web documents and other types unchanged. Greyed (not used) while the Briefcase is left to Zimbra Docs. Users see a change after reloading the web client |
 | Zimbra external URL | worked out by Zimbra | the address in WOPI requests; requests are verified against it, so it must match exactly |
-| Access token key | — | **Generate new key** stops every open document and every access token at once, on every mailbox server |
+| Access token key | — | **Generate new key** stops every open document and every access token: at once on this mailbox server, within a minute on the others |
 
 The allowed source IP addresses are the addresses Zimbra sees for the document server's requests. Zimbra's own proxy is
 taken into account (the address it forwards is used). If the document server reaches Zimbra through another reverse
@@ -571,7 +571,8 @@ The OxOffice Online screenshots in this README were taken with the rule in place
   document server: signed with HMAC-SHA256 and bound to the user, the file (Briefcase item, or message and attachment
   part), the mode (view or edit), the document server and an expiry (default 10 hours, at most 24), with a random id.
 - The token key is derived from Zimbra's own server key (`zimbraAuthTokenKey`) and a generation number. Nothing
-  secret is stored in the settings. **Generate new key** makes every token invalid at once on every mailbox server.
+  secret is stored in the settings. **Generate new key** makes every token invalid: at once on the mailbox server where it is pressed,
+  within a minute on the others (see [How soon a change takes effect](#how-soon-a-change-takes-effect)).
 - The Zimbra login token is never given to the document server.
 - The access token reaches the editor in a form body. The WOPI protocol then has the document server send it in the
   query string of its calls to Zimbra, so Zimbra's own access log (`/opt/zimbra/log/access_log.*`, readable by zimbra
@@ -593,8 +594,12 @@ permissions are checked again, as the user, on every call.
 - **Saves**: the WOPI lock is checked; when the document was changed in the meantime the save is refused with a
   conflict instead of overwriting the newer version; every save is a new revision; the size limit applies. Creating,
   renaming and deleting files through WOPI is not supported.
-- **Discovery** is read only from the configured URL: no redirects, 10 second timeouts, at most 5 MB, link-local and
-  multicast addresses refused.
+- **Locks**: a read-only token cannot take, refresh, replace, release or read a lock. A lock belongs to the document
+  server that took it: requests of another document server get a conflict, also with the same lock id. An editing
+  session whose write permission was withdrawn can still release its own lock, nothing else.
+- **Discovery and conversion** use only the configured URL: no redirects, 10 second timeouts, at most 5 MB for discovery.
+  The host name is resolved once and the connection goes to exactly the addresses that were checked (link-local and
+  multicast addresses refused); certificate and host name are checked as well.
 
 ### The host page
 
@@ -613,6 +618,27 @@ permissions are checked again, as the user, on every call.
   on and a one-time nonce; at most 60 seconds old, and each nonce is accepted once.
 - The target comes only from Zimbra's server list, never from the request. The receiving server checks the signature
   before it reads the body, then checks the token and the permissions again.
+- **HTTPS only.** Such calls carry the access token and the file, so the other server's certificate must come from an
+  authority in the Zimbra trust store (Zimbra's own CA is there after `zmcertmgr deployca`; restart
+  mailboxd after adding a CA, it reads the trust store only when it starts) and must contain that
+  server's `zimbraServiceHostname`, whatever `ssl_allow_untrusted_certs` and `ssl_allow_mismatched_certs` say. A server
+  with `zimbraMailMode` `http` cannot be used. Otherwise nothing is sent, the document does not open, and `mailbox.log`,
+  the system log (`event=fwd status=failed reason=...`) and **Unusual use** name the server and the reason:
+  `https_required`, `tls_name` or `tls_untrusted`. To check, on each mailbox server as zimbra, for every other one:
+  `openssl s_client -connect mbox2.example.com:8443 -verify_hostname mbox2.example.com </dev/null | grep Verif` (with
+  the port in that server's `zimbraMailSSLPort`; add `-CAfile` for Zimbra's own CA).
+
+### How soon a change takes effect
+
+| Change | On the mailbox server where it was made | On the other mailbox servers |
+|---|---|---|
+| Settings: new key, server turned off, addresses, view only, file types | at once | within 60 seconds |
+| The same while LDAP cannot be read there | at once | not before LDAP answers; after 10 minutes without LDAP no document server is used at all |
+| Folder shares | at the next request (checked on the owner's mailbox server) | the same |
+| Account closed or locked, zimlet taken away from the account or COS, group membership | at the next request | when Zimbra's own cache expires: up to 15 minutes (`ldap_cache_account_maxage`, `ldap_cache_cos_maxage`, `ldap_cache_group_maxage`), or at once with `zmprov flushCache -a account`, `cos`, `group` |
+
+A document that is already open stays visible in the editor; what stops is every further call of the document server
+(reading, saving, locks).
 
 ### Settings
 
@@ -676,10 +702,10 @@ permissions are checked again, as the user, on every call.
   Online and Collabora Online show the conflict in the editor at the next save.)
 - No new blank documents, no "Save as" and no renaming from the editor.
 - Mail attachments are view only; to edit one, save it to the Briefcase.
-- The Modern web client part is new in this release. It passed its offline tests and a check on a running Network
-  Edition 10.1.22 server (Briefcase buttons, opening a document in a new tab); not every Modern screen has been tried
-  yet. Use `--no-modern` to install the Classic web client part only. The Modern web client always opens documents in a
-  new browser tab.
+- The Modern web client part is checked on running Network Edition 10.1.22 and 10.1.23 servers (Briefcase,
+  narrow windows, two people editing one document with Collabora Online), but not in every combination of screen and
+  document server. Use `--no-modern` to install the Classic web client part only. The Modern web client opens documents in
+  a new browser tab, in narrow windows in the same tab.
 - Zimbra NE 10.1.23 moves the Modern web client to Modern UI 5.0.0. The Modern part is tested on NE 10.1.23 with
   Modern UI 5.0.0, and Modern UI 4.x (10.1.22) keeps working; the Classic web client is not affected. On 10.1.23 some of
   Zimbra's own older Modern zimlets stop every Modern zimlet from starting: see [Modern web client: no Modern zimlet starts on Zimbra 10.1.23](#modern-web-client-no-modern-zimlet-starts-on-zimbra-10123).
@@ -696,7 +722,8 @@ Only needed for development. `release.sh` builds the release assets into `dist/r
 SHA256SUMS). It needs JDK 17 and these jars from a Zimbra server (`/opt/zimbra/lib/jars/`) in
 `extension/lib-compile/`: `zimbrastore.jar`, `zimbracommon.jar`, `zimbraclient.jar`, `zimbrasoap.jar`,
 `javax.servlet-api-3.1.0.jar`, `json.jar`, `mail-1.4.7.jar`, `activation-1.1.1.jar`, `guava-28.1-jre.jar`,
-`commons-lang-2.6.jar`, `log4j-api-2.17.1.jar`, `log4j-core-2.17.1.jar` (versions as shipped with Zimbra 10.1). The jars
+`commons-lang-2.6.jar`, `log4j-api-2.17.1.jar`, `log4j-core-2.17.1.jar`, `httpclient-4.5.14.jar`,
+`httpcore-4.4.16.jar`, `commons-logging.jar` (versions as shipped with Zimbra 10.1). The jars
 are used for compiling only and are not part of this project.
 
 ## License
