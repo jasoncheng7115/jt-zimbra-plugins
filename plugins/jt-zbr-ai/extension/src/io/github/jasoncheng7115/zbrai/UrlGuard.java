@@ -45,6 +45,14 @@ final class UrlGuard {
         } catch (Exception e) {
             throw new IllegalArgumentException("dns");
         }
+        return classify(addrs);
+    }
+
+    /** The same for addresses already resolved ({@link Wire} asks about the ones it connects to). */
+    static Kind classify(InetAddress[] addrs) throws IllegalArgumentException {
+        if (addrs.length == 0) {
+            throw new IllegalArgumentException("dns");
+        }
         boolean external = false;
         for (InetAddress a : addrs) {
             if (a.isLinkLocalAddress() || a.isAnyLocalAddress() || a.isMulticastAddress()) {

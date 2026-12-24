@@ -785,6 +785,47 @@ JtZbrAi.prototype._openDraft = function(draftId) {
 	}
 };
 
+/* the addresses in the To, Cc and Bcc fields of a compose window, lower case, each once */
+JtZbrAi.composeRecipients = function(controller) {
+	var out = [], seen = {};
+	try {
+		var r = controller._composeView._recipients, types = [AjxEmailAddress.TO, AjxEmailAddress.CC, AjxEmailAddress.BCC];
+		for (var i = 0; i < types.length; i++) {
+			var list = AjxEmailAddress.parseEmailString(r.getAddrFieldValue(types[i]) || "", types[i], false).good.getArray();
+			for (var k = 0; k < list.length; k++) {
+				var a = String(list[k].getAddress() || "").toLowerCase();
+				if (a && !seen["@" + a]) {
+					seen["@" + a] = true;
+					out.push(a);
+				}
+			}
+		}
+	} catch (e) {
+		return [];   // not readable: the server then takes everybody "Reply all" would reach
+	}
+	return out;
+};
+
+/* recipients added since the draft was written (readers: the ones it was written for, without the user) */
+JtZbrAi.newRecipients = function(now, readers, me) {
+	var out = [], known = {}, i;
+	for (i = 0; readers && i < readers.length; i++) {
+		known["@" + String(readers[i]).toLowerCase()] = true;
+	}
+	for (i = 0; i < now.length; i++) {
+		if (!known["@" + now[i]] && now[i] !== String(me || "").toLowerCase()) {
+			out.push(now[i]);
+		}
+	}
+	return out;
+};
+
+/* "a@b, c@d" or "a@b, c@d and 3 more" */
+JtZbrAi.prototype._names = function(list, total) {
+	var l = (list || []).slice(0, 3), n = Math.max(total || 0, (list || []).length) - l.length;
+	return n > 0 ? this._t("replyAndMore", { 0: l.join(", "), 1: n }) : l.join(", ");
+};
+
 /* ---- jobs --------------------------------------------------------------------------------------------------------- */
 
 JtZbrAi.prototype._defaultForm = function() {
@@ -830,6 +871,11 @@ JtZbrAi.prototype._start = function(key, fresh) {
 		body.tone = f.tone;
 		body.replyLang = f.replyLang;
 		body.instruction = f.instruction;
+		if (kind === "c") {   // who will read the reply: decides which earlier mail the AI may use
+			body.recipients = JtZbrAi.composeRecipients(st.controller).slice(0, 1001);   // the server looks at 1000
+		} else if (f.audience === "sender") {
+			body.audience = "sender";
+		}
 	}
 	this._api(body, function(status, data) {
 		if (me._state[key] !== st || st.phase !== "running") {
@@ -1355,6 +1401,9 @@ JtZbrAi.prototype._resultBody = function(r, view) {
 	// what the AI read: the newly written part; quoted history only as an excerpt; the rules always check everything
 	if (r.thread) {
 		col.appendChild(el("div", "JtZbrAi-muted", this._t("coverThread", { 0: r.thread.total, 1: r.thread.aiRead })));
+		if (r.thread.longer) {
+			col.appendChild(el("div", "JtZbrAi-note", this._t("coverThreadLonger", { 0: r.thread.total })));
+		}
 	} else if (r.quotedChars) {
 		col.appendChild(el("div", "JtZbrAi-muted", this._t("coverQuoted", { 0: r.quotedChars })));
 	}
@@ -1658,18 +1707,34 @@ JtZbrAi.prototype._replyBody = function(key, st) {
 		box.appendChild(el("div", "JtZbrAi-note", this._t("replyToDiffers", { 0: r.replyTo, 1: r.sender || "?" })));
 	}
 	if (r.contextLimited) {
-		box.appendChild(el("div", "JtZbrAi-muted", this._t("replyContextLimited")));
+		box.appendChild(el("div", "JtZbrAi-muted", this._t("replyContextLimited",
+			{ 0: r.contextLimited, 1: this._names(r.contextBecause, r.contextBecauseTotal) })));
 	}
 	if (JtZbrAi.kind(key) !== "c" && r.to && r.to.length) {
 		box.appendChild(el("div", "JtZbrAi-muted", this._t("replyRecipients", { 0: r.to.join(", ") })));
 	}
+	if (JtZbrAi.kind(key) !== "c" && !r.senderOnly && r.toAll && r.to && r.toAll.length > r.to.length) {
+		box.appendChild(el("div", "JtZbrAi-muted", this._t("replyRecipientsAll", { 0: r.toAll.join(", ") })));
+	}
 	var row = el("div", "JtZbrAi-formRow");
+	var rewrite = function(audience) {   // for other recipients: other earlier mail may be used, so a new draft
+		return function() {
+			st.form = st.form || me._defaultForm();
+			st.form.audience = audience;
+			me._start(key);
+		};
+	};
 	var notice = function(text) {
 		st.notice = text;
 		me._refresh(key);
 	};
 	if (JtZbrAi.kind(key) === "c") {
 		row.appendChild(this._button("JtZbrAi-btn-main", this._t("btnInsert"), null, function() {
+			var added = JtZbrAi.newRecipients(JtZbrAi.composeRecipients(st.controller), r.readers, appCtxt.getUsername && appCtxt.getUsername());
+			if (r.readers && !r.readersCut && added.length) {
+				appCtxt.setStatusMsg(me._t("replyNewRecipients", { 0: me._names(added) }), ZmStatusView.LEVEL_WARNING);
+				return;
+			}
 			if (me._insertIntoCompose(st.controller, ta.value)) {
 				notice(me._t("inserted"));
 			}
@@ -1702,7 +1767,14 @@ JtZbrAi.prototype._replyBody = function(key, st) {
 			};
 		};
 		row.appendChild(this._button("JtZbrAi-btn-main", this._t("btnSaveDraft"), this._t("btnSaveDraftTip"), save(false), "reply"));
-		row.appendChild(this._button("", this._t("btnSaveDraftAll"), this._t("btnSaveDraftAllTip"), save(true), "reply"));
+		if (r.senderOnly) {
+			row.appendChild(this._button("", this._t("btnForAll"), this._t("btnForAllTip"), rewrite(""), "again"));
+		} else {
+			row.appendChild(this._button("", this._t("btnSaveDraftAll"), this._t("btnSaveDraftAllTip"), save(true), "reply"));
+			if (r.senderOnlyHelps) {
+				row.appendChild(this._button("", this._t("btnSenderOnly"), this._t("btnSenderOnlyTip"), rewrite("sender"), "again"));
+			}
+		}
 	}
 	row.appendChild(this._button("", this._t("btnCopy"), null, function() {
 		ta.focus();

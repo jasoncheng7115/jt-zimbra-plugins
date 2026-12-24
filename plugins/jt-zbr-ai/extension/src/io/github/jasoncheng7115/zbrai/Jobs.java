@@ -125,6 +125,7 @@ final class Jobs {
 
     private static final long KEEP_MS = 10 * 60_000;
     private static final int QUEUE = 50;
+    private static final int MAX_KEPT = 1000;
     private static final SecureRandom RNG = new SecureRandom();
     private static final Map<String, Job> JOBS = new ConcurrentHashMap<>();
     private static final Map<String, String> ACTIVE = new ConcurrentHashMap<>();          // accountId → job id
@@ -180,6 +181,10 @@ final class Jobs {
     /** The caller's own job only; anyone else's id looks like an unknown id. */
     static Job get(String accountId, String id) {
         Job j = id == null ? null : JOBS.get(id);
+        if (j != null && expired(j, System.currentTimeMillis())) {
+            JOBS.remove(id);
+            return null;
+        }
         return j != null && j.accountId.equals(accountId) ? j : null;
     }
 
@@ -247,6 +252,29 @@ final class Jobs {
         return Math.max(0, Settings.get().limit("perUserDaily") - (used == null ? 0 : used.get()));
     }
 
+    /** Is the owner of a job still allowed to use its feature? Returns the error code, or null. */
+    interface Permission {
+        /** inUse: the AI server the next request goes to; null before the job starts */
+        String refused(String accountId, String feature, Settings.Server inUse);
+    }
+
+    static volatile Permission permission = Feature::refusedNow;
+
+    /**
+     * 1.2.4: a job can wait in the queue and can send several requests. The account, the zimlet, the feature and its COS
+     * are checked again before it starts and before each request; what was already sent cannot be taken back.
+     */
+    private static void stillAllowed(Job job, Settings.Server inUse) throws LlmClient.LlmException {
+        String code = permission.refused(job.accountId, job.feature, inUse);
+        if (code != null) {
+            ZimbraLog.extensions.info("%s: %s job of %s stopped: %s", JtZbrAiExtension.NAME, job.feature, job.user, code);
+            if (code.equals("account") || code.equals("not_enabled") || code.equals("feature_disabled")) {
+                throw new LlmClient.Refused(code);
+            }
+            throw new LlmClient.LlmException(code, "AI server not usable");   // nothing sent; a search uses its keywords
+        }
+    }
+
     private static void execute(Job job, Work work) {
         if (job.state != State.queued) {
             return;
@@ -262,6 +290,8 @@ final class Jobs {
                 // keep the default
             }
             LlmClient.JOB_DEADLINE.set(System.nanoTime() + 3L * t * 1_000_000_000L);
+            stillAllowed(job, null);
+            LlmClient.GATE.set(s -> stillAllowed(job, s));
             JSONObject r = work.run(job);
             finish(job, State.done, r, null);
         } catch (InterruptedException e) {
@@ -284,6 +314,7 @@ final class Jobs {
             }
         } finally {
             LlmClient.JOB_DEADLINE.remove();
+            LlmClient.GATE.remove();
             job.model = LlmClient.cleanModel(job.model, "?");
         }
     }
@@ -315,12 +346,42 @@ final class Jobs {
         }
     }
 
+    /** A result (it is about the user's mail) is kept for 10 minutes, whether or not anybody asks for it again. */
+    static boolean expired(Job j, long now) {
+        return j.finished > 0 && now - j.finished > KEEP_MS;
+    }
+
+    /** 1.2.4: once a minute, so finished results and kept summaries also leave the memory of a quiet server. */
+    private static final java.util.concurrent.ScheduledThreadPoolExecutor SWEEP = new java.util.concurrent.ScheduledThreadPoolExecutor(1, r -> {
+        Thread t = new Thread(r, "jt-zbr-ai-sweep");
+        t.setDaemon(true);
+        return t;
+    });
+    static {
+        SWEEP.scheduleWithFixedDelay(() -> {
+            try {
+                cleanup();
+                Summary.purge();
+            } catch (RuntimeException e) {
+                // next minute again
+            }
+        }, 1, 1, TimeUnit.MINUTES);
+    }
+
     private static void cleanup() {
         long now = System.currentTimeMillis();
         for (Iterator<Job> it = JOBS.values().iterator(); it.hasNext();) {
             Job j = it.next();
-            if (j.finished > 0 && now - j.finished > KEEP_MS) {
+            if (expired(j, now)) {
                 it.remove();
+            }
+        }
+        if (JOBS.size() > MAX_KEPT) {   // many results at once: the oldest finished ones go first
+            java.util.List<Job> done = new java.util.ArrayList<>(JOBS.values());
+            done.removeIf(j -> j.finished == 0);
+            done.sort((a, b) -> Long.compare(a.finished, b.finished));
+            for (int i = 0; i < done.size() && JOBS.size() > MAX_KEPT; i++) {
+                JOBS.remove(done.get(i).id);
             }
         }
         String today = LocalDate.now() + "|";
@@ -329,5 +390,6 @@ final class Jobs {
 
     static void shutdown() {
         POOL.shutdownNow();
+        SWEEP.shutdownNow();
     }
 }

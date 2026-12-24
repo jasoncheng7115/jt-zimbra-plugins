@@ -410,8 +410,8 @@ final class ReplyFormat {
         Tag t = new Tag();
         t.start = lt;
         if (s.charAt(lt + 1) == '!') {
-            int e = s.startsWith("<!--", lt) ? s.indexOf("-->", lt + 4) : s.indexOf('>', lt + 2);
-            t.end = e < 0 ? s.length() : e + (s.startsWith("<!--", lt) ? 3 : 1);
+            int e = s.indexOf('>', lt + 2);
+            t.end = s.startsWith("<!--", lt) ? MailReader.commentEnd(s, lt) : e < 0 ? s.length() : e + 1;
             t.name = "!";
             return t;
         }

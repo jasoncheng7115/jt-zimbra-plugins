@@ -95,7 +95,11 @@ final class Verdict {
         Message msg = MailReader.message(acct, itemId);
         int budget = Math.min(cfg.limit("maxInputChars"), 20000);
         java.util.List<String> own = OwnDomains.sites(acct);
-        java.util.List<Message> conv = thread ? MailReader.conversation(acct, msg, MAX_THREAD) : null;
+        java.util.List<Message> conv = thread ? MailReader.conversation(acct, msg, MAX_THREAD + 1) : null;
+        boolean longer = conv != null && conv.size() > MAX_THREAD;   // older messages that are not checked: said to the user
+        if (longer) {
+            conv = conv.subList(0, MAX_THREAD);
+        }
         JSONObject ev;
         JSONArray findings;
         JSONObject threadInfo = null;
@@ -109,9 +113,13 @@ final class Verdict {
             ev = threadEvidence(conv, own, aiN, Math.max(1500, budget / aiN));
             findings = ev.getJSONArray("rule_findings");
             threadInfo = new JSONObject().put("total", conv.size()).put("aiRead", aiN).put("messages", ev.remove("_index"));
+            if (longer) {
+                threadInfo.put("longer", true);
+            }
         }
         Grounding grounding = new Grounding(ev);
         ev.remove(MailReader.ALL_LINKS);   // the model gets the first 40 links and links_total
+        ev.remove(MailReader.ALL_NAMES);
 
         // 2. the model, with the rule findings as part of the evidence
         String system = "You are an email security analyst. Decide whether the email is safe, suspicious or malicious "
@@ -243,21 +251,19 @@ final class Verdict {
      */
     static JSONObject threadEvidence(java.util.List<Message> conv, java.util.List<String> own, int aiN, int perMsg) throws Exception {
         int n = conv.size();
-        JSONObject[] evs = new JSONObject[n];
         // sender sites in the order they first appear (oldest first): the earlier one is the real partner
         java.util.Map<String, Integer> firstSeen = new java.util.HashMap<>();
-        for (int i = 0; i < n; i++) {
-            evs[i] = MailReader.evidence(conv.get(i), i < aiN ? perMsg : 2000);
-        }
         for (int i = n - 1; i >= 0; i--) {
-            String site = Rules.site(evs[i].optString("from_address", "").replaceFirst("^.*@", ""));
+            String site = Rules.site(MailReader.fromAddress(conv.get(i)).replaceFirst("^.*@", ""));
             if (site != null && !site.isEmpty()) {
                 firstSeen.putIfAbsent(site, n - i);
             }
         }
-        JSONArray all = new JSONArray(), msgs = new JSONArray(), older = new JSONArray(), index = new JSONArray();
+        java.util.List<JSONObject> all = new java.util.ArrayList<>();   // of every message; shortened at the end
+        int leftOut = 0;
+        JSONArray msgs = new JSONArray(), older = new JSONArray(), index = new JSONArray();
         for (int i = 0; i < n; i++) {
-            JSONObject e = evs[i];
+            JSONObject e = MailReader.evidence(conv.get(i), i < aiN ? perMsg : 2000);   // one message in memory at a time
             int no = n - i;   // 1 = oldest
             JSONArray fs = Rules.check(e, own);
             String host = e.optString("from_address", "").replaceFirst("^.*@", "").toLowerCase(java.util.Locale.ROOT);
@@ -278,16 +284,19 @@ final class Verdict {
             int high = 0, warn = 0;
             for (int k = 0; k < fs.length(); k++) {
                 JSONObject fd = fs.getJSONObject(k);
+                if (Rules.MORE.equals(fd.optString("id"))) {
+                    leftOut += Integer.parseInt(fd.getJSONObject("args").getString("count"));
+                    continue;
+                }
                 high += "high".equals(fd.optString("level")) ? 1 : 0;
                 warn += "warn".equals(fd.optString("level")) ? 1 : 0;
-                if (all.length() < 60) {
-                    all.put(new JSONObject(fd.toString()).put("msg", no));
-                }
+                all.add(new JSONObject(fd.toString()).put("msg", no));
             }
             index.put(new JSONObject().put("no", no).put("from", LlmClient.clip(e.optString("from_address"), 254))
                 .put("name", LlmClient.clip(e.optString("from_display_name"), 100)).put("date", e.optString("date"))
                 .put("high", high).put("warn", warn));
             e.remove(MailReader.ALL_LINKS);
+            e.remove(MailReader.ALL_NAMES);
             e.remove("quoted_history_excerpt");
             if (i < aiN) {
                 e.put("message_no", no).put("rule_findings", fs);
@@ -298,7 +307,7 @@ final class Verdict {
             }
         }
         return new JSONObject().put("thread_messages_total", n).put("messages", msgs)
-            .put("older_messages_with_findings", older).put("rule_findings", all).put("_index", index);
+            .put("older_messages_with_findings", older).put("rule_findings", Rules.top(all, 60, leftOut)).put("_index", index);
     }
 
     /** Field-by-field validation: the model is never trusted. */

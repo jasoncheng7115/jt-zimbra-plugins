@@ -84,6 +84,11 @@ final class Summary {
         return (JSONObject) v[1];
     }
 
+    static synchronized void purge() {
+        long now = System.currentTimeMillis();
+        CACHE.values().removeIf(v -> now - (Long) v[0] > CACHE_MS);
+    }
+
     private static synchronized void cache(String key, JSONObject r) {
         CACHE.put(key, new Object[] { System.currentTimeMillis(), r });
     }

@@ -89,13 +89,24 @@ final class Settings {
         final String id, name, url;
         final String key;            // plain API key, or null
         final boolean keyUnreadable; // stored but cannot be decrypted
+        /** 1.2.4: internal or external when it was checked, right before use; every connection must match it. null = not checked */
+        final UrlGuard.Kind kind;
 
         Server(String id, String name, String url, String key, boolean keyUnreadable) {
+            this(id, name, url, key, keyUnreadable, null);
+        }
+
+        private Server(String id, String name, String url, String key, boolean keyUnreadable, UrlGuard.Kind kind) {
+            this.kind = kind;
             this.id = id;
             this.name = name;
             this.url = url;
             this.key = key;
             this.keyUnreadable = keyUnreadable;
+        }
+
+        Server checked(UrlGuard.Kind k) {
+            return new Server(id, name, url, key, keyUnreadable, k);
         }
     }
 
@@ -693,9 +704,17 @@ final class Settings {
         }
     }
 
-    private static JSONObject parseConfig(String xml) throws Exception {
+    static final int MAX_CONFIG = 512 * 1024;
+    private static final int MAX_TAGS = 1000;
+
+    static JSONObject parseConfig(String xml) throws Exception {
         if (xml == null || xml.isEmpty()) {
             return null;
+        }
+        // 1.2.4: anybody who may change zimlets can write this attribute, and it is read before its signature is checked:
+        // size and nesting are limited first (the DOM and org.json work recursively)
+        if (xml.length() > MAX_CONFIG || xml.chars().filter(c -> c == '<').count() > MAX_TAGS) {
+            throw new IllegalArgumentException("too large");
         }
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -707,7 +726,8 @@ final class Settings {
         for (int i = 0; i < props.getLength(); i++) {
             Element p = (Element) props.item(i);
             if ("settings".equals(p.getAttribute("name"))) {
-                return new JSONObject(p.getTextContent());
+                String text = p.getTextContent();
+                return LlmClient.parse(text);
             }
         }
         return null;

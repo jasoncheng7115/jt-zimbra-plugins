@@ -226,8 +226,7 @@ final class Signatures {
             char ch = h.charAt(i);
             if (ch == '<') {
                 if (h.startsWith("<!--", i)) {
-                    int e = h.indexOf("-->", i + 4);
-                    i = e < 0 ? n : e + 3;
+                    i = MailReader.commentEnd(h, i);
                     continue;
                 }
                 int e = h.indexOf('>', i);

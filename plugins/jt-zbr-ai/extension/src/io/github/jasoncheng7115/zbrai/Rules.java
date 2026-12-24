@@ -81,12 +81,45 @@ final class Rules {
         links(ev, ownSites, out);
         attachments(ev, out);
         manipulation(ev, out);
+        if (ev.optBoolean("not_all_parts_read")) {
+            out.add(f("not_all_parts", HIGH));
+        }
+        if (ev.optBoolean("not_all_text_read")) {
+            out.add(f("not_all_text", HIGH));   // never "safe" for text that was not read
+        }
+        Set<String> seen = new java.util.HashSet<>();
+        out.removeIf(f -> !seen.add(f.toString()));   // same finding with the same values only once
+        return top(out, MAX_SHOWN, 0);
+    }
+
+    static final int MAX_SHOWN = 20;
+    /** Key of the last entry of a shortened list: how many findings it leaves out. */
+    static final String MORE = "more_findings";
+
+    /**
+     * 1.2.4: at most max findings, the most serious first, so a shortened list never loses the highest level (a mail with
+     * 20 odd links must not hide the program attached to it). Within a level every kind of finding comes before the
+     * second one of a kind. What is left out (and alreadyLeftOut) is counted in a last entry (level info).
+     */
+    static JSONArray top(List<JSONObject> all, int max, int alreadyLeftOut) throws Exception {
+        java.util.Map<String, Integer> nth = new java.util.HashMap<>();
+        List<long[]> order = new ArrayList<>();   // level, how many of this kind came before, position
+        for (int i = 0; i < all.size(); i++) {
+            JSONObject f = all.get(i);
+            String level = f.optString("level");
+            int before = nth.merge(level + "|" + f.optString("id"), 1, Integer::sum) - 1;
+            order.add(new long[] { HIGH.equals(level) ? 0 : WARN.equals(level) ? 1 : 2, before, i });
+        }
+        if (all.size() > max) {
+            order.sort((x, y) -> x[0] != y[0] ? Long.compare(x[0], y[0]) : x[1] != y[1] ? Long.compare(x[1], y[1]) : Long.compare(x[2], y[2]));
+        }
         JSONArray a = new JSONArray();
-        Set<String> seen = new LinkedHashSet<>();
-        for (JSONObject f : out) {   // same finding with the same values only once; at most 20
-            if (seen.add(f.toString()) && a.length() < 20) {
-                a.put(f);
-            }
+        for (int i = 0; i < order.size() && i < max; i++) {
+            a.put(all.get((int) order.get(i)[2]));
+        }
+        int left = Math.max(0, all.size() - max) + alreadyLeftOut;
+        if (left > 0) {
+            a.put(f(MORE, INFO, "count", String.valueOf(left)));
         }
         return a;
     }
@@ -348,7 +381,10 @@ final class Rules {
     // ------------------------------------------------------------------ attachments
 
     private static void attachments(JSONObject ev, List<JSONObject> out) throws Exception {
-        JSONArray att = ev.optJSONArray("attachments");
+        JSONArray att = ev.optJSONArray(MailReader.ALL_NAMES);   // every attachment, not only the 20 the model sees
+        if (att == null) {
+            att = ev.optJSONArray("attachments");
+        }
         if (att == null) {
             return;
         }

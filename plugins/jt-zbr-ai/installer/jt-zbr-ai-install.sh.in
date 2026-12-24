@@ -275,7 +275,44 @@ done
 say "Settings page installed (Administration Console: Home > Configure > jt-zbr-ai)"
 
 # --- Classic web client zimlet (deploy enables it in COS default, so restore / apply the COS selection afterwards)
-had_cos() { zm "zmprov -l gc $1 zimbraZimletAvailableZimlets" | grep -Eq "[+!-]?${2:-jt_zbr_ai}\$"; }   # had_cos <cos> [zimlet]
+# A zimlet in a COS list is "+name" or "name" (enabled), "!name" (enabled, mandatory) or "-name" (disabled on purpose).
+cos_forms() { zm "zmprov -l gc $1 zimbraZimletAvailableZimlets" | sed -n -E "s/^zimbraZimletAvailableZimlets: ([+!-]?${2:-jt_zbr_ai})\$/\\1/p"; }   # cos_forms <cos> [zimlet]
+had_cos() { cos_forms "$1" "${2:-jt_zbr_ai}" | grep -q '^[+!]\?[a-z]'; }   # had_cos <cos> [zimlet]: enabled there (+, ! or plain)
+# "-name" entries as they were before the deploy: zmzimletctl deploy turns the zimlet on in COS default and drops them there
+OFF=" "
+for c in $ALLCOS; do for z in jt_zbr_ai jt_zbr_ai_modern; do
+    if cos_forms "$c" "$z" | grep -q '^-'; then OFF+="$c:$z "; fi
+done; done
+# keep_off <cos> <zimlet>: 1 = nothing to keep; else the "-name" is there again (nobody asked for this COS)
+keep_off() {
+    local v
+    if [ "$ALL_COS" = 1 ] || [ ${#COS_LIST[@]} -gt 0 ] || [[ "$OFF" != *" $1:$2 "* ]]; then return 1; fi
+    for v in $(cos_forms "$1" "$2"); do
+        case "$v" in -*) return 0 ;; esac
+        zm "zmprov mc $1 -zimbraZimletAvailableZimlets '$v'" || true
+    done
+    zm "zmprov mc $1 +zimbraZimletAvailableZimlets '-$2'" || true
+    return 0
+}
+# cos_on <cos> <zimlet>: enabled. A "-name" there was set on purpose: it stays, unless this COS was asked for (--cos, --all-cos)
+cos_on() {
+    local v
+    if keep_off "$1" "$2"; then return $?; fi
+    for v in $(cos_forms "$1" "$2"); do
+        case "$v" in -*)
+            zm "zmprov mc $1 -zimbraZimletAvailableZimlets '$v'" || return 1 ;;
+        esac
+    done
+    had_cos "$1" "$2" || zm "zmprov mc $1 +zimbraZimletAvailableZimlets +$2"
+}
+# cos_off <cos> <zimlet>: not enabled any more: every enabling form ("+name", "!name", "name") removed; a "-name" stays
+cos_off() {
+    local v
+    if keep_off "$1" "$2"; then return $?; fi
+    for v in $(cos_forms "$1" "$2"); do
+        case "$v" in -*) ;; *) zm "zmprov mc $1 -zimbraZimletAvailableZimlets '$v'" || return 1 ;; esac
+    done
+}
 FIRST=1; deployed jt_zbr_ai && FIRST=0
 BEFORE=(); if [ $FIRST = 0 ]; then for c in $ALLCOS; do had_cos "$c" && BEFORE+=("$c"); done; fi
 cp "$PKG/zimbra/jt_zbr_ai.zip" "$WORK/"; chmod 0644 "$WORK/jt_zbr_ai.zip"
@@ -289,8 +326,8 @@ apply_cos() {  # apply_cos <zimlet>
     local c on w
     for c in $ALLCOS; do
         on=0; for w in "${WANT[@]}"; do [ "$w" = "$c" ] && on=1; done
-        if [ $on = 1 ]; then had_cos "$c" "$1" || zm "zmprov mc $c +zimbraZimletAvailableZimlets +$1"
-        else had_cos "$c" "$1" && zm "zmprov mc $c -zimbraZimletAvailableZimlets +$1"; fi
+        if [ $on = 1 ]; then cos_on "$c" "$1" || warn "could not enable $1 for COS $c"
+        else cos_off "$c" "$1" || warn "could not remove $1 from COS $c"; fi
     done
     return 0
 }

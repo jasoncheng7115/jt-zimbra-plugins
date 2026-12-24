@@ -64,7 +64,7 @@ public class UserHandler extends ExtensionHttpHandler {
             if (acct == null || !Provisioning.ACCOUNT_STATUS_ACTIVE.equals(acct.getAccountStatus(prov))) {
                 throw new Http.Reject(403, "account");
             }
-            if (!zimletEnabled(acct)) {
+            if (!Feature.zimletEnabled(acct)) {
                 throw new Http.Reject(403, "not_enabled");
             }
             JSONObject body = Http.readJson(req, 131072);   // a reply draft can be 20000 characters
@@ -211,6 +211,26 @@ public class UserHandler extends ExtensionHttpHandler {
     private static final java.util.Set<String> SEARCH_RUNNING = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.concurrent.Semaphore SEARCH_SLOTS = new java.util.concurrent.Semaphore(4);
 
+    /** 1.2.4: the recipients in the reply window (To, Cc and Bcc), lower case; null when the client sent none. */
+    static java.util.Set<String> typedRecipients(org.json.JSONArray in) throws Http.Reject {
+        if (in == null || in.length() == 0) {
+            return null;
+        }
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < in.length(); i++) {
+            if (i >= Reply.MAX_RECIPIENTS) {
+                out.add(Reply.AND_MORE);
+                break;
+            }
+            String a = in.optString(i, "").trim().toLowerCase(Locale.ROOT);
+            if (a.isEmpty() || a.length() > 254) {
+                throw new Http.Reject(400, "recipients");
+            }
+            out.add(a);
+        }
+        return out;
+    }
+
     private void submit(Account acct, JSONObject body, HttpServletResponse resp) throws Exception {
         String feature = body.optString("feature", "");
         Settings cfg = Settings.get();
@@ -243,6 +263,8 @@ public class UserHandler extends ExtensionHttpHandler {
             throw new Http.Reject(400, "instruction");
         }
         final String instruction = instr;
+        final boolean senderOnly = "sender".equals(body.optString("audience", ""));
+        final java.util.Set<String> typed = typedRecipients(body.optJSONArray("recipients"));
         final String target = Translate.TARGETS.containsKey(body.optString("target")) ? body.optString("target") : lang;
         // many requests in a row (each within 10 minutes of the last): scripted use
         Anomalies.record("burst", Anomalies.WARN, acct.getName(), "", "", 60);
@@ -250,7 +272,7 @@ public class UserHandler extends ExtensionHttpHandler {
         try {
             job = Jobs.submit(acct.getId(), acct.getName().toLowerCase(Locale.ROOT), feature,
                 j -> feature.equals("summary") ? Summary.run(j, acct, msgId, l, fresh)
-                    : feature.equals("reply") ? Reply.run(j, acct, msgId, l, tone, replyLang, instruction)
+                    : feature.equals("reply") ? Reply.run(j, acct, msgId, l, tone, replyLang, instruction, senderOnly, typed)
                     : feature.equals("translate") ? Translate.run(j, acct, msgId, l, target)
                     : Verdict.run(j, acct, msgId, l, thread));
         } catch (Jobs.Busy b) {
@@ -473,15 +495,5 @@ public class UserHandler extends ExtensionHttpHandler {
         } finally {
             HISTORY_RUNNING.remove(acct.getId());
         }
-    }
-
-
-    private static boolean zimletEnabled(Account acct) {
-        for (String v : acct.getMultiAttr(Provisioning.A_zimbraZimletAvailableZimlets)) {
-            if (v.equals(Settings.USER_ZIMLET) || v.equals("+" + Settings.USER_ZIMLET) || v.equals("!" + Settings.USER_ZIMLET)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

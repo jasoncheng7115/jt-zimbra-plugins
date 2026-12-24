@@ -77,10 +77,7 @@ final class Http {
     static JSONObject readJson(HttpServletRequest req, int max) throws Reject {
         try {
             String raw = new String(readLimited(req.getInputStream(), max), StandardCharsets.UTF_8).trim();
-            if (!LlmClient.depthOk(raw)) {
-                throw new Reject(400, "body");
-            }
-            return raw.isEmpty() ? new JSONObject() : new JSONObject(raw);
+            return raw.isEmpty() ? new JSONObject() : LlmClient.parse(raw);
         } catch (Reject r) {
             throw r;
         } catch (Exception e) {

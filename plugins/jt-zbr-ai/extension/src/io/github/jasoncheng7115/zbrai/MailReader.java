@@ -35,7 +35,17 @@ final class MailReader {
 
     static final Pattern ITEM_ID = Pattern.compile("^[1-9][0-9]{0,9}$");
     private static final int MAX_PART = 2 * 1024 * 1024;
+    /** 1.2.4: for the AI features one part may be this long (pictures inside the HTML are left out before it is cut) */
+    private static final int MAX_PART_READ = 6 * 1024 * 1024;
     private static final int MAX_HTML = 512 * 1024;
+    // 1.2.4: limits for one whole message, checked while it is read (the limits above are per part)
+    static final int MAX_PARTS = 1000;
+    static final int MAX_NAMES = 500;
+    static final int MAX_LINKS = 2000;
+    private static final int MAX_HTML_READ = 2 * 1024 * 1024;   // without its pictures
+    /** the patterns run over this much text; the model gets far less, and all links are read before */
+    private static final int MAX_SCAN = 1024 * 1024;
+    static final int MAX_TEXT_TOTAL = 6 * 1024 * 1024;
     private static final Pattern URL = Pattern.compile("(?i)\\bhttps?://[^\\s<>\"')\\]]+");
     /** Zero-width and text-direction characters: removed from what the model reads. */
     /** Marks where quoted history starts in HTML text (never taken from the mail: see {@link #html} and entities). */
@@ -83,16 +93,24 @@ final class MailReader {
 
     /** The conversation of msg, newest first, without drafts and without what is in Trash or Junk; null for a single message. */
     static java.util.List<Message> conversation(Account acct, Message msg, int max) throws Exception {
+        return conversation(acct, msg, max, false);
+    }
+
+    /** upTo: only msg and the messages before it (same second: the order of arrival). */
+    static java.util.List<Message> conversation(Account acct, Message msg, int max, boolean upTo) throws Exception {
         int cid = msg.getConversationId();
         if (cid <= 0) {
             return null;   // a message alone has a virtual (negative) conversation id
         }
         Mailbox mbox = MailboxManager.getInstance().getMailboxByAccount(acct);
         java.util.List<Message> all = mbox.getMessagesByConversation(new OperationContext(acct), cid,
-            com.zimbra.cs.index.SortBy.DATE_DESC, -1);
+            com.zimbra.cs.index.SortBy.DATE_DESC, upTo ? 2000 : max * 2 + 100);   // drafts, Trash and Junk are left out below
         java.util.List<Message> out = new java.util.ArrayList<>();
         for (Message m : all) {
             if (m.isDraft() || m.getFolderId() == Mailbox.ID_FOLDER_TRASH || m.getFolderId() == Mailbox.ID_FOLDER_SPAM) {
+                continue;
+            }
+            if (upTo && (m.getDate() > msg.getDate() || m.getDate() == msg.getDate() && m.getId() > msg.getId())) {
                 continue;
             }
             out.add(m);
@@ -121,7 +139,10 @@ final class MailReader {
      * the newest ones.
      */
     static java.util.List<JSONObject> thread(Account acct, Message msg, int max, int perMsg) throws Exception {
-        java.util.List<Message> conv = conversation(acct, msg, max);
+        return thread(conversation(acct, msg, max), msg, perMsg);
+    }
+
+    static java.util.List<JSONObject> thread(java.util.List<Message> conv, Message msg, int perMsg) throws Exception {
         if (conv == null || conv.isEmpty()) {
             conv = java.util.List.of(msg);
         }
@@ -141,6 +162,16 @@ final class MailReader {
                 .put("sent_by_you", e.optBoolean("sent_by_you", false)));
         }
         return out;
+    }
+
+    /** The sender's address as {@link #evidence} gives it; "" when there is none. */
+    static String fromAddress(Message msg) {
+        try {
+            javax.mail.Address[] from = msg.getMimeMessage().getFrom();
+            return from != null && from.length > 0 && from[0] instanceof InternetAddress ? clip(((InternetAddress) from[0]).getAddress(), 254) : "";
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     /** Evidence for one message; text is cut to maxChars. */
@@ -178,6 +209,7 @@ final class MailReader {
         }
 
         Collect c = new Collect();
+        c.maxPart = MAX_PART_READ;
         walk(mm, c, 0);
         // the model reads what the user sees: the HTML part when there is one (Zimbra shows it), else the plain text.
         // A plain-text alternative that says something else is reported, and checked for instructions to an AI.
@@ -189,7 +221,9 @@ final class MailReader {
                 c.hidden.append(clip(c.plain.toString(), 20000)).append(' ');
             }
         }
-        text = INVISIBLE.matcher(text).replaceAll("");
+        LlmClient.stillWanted();
+        int length = text.length();
+        text = INVISIBLE.matcher(clip(text, MAX_SCAN)).replaceAll("");
         text = text.replaceAll("[ \\t\\x0B\\f\\r]+", " ").replaceAll("\\n\\s*\\n+", "\n\n").trim();
         // the quoted history of a reply is not what the user is asked about: the newly written part goes first,
         // the history only as a short excerpt (so content hidden in a "quote" is not invisible to the model)
@@ -198,24 +232,25 @@ final class MailReader {
         String quoted = cut < 0 ? "" : text.substring(cut).replace(String.valueOf(QUOTE_MARK), "").trim();
         fresh = fresh.replace(String.valueOf(QUOTE_MARK), "");
         ev.put("text", clip(fresh, maxChars));
-        ev.put("text_truncated", fresh.length() > maxChars);
-        ev.put("text_chars", fresh.length());
+        ev.put("text_truncated", fresh.length() > maxChars || length > MAX_SCAN && cut < 0);
+        ev.put("text_chars", length > MAX_SCAN && cut < 0 ? length : fresh.length());
         if (!quoted.isEmpty()) {
             int room = Math.max(0, Math.min(QUOTE_EXCERPT, maxChars - Math.min(fresh.length(), maxChars)));
             ev.put("quoted_history_chars", quoted.length());
             ev.put("quoted_history_excerpt", clip(quoted, Math.max(room, 800)));
         }
-        // the model gets 40 links; the fixed rules check all of them (up to 200)
+        // the model gets 40 links; the fixed rules check all of them (up to MAX_LINKS)
         JSONArray links = new JSONArray();
         JSONArray all = new JSONArray();
+        String near = clip(fresh, 200_000), below = clip(quoted, 200_000);
         for (String l : c.links) {
             int i = l.indexOf('\u0000');
             String shown = l.substring(0, i), target = l.substring(i + 1);
             JSONObject o = new JSONObject().put("shown", clip(shown, 200)).put("target", clip(target, 500));
             // in the quoted history: after the HTML quote marker, or (plain text) found only below the cut
             if (cut >= 0 && (c.quotedLinks.contains(l)
-                || (!fresh.contains(target) && quoted.contains(target))
-                || (!shown.isEmpty() && shown.length() > 3 && !fresh.contains(shown) && quoted.contains(shown) && !fresh.contains(target)))) {
+                || (!near.contains(target) && below.contains(target))
+                || (!shown.isEmpty() && shown.length() > 3 && !near.contains(shown) && below.contains(shown) && !near.contains(target)))) {
                 o.put("quoted", true);
             }
             all.put(o);
@@ -229,6 +264,16 @@ final class MailReader {
         }
         ev.put(ALL_LINKS, all);
         ev.put("attachments", c.attachments);
+        ev.put(ALL_NAMES, c.names);
+        if (c.names.length() > c.attachments.length()) {
+            ev.put("attachments_total", c.names.length());
+        }
+        if (c.odd) {
+            ev.put("not_all_parts_read", true);
+        }
+        if (c.big) {
+            ev.put("not_all_text_read", true);
+        }
         String hidden = INVISIBLE.matcher(c.hidden.toString()).replaceAll("").replaceAll("\\s+", " ").trim();
         ev.put("hidden_text_chars", hidden.length());
         ev.put("hidden_instruction", Rules.AI_INSTRUCTION.matcher(hidden).find());
@@ -267,7 +312,7 @@ final class MailReader {
         walk(mm, c, 0);
         boolean hasHtml = c.htmlText.toString().replace(String.valueOf(QUOTE_MARK), "").trim().length() > 0;
         String text = hasHtml ? c.htmlText.toString() : c.plain.toString().replace("\r", "");
-        boolean document = c.cut || c.document || text.length() > MAX_AMOUNT_TEXT;
+        boolean document = c.cut || c.document || c.odd || c.big || text.length() > MAX_AMOUNT_TEXT;
         text = INVISIBLE.matcher(clip(text, MAX_AMOUNT_TEXT)).replaceAll("");
         for (int i = 0; i < c.attachments.length() && !document; i++) {
             JSONObject a = c.attachments.getJSONObject(i);
@@ -326,6 +371,8 @@ final class MailReader {
 
     /** Key of the full link list: for the rules and the grounding check, removed before the model sees the evidence. */
     static final String ALL_LINKS = "_all_links";
+    /** 1.2.4: every attachment name, for the rules; removed like ALL_LINKS (the model gets the first 20). */
+    static final String ALL_NAMES = "_all_attachments";
 
     /** Where the quoted history starts, or -1 (no quote, a forward, or nothing written above the quote). */
     static int quoteStart(String text, String subject) {
@@ -348,8 +395,15 @@ final class MailReader {
         final StringBuilder plain = new StringBuilder();
         final StringBuilder htmlText = new StringBuilder();
         final Set<String> links = new LinkedHashSet<>();   // shown \0 target
+        final Set<String> targets = new java.util.HashSet<>();
         final Set<String> quotedLinks = new java.util.HashSet<>();   // HTML links after the quote marker
         final JSONArray attachments = new JSONArray();
+        final JSONArray names = new JSONArray();   // 1.2.4: all attachments, for the rules
+        int maxPart = MAX_PART;
+        int parts;       // 1.2.4: parts seen in the whole message
+        long read;       // 1.2.4: characters of text decoded in the whole message
+        boolean odd;     // 1.2.4: more parts, levels or attachments than are read
+        boolean big;     // 1.2.4: more text or links than are read
         final StringBuilder hidden = new StringBuilder();   // invisible HTML text: never shown to the model
         final Set<String> hiddenClasses = new java.util.HashSet<>();   // CSS classes that hide text
         boolean cells;   // 1.2.3: table cells and rows are kept apart, currency entities decoded (amounts)
@@ -358,9 +412,11 @@ final class MailReader {
     }
 
     private static void walk(Part p, Collect c, int depth) throws Exception {
-        if (depth > 10) {
+        if (depth > 10 || ++c.parts > MAX_PARTS) {
+            c.odd = true;
             return;
         }
+        LlmClient.stillWanted();   // cancelled, or the job's time is over: do not read the rest
         String disp = p.getDisposition();
         String fileName = null;
         try {
@@ -370,7 +426,11 @@ final class MailReader {
         }
         if (p.isMimeType("multipart/*")) {
             Multipart mp = (Multipart) p.getContent();
-            for (int i = 0; i < mp.getCount() && i < 100; i++) {
+            for (int i = 0, n = mp.getCount(); i < n; i++) {
+                if (c.parts >= MAX_PARTS) {
+                    c.odd = true;
+                    break;
+                }
                 BodyPart bp = mp.getBodyPart(i);
                 walk(bp, c, depth + 1);
             }
@@ -382,9 +442,15 @@ final class MailReader {
             if (c.attachments.length() >= 20) {
                 c.document = true;   // not all names are looked at
             }
+            if (c.names.length() >= MAX_NAMES) {
+                c.odd = true;
+                return;
+            }
+            String type = p.getContentType() == null ? "" : p.getContentType().split(";")[0].trim();
+            JSONObject a = new JSONObject().put("name", clipName(fileName == null ? "" : utf8Fix(fileName))).put("type", clip(type, 100));
+            c.names.put(a);
             if (c.attachments.length() < 20) {
-                String type = p.getContentType() == null ? "" : p.getContentType().split(";")[0].trim();
-                c.attachments.put(new JSONObject().put("name", clip(fileName == null ? "" : utf8Fix(fileName), 200)).put("type", clip(type, 100)));
+                c.attachments.put(a);
             }
             return;
         }
@@ -395,15 +461,39 @@ final class MailReader {
         if (c.cells && p.getSize() > (p.isMimeType("text/html") ? MAX_HTML : MAX_PART)) {
             c.cut = true;   // read in part or not at all
         }
-        if (p.isMimeType("text/plain")) {
-            String t = text(p);
+        boolean plain = p.isMimeType("text/plain");
+        if (!plain && !p.isMimeType("text/html")) {
+            return;
+        }
+        if (c.read > MAX_TEXT_TOTAL) {
+            c.big = true;
+            return;
+        }
+        String t;
+        if (plain || c.maxPart == MAX_PART) {
+            c.big |= p.getSize() > c.maxPart;   // the start is read, and it is said that there is more
+            t = text(p, c.maxPart);
+        } else {
+            boolean[] more = { false };
+            t = htmlText(p, c.maxPart, more);
+            c.big |= more[0];
+        }
+        c.read += t.length();
+        if (plain) {
             c.plain.append(t).append('\n');
             Matcher m = URL.matcher(t);
             while (m.find()) {
+                if (!c.targets.contains(m.group()) && c.targets.size() >= MAX_LINKS) {
+                    c.big = true;
+                    break;
+                }
+                c.targets.add(m.group());
                 c.links.add(m.group() + '\u0000' + m.group());
             }
-        } else if (p.isMimeType("text/html")) {
-            html(clip(text(p), MAX_HTML), c);
+        } else {
+            int max = c.maxPart == MAX_PART ? MAX_HTML : MAX_HTML_READ;
+            c.big |= t.length() > max;
+            html(clip(t, max), c);
         }
     }
 
@@ -472,12 +562,12 @@ final class MailReader {
                 break;
             }
             if (h.startsWith("<!--", lt)) {
-                int end = h.indexOf("-->", lt + 4);
-                String body = h.substring(lt + 4, end < 0 ? n : end);
+                int end = commentEnd(h, lt);
+                String body = h.substring(Math.min(lt + 4, end), end);
                 if (c.hidden.length() < 20000 && Rules.AI_INSTRUCTION.matcher(clip(body, 20000)).find()) {
                     c.hidden.append(clip(body, 20000)).append(' ');
                 }
-                i = end < 0 ? n : end + 3;
+                i = end;
                 continue;
             }
             int gt = h.indexOf('>', lt + 1);
@@ -612,11 +702,17 @@ final class MailReader {
     }
 
     private static void addLink(Collect c, String shown, String href, boolean afterQuote) {
-        if (href == null || c.links.size() >= 200) {
+        if (href == null) {
             return;
         }
+        String target = clip(entities(href).trim(), 1000);
+        if (!c.targets.contains(target) && c.targets.size() >= MAX_LINKS || c.links.size() >= 3 * MAX_LINKS) {
+            c.big = true;
+            return;
+        }
+        c.targets.add(target);   // the text and the HTML version name the same links: each target counts once
         String s = INVISIBLE.matcher(entities(shown)).replaceAll("").replaceAll("\\s+", " ").trim();
-        String key = clip(s, 300) + '\u0000' + clip(entities(href).trim(), 1000);
+        String key = clip(s, 300) + '\u0000' + target;
         c.links.add(key);
         if (afterQuote) {
             c.quotedLinks.add(key);
@@ -641,24 +737,108 @@ final class MailReader {
         if (Part.ATTACHMENT.equalsIgnoreCase(p.getDisposition()) || p.getFileName() != null || !p.isMimeType("text/html")) {
             return null;
         }
-        String h = clip(text(p), MAX_HTML);
+        boolean[] more = { false };
+        String h = p.getSize() > MAX_HTML ? clip(htmlText(p, MAX_PART, more), MAX_HTML) : text(p, MAX_PART);
         return h.trim().isEmpty() ? null : h;
     }
 
-    private static String text(Part p) throws Exception {
-        if (p.getSize() > MAX_PART) {
-            return "";
-        }
-        try {
-            Object o = p.getContent();
-            if (o instanceof String) {
-                return (String) o;
+    /** A long file name keeps its end: the extension decides what the file is. */
+    static String clipName(String s) {
+        return s.length() <= 200 ? s : s.substring(0, 120) + "\u2026" + s.substring(s.length() - 79);
+    }
+
+    /**
+     * The HTML of a part without the pictures written into it (data:image/...;base64,...: megabytes without a word), at most
+     * max bytes of what is left. They are dropped while reading, so a mail is not "too large" because of a photo.
+     * more[0]: there was more than that.
+     */
+    static String htmlText(Part p, int max, boolean[] more) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(64 * 1024);
+        byte[] mark = "data:image/".getBytes(StandardCharsets.US_ASCII);
+        int hit = 0;
+        boolean skipping = false;
+        long in = 0;
+        byte[] b = new byte[32 * 1024];
+        try (InputStream is = p.getInputStream()) {
+            read:
+            for (int n; (n = is.read(b)) >= 0;) {
+                LlmClient.stillWanted();
+                in += n;
+                for (int i = 0; i < n; i++) {
+                    int c = b[i];
+                    if (skipping) {
+                        if (c != '"' && c != '\'' && c != '<' && c != '>' && c != ')' && (c > ' ' || c == '\r' || c == '\n' || c == '\t')) {
+                            continue;
+                        }
+                        skipping = false;
+                    }
+                    if (out.size() >= max || in > MAX_RAW) {
+                        more[0] = true;
+                        break read;
+                    }
+                    out.write(c);
+                    int low = c >= 'A' && c <= 'Z' ? c + 32 : c;
+                    hit = low == mark[hit] ? hit + 1 : low == mark[0] ? 1 : 0;
+                    if (hit == mark.length) {
+                        skipping = true;
+                        hit = 0;
+                    }
+                }
             }
-        } catch (java.io.UnsupportedEncodingException e) {
-            // unknown charset: fall through to raw UTF-8
+        }
+        return new String(out.toByteArray(), charset(p));
+    }
+
+    private static final long MAX_RAW = 64L * 1024 * 1024;
+
+    private static java.nio.charset.Charset charset(Part p) {
+        try {
+            String name = new javax.mail.internet.ContentType(p.getContentType()).getParameter("charset");
+            if (name != null) {
+                return java.nio.charset.Charset.forName(MimeUtility.javaCharset(name));
+            }
+        } catch (Exception e) {
+            // no usable charset: UTF-8
+        }
+        return StandardCharsets.UTF_8;
+    }
+
+    /**
+     * Where a comment that starts at lt ("<!--") ends (the position after it), as browsers see it: "<!-->" and "<!--->"
+     * are complete comments, and "--!>" ends one, too. An open comment runs to the end.
+     */
+    static int commentEnd(String h, int lt) {
+        if (h.startsWith(">", lt + 4)) {
+            return lt + 5;
+        }
+        if (h.startsWith("->", lt + 4)) {
+            return lt + 6;
+        }
+        for (int i = h.indexOf("--", lt + 4); i >= 0; i = h.indexOf("--", i + 1)) {
+            if (h.startsWith(">", i + 2)) {
+                return i + 3;
+            }
+            if (h.startsWith("!>", i + 2)) {
+                return i + 4;
+            }
+        }
+        return h.length();
+    }
+
+    /** The text of a part, at most max bytes of it. */
+    private static String text(Part p, int max) throws Exception {
+        if (p.getSize() <= max) {
+            try {
+                Object o = p.getContent();
+                if (o instanceof String) {
+                    return (String) o;
+                }
+            } catch (java.io.UnsupportedEncodingException e) {
+                // unknown charset: fall through to raw UTF-8
+            }
         }
         try (InputStream in = p.getInputStream()) {
-            return new String(in.readNBytes(MAX_PART), StandardCharsets.UTF_8);
+            return new String(in.readNBytes(max), p.getSize() <= max ? StandardCharsets.UTF_8 : charset(p));
         }
     }
 

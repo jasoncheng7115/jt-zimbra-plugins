@@ -2,12 +2,7 @@ package io.github.jasoncheng7115.zbrai;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -38,12 +33,6 @@ final class LlmClient {
     private static final Pattern THINK = Pattern.compile("(?s)<think>.*?</think>");
     private static final Pattern TRUNCATED = Pattern.compile("structured_output_failed|output_truncated|maximum context|max_tokens");
 
-    private static final HttpClient HTTP = HttpClient.newBuilder()
-        .followRedirects(HttpClient.Redirect.NEVER)
-        .connectTimeout(Duration.ofSeconds(10))
-        .version(HttpClient.Version.HTTP_1_1)
-        .build();
-
     /** server URL → 0 json_schema, 1 json_object, 2 no response_format. */
     private static final Map<String, Integer> MODE = new ConcurrentHashMap<>();
     /** server URL + model that refused stream=true (a gateway may route each model to a different backend) */
@@ -56,6 +45,33 @@ final class LlmClient {
 
     /** System.nanoTime() by which the current job must be finished (all its calls, retries and parts together). */
     static final ThreadLocal<Long> JOB_DEADLINE = new ThreadLocal<>();
+
+    /** 1.2.4: the user may no longer use the feature: the job ends, nothing else is tried (no keyword search either). */
+    static final class Refused extends LlmException {
+        private static final long serialVersionUID = 1L;
+
+        Refused(String code) {
+            super(code, "no longer allowed");
+        }
+    }
+
+    /** 1.2.4: asked before the work of a job starts and before every request to the AI server (retries too). */
+    interface Gate {
+        void check(Settings.Server inUse) throws LlmException;
+    }
+
+    static final ThreadLocal<Gate> GATE = new ThreadLocal<>();
+
+    /** Ends long local work (reading a big mail) when the job was cancelled or its time is over. */
+    static void stillWanted() throws InterruptedException, LlmException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedException();
+        }
+        Long end = JOB_DEADLINE.get();
+        if (end != null && end - System.nanoTime() <= 0) {
+            throw new LlmException("timeout", "job deadline");
+        }
+    }
 
     static void shutdown() {
         // nothing to stop: calls end by their own deadline
@@ -74,7 +90,7 @@ final class LlmClient {
         String check(JSONObject answer) throws Exception;
     }
 
-    static final class LlmException extends Exception {
+    static class LlmException extends Exception {
         private static final long serialVersionUID = 1L;
         final String code;   // auth, model, unreachable, busy (no answer started in time), timeout, truncated, invalid, server, cancelled
         final int status;    // HTTP status from the AI server, 0 when there was none
@@ -115,7 +131,7 @@ final class LlmClient {
             throw statusError(r);
         }
         JSONArray out = new JSONArray();
-        JSONArray data = new JSONObject(r.body).optJSONArray("data");
+        JSONArray data = parse(r.body).optJSONArray("data");
         for (int i = 0; data != null && i < data.length() && i < 500; i++) {
             String id = data.getJSONObject(i).optString("id", "");
             if (!id.isEmpty()) {
@@ -219,10 +235,7 @@ final class LlmClient {
                 res.outTokens += r.outTokens;
                 res.model = cleanModel(r.model, model);
             } else {
-                if (!depthOk(r.body)) {
-                    throw new LlmException("server", "nested too deeply");
-                }
-                JSONObject resp = new JSONObject(r.body);
+                JSONObject resp = parse(r.body);
                 JSONObject choice = resp.getJSONArray("choices").getJSONObject(0);
                 finish = choice.optString("finish_reason", "");
                 content = choice.getJSONObject("message").optString("content", "");
@@ -289,26 +302,75 @@ final class LlmClient {
      */
     static boolean depthOk(String s) {
         int depth = 0;
-        boolean str = false;
+        char str = 0;    // the quote that ends the string: org.json also takes 'single quotes'
+        char prev = 0;   // the last character that is not white space
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (str) {
+            if (str != 0) {
                 if (c == '\\') {
                     i++;
-                } else if (c == '"') {
-                    str = false;
+                } else if (c == str) {
+                    str = 0;
                 }
-            } else if (c == '"') {
-                str = true;
-            } else if (c == '{' || c == '[') {
+                continue;
+            }
+            // a quote starts a string only where a value or a key can start; inside a bare word (it's) it is a letter
+            if ((c == '"' || c == '\'') && (prev == 0 || "[{(,;:=>".indexOf(prev) >= 0)) {
+                str = c;
+            } else if (c == '{' || c == '[' || c == '(') {
                 if (++depth > MAX_DEPTH) {
                     return false;
                 }
-            } else if (c == '}' || c == ']') {
+            } else if (c == '}' || c == ']' || c == ')') {
                 depth--;
+            }
+            if (c > ' ') {
+                prev = c;
             }
         }
         return true;
+    }
+
+    /**
+     * The only way untrusted JSON is parsed: the scan above first, and whatever it may not foresee (the parser takes more
+     * than JSON) ends as an error of this text, not of the thread; then the real nesting is checked without recursion.
+     */
+    static JSONObject parse(String text) throws JSONException {
+        if (!depthOk(text)) {
+            throw new JSONException("nested too deeply");
+        }
+        JSONObject o;
+        try {
+            o = new JSONObject(text);
+        } catch (StackOverflowError e) {
+            throw new JSONException("nested too deeply");
+        }
+        java.util.ArrayDeque<Object[]> todo = new java.util.ArrayDeque<>();
+        todo.add(new Object[] { o, 1 });
+        while (!todo.isEmpty()) {
+            Object[] x = todo.poll();
+            int depth = (Integer) x[1];
+            if (depth > MAX_DEPTH) {
+                throw new JSONException("nested too deeply");
+            }
+            if (x[0] instanceof JSONObject) {
+                String[] names = JSONObject.getNames((JSONObject) x[0]);
+                for (int i = 0; names != null && i < names.length; i++) {
+                    add(todo, ((JSONObject) x[0]).opt(names[i]), depth);
+                }
+            } else {
+                for (int i = 0; i < ((JSONArray) x[0]).length(); i++) {
+                    add(todo, ((JSONArray) x[0]).opt(i), depth);
+                }
+            }
+        }
+        return o;
+    }
+
+    private static void add(java.util.ArrayDeque<Object[]> todo, Object v, int depth) {
+        if (v instanceof JSONObject || v instanceof JSONArray) {
+            todo.add(new Object[] { v, depth + 1 });
+        }
     }
 
     /** The model name the AI server reports, if it looks like one; otherwise the configured name (logs, stats). */
@@ -346,11 +408,8 @@ final class LlmClient {
             return null;
         }
         String j = c.substring(a, b + 1);
-        if (!depthOk(j)) {
-            return null;
-        }
         try {
-            return new JSONObject(j);
+            return parse(j);
         } catch (Exception e) {
             return null;
         }
@@ -378,12 +437,9 @@ final class LlmClient {
         return URL_QUERY.matcher(text).replaceAll("$1?[\u2026]");
     }
 
+    /** A server that was not checked counts as external here, and {@link Wire} connects it to internal addresses only. */
     static boolean external(Settings.Server s) {
-        try {
-            return UrlGuard.classify(UrlGuard.parse(s.url)) == UrlGuard.Kind.EXTERNAL;
-        } catch (Exception e) {
-            return true;
-        }
+        return s.kind != UrlGuard.Kind.INTERNAL;
     }
 
     /** Waits, but never past the job deadline. */
@@ -403,6 +459,10 @@ final class LlmClient {
             throws LlmException, InterruptedException {
         long[] waits = { 20_000, 60_000 };
         for (int attempt = 0;; attempt++) {
+            Gate gate = GATE.get();
+            if (gate != null) {
+                gate.check(s);   // the right to use the feature may have been taken away since the last request
+            }
             Resp r;
             try {
                 r = send(s, "POST", path, body, timeoutSec, progress);
@@ -422,86 +482,22 @@ final class LlmClient {
         }
     }
 
-    /** End of the body / failure, put on the chunk queue by {@link Body}. */
-    private static final byte[] END = new byte[0];
-
-    /**
-     * Collects the response body into a queue. The worker polls the queue with a timeout, so the deadline, a user
-     * cancel (thread interrupt) and an administrator stop end the call at once even when the server sends nothing:
-     * a blocking InputStream from java.net.http does not react to interrupts.
-     */
-    private static final class Body implements HttpResponse.BodySubscriber<Void> {
-        final java.util.concurrent.LinkedBlockingQueue<byte[]> q = new java.util.concurrent.LinkedBlockingQueue<>();
-        volatile java.util.concurrent.Flow.Subscription sub;
-        volatile Throwable error;
-
-        @Override
-        public java.util.concurrent.CompletionStage<Void> getBody() {
-            return java.util.concurrent.CompletableFuture.completedFuture(null);
-        }
-
-        @Override
-        public void onSubscribe(java.util.concurrent.Flow.Subscription s) {
-            sub = s;
-            s.request(1);   // one item at a time: the worker asks for the next one (a fast server cannot flood memory)
-        }
-
-        void next() {
-            java.util.concurrent.Flow.Subscription s = sub;
-            if (s != null) {
-                s.request(1);
-            }
-        }
-
-        @Override
-        public void onNext(java.util.List<java.nio.ByteBuffer> items) {
-            int n = 0;
-            for (java.nio.ByteBuffer bb : items) {
-                n += bb.remaining();
-            }
-            byte[] b = new byte[n];
-            int at = 0;
-            for (java.nio.ByteBuffer bb : items) {
-                int len = bb.remaining();
-                bb.get(b, at, len);
-                at += len;
-            }
-            q.add(b);   // possibly empty: the worker still asks for the next item
-        }
-
-        @Override
-        public void onError(Throwable t) {
-            error = t;
-            q.add(END);
-        }
-
-        @Override
-        public void onComplete() {
-            q.add(END);
-        }
-
-        void cancel() {
-            java.util.concurrent.Flow.Subscription s = sub;
-            if (s != null) {
-                s.cancel();
-            }
-        }
+    /** The answer did not come in time (or the connection did not). */
+    private static final class Late extends IOException {
+        private static final long serialVersionUID = 1L;
     }
 
     private static Resp send(Settings.Server s, String method, String path, String body, int timeoutSec, Progress progress)
             throws LlmException, InterruptedException {
         URI base = UrlGuard.parse(s.url);
-        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base.toString() + path))
-            .timeout(Duration.ofSeconds(timeoutSec))
-            .header("Accept", progress != null ? "text/event-stream, application/json" : "application/json")
-            .header("User-Agent", "jt-zbr-ai/" + JtZbrAiExtension.version());
+        Map<String, String> head = new java.util.LinkedHashMap<>();
+        head.put("Accept", progress != null ? "text/event-stream, application/json" : "application/json");
+        head.put("User-Agent", "jt-zbr-ai/" + JtZbrAiExtension.version());
         if (s.key != null && !s.key.isEmpty()) {
-            b.header("Authorization", "Bearer " + s.key);
+            head.put("Authorization", "Bearer " + s.key);
         }
         if (body != null) {
-            b.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
-        } else {
-            b.method(method, HttpRequest.BodyPublishers.noBody());
+            head.put("Content-Type", "application/json");
         }
         Resp r = new Resp();
         r.host = base.getHost() + (base.getPort() > 0 ? ":" + base.getPort() : "");
@@ -514,31 +510,23 @@ final class LlmClient {
             }
             deadline = Math.min(deadline, jobEnd);
         }
-        Body sink = new Body();
         Sse[] sseRef = { null };
-        java.util.concurrent.CompletableFuture<HttpResponse<Void>> cf = HTTP.sendAsync(b.build(), info -> sink);
+        Wire wire = null;
         try {
-            // 1. response headers
-            HttpResponse<Void> hr = null;
-            while (hr == null) {
+            wire = new Wire(base, s.kind, path, head, body, timeoutSec);
+            // 1. response headers. Short waits: a cancel (interrupt), the deadline and an administrator stop end the call
+            // at once even when the server sends nothing
+            while (true) {
                 long left = deadline - System.nanoTime();
                 if (left <= 0) {
-                    throw new HttpTimeoutException("deadline");
+                    throw new Late();
                 }
-                try {
-                    hr = cf.get(Math.min(left, 500_000_000L), TimeUnit.NANOSECONDS);
-                } catch (java.util.concurrent.TimeoutException e) {
-                    // keep waiting until the deadline
-                } catch (java.util.concurrent.ExecutionException e) {
-                    Throwable c = e.getCause();
-                    if (c instanceof HttpTimeoutException) {
-                        throw (HttpTimeoutException) c;
-                    }
-                    throw c instanceof IOException ? (IOException) c : new IOException(c);
+                if (wire.await(Math.min(left, 500_000_000L))) {
+                    break;
                 }
             }
-            r.status = hr.statusCode();
-            String type = hr.headers().firstValue("Content-Type").orElse("").toLowerCase(java.util.Locale.ROOT);
+            r.status = wire.status;
+            String type = wire.contentType.toLowerCase(java.util.Locale.ROOT);
             boolean sse = progress != null && r.status == 200 && type.startsWith("text/event-stream");
             // 2. body, chunk by chunk
             java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
@@ -548,15 +536,15 @@ final class LlmClient {
             while (true) {
                 long left = deadline - System.nanoTime();
                 if (left <= 0) {
-                    throw new HttpTimeoutException("deadline");
+                    throw new Late();
                 }
-                byte[] chunk = sink.q.poll(Math.min(left, 500_000_000L), TimeUnit.NANOSECONDS);
+                byte[] chunk = wire.next(Math.min(left, 500_000_000L));
                 if (chunk == null) {
                     continue;
                 }
-                if (chunk == END) {
-                    if (sink.error != null) {
-                        throw sink.error instanceof IOException ? (IOException) sink.error : new IOException(sink.error);
+                if (chunk == Wire.END) {
+                    if (wire.error != null) {
+                        throw wire.error;
                     }
                     break;
                 }
@@ -564,7 +552,6 @@ final class LlmClient {
                 if (total > MAX_STREAM) {   // whatever the content type: a server sending endlessly is stopped
                     throw new LlmException("server", "response too large");
                 }
-                sink.next();
                 if (parser != null) {
                     if (parser.feed(chunk)) {
                         break;   // [DONE] or an error inside the stream
@@ -581,19 +568,24 @@ final class LlmClient {
             } else {
                 r.body = new String(all.toByteArray(), StandardCharsets.UTF_8);
             }
-        } catch (HttpTimeoutException e) {
+        } catch (Wire.AddressRefused e) {
             r.seconds = (System.nanoTime() - t0) / 1e9;
+            log(r, "address refused: the name does not point where it did when it was checked");
+            throw new LlmException("server_address", null);
+        } catch (IOException e) {
+            r.seconds = (System.nanoTime() - t0) / 1e9;
+            if (!(e instanceof Late) && !Wire.connectTimeout(e)) {
+                log(r, e.getClass().getSimpleName());
+                throw new LlmException("unreachable", e.getClass().getSimpleName());
+            }
             // asked for a stream but not one token came: the AI server is busy (queue) or still loading the model
             boolean nothing = progress != null && (sseRef[0] == null || sseRef[0].think + sseRef[0].answer == 0);
             log(r, nothing ? "timeout, no answer started" : "timeout");
             throw new LlmException(nothing ? "busy" : "timeout", null);
-        } catch (IOException e) {
-            r.seconds = (System.nanoTime() - t0) / 1e9;
-            log(r, e.getClass().getSimpleName());
-            throw new LlmException("unreachable", e.getClass().getSimpleName());
         } finally {
-            sink.cancel();          // closes the connection when we stop early (deadline, cancel, error)
-            cf.cancel(true);
+            if (wire != null) {
+                wire.close();          // also when we stop early (deadline, cancel, error)
+            }
         }
         r.seconds = (System.nanoTime() - t0) / 1e9;
         if (r.status >= 300) {
@@ -664,11 +656,8 @@ final class LlmClient {
                 return true;
             }
             JSONObject c;
-            if (!depthOk(d)) {
-                return false;
-            }
             try {
-                c = new JSONObject(d);
+                c = parse(d);
             } catch (JSONException e) {
                 return false;
             }

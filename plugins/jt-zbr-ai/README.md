@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.2.3
+# jt-zbr-ai v1.2.4
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -251,7 +251,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.3/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.4/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration
@@ -443,8 +443,8 @@ later install.
 - **The fixed checks only make the result stricter.** When the AI says "safe" but a check finds a serious problem, the
   result is shown as "suspicious".
 - **Safe reply drafts.** The recipients are shown before saving, and a Reply-To that is not the sender is pointed out.
-  When the sender was not part of the thread before, the AI uses this message only, not the earlier ones, so a stranger
-  who joins a thread cannot get earlier content written into the reply; a draft that repeats a long passage of an
+  The AI uses an earlier message only when everybody who will get the reply is named as its sender or recipient, so earlier
+  content cannot reach people who never had it; the view says whose address was missing. A draft that repeats a long passage of an
   earlier message is pointed out too. The AI's text never goes into a draft as HTML: it is escaped, and only fixed tags
   are added for lists, `code` and bold. The quoted original is cleaned by Zimbra's own HTML cleaner, and its remote
   images are left out of a draft saved by the server. **Nothing is sent automatically.**
@@ -559,6 +559,12 @@ later install.
   from free text can be wrong: the amount shown in each row tells which one was used.
 - AI search reads a request, not the mail: it finds what Zimbra's search finds (whole words; a one-character name
   such as a Chinese surname is searched as a prefix). Shared folders are not searched. Check the criteria it shows.
+- Reply drafts: recipients you add after the draft was put into the reply window are not checked again. A person who got an
+  earlier message through a mailing list or Bcc is not named in it, so the AI does not use that message.
+- Connections to an AI server through an HTTP proxy: the proxy resolves the server's name, so jt-zbr-ai cannot check the
+  address behind it.
+- When an administrator takes a right away, a job ends before its next request to the AI server; what was already sent cannot
+  be taken back. Other mailbox servers see the change when their Zimbra account cache expires or is flushed.
 - Speed depends on your AI server: on a single GPU a check takes a few seconds to a minute; thinking models are slower.
 
 ## Building from source
@@ -567,7 +573,8 @@ Only needed for development. `release.sh` builds the release assets into `dist/r
 SHA256SUMS). It needs JDK 17 and these jars from a Zimbra server (`/opt/zimbra/lib/jars/`) in
 `extension/lib-compile/`: `zimbrastore.jar`, `zimbracommon.jar`, `zimbraclient.jar`, `zimbrasoap.jar`,
 `javax.servlet-api-3.1.0.jar`, `json.jar`, `mail-1.4.7.jar`, `activation-1.1.1.jar`, `guava-28.1-jre.jar`,
-`commons-lang-2.6.jar`, `log4j-api-2.17.1.jar`, `log4j-core-2.17.1.jar` (versions as shipped with Zimbra 10.1). The jars
+`commons-lang-2.6.jar`, `log4j-api-2.17.1.jar`, `log4j-core-2.17.1.jar`,
+`httpclient-4.5.14.jar`, `httpcore-4.4.16.jar`, `commons-logging.jar` (versions as shipped with Zimbra 10.1). The jars
 are used for compiling only and are not part of this project.
 
 ## License

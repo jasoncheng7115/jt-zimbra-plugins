@@ -53,7 +53,7 @@
 
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-ai <span class="ver">v1.2.3</span></h1>
+    <h1>jt-zbr-ai <span class="ver">v1.2.4</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -177,7 +177,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.2.3</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.2.4</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default</pre></div>
       <ul class="ticks"><li data-t="i1a"></li><li data-th="i1b"></li><li data-t="i1c"></li></ul>
     </div>
@@ -187,7 +187,7 @@ bash jt-zbr-ai-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.2.3</span>/jt-zbr-ai-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v<span class="v-cur">1.2.4</span>/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -437,7 +437,7 @@ const T = {
   sec9_h: 'Unusual use',
   sec9: 'Requests the web client never sends, foreign message ids, refused sessions, limits reached and bursts are written to the system log (<code>syslog</code>, tag <code>jt-zbr-ai</code>) and listed in the Administration Console with user and address.',
   sec10_h: 'Safe reply drafts',
-  sec10: 'The recipients are shown before saving, and a Reply-To that is not the sender is pointed out. When the sender was not in the thread before, earlier messages are not used, so a stranger who joins a thread cannot get them written into the reply.',
+  sec10: 'The recipients are shown before saving, and a Reply-To that is not the sender is pointed out. An earlier message is used only when everybody who will get the reply is named as its sender or recipient, so earlier content cannot reach people who never had it.',
   sec11_h: 'AI search stays a search',
   sec11: 'The AI only fills fixed fields, checked strictly (allowed values, length and number of entries); the mail server builds the Zimbra query itself and puts every value in quotes, so nothing the AI or the browser writes becomes query syntax. Only the user\'s own mailbox is searched, Junk and Trash only when the user names them; names are looked up in the user\'s own address books and are not sent to the AI. The log records who searched and how many results, not what.',
   ver_h: 'Checked for every release',
@@ -636,7 +636,7 @@ const T = {
   sec9_h: '異常使用',
   sec9: '網頁版不會送出的請求、不屬於自己的郵件編號、被拒絕的工作階段、達到上限與短時間大量請求，都會寫入系統記錄 (<code>syslog</code>，標記 <code>jt-zbr-ai</code>)，並連同使用者與來源 IP 列在管理主控台。',
   sec10_h: '回信草稿的保護',
-  sec10: '存成草稿前會顯示收件者；Reply-To 與寄件者不同時會提醒。寄件者先前不在這串郵件裡時，不參考較早的信件，陌生人加入郵件串也拿不到先前的內容。',
+  sec10: '存成草稿前會顯示收件者；Reply-To 與寄件者不同時會提醒。較早的信件，只有在回信的每一位收件者都是那封信的寄件者或收件者時才會參考，先前的內容不會傳給沒收過的人。',
   sec11_h: 'AI 搜尋只做搜尋',
   sec11: 'AI 只能填寫固定欄位，並經過嚴格檢查 (允許的值、長度與數量)；Zimbra 搜尋語法由郵件伺服器自己組成，每個值都放在引號內，AI 或瀏覽器寫的內容不會變成搜尋語法。只搜尋使用者自己的信箱，使用者提到時才包含垃圾郵件與垃圾桶；人名只在使用者自己的通訊錄查詢，不會送給 AI。記錄只寫誰搜尋與結果筆數，不寫搜尋內容。',
   ver_h: '每一版都做的檢查',
@@ -835,7 +835,7 @@ const T = {
   sec9_h: '異常な利用',
   sec9: 'Web クライアントが送らないリクエスト、自分のものではないメール番号、拒否したセッション、上限到達、短時間の大量リクエストはシステムログ (<code>syslog</code>、タグ <code>jt-zbr-ai</code>) に書き込み、ユーザーと送信元 IP とともに管理コンソールに一覧表示します。',
   sec10_h: '安全な返信の下書き',
-  sec10: '保存前に宛先を表示し、Reply-To が差出人と異なる場合は注意を表示します。差出人がこれまでスレッドに参加していない場合は以前のメールを参照しないため、スレッドに割り込んだ第三者が以前の内容を返信に書き込ませることはできません。',
+  sec10: '保存前に宛先を表示し、Reply-To が差出人と異なる場合は注意を表示します。以前のメールは、返信を受け取る全員がそのメールの差出人または宛先に含まれている場合にだけ参照するため、受け取っていない人に以前の内容が渡ることはありません。',
   sec11_h: 'AI 検索は検索だけ',
   sec11: 'AI は決められた項目を埋めるだけで、内容は厳密に検査します（許可された値、長さ、件数）。Zimbra の検索式はメールサーバー自身が組み立て、すべての値を引用符で囲むため、AI やブラウザーが書いた内容が検索構文になることはありません。検索するのはユーザー自身のメールボックスだけで、迷惑メールとゴミ箱は指定したときだけ含めます。人名はユーザー自身のアドレス帳で検索し、AI には送りません。ログには誰が検索したかと件数だけを記録し、検索内容は記録しません。',
   ver_h: 'リリースごとの確認',

@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.2.3
+# jt-zbr-ai v1.2.4
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -217,7 +217,7 @@ AI 不會寄出或刪除郵件。
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.3/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.4/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁與 zimlet (Modern 只裝在 Network Edition)，
@@ -374,8 +374,8 @@ bash jt-zbr-ai-install.sh --uninstall           # 加上 --purge 會一併刪除
   `paypal.com.evil.example` 不能證明 `paypal.com`)，否則整句刪除並告訴使用者刪了幾句。AI 的**建議**中完全不放連結、
   Email 與電話，即使原信有也一樣，避免被注入的「請到某網址驗證」「請撥某電話」變成 AI 的建議。
 - **固定規則只會讓結果更嚴格。** AI 判「安全」但規則發現嚴重問題時，會顯示為「可疑」。
-- **回信草稿的保護。** 存成草稿前會顯示收件者；信件要求回覆到與寄件者不同的地址 (Reply-To) 時會提醒。寄件者先前不在這串郵件裡時，
-  AI 只參考這一封，不參考較早的信件，陌生人加入郵件串也無法讓先前的內容被寫進回信；草稿大段照抄較早的信件時也會提醒。
+- **回信草稿的保護。** 存成草稿前會顯示收件者；信件要求回覆到與寄件者不同的地址 (Reply-To) 時會提醒。較早的信件，
+  只有在回信的每一位收件者都是那封信的寄件者或收件者時，AI 才會參考，先前的內容不會傳給沒收過的人；畫面會說明是哪個地址不在其中。草稿大段照抄較早的信件時也會提醒。
   AI 的文字不會以 HTML 放進草稿：全部先轉義，只加上清單、`code` 與粗體的固定標記；引用的原信先經過 Zimbra 自己的 HTML
   清理，由伺服器存的草稿不含原信的外部圖片。**不會自動寄出。**
 
@@ -454,6 +454,9 @@ bash jt-zbr-ai-install.sh --uninstall           # 加上 --purge 會一併刪除
 - AI 搜尋的預覽窗格只在 Classic 網頁版；Modern 中按一下結果會在郵件畫面開啟。
 - 不讀取 PDF、Office 與圖片附件裡的金額，也不換算幣別。從一般文字判讀金額可能出錯：每一列都會顯示是依哪個金額判斷。
 - AI 搜尋理解的是請求，不是郵件內容：找得到的就是 Zimbra 搜尋找得到的 (完整字詞；中文單字姓氏這類一個字的名字以字首搜尋)。不搜尋共用資料夾。請確認畫面上顯示的條件。
+- 回信草稿：把草稿放進回覆視窗之後才加入的收件者，不會再檢查一次。透過郵寄清單或密件副本收到先前信件的人，不會列在那封信裡，因此 AI 不會參考那封信。
+- 透過 HTTP 代理伺服器連線到 AI 伺服器時，由代理伺服器解析名稱，jt-zbr-ai 無法檢查實際的位址。
+- 管理員收回權限時，工作會在下一次送出請求到 AI 伺服器之前結束；已經送出的內容無法收回。其他信箱伺服器會在 Zimbra 的帳號快取到期或清除後生效。
 - 速度取決於你的 AI 伺服器：單張 GPU 上，一次判讀從幾秒到一分鐘不等；思考型模型較慢。
 
 ## 從原始碼建置
@@ -461,8 +464,8 @@ bash jt-zbr-ai-install.sh --uninstall           # 加上 --purge 會一併刪除
 只有開發時需要。`release.sh` 會把發行檔 (安裝包、安裝程式、SHA256SUMS) 建在 `dist/release/`。需要 JDK 17，
 以及 Zimbra 伺服器上的這些 jar (`/opt/zimbra/lib/jars/`)，放在 `extension/lib-compile/`：`zimbrastore.jar`、
 `zimbracommon.jar`、`zimbraclient.jar`、`zimbrasoap.jar`、`javax.servlet-api-3.1.0.jar`、`json.jar`、`mail-1.4.7.jar`、
-`activation-1.1.1.jar`、`guava-28.1-jre.jar`、`commons-lang-2.6.jar`、`log4j-api-2.17.1.jar`、`log4j-core-2.17.1.jar`
-(版本與 Zimbra 10.1 隨附的相同)。這些 jar 只用來編譯，不屬於本專案。
+`activation-1.1.1.jar`、`guava-28.1-jre.jar`、`commons-lang-2.6.jar`、`log4j-api-2.17.1.jar`、`log4j-core-2.17.1.jar`、
+`httpclient-4.5.14.jar`、`httpcore-4.4.16.jar`、`commons-logging.jar` (版本與 Zimbra 10.1 隨附的相同)。這些 jar 只用來編譯，不屬於本專案。
 
 ## 授權
 

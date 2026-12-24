@@ -2,6 +2,25 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.4
+
+Security fixes after an outside source review and further reviews. Please upgrade.
+
+- AI check: the fixed checks now look at every attachment and link of a mail, and a serious finding always counts for the result and is
+  listed first, however many other findings there are. The number of findings that are not listed is shown.
+- AI check: a mail that cannot be read completely (very large or oddly built) says so and is not reported as safe. Large pictures inside
+  a mail no longer use up the limit. Hidden and unusual HTML is read more like a web browser reads it.
+- Reply drafts: the AI uses an earlier message only when everybody who will get the reply is named as its sender or recipient.
+  The recipients of "reply all" and of the open reply window count, too. The view says when earlier messages were not used and why, and
+  offers **Reply to the sender only and write again**. Messages that came after the one being answered are not used.
+- Connections to the AI server go only to the address that was checked. Host names and certificates are checked as before.
+- The right to use a feature is checked again before a waiting job starts and before every request to the AI server.
+- Results of finished jobs are removed from memory after 10 minutes, also on a quiet server.
+- Limits for the parts, the text and the reading time of one mail, and for size and nesting of stored settings and of answers.
+- Installer: a zimlet that is switched off for a COS stays off after an upgrade (unless that COS is named with `--cos` or `--all-cos`),
+  and all forms of an entry are handled when it is removed from a COS.
+- The extension uses the HTTP library that is part of Zimbra. The extension changed, so the installer restarts mailboxd.
+
 ## 1.2.3
 
 - AI search compares amounts. "fabrikam invoices over EUR 3000", 「金額 3 萬元以上的報價」 or 「1万円以下の請求書」 used to find

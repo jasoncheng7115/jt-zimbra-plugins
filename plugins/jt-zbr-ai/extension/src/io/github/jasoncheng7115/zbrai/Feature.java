@@ -37,6 +37,49 @@ final class Feature {
         return f.enabled && cosAllowed(f.cos, acct);
     }
 
+    /**
+     * 1.2.4: the checks of a request, for a job that already runs: null when the account may still use the feature, else
+     * the error code. Reads the account again (Zimbra's account cache: on another mailbox server a change is seen when
+     * the cache entry expires or is flushed). Anything that cannot be checked is refused.
+     */
+    static String refusedNow(String accountId, String feature, Settings.Server inUse) {
+        try {
+            Provisioning prov = Provisioning.getInstance();
+            Account acct = prov.getAccountById(accountId);
+            if (acct == null || !Provisioning.ACCOUNT_STATUS_ACTIVE.equals(acct.getAccountStatus(prov))) {
+                return "account";
+            }
+            if (!zimletEnabled(acct)) {
+                return "not_enabled";
+            }
+            Settings cfg = Settings.get();
+            prov.getCOS(acct);   // LDAP trouble is an error here (below), not "not in the COS"
+            if (!allowed(cfg, feature, acct)) {
+                return "feature_disabled";
+            }
+            if (inUse != null) {   // still the server the administrator chose, and external AI still allowed
+                Settings.Server now = server(cfg, cfg.feature(feature));
+                if (!now.url.equals(inUse.url) || now.kind != inUse.kind || !java.util.Objects.equals(now.key, inUse.key)) {
+                    return "not_configured";
+                }
+            }
+            return null;
+        } catch (UserError e) {
+            return e.code;
+        } catch (Exception e) {
+            return "internal";   // LDAP did not answer: nothing is sent, but it is not a right taken away
+        }
+    }
+
+    static boolean zimletEnabled(Account acct) {
+        for (String v : acct.getMultiAttr(Provisioning.A_zimbraZimletAvailableZimlets)) {
+            if (v.equals(Settings.USER_ZIMLET) || v.equals("+" + Settings.USER_ZIMLET) || v.equals("!" + Settings.USER_ZIMLET)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean cosAllowed(java.util.List<String> list, Account acct) {
         if (list.isEmpty()) {
             return true;
@@ -75,7 +118,7 @@ final class Feature {
         if (kind == UrlGuard.Kind.EXTERNAL && !s.url.toLowerCase(Locale.ROOT).startsWith("https://")) {
             throw new UserError("external_needs_https");   // mail and API key never cross the Internet unencrypted
         }
-        return s;
+        return s.checked(kind);
     }
 
     /** zh_TW / ja / en from the user's Zimbra locale. */

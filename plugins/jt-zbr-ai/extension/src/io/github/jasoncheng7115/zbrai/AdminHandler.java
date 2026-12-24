@@ -207,7 +207,7 @@ public class AdminHandler extends ExtensionHttpHandler {
                 key = stored.key;
             }
         }
-        return new Settings.Server(in.optString("id", "test"), in.optString("name", "test"), url, key, false);
+        return new Settings.Server(in.optString("id", "test"), in.optString("name", "test"), url, key, false).checked(kind);
     }
 
     private void test(JSONObject body, HttpServletResponse resp) throws Exception {

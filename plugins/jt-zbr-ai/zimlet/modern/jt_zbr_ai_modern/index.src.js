@@ -195,6 +195,7 @@ __SEARCH_CORE__
 		else if (kind === 'r') {
 			var f = st.form || defaultForm();
 			body.feature = 'reply'; body.tone = f.tone; body.replyLang = f.replyLang; body.instruction = f.instruction;
+			if (f.audience === 'sender') { body.audience = 'sender'; }
 		} else { body.feature = 'verdict'; body.scope = kind === 't' ? 'thread' : 'msg'; }
 		api(body).then(function (r) {
 			if (states[id] !== st) { return; }
@@ -342,6 +343,11 @@ __SEARCH_CORE__
 				h('span', null, t('replyReference'))),
 			h('div', { class: 'jtzbrai-refText', style: open ? undefined : { display: 'none' }, ref: function (e) { body = e; } }, props.text));
 	}
+	/* "a@b, c@d" or "a@b, c@d and 3 more" */
+	function names(list, total) {
+		var l = (list || []).slice(0, 3), n = Math.max(total || 0, (list || []).length) - l.length;
+		return n > 0 ? t('replyAndMore', { 0: l.join(', '), 1: n }) : l.join(', ');
+	}
 	function ReplyBody(props) {
 		var key = props.k, st = states[key] || {}, r = st.result || {};
 		var text = st.edited != null ? st.edited : (r.body || '');
@@ -353,6 +359,9 @@ __SEARCH_CORE__
 					else { setState(key, Object.assign({}, st, { notice: null, saveError: (res.data && res.data.error) || 'internal' })); }
 				});
 			};
+		};
+		var rewrite = function (audience) {   // for other recipients: other earlier mail may be used, so a new draft
+			return function () { st.form = Object.assign(st.form || defaultForm(), { audience: audience }); start(key); };
 		};
 		var copy = function () {
 			var v = st.edited != null ? st.edited : (r.body || '');
@@ -367,12 +376,15 @@ __SEARCH_CORE__
 			r.removed ? h('div', { class: 'jtzbrai-muted' }, t('replyRemoved', { 0: r.removed })) : null,
 			r.copiedEarlier ? h('div', { class: 'jtzbrai-note' }, t('replyCopied')) : null,
 			r.replyTo ? h('div', { class: 'jtzbrai-note' }, t('replyToDiffers', { 0: r.replyTo, 1: r.sender || '?' })) : null,
-			r.contextLimited ? h('div', { class: 'jtzbrai-muted' }, t('replyContextLimited')) : null,
+			r.contextLimited ? h('div', { class: 'jtzbrai-muted' }, t('replyContextLimited', { 0: r.contextLimited, 1: names(r.contextBecause, r.contextBecauseTotal) })) : null,
 			r.to && r.to.length ? h('div', { class: 'jtzbrai-muted' }, t('replyRecipients', { 0: r.to.join(', ') })) : null,
+			!r.senderOnly && r.toAll && r.to && r.toAll.length > r.to.length ? h('div', { class: 'jtzbrai-muted' }, t('replyRecipientsAll', { 0: r.toAll.join(', ') })) : null,
 			st.saveError ? h('div', { class: 'jtzbrai-error' }, t('e_' + st.saveError) || t('e_internal')) : null,
 			h('div', { class: 'jtzbrai-formRow' },
 				btn('jtzbrai-btn-main', t('btnSaveDraft'), t('btnSaveDraftTipModern'), save(false), 'reply'),
-				btn('', t('btnSaveDraftAll'), t('btnSaveDraftAllTipModern'), save(true), 'reply'),
+				r.senderOnly ? btn('', t('btnForAll'), t('btnForAllTip'), rewrite(''), 'again')
+					: btn('', t('btnSaveDraftAll'), t('btnSaveDraftAllTipModern'), save(true), 'reply'),
+				!r.senderOnly && r.senderOnlyHelps ? btn('', t('btnSenderOnly'), t('btnSenderOnlyTip'), rewrite('sender'), 'again') : null,
 				btn('', t('btnCopy'), null, copy, 'copy')),
 			foot(r, st.view || {}, 'replyDisclaimer'));
 	}
@@ -463,7 +475,8 @@ __SEARCH_CORE__
 				ai.reasons && ai.reasons.length ? h('ul', { class: 'jtzbrai-reasons' }, ai.reasons.map(function (x, i) { return h('li', { key: i }, md(x)); })) : null,
 				ai.advice ? h('div', { class: 'jtzbrai-advice' }, h('b', null, t('aiAdvice') + ' '), md(ai.advice)) : null,
 				ai.removed ? h('div', { class: 'jtzbrai-muted' }, t('aiRemoved', { 0: ai.removed })) : null,
-				r.thread ? h('div', { class: 'jtzbrai-muted' }, t('coverThread', { 0: r.thread.total, 1: r.thread.aiRead }))
+				r.thread ? h('div', { class: 'jtzbrai-muted' }, t('coverThread', { 0: r.thread.total, 1: r.thread.aiRead }),
+					r.thread.longer ? h('div', { class: 'jtzbrai-note' }, t('coverThreadLonger', { 0: r.thread.total })) : null)
 					: r.quotedChars ? h('div', { class: 'jtzbrai-muted' }, t('coverQuoted', { 0: r.quotedChars })) : null,
 				r.textTruncated ? h('div', { class: 'jtzbrai-muted' }, t('coverTruncated', { 0: r.textSent, 1: r.textChars })) : null,
 				r.linksTotal ? h('div', { class: 'jtzbrai-muted' }, t('coverLinks', { 0: r.linksTotal })) : null),

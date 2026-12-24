@@ -57,44 +57,55 @@ final class Reply {
         "en", "English",
         "ja", "Japanese");
 
-    /**
-     * True when every address the reply would go to (Reply-To, else From) is one of the user's own domains or already
-     * took part (as sender or recipient) in an older message of the same conversation.
-     */
-    static boolean knownCorrespondent(Account acct, Message msg) throws Exception {
-        String ownDomain = acct.getDomainName() == null ? "" : acct.getDomainName().toLowerCase(java.util.Locale.ROOT);
-        Set<String> seen = new java.util.HashSet<>();
-        java.util.List<Message> conv = MailReader.conversation(acct, msg, 50);
-        if (conv != null) {
-            for (Message m : conv) {
-                if (m.getId() == msg.getId() || m.getDate() > msg.getDate()) {
-                    continue;   // only older messages count
-                }
-                javax.mail.internet.MimeMessage mm = m.getMimeMessage();
-                for (javax.mail.Address[] list : new javax.mail.Address[][] { mm.getFrom(),
-                    mm.getRecipients(javax.mail.Message.RecipientType.TO), mm.getRecipients(javax.mail.Message.RecipientType.CC) }) {
-                    for (int i = 0; list != null && i < list.length; i++) {
-                        if (list[i] instanceof javax.mail.internet.InternetAddress) {
-                            seen.add(String.valueOf(((javax.mail.internet.InternetAddress) list[i]).getAddress()).toLowerCase(java.util.Locale.ROOT));
-                        }
-                    }
-                }
+    /** Lower-case addresses of everybody named in From, To and Cc of a message. */
+    static Set<String> people(javax.mail.internet.MimeMessage mm) {
+        Set<String> out = new java.util.LinkedHashSet<>();
+        for (String h : new String[] { "From", "To", "Cc" }) {
+            try {
+                javax.mail.Address[] list = "From".equals(h) ? mm.getFrom() : mm.getRecipients("To".equals(h)
+                    ? javax.mail.Message.RecipientType.TO : javax.mail.Message.RecipientType.CC);
+                addAll(out, list);
+            } catch (javax.mail.MessagingException e) {
+                // a header that cannot be read names nobody: the message is then not shared
             }
         }
-        javax.mail.Address[] rt = Drafts.replyTo(msg.getMimeMessage());
-        if (rt == null || rt.length == 0) {
-            return false;
-        }
-        for (javax.mail.Address a : rt) {
-            String addr = a instanceof javax.mail.internet.InternetAddress
-                ? String.valueOf(((javax.mail.internet.InternetAddress) a).getAddress()).toLowerCase(java.util.Locale.ROOT) : "";
-            boolean colleague = !ownDomain.isEmpty() && addr.endsWith("@" + ownDomain);
-            if (!colleague && !seen.contains(addr)) {
-                return false;
-            }
-        }
-        return true;
+        return out;
     }
+
+    private static void addAll(Set<String> out, javax.mail.Address[] list) {
+        for (int i = 0; list != null && i < list.length; i++) {
+            if (list[i] instanceof javax.mail.internet.InternetAddress) {
+                String a = ((javax.mail.internet.InternetAddress) list[i]).getAddress();
+                if (a != null && a.indexOf('@') > 0) {   // not "undisclosed-recipients:;"
+                    out.add(a.toLowerCase(java.util.Locale.ROOT));
+                }
+            }
+        }
+    }
+
+    /**
+     * 1.2.4: may an earlier message be used for a reply that goes to these recipients? Only when each of them was its
+     * sender or one of its recipients. Being somewhere else in the thread, or in the user's own domain, is not enough:
+     * the address of a colleague proves nothing about what that colleague was meant to read. Returns the ones who were not.
+     */
+    static Set<String> strangers(Set<String> people, java.util.Collection<String> recipients) {
+        Set<String> out = new java.util.LinkedHashSet<>(recipients);
+        out.removeAll(people);
+        return out;
+    }
+
+    private static Set<String> recipients(Account acct, Message msg, boolean all) throws Exception {
+        java.util.List<javax.mail.Address> to = new java.util.ArrayList<>(), cc = new java.util.ArrayList<>();
+        Drafts.recipients(acct, msg.getMimeMessage(), all, to, cc);
+        Set<String> out = new java.util.LinkedHashSet<>();
+        addAll(out, to.toArray(new javax.mail.Address[0]));
+        addAll(out, cc.toArray(new javax.mail.Address[0]));
+        return out;
+    }
+
+    static final int MAX_RECIPIENTS = 1000;
+    /** stands for the recipients beyond the limit: nobody has this address, so no earlier mail is used */
+    static final String AND_MORE = "\u2026";
 
     private static String firstAddress(javax.mail.Address[] a) {
         return a != null && a.length > 0 && a[0] instanceof javax.mail.internet.InternetAddress
@@ -164,16 +175,34 @@ final class Reply {
     }
 
     static JSONObject run(Jobs.Job job, Account acct, String itemId, String uiLang, String tone, String replyLang,
-                          String instruction) throws Exception {
+                          String instruction, boolean senderOnly, Set<String> typed) throws Exception {
         Settings cfg = Settings.get();
         Settings.Feature f = cfg.feature("reply");
         Settings.Server server = Feature.server(cfg, f);
         job.progress("reading");
         Message msg = MailReader.message(acct, itemId);
-        List<JSONObject> thread = MailReader.thread(acct, msg, Math.max(2, cfg.limit("threadMessages")), 3000);
-        // earlier messages are context only when the people the reply goes to were already in the conversation (or are
-        // colleagues): a stranger's mail that joins a thread must not get the earlier content written into a reply to him
-        boolean known = knownCorrespondent(acct, msg);
+        // who will read the reply is decided before the AI writes it: the recipients in the reply window (typed), else
+        // everybody "Reply all" would reach, or only the sender when the user asked for that. An earlier message is
+        // context only when all of them already had it; a later one never is.
+        Set<String> all = recipients(acct, msg, true), one = recipients(acct, msg, false);
+        Set<String> readers = typed != null ? typed : senderOnly ? one : all;
+        JSONArray readersAndMe = new JSONArray(readers);   // for the client: whoever is not in it was added later
+        for (String mine : Drafts.own(acct)) {
+            if (!readers.contains(mine)) {
+                readersAndMe.put(mine);
+            }
+        }
+        readers.removeAll(Drafts.own(acct));
+        boolean nobody = readers.isEmpty() && typed == null;   // answering one's own mail: who will get it is not known yet
+        java.util.Map<Integer, Message> source = new java.util.HashMap<>();
+        // the newest messages up to this one, not the newest of the thread: those can all be later
+        java.util.List<Message> conv = MailReader.conversation(acct, msg, Math.max(2, cfg.limit("threadMessages")), true);
+        List<JSONObject> thread = MailReader.thread(conv, msg, 3000);
+        for (int i = 0; conv != null && i < conv.size(); i++) {
+            source.put(conv.get(i).getId(), conv.get(i));
+        }
+        int left = 0, leftForSender = 0;
+        Set<String> because = new java.util.LinkedHashSet<>();
         JSONObject target = null;
         JSONArray earlier = new JSONArray();
         StringBuilder earlierText = new StringBuilder();
@@ -181,7 +210,20 @@ final class Reply {
             JSONObject m = thread.get(i);
             if (m.getInt("id") == msg.getId()) {
                 target = m;
-            } else if (known && earlier.length() < 10) {
+                continue;
+            }
+            Message src = source.get(m.getInt("id"));
+            if (src == null || nobody) {
+                continue;
+            }
+            Set<String> who = people(src.getMimeMessage());
+            Set<String> strangers = strangers(who, readers);
+            if (!strangers.isEmpty()) {
+                left++;
+                because.addAll(strangers);
+                because.remove(AND_MORE);
+                leftForSender += strangers(who, one).isEmpty() ? 0 : 1;
+            } else if (earlier.length() < 10) {
                 JSONObject e = new JSONObject(m.toString());
                 e.remove("id");
                 e.put("text", LlmClient.clip(e.optString("text"), 1500));
@@ -266,16 +308,19 @@ final class Reply {
             }
         }
         // who the draft goes to, shown before it is saved; a Reply-To that is not the sender is pointed out
-        java.util.List<javax.mail.Address> to = new java.util.ArrayList<>(), cc = new java.util.ArrayList<>();
-        Drafts.recipients(acct, msg.getMimeMessage(), false, to, cc);
-        JSONObject out = new JSONObject().put("to", new JSONArray(Drafts.addresses(to)));
+        JSONObject out = new JSONObject().put("to", new JSONArray(one)).put("toAll", new JSONArray(all))
+            .put("readers", readersAndMe).put("senderOnly", senderOnly).put("readersCut", readers.contains(AND_MORE));
         String from = firstAddress(msg.getMimeMessage().getFrom());
         String rt = firstAddress(Drafts.replyTo(msg.getMimeMessage()));
         if (!rt.isEmpty() && !rt.equalsIgnoreCase(from)) {
             out.put("replyTo", rt).put("sender", from);
         }
-        if (!known && thread.size() > 1) {
-            out.put("contextLimited", true);
+        if (left > 0) {   // earlier messages not used, and who had not received them
+            out.put("contextLimited", left).put("contextBecause", new JSONArray(new java.util.ArrayList<>(because).subList(0, Math.min(5, because.size()))))
+                .put("contextBecauseTotal", because.size());
+            if (typed == null && !senderOnly && !one.isEmpty() && leftForSender < left) {
+                out.put("senderOnlyHelps", true);
+            }
         }
         if (copiedFrom(body, earlierText.toString())) {
             out.put("copiedEarlier", true);

@@ -347,6 +347,9 @@ final class Search {
             if (Thread.currentThread().isInterrupted() || "cancelled".equals(e.code)) {
                 throw new InterruptedException("cancelled");
             }
+            if (e instanceof LlmClient.Refused) {
+                throw e;
+            }
             c = SearchCriteria.fallback(text);   // the user's own words as plain keywords, labelled as such
             fallback = e.code;
             status = e.status;
