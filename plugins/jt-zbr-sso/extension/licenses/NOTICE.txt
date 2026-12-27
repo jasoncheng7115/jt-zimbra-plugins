@@ -1,0 +1,6 @@
+This extension contains, under the package name io.github.jasoncheng7115.zbrsso.lib.nimbus:
+  Nimbus JOSE+JWT 10.11.1, Copyright Connect2id Ltd., Apache License 2.0
+  https://connect2id.com/products/nimbus-jose-jwt
+  with shaded copies of Gson (Copyright Google Inc., Apache License 2.0) and
+  jcip-annotations (Copyright Stephen Connolly, Apache License 2.0)
+Changed: only the package names. The license text is in Apache-2.0.txt.

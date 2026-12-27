@@ -1,0 +1,107 @@
+package io.github.jasoncheng7115.zbr2fa;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import com.zimbra.common.service.ServiceException;
+import com.zimbra.cs.account.AuthToken;
+import com.zimbra.cs.account.Provisioning;
+import com.zimbra.cs.service.AuthProvider;
+import com.zimbra.cs.servlet.util.CsrfUtil;
+
+/** Small helpers of the two HTTP handlers. */
+final class Http {
+
+    static final String CSRF_HEADER = "X-Zimbra-Csrf-Token";
+    static final String MARKER_HEADER = "X-JtZbr2fa";
+
+    private Http() {
+    }
+
+    /** Ends a request with an HTTP status and a short error code. */
+    static final class Reject extends Exception {
+        private static final long serialVersionUID = 1L;
+        final int status;
+        final String code;
+
+        Reject(int status, String code) {
+            super(code, null, false, false);
+            this.status = status;
+            this.code = code;
+        }
+    }
+
+    /** A valid admin session, its CSRF token, and the marker header (forces a preflight for cross-site attempts). */
+    static AuthToken adminSession(HttpServletRequest req) throws Reject {
+        AuthToken at;
+        try {
+            at = AuthProvider.getAuthToken(req, true);
+        } catch (Exception e) {
+            at = null;
+        }
+        try {   // all of Zimbra's own checks: a finished login, not ended, account still active
+            if (at == null || at.getUsage() != AuthToken.Usage.AUTH || !at.isRegistered()) {
+                throw new Reject(401, "session");
+            }
+            AuthProvider.validateAuthToken(Provisioning.getInstance(), at, false);
+        } catch (ServiceException e) {
+            throw new Reject(401, "session");
+        }
+        String csrf = req.getHeader(CSRF_HEADER);
+        if (!"1".equals(req.getHeader(MARKER_HEADER)) || csrf == null || !CsrfUtil.isValidCsrfToken(csrf, at)) {
+            throw new Reject(403, "csrf");
+        }
+        return at;
+    }
+
+    static JSONObject readJson(HttpServletRequest req, int max) throws IOException, Reject {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        InputStream in = req.getInputStream();
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            if (bos.size() + n > max) {
+                throw new Reject(413, "too_large");
+            }
+            bos.write(buf, 0, n);
+        }
+        String raw = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        int depth = 0;
+        for (int i = 0; i < raw.length(); i++) {   // the parser is recursive: this page never nests deeper
+            char c = raw.charAt(i);
+            depth += c == '{' || c == '[' ? 1 : c == '}' || c == ']' ? -1 : 0;
+            if (depth > 8) {
+                throw new Reject(400, "body");
+            }
+        }
+        try {
+            return new JSONObject(raw);
+        } catch (JSONException e) {
+            throw new Reject(400, "body");
+        }
+    }
+
+    static void send(HttpServletResponse resp, int status, JSONObject body) throws IOException {
+        resp.setStatus(status);
+        resp.setContentType("application/json; charset=utf-8");
+        resp.setHeader("Cache-Control", "no-store");
+        resp.setHeader("X-Content-Type-Options", "nosniff");
+        resp.getOutputStream().write(body.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    static void error(HttpServletResponse resp, int status, String code) throws IOException {
+        try {
+            send(resp, status, new JSONObject().put("error", code));
+        } catch (JSONException e) {
+            throw new IOException(e);
+        }
+    }
+}

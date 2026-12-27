@@ -1,0 +1,267 @@
+#!/bin/bash
+# jt-zbr-sso installer @VERSION@ - https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-sso
+#
+# Login through an identity provider (OpenID Connect or SAML 2.0: Keycloak, Microsoft Entra ID ...) for Zimbra Open Source Edition.
+# Mail programs and phones use application codes. Downloads the release package, verifies its SHA-256, then installs on
+# THIS mailbox server: the server extension, the Administration Console page (Home > Configure > jt-zbr-sso), a small
+# Classic web client zimlet, a check that reports problems, and the command jt-zbr-sso-undo. No file of Zimbra is changed.
+#
+#   Install / upgrade:  bash jt-zbr-sso-install.sh [--yes] [--no-restart]
+#     Nothing changes for the users after the installation: set up each mail domain in the Administration Console.
+#   ActiveSync through Z-Push:  add --zpush: prepares the login for application codes and prints the line for Z-Push's
+#     settings. --no-zpush removes it again.
+#   Several mailbox servers:  run it on each, then copy the directory /opt/zimbra/conf/jt-zbr-sso from the server where
+#     the settings are made to the others by a safe way (owner zimbra, mode 700), and restart mailboxd there.
+#   Uninstall:          bash jt-zbr-sso-install.sh --uninstall [--purge]
+#     First puts back the login every mail domain had before. --purge deletes the settings and the key too.
+#   Nobody can log in:  jt-zbr-sso-undo --all
+#
+# Options:  --package <file>   use a local package instead of downloading
+#           --mailto <address> who gets the mail when the extension is not loaded (default: Zimbra's administrator)
+#           --yes              restart mailboxd without asking
+#           --no-restart       do not restart mailboxd (do it later yourself)
+#           -h, --help
+set -euo pipefail
+
+VERSION="@VERSION@"
+PKG_SHA256="@SHA256@"
+PKG_URL="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-sso-v${VERSION}/jt-zbr-sso-${VERSION}.tar.gz"
+
+say()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[33mWARNING:\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+YES=0; NO_RESTART=0; PACKAGE=""; UNINSTALL=0; PURGE=0; ZPUSH=""; MAILTO=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --yes|-y)     YES=1; shift ;;
+        --no-restart) NO_RESTART=1; shift ;;
+        --package)    PACKAGE="${2:?}"; shift 2 ;;
+        --mailto)     MAILTO="${2:?}"; shift 2 ;;
+        --zpush)      ZPUSH=1; shift ;;
+        --no-zpush)   ZPUSH=0; shift ;;
+        --uninstall)  UNINSTALL=1; shift ;;
+        --purge)      PURGE=1; shift ;;
+        -h|--help)    usage 0 ;;
+        *) die "unknown option: $1 (see --help)" ;;
+    esac
+done
+[ -z "$MAILTO" ] || [[ "$MAILTO" =~ ^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,190}$ ]] || die "--mailto: not a plain mail address"
+
+[ "$(id -u)" -eq 0 ] || die "run as root"
+[ -x /opt/zimbra/bin/zmcontrol ] || die "this is not a Zimbra server"
+zm() { su - zimbra -c "$*"; }
+ZB=/opt/zimbra
+EXT=$ZB/lib/ext/jt-zbr-sso
+CONF=$ZB/conf/jt-zbr-sso
+CHECK=/usr/local/sbin/jt-zbr-sso-check
+UNDO=/usr/local/sbin/jt-zbr-sso-undo
+UNIT=/etc/systemd/system/jt-zbr-sso-check
+PENDING=$CONF/.restart-pending
+
+restart_mailboxd() {   # restart_mailboxd <reason>
+    if [ "$NO_RESTART" = 1 ]; then
+        warn "restart mailboxd later ($1):  su - zimbra -c 'zmmailboxdctl restart'"; return
+    fi
+    local ans=y
+    if [ "$YES" != 1 ]; then
+        read -r -p "Restart mailboxd now ($1)? Webmail, IMAP and ActiveSync stop for 1-2 minutes. [y/N] " ans </dev/tty || ans=n
+    fi
+    if [[ "$ans" =~ ^[Yy] ]]; then
+        say "Restarting mailboxd"
+        if zm "zmmailboxdctl restart" >/dev/null; then zm "rm -f $PENDING"
+        else die "mailboxd did not restart - look at it now:  su - zimbra -c 'zmmailboxdctl status'  and /opt/zimbra/log/zmmailboxd.out"; fi
+    else warn "restart mailboxd later ($1):  su - zimbra -c 'zmmailboxdctl restart'"; fi
+}
+deployed() { zm "zmzimletctl listZimlets" 2>/dev/null | grep -qw "$1"; }
+remove_check() {
+    systemctl disable --now jt-zbr-sso-check.timer >/dev/null 2>&1 || true
+    rm -f "$CHECK" "$UNIT.service" "$UNIT.timer" /etc/jt-zbr-sso-check.conf /var/lib/jt-zbr-sso/state /var/lib/jt-zbr-sso/fails
+    rmdir /var/lib/jt-zbr-sso 2>/dev/null || true
+    systemctl daemon-reload >/dev/null 2>&1 || true
+}
+
+# ---------------------------------------------------------------- uninstall
+if [ "$UNINSTALL" = 1 ]; then
+    if [ "$YES" != 1 ]; then
+        read -r -p "Remove jt-zbr-sso from this server? All mail domains get back the login they had before. [y/N] " ans </dev/tty || ans=n
+        [[ "$ans" =~ ^[Yy] ]] || die "nothing was changed"
+    fi
+    # first, or nobody could log in: without the extension Zimbra refuses every password of these domains
+    if [ -f "$UNDO" ] && [ ! -L "$UNDO" ]; then
+        "$UNDO" --all || die "the login of the mail domains could not be put back - nothing was removed"
+    else
+        LIST=$(zm "zmprov -l gad | sed 's/\$/ zimbraAuthMech/; s/^/gd /' | zmprov -l") || die "LDAP does not answer - nothing was removed"
+        grep '^zimbraAuthMech: \|prov> zimbraAuthMech: \|# name' <<< "$LIST" >/dev/null || die "the mail domains could not be read - nothing was removed"
+        if grep 'custom:jt-zbr-sso' <<< "$LIST" >/dev/null; then
+            die "$UNDO is missing, and there are mail domains that use jt-zbr-sso. Set them to Off in the Administration Console first."
+        fi
+    fi
+    remove_check
+    rm -f "$UNDO"
+    for z in jt_zbr_sso jt_zbr_sso_admin; do
+        if deployed "$z"; then
+            if zm "zmzimletctl undeploy $z" >/dev/null 2>&1; then say "Zimlet $z removed"; else warn "could not remove zimlet $z"; fi
+        fi
+    done
+    if [ "$PURGE" = 1 ]; then zm "rm -rf $CONF"; say "Settings deleted"
+    elif [ -d "$CONF" ]; then say "Kept $CONF (settings with the client secret; --purge deletes them)"; fi
+    if [ -d "$EXT" ]; then
+        rm -rf "$EXT"
+        say "Extension removed"
+        restart_mailboxd "to unload the extension"
+    fi
+    say "Done. Links and application codes of the accounts stay in LDAP and have no effect any more."
+    exit 0
+fi
+
+# ---------------------------------------------------------------- can it work here
+zm "zmprov -l gs \$(zmhostname) zimbraServiceEnabled" | grep -q 'zimbraServiceEnabled: mailbox' \
+    || die "this Zimbra server does not run the mailbox service - run the installer on the mailbox server(s)"
+REL=$(zm "zmcontrol -v" 2>/dev/null | head -1)
+case "$REL" in *NETWORK*) die "this is Zimbra Network Edition: this version of jt-zbr-sso has not been tested with it." ;; esac
+[[ "$REL" =~ (^|[^0-9])10\.[1-9][0-9]*\.[0-9]+ ]] || die "Zimbra 10.1 or newer is needed (found: $REL)"
+command -v curl >/dev/null || die "curl is needed"
+
+# ---------------------------------------------------------------- package
+WORK=$(mktemp -d /tmp/jt-zbr-sso-install.XXXXXX)
+TMPF=""
+cleanup() { if [ -n "$TMPF" ]; then rm -f -- "$TMPF"; TMPF=""; fi; rm -rf -- "$WORK"; }
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+put_file() {  # put_file MODE OWNER GROUP SRC DEST: a new file, renamed over the old one, never written in place
+    local dst=$5
+    if [ -L "$dst" ]; then die "refusing to use $dst: it is a symbolic link"; fi
+    if [ -d "$dst" ]; then die "refusing to use $dst: it is a directory"; fi
+    TMPF=$(mktemp "$(dirname -- "$dst")/.$(basename -- "$dst").XXXXXXXX") || die "cannot create a temporary file next to $dst"
+    install -m "$1" -o "$2" -g "$3" "$4" "$TMPF" || die "cannot write $TMPF"
+    mv -fT -- "$TMPF" "$dst" || die "cannot replace $dst"
+    TMPF=""
+}
+chmod 755 "$WORK"
+if [ -z "$PACKAGE" ]; then
+    say "Downloading jt-zbr-sso $VERSION"
+    curl -fsSL -o "$WORK/pkg.tar.gz" "$PKG_URL" || die "download failed: $PKG_URL"
+else
+    cp -- "$PACKAGE" "$WORK/pkg.tar.gz" || die "cannot read $PACKAGE"
+fi
+echo "$PKG_SHA256  $WORK/pkg.tar.gz" | sha256sum -c --quiet - 2>/dev/null || die "SHA-256 mismatch for the package - not installing"
+tar xzf "$WORK/pkg.tar.gz" -C "$WORK"
+PKG="$WORK/jt-zbr-sso-$VERSION"
+[ -f "$PKG/VERSION" ] || die "unexpected package layout"
+chmod -R a+rX "$PKG"
+say "Zimbra server: $(zm zmhostname), $REL"
+NEED_RESTART=0; WHY=""
+
+# ---------------------------------------------------------------- settings directory (written as zimbra, its directory)
+for p in "$CONF" "$PENDING" "$CONF/key" "$CONF/settings.json" "$CONF/sync-name"; do [ -L "$p" ] && die "$p is a symbolic link - refusing to continue"; done
+zm "mkdir -p $CONF && chmod 0700 $CONF" || die "could not create $CONF"
+[ -f "$PENDING" ] && { NEED_RESTART=1; WHY="the previous installation was not restarted yet"; }
+if [ "$ZPUSH" = 0 ] && [ -f "$CONF/sync-name" ]; then
+    zm "rm -f $CONF/sync-name"; NEED_RESTART=1; WHY="to end the login for Z-Push"; say "Login for Z-Push removed"
+elif [ "$ZPUSH" = 1 ] && [ ! -f "$CONF/sync-name" ]; then
+    R=$(python3 -I -c 'import secrets, string; print("".join(secrets.choice(string.ascii_letters) for _ in range(32)))')
+    printf 'JtZbrSso%sRequest\n' "$R" | zm "umask 077; cat > $CONF/sync-name"
+    NEED_RESTART=1; WHY="for the login of Z-Push"
+fi
+
+# ---------------------------------------------------------------- extension
+[ -L "$EXT" ] && die "$EXT is a symbolic link - refusing to continue (check the server)"
+install -d -o root -g root -m 0755 "$EXT"
+if ! cmp -s "$PKG/zimbra/jt-zbr-sso.jar" "$EXT/jt-zbr-sso.jar"; then
+    zm "touch $PENDING"
+    put_file 0644 root root "$PKG/zimbra/jt-zbr-sso.jar" "$EXT/jt-zbr-sso.jar"
+    NEED_RESTART=1; WHY="to load the extension"
+    say "Installed the extension"
+else
+    say "Extension unchanged"
+fi
+
+# ---------------------------------------------------------------- zimlets
+same_zimlet() {  # same_zimlet <zip> <deployed dir>
+    python3 -I - "$1" "$2" <<'PY'
+import os, sys, zipfile
+try:
+    with zipfile.ZipFile(sys.argv[1]) as z:
+        same = all(open(os.path.join(sys.argv[2], n), "rb").read() == z.read(n) for n in z.namelist())
+except OSError:
+    same = False
+sys.exit(0 if same else 1)
+PY
+}
+if ! same_zimlet "$PKG/zimbra/jt_zbr_sso_admin.zip" "$ZB/zimlets-deployed/jt_zbr_sso_admin"; then
+    zm "touch $PENDING"   # the console keeps zimlet scripts until mailboxd restarts
+    NEED_RESTART=1; WHY="${WHY:-for the new Administration Console page}"
+    cp "$PKG/zimbra/jt_zbr_sso_admin.zip" "$WORK/"
+    zm "zmzimletctl deploy $WORK/jt_zbr_sso_admin.zip" >/dev/null 2>&1 || die "the Administration Console page could not be deployed"
+fi
+if ! same_zimlet "$PKG/zimbra/jt_zbr_sso.zip" "$ZB/zimlets-deployed/jt_zbr_sso"; then
+    cp "$PKG/zimbra/jt_zbr_sso.zip" "$WORK/"
+    zm "zmzimletctl deploy $WORK/jt_zbr_sso.zip" >/dev/null 2>&1 || die "the web client zimlet could not be deployed"
+fi
+# The web client zimlet shows itself only where the login is switched on: every class of service gets it. The admin page belongs to none.
+while IFS= read -r c; do
+    [ -z "$c" ] && continue
+    if ! [[ "$c" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then warn "class of service with an unusual name skipped: $(printf '%q' "$c") - enable the zimlet jt_zbr_sso there yourself"; continue; fi
+    have=$(zm "zmprov -l gc $c zimbraZimletAvailableZimlets")
+    grep -qE '^zimbraZimletAvailableZimlets: [+!]?jt_zbr_sso$' <<< "$have" || zm "zmprov mc $c +zimbraZimletAvailableZimlets +jt_zbr_sso" || warn "zimlet not enabled for $c"
+    for v in $(sed -n -E 's/^zimbraZimletAvailableZimlets: ([+!-]?jt_zbr_sso_admin)$/\1/p' <<< "$have"); do
+        zm "zmprov mc $c -zimbraZimletAvailableZimlets '$v'" || true
+    done
+done <<< "$(zm "zmprov -l gac")"
+# accounts with their own zimlet list do not follow the class of service
+OWN=$(zm "zmprov -l sa '(&(zimbraZimletAvailableZimlets=*)(!(zimbraZimletAvailableZimlets=+jt_zbr_sso)))'" 2>/dev/null | grep -c @ || true)
+if [ "${OWN:-0}" -gt 0 ]; then
+    warn "$OWN account(s) have their own list of zimlets and do not get jt_zbr_sso from the class of service. They cannot make application codes."
+    warn "list them:  zmprov -l sa '(&(zimbraZimletAvailableZimlets=*)(!(zimbraZimletAvailableZimlets=+jt_zbr_sso)))'   add it:  zmprov ma <account> +zimbraZimletAvailableZimlets +jt_zbr_sso"
+fi
+zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+say "Zimlets installed (Administration Console: Home > Configure > jt-zbr-sso)"
+
+# ---------------------------------------------------------------- the check
+[ -n "$MAILTO" ] || MAILTO=$(sed -n 's/^MAILTO=//p' /etc/jt-zbr-sso-check.conf 2>/dev/null | tr -cd 'A-Za-z0-9.@_+-' || true)
+[ -n "$MAILTO" ] || MAILTO=$(zm "zmlocalconfig -m nokey smtp_destination" 2>/dev/null | tr -d '\n' || true)
+[[ "$MAILTO" =~ ^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,190}$ ]] || MAILTO=""
+PORT=$(zm "zmprov -l gs \$(zmhostname) zimbraAdminPort" | sed -n 's/^zimbraAdminPort: \([0-9]*\)$/\1/p')
+printf 'HEALTH_URL=https://127.0.0.1:%s/service/extension/jt-zbr-sso/health\nMAILTO=%s\n' "${PORT:-7071}" "$MAILTO" > "$WORK/check.conf"
+put_file 0644 root root "$WORK/check.conf" /etc/jt-zbr-sso-check.conf
+put_file 0755 root root "$PKG/zimbra/jt-zbr-sso-check.sh" "$CHECK"
+put_file 0755 root root "$PKG/zimbra/jt-zbr-sso-undo.py" "$UNDO"
+cat > "$WORK/u.service" <<U
+[Unit]
+Description=Check the login through the identity provider (jt-zbr-sso)
+[Service]
+Type=oneshot
+ExecStart=$CHECK
+U
+cat > "$WORK/u.timer" <<U
+[Unit]
+Description=Check the login through the identity provider (jt-zbr-sso) every 10 minutes
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=10min
+[Install]
+WantedBy=timers.target
+U
+put_file 0644 root root "$WORK/u.service" "$UNIT.service"
+put_file 0644 root root "$WORK/u.timer" "$UNIT.timer"
+if systemctl daemon-reload 2>/dev/null && systemctl enable --now jt-zbr-sso-check.timer >/dev/null 2>&1; then
+    say "Check every 10 minutes: system log${MAILTO:+ and mail to $MAILTO}"
+else
+    warn "no systemd timer here: run $CHECK every 10 minutes yourself"
+fi
+
+[ "$NEED_RESTART" = 1 ] && restart_mailboxd "$WHY"
+if [ "$NEED_RESTART" = 0 ] || [ ! -f "$PENDING" ]; then
+    state=down
+    for _ in $(seq 60); do state=$("$CHECK" --print || true); [ "$state" = down ] || break; sleep 3; done
+    if [ "$state" = ok ]; then say "jt-zbr-sso is loaded on this server"
+    else warn "state: $state - see the Administration Console page and /opt/zimbra/log/mailbox.log"; fi
+fi
+if [ -f "$CONF/sync-name" ]; then
+    say "Z-Push: put this line into its Zimbra backend settings (backend/zimbra/config.php). Treat the name like a password:"
+    printf "    define('ZIMBRA_CUSTOM_AUTH_PAGE', '%s');\n" "$(zm "head -c 100 $CONF/sync-name" | tr -cd 'A-Za-z0-9')"
+fi
+say "Done. If nobody can log in some day:  $UNDO --all"
+say "Next: Administration Console > Home > Configure > jt-zbr-sso: set up the identity provider of a mail domain."

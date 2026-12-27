@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jt-zbr-2fa — two-factor login for Zimbra Open Source Edition</title>
+<meta name="description" content="Two-factor login for Zimbra Open Source Edition 10.1: a code from an authenticator app after the password, application codes for IMAP, POP3, SMTP, CalDAV, CardDAV and ActiveSync. No file of Zimbra is changed.">
+<link rel="canonical" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-2fa/">
+<link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-2fa/">
+<link rel="alternate" hreflang="zh-TW" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-2fa/zh-TW.html">
+<link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-2fa/ja.html">
+<link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-2fa/">
+<meta property="og:url" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-2fa/">
+<meta property="og:title" content="jt-zbr-2fa — two-factor login for Zimbra Open Source Edition">
+<meta property="og:description" content="Two-factor login for Zimbra Open Source Edition 10.1: a code from an authenticator app after the password, application codes for IMAP, POP3, SMTP, CalDAV, CardDAV and ActiveSync. No file of Zimbra is changed.">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:image" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-2fa/og-card-en.png">
+<meta property="og:image:alt" content="jt-zbr-2fa — two-factor login for Zimbra Open Source Edition">
+<meta name="twitter:image" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-2fa/og-card-en.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="jt-zimbra-plugins">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="icon.svg" alt="">jt-zbr-2fa</a>
+  <a class="home-top" href="../" data-page="../" data-t="all_plugins"></a>
+  <nav class="links">
+    <a href="#features" data-t="nav_features"></a><a href="#screens" data-t="nav_screens"></a><a href="#how" data-t="nav_how"></a>
+    <a href="#req" data-t="nav_req"></a><a href="#install" data-t="nav_install"></a><a href="#security" class="opt" data-t="nav_security"></a>
+  </nav>
+  <a class="gh-btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-2fa" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59 .4 .07 .55-.17 .55-.38 0-.19-.01-.82-.01-1.49-2.01 .37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53 .63-.01 1.08 .58 1.23 .82 .72 1.21 1.87 .87 2.33 .66 .07-.52 .28-.87 .51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87 .31-1.59 .82-2.15-.08-.2-.36-1.02 .08-2.12 0 0 .67-.21 2.2 .82 .64-.18 1.32-.27 2-.27 .68 0 1.36 .09 2 .27 1.53-1.04 2.2-.82 2.2-.82 .44 1.1 .16 1.92 .08 2.12 .51 .56 .82 1.27 .82 2.15 0 3.07-1.87 3.75-3.65 3.95 .29 .25 .54 .73 .54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21 .15 .46 .55 .38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
+  <div class="lang">
+    <button type="button" class="lang-btn" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" aria-label="Language">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
+      <span id="lang-cur">EN</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="lang-menu" id="lang-menu" role="menu" hidden>
+      <button type="button" role="menuitemradio" data-lang="en" lang="en">English</button>
+      <button type="button" role="menuitemradio" data-lang="zh-TW" lang="zh-TW">繁體中文</button>
+      <button type="button" role="menuitemradio" data-lang="ja" lang="ja">日本語</button>
+    </div>
+  </div>
+</div></header>
+<div class="hero"><div class="wrap">
+  <div>
+    <h1>jt-zbr-2fa <span class="ver">v0.1.0</span></h1>
+    <p class="lead" data-t="lead"></p>
+    <div class="btns">
+      <a class="btn primary" href="#install" data-t="get_started"></a>
+      <a class="btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-2fa/README.md" data-doc="plugins/jt-zbr-2fa/README">README</a>
+      <a class="btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases?q=jt-zbr-2fa" data-t="releases"></a>
+      <a class="btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-2fa/CHANGELOG.md" data-doc="plugins/jt-zbr-2fa/CHANGELOG" data-t="changelog"></a>
+    </div>
+    <div class="chips"><span class="chip" data-t="chip_zimbra"></span><span class="chip" data-t="chip_app"></span><span class="chip" data-t="chip_ui"></span><span class="chip" data-t="chip_ext"></span><span class="chip">AGPL-3.0</span></div>
+  </div>
+  <div class="car" id="car">
+    <div class="car-track">
+      <a class="shotlink car-slide on" href="shots/en/login-code.webp" data-shot="login-code" data-cap="s_login_code"><img class="shot whole" src="shots/en/login-code.webp" alt=""></a>
+      <a class="shotlink car-slide" href="shots/en/setup-qr.webp" data-shot="setup-qr" data-cap="s_setup_qr" aria-hidden="true" tabindex="-1"><img class="shot whole" src="shots/en/setup-qr.webp" alt=""></a>
+      <a class="shotlink car-slide" href="shots/en/admin.webp" data-shot="admin" data-cap="s_admin" aria-hidden="true" tabindex="-1"><img class="shot whole" src="shots/en/admin.webp" alt=""></a>
+      <button type="button" class="car-btn prev" id="car-prev" data-ta="car_prev">&#8249;</button>
+      <button type="button" class="car-btn next" id="car-next" data-ta="car_next">&#8250;</button>
+    </div>
+    <div class="car-foot"><span class="car-cap" id="car-cap"></span>
+      <span class="car-dots"><button type="button" data-i="0" data-ta="s_login_code" aria-current="true"></button><button type="button" data-i="1" data-ta="s_setup_qr"></button><button type="button" data-i="2" data-ta="s_admin"></button></span></div>
+  </div>
+</div></div>
+<section id="features"><div class="wrap">
+  <h2 data-t="f_h"></h2><p class="sub" data-t="f_sub"></p>
+  <div class="grid">
+    <div class="card"><h3><span class="ic">▤</span><span data-t="f1_h"></span></h3><p data-t="f1"></p></div>
+    <div class="card"><h3><span class="ic">⚿</span><span data-t="f2_h"></span></h3><p data-t="f2"></p></div>
+    <div class="card"><h3><span class="ic">✉</span><span data-t="f3_h"></span></h3><p data-t="f3"></p></div>
+    <div class="card"><h3><span class="ic">#</span><span data-t="f4_h"></span></h3><p data-t="f4"></p></div>
+    <div class="card"><h3><span class="ic">✓</span><span data-t="f5_h"></span></h3><p data-t="f5"></p></div>
+    <div class="card"><h3><span class="ic">⚙</span><span data-t="f6_h"></span></h3><p data-t="f6"></p></div>
+    <div class="card"><h3><span class="ic">!</span><span data-t="f7_h"></span></h3><p data-t="f7"></p></div>
+    <div class="card"><h3><span class="ic">↻</span><span data-t="f8_h"></span></h3><p data-t="f8"></p></div>
+    <div class="card"><h3><span class="ic">文</span><span data-t="f9_h"></span></h3><p data-t="f9"></p></div>
+  </div>
+</div></section>
+<section id="screens" class="alt"><div class="wrap">
+  <h2 data-t="s_h"></h2><p class="sub" data-t="s_sub"></p>
+  <div class="shots">
+    <figure><a class="shotlink" href="shots/en/login-code.webp" data-shot="login-code" data-cap="s_login_code"><img src="shots/en/login-code.webp" alt="" loading="lazy"></a><figcaption data-t="s_login_code"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/setup-qr.webp" data-shot="setup-qr" data-cap="s_setup_qr"><img src="shots/en/setup-qr.webp" alt="" loading="lazy"></a><figcaption data-t="s_setup_qr"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/preferences.webp" data-shot="preferences" data-cap="s_preferences"><img src="shots/en/preferences.webp" alt="" loading="lazy"></a><figcaption data-t="s_preferences"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/app-code.webp" data-shot="app-code" data-cap="s_app_code"><img src="shots/en/app-code.webp" alt="" loading="lazy"></a><figcaption data-t="s_app_code"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/confirm.webp" data-shot="confirm" data-cap="s_confirm"><img src="shots/en/confirm.webp" alt="" loading="lazy"></a><figcaption data-t="s_confirm"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/admin.webp" data-shot="admin" data-cap="s_admin"><img src="shots/en/admin.webp" alt="" loading="lazy"></a><figcaption data-t="s_admin"></figcaption></figure>
+  </div>
+</div></section>
+<section id="how"><div class="wrap">
+  <h2 data-t="h_h"></h2><p class="sub" data-t="h_sub"></p>
+  <div class="tbl-wrap"><table class="tbl">
+    <thead><tr><th data-t="w_c"></th><th data-t="w_n"></th></tr></thead>
+    <tbody>
+      <tr><td data-t="w1_c"></td><td data-t="w1_n"></td></tr>
+      <tr><td data-t="w2_c"></td><td data-t="w2_n"></td></tr>
+      <tr><td data-t="w3_c"></td><td data-t="w3_n"></td></tr>
+      <tr><td data-t="w4_c"></td><td data-t="w4_n"></td></tr>
+      <tr><td data-t="w5_c"></td><td data-t="w5_n"></td></tr>
+    </tbody>
+  </table></div>
+  <ol class="flow" style="margin-top:22px">
+    <li><b data-t="h1_h"></b><span data-t="h1"></span></li>
+    <li><b data-t="h2_h"></b><span data-t="h2"></span></li>
+    <li><b data-t="h3_h"></b><span data-t="h3"></span></li>
+    <li><b data-t="h4_h"></b><span data-t="h4"></span></li>
+  </ol>
+  <p class="note" data-th="h_note"></p>
+</div></section>
+<section id="req" class="alt"><div class="wrap">
+  <h2 data-t="q_h"></h2><p class="sub" data-t="q_sub"></p>
+  <div class="req-stack">
+    <div class="card"><h3><span class="ic">✓</span><span data-t="q1_h"></span></h3>
+      <ul class="ticks"><li data-th="q1a"></li><li data-th="q1b"></li><li data-th="q1c"></li></ul></div>
+    <div class="card"><h3><span class="ic">!</span><span data-t="q2_h"></span></h3>
+      <ul class="ticks"><li data-th="q2a"></li><li data-th="q2b"></li><li data-th="q2c"></li><li data-th="q2d"></li></ul></div>
+  </div>
+</div></section>
+<section id="install"><div class="wrap">
+  <h2 data-t="in_h"></h2><p class="sub" data-t="in_sub"></p>
+  <div class="inst">
+    <div class="iblock c-install">
+      <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-th="i1_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v<span class="v-cur">0.1.0</span>/jt-zbr-2fa-install.sh
+bash jt-zbr-2fa-install.sh</pre></div>
+      <ul class="ticks"><li data-th="i1a"></li><li data-th="i1b"></li><li data-th="i1c"></li></ul>
+    </div>
+    <div class="iblock c-install">
+      <div class="ihead"><span class="ic">2</span><div><h3 data-t="i2_h"></h3><p data-th="i2_d"></p></div></div>
+      <ul class="ticks"><li data-th="i2a"></li><li data-th="i2b"></li><li data-th="i2c"></li></ul>
+    </div>
+    <div class="iblock c-upgrade">
+      <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-th="u_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v<span class="v-cur">0.1.0</span>/jt-zbr-2fa-install.sh
+bash jt-zbr-2fa-install.sh</pre></div>
+      <ul class="ticks"><li data-th="u1"></li></ul>
+    </div>
+    <div class="iblock c-remove">
+      <div class="ihead"><span class="ic">✕</span><div><h3 data-t="x_h"></h3><p data-th="x_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>bash jt-zbr-2fa-install.sh --uninstall
+<span class="c" data-t="c_yes"></span></pre></div>
+      <ul class="ticks"><li data-th="x1"></li></ul>
+    </div>
+    <div class="iblock c-help">
+      <div class="ihead"><span class="ic">?</span><div><h3 data-t="np_h"></h3><p data-th="np_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>su - zimbra -c "zmsoap -z ClearTwoFactorAuthDataRequest/account=admin@example.com @by=name"</pre></div>
+      <ul class="ticks"><li data-th="np1"></li><li data-th="np2"></li></ul>
+    </div>
+  </div>
+  <p class="guide-note" style="margin-top:22px"><span data-t="in_more"></span> <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-2fa/README.md" data-doc="plugins/jt-zbr-2fa/README" data-t="in_more_link"></a></p>
+</div></section>
+<section id="security" class="alt"><div class="wrap">
+  <h2 data-t="sec_h"></h2><p class="sub" data-t="sec_sub"></p>
+  <div class="grid">
+    <div class="card"><h3><span class="ic">⚿</span><span data-t="sec1_h"></span></h3><p data-t="sec1"></p></div>
+    <div class="card"><h3><span class="ic">⌂</span><span data-t="sec2_h"></span></h3><p data-t="sec2"></p></div>
+    <div class="card"><h3><span class="ic">!</span><span data-t="sec3_h"></span></h3><p data-t="sec3"></p></div>
+    <div class="card"><h3><span class="ic">▤</span><span data-t="sec4_h"></span></h3><p data-t="sec4"></p></div>
+    <div class="card"><h3><span class="ic">⇆</span><span data-t="sec5_h"></span></h3><p data-t="sec5"></p></div>
+    <div class="card"><h3><span class="ic">◎</span><span data-t="sec6_h"></span></h3><p data-t="sec6"></p></div>
+  </div>
+  <h3 data-t="ver_h"></h3>
+  <ul class="ticks"><li data-th="ver1"></li><li data-th="ver2"></li><li data-th="ver3"></li><li data-th="ver4"></li><li data-th="ver5"></li></ul>
+</div></section>
+<footer><div class="wrap">
+  jt-zbr-2fa · <a href="../" data-page="../" data-t="all_plugins"></a> · AGPL-3.0 · <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-2fa">GitHub</a> ·
+  <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/SECURITY.md" data-doc="SECURITY" data-t="sec_policy"></a>
+  <p class="disc" data-t="disc"></p>
+</div></footer>
+<dialog id="lb" aria-labelledby="lb-title">
+  <div class="lb-bar"><span id="lb-title"></span><a id="lb-open" href="#" target="_blank" rel="noopener" data-t="lb_open"></a><button type="button" class="lb-x" id="lb-x" data-ta="close">✕</button></div>
+  <div class="lb-body"><img id="lb-img" alt=""></div>
+</dialog>
+<script>
+const T = {
+ en: {
+  all_plugins: '← All plugins',
+  nav_features: 'Features',
+  nav_screens: 'Screenshots',
+  nav_how: 'How it works',
+  nav_req: 'Requirements',
+  nav_install: 'Install',
+  nav_security: 'Security',
+  get_started: 'Install',
+  releases: 'Releases',
+  changelog: 'Changelog',
+  car_prev: 'Previous picture',
+  car_next: 'Next picture',
+  c_yes: '# asks first; add --yes to skip the question',
+  in_more: 'All options and details:',
+  in_more_link: 'README',
+  sec_policy: 'Security policy',
+  lb_open: 'Open full size',
+  close: 'Close',
+  disc: 'Disclaimer: provided "as is", without warranty of any kind (AGPL-3.0, sections 15 and 16). Zimbra is a trademark of its owner. Test in a non-production environment first.',
+  copy: 'Copy',
+  title: 'jt-zbr-2fa — two-factor login for Zimbra Open Source Edition',
+  meta_desc: 'Two-factor login for Zimbra Open Source Edition 10.1: a code from an authenticator app after the password, application codes for IMAP, POP3, SMTP, CalDAV, CardDAV and ActiveSync. No file of Zimbra is changed.',
+  lead: 'Two-factor login for Zimbra Open Source Edition. After the password, the web client asks for a code from an authenticator app on the phone. Mail programs and phones use an application code of their own instead. No file of Zimbra is changed: the plugin is one extension and two zimlets that use the hooks Zimbra has for this.',
+  chip_zimbra: 'Zimbra 10.1 OSE',
+  chip_app: 'TOTP authenticator apps',
+  chip_ui: 'Classic web client',
+  chip_ext: 'No file of Zimbra changed',
+  f_h: 'Features',
+  f_sub: 'A second step for the web client, a separate code for every mail program.',
+  f1_h: 'Zimbra\'s own pages',
+  f1: 'Setup with a QR code, the field for the code at login, one-time codes, trusted devices and the list of application codes are the pages Zimbra already contains (Preferences > Accounts). They work once this plugin is installed.',
+  f2_h: 'Any authenticator app',
+  f2: 'Every app that supports TOTP with six digits every 30 seconds.',
+  f3_h: 'Application codes',
+  f3: 'One for each mail program or phone. For accounts with two-factor login the normal password does not work there any more, and an application code does not open the web client.',
+  f4_h: 'One-time codes',
+  f4: 'Ten codes for the day the phone is not at hand.',
+  f5_h: 'Trusted devices',
+  f5: 'A browser can be remembered, for 30 days by default. The password is still needed.',
+  f6_h: 'Off, allowed or required',
+  f6: 'For a class of service or a single account. When it is required, users set it up at their next login. The page in the Administration Console shows who has set it up and resets an account after a lost phone.',
+  f7_h: 'Guess limit',
+  f7: 'Five wrong codes in a row pause the account\'s code check for 5 minutes, then longer, up to an hour. Each code works once.',
+  f8_h: 'A check from outside',
+  f8: 'Every 10 minutes the server is asked whether the plugin is active. If not, the system log and a mail tell the administrator.',
+  f9_h: 'Three languages',
+  f9: 'English, Traditional Chinese (Taiwan) and Japanese.',
+  s_h: 'Screenshots',
+  s_sub: 'Test server with fictional accounts. Keys and codes are masked.',
+  s_login_code: 'Login: the page for the code',
+  s_setup_qr: 'Setup in Preferences > Accounts: scan the QR code',
+  s_preferences: 'One-time codes, trusted devices and application codes',
+  s_app_code: 'An application code for a mail program, shown once',
+  s_confirm: 'Before an important change the code is asked again',
+  s_admin: 'Administration Console: state of the server, switches, who has set it up',
+  h_h: 'How it works',
+  h_sub: 'What each way to connect needs after an account has set up two-factor login.',
+  w_c: 'Connection',
+  w_n: 'Needed',
+  w1_c: 'Web client (Classic)',
+  w1_n: 'Password and code',
+  w2_c: 'Administration Console',
+  w2_n: 'Password and code',
+  w3_c: 'IMAP, POP3, SMTP',
+  w3_n: 'Application code',
+  w4_c: 'CalDAV, CardDAV',
+  w4_n: 'Application code',
+  w5_c: 'ActiveSync through Z-Push',
+  w5_n: 'Application code, after one setting in Z-Push',
+  h1_h: 'Allow or require',
+  h1: 'The administrator chooses "Allowed" or "Required" for a class of service or an account.',
+  h2_h: 'Set up',
+  h2: 'The user scans the QR code, enters the code the app shows and keeps the one-time codes. All other sessions of the account end.',
+  h3_h: 'Mail programs',
+  h3: 'For each mail program or phone the user makes an application code and enters it where the password was.',
+  h4_h: 'Log in',
+  h4: 'From then on the web client asks for the password and the code.',
+  h_note: 'Before two-factor login is turned off or new codes are made, the code is asked again, unless one was given in the same session within the last 10 minutes.',
+  q_h: 'Requirements',
+  q_sub: 'Zimbra Network Edition has its own two-factor login; the installer refuses to run there.',
+  q1_h: 'Needed',
+  q1a: 'Zimbra Open Source Edition 10.1 (tested: 10.1.21 on Ubuntu 22.04).',
+  q1b: 'Root on the mailbox server and one restart of mailboxd (web client, IMAP and ActiveSync stop for one or two minutes).',
+  q1c: 'Correct time on the server and on the phones (NTP).',
+  q2_h: 'Limitations',
+  q2a: 'Only authenticator apps: no codes by mail or SMS, no security keys (FIDO2).',
+  q2b: 'Not tested yet: several mailbox servers, passwords checked by an external directory (Active Directory), a real phone through Z-Push.',
+  q2c: 'The separate IMAP service <code>imapd</code> loads no extensions, so it needs the password only. Use the IMAP server inside mailboxd, which is the default.',
+  q2d: 'The README lists every limit, among them how single sign-on and logins without a place for a code are treated.',
+  in_h: 'Install',
+  in_sub: 'Run as root on the mailbox server.',
+  i1_h: 'Install',
+  i1_d: 'Downloads the package of the same version, checks its SHA-256 and asks before it restarts mailboxd.',
+  i1a: 'The installation alone changes nothing for the users.',
+  i1b: '<b>Keep a copy of <code>/opt/zimbra/conf/jt-zbr-2fa/key</code> in a safe place.</b> It protects the secrets of the authenticator apps.',
+  i1c: 'Several mailbox servers and Z-Push need one more step each; see the README.',
+  i2_h: 'Switch it on',
+  i2_d: 'In the Administration Console: Home > Configure > jt-zbr-2fa.',
+  i2a: 'Start with one test account and choose "Allowed".',
+  i2b: 'The user sets it up under Preferences > Accounts.',
+  i2c: 'Then go on with a class of service.',
+  u_h: 'Upgrade',
+  u_d: 'Run the installer of the new version. Settings and set-up accounts stay.',
+  u1: 'After an upgrade of Zimbra, run <code>jt-zbr-2fa-check --print</code> once.',
+  x_h: 'Uninstall',
+  x_d: 'Afterwards everybody logs in with the password alone, also those who set it up.',
+  x1: 'The key file and the settings of the users stay and work again after a new installation; <code>--purge</code> deletes the key file too.',
+  np_h: 'A phone is lost',
+  np_d: 'A one-time code opens the web client. If there is none, reset the account in the Administration Console. If the only administrator has lost the phone, on the server:',
+  np1: 'Check first that the request really comes from the user.',
+  np2: 'A reset also ends all sessions, application codes and trusted devices.',
+  sec_h: 'Security',
+  sec_sub: 'How the codes are protected, and what was checked.',
+  sec1_h: 'Secrets sealed',
+  sec1: 'The secret of the authenticator app is stored encrypted (AES-GCM) with a key that is only on the mailbox servers, not in LDAP. Application codes and trusted devices are stored as salted hashes.',
+  sec2_h: 'Global administrators only',
+  sec2: 'Only they can use the reset and the settings page. An administrator who views a mailbox cannot turn two-factor login off there or make application codes.',
+  sec3_h: 'When the plugin is not active',
+  sec3: 'If an extension does not load, Zimbra goes on without it and accepts passwords alone. That is why a separate check asks from outside and sends a mail.',
+  sec4_h: 'Written to the log',
+  sec4: 'Logins, wrong codes, resets and changes are in Zimbra\'s audit.log.',
+  sec5_h: 'All ways to connect',
+  sec5: 'IMAP, POP3, SMTP, CalDAV, CardDAV and ActiveSync refuse the normal password of an account with two-factor login.',
+  sec6_h: 'No file of Zimbra changed',
+  sec6: 'The plugin adds its own files only, so an upgrade of Zimbra does not overwrite it.',
+  ver_h: 'Checked for this release',
+  ver1: 'Every way to connect, with and without two-factor login (91 checks): web, IMAP, POP3, SMTP, CalDAV, CardDAV, ActiveSync request, Administration Console.',
+  ver2: 'Attempts to get in with the password alone (32 and 98 checks): other login requests, half-finished logins, sessions from before the setup, forged ports and tokens, setup by somebody else.',
+  ver3: 'All functions (51 checks); the Classic web client and the login page (26) and the Administration Console (15) in a real browser, each in three languages; missing key, removal and new installation (23); together with jt-zbr-sso (37).',
+  ver4: 'Independent security reviews, repeated until no finding was left that had to be fixed; scans with Semgrep, SpotBugs with FindSecBugs and ShellCheck, and GitHub CodeQL on every change.',
+  ver5: 'The installer checks the SHA-256 of the package. Installed and verified on a production mail server before it is published.',
+ },
+ 'zh-TW': {
+  all_plugins: '← 所有外掛',
+  nav_features: '功能',
+  nav_screens: '畫面',
+  nav_how: '運作方式',
+  nav_req: '需求',
+  nav_install: '安裝',
+  nav_security: '資安',
+  get_started: '安裝',
+  releases: '發行版本',
+  changelog: '變更記錄',
+  car_prev: '上一張',
+  car_next: '下一張',
+  c_yes: '# 會先詢問；加上 --yes 可略過詢問',
+  in_more: '所有選項與細節：',
+  in_more_link: 'README',
+  sec_policy: '資安政策',
+  lb_open: '開啟原圖',
+  close: '關閉',
+  disc: '免責聲明：依「現狀」提供，不提供任何形式的保證 (AGPL-3.0 第 15、16 條)。Zimbra 是其所有者的商標。請先在非正式環境測試。',
+  copy: '複製',
+  title: 'jt-zbr-2fa — Zimbra 開源版的雙重認證',
+  meta_desc: 'Zimbra 開源版 10.1 的雙重認證：輸入密碼後再輸入驗證器 App 的驗證碼；IMAP、POP3、SMTP、CalDAV、CardDAV 與 ActiveSync 使用應用程式代碼。不修改 Zimbra 的任何檔案。',
+  lead: 'Zimbra 開源版 (OSE) 的雙重認證。輸入密碼之後，網頁信箱會再要求手機驗證器 App 上的驗證碼；郵件軟體與手機則改用專屬的應用程式代碼。不修改 Zimbra 的任何檔案：外掛只有一個擴充元件與兩個 zimlet，使用 Zimbra 本來就提供的介面。',
+  chip_zimbra: 'Zimbra 10.1 OSE',
+  chip_app: 'TOTP 驗證器 App',
+  chip_ui: 'Classic 網頁版',
+  chip_ext: '不修改 Zimbra 的檔案',
+  f_h: '功能',
+  f_sub: '網頁信箱多一道驗證，每個郵件軟體各有自己的代碼。',
+  f1_h: '使用 Zimbra 原本的畫面',
+  f1: 'QR code 設定、登入時的驗證碼欄位、一次性代碼、信任的裝置與應用程式代碼清單，都是 Zimbra 已經內建的頁面 (喜好設定 > 帳戶)，安裝這個外掛之後就能使用。',
+  f2_h: '一般的驗證器 App',
+  f2: '支援 TOTP、每 30 秒產生六位數驗證碼的 App 都可以使用。',
+  f3_h: '應用程式代碼',
+  f3: '每個郵件軟體或手機一組。啟用雙重認證的帳戶，一般密碼在這些軟體上不再有效；應用程式代碼也不能開啟網頁信箱。',
+  f4_h: '一次性代碼',
+  f4: '共 10 組，手機不在身邊時使用。',
+  f5_h: '信任的裝置',
+  f5: '可以記住瀏覽器，預設 30 天。仍然需要輸入密碼。',
+  f6_h: '關閉、允許或強制',
+  f6: '可以依服務類別或個別帳戶設定。強制時，使用者在下次登入時完成設定。管理主控台的頁面會顯示誰已完成設定，手機遺失時也在這裡重設。',
+  f7_h: '猜測次數限制',
+  f7: '連續輸錯五次，該帳戶的驗證碼檢查會暫停 5 分鐘，之後逐次加長，最長一小時。每組驗證碼只能用一次。',
+  f8_h: '由外部檢查',
+  f8: '每 10 分鐘確認外掛有沒有在運作；沒有運作時，寫入系統記錄並寄信通知管理員。',
+  f9_h: '三種語言',
+  f9: '英文、繁體中文 (台灣) 與日文。',
+  s_h: '畫面',
+  s_sub: '測試伺服器與虛構的帳戶，金鑰與代碼已遮蓋。',
+  s_login_code: '登入時輸入驗證碼的頁面',
+  s_setup_qr: '在喜好設定 > 帳戶設定：掃描 QR code',
+  s_preferences: '一次性代碼、信任的裝置與應用程式代碼',
+  s_app_code: '給郵件軟體使用的應用程式代碼，只顯示一次',
+  s_confirm: '重要變更之前會再詢問一次驗證碼',
+  s_admin: '管理主控台：伺服器狀態、開關，以及誰已完成設定',
+  h_h: '運作方式',
+  h_sub: '帳戶完成雙重認證設定之後，各種連線方式需要什麼。',
+  w_c: '連線方式',
+  w_n: '需要',
+  w1_c: '網頁信箱 (Classic)',
+  w1_n: '密碼與驗證碼',
+  w2_c: '管理主控台',
+  w2_n: '密碼與驗證碼',
+  w3_c: 'IMAP、POP3、SMTP',
+  w3_n: '應用程式代碼',
+  w4_c: 'CalDAV、CardDAV',
+  w4_n: '應用程式代碼',
+  w5_c: '透過 Z-Push 的 ActiveSync',
+  w5_n: '應用程式代碼，Z-Push 要先改一項設定',
+  h1_h: '允許或強制',
+  h1: '管理員對服務類別或帳戶選擇「允許」或「強制」。',
+  h2_h: '完成設定',
+  h2: '使用者掃描 QR code，輸入 App 顯示的驗證碼，並保存一次性代碼。這個帳戶的其他登入都會結束。',
+  h3_h: '郵件軟體',
+  h3: '使用者為每個郵件軟體或手機建立一組應用程式代碼，填在原本輸入密碼的地方。',
+  h4_h: '登入',
+  h4: '之後網頁信箱會要求密碼與驗證碼。',
+  h_note: '關閉雙重認證或產生新代碼之前，會再詢問一次驗證碼；同一次登入在 10 分鐘內輸入過的話就不再詢問。',
+  q_h: '需求',
+  q_sub: 'Zimbra Network Edition 有自己的雙重認證，安裝程式在那裡會拒絕執行。',
+  q1_h: '需要準備',
+  q1a: 'Zimbra 開源版 10.1 (已測試：Ubuntu 22.04 的 10.1.21)。',
+  q1b: '信箱伺服器的 root 權限，並重新啟動 mailboxd 一次 (網頁信箱、IMAP 與 ActiveSync 中斷一到兩分鐘)。',
+  q1c: '伺服器與手機的時間要正確 (NTP)。',
+  q2_h: '限制',
+  q2a: '只支援驗證器 App；沒有電子郵件或簡訊驗證碼，也沒有實體安全金鑰 (FIDO2)。',
+  q2b: '尚未測試：多台信箱伺服器、由外部目錄 (Active Directory) 驗證密碼、真正的手機透過 Z-Push 連線。',
+  q2c: '獨立的 IMAP 服務 <code>imapd</code> 不會載入擴充元件，只憑密碼就能連線。請使用 mailboxd 內建的 IMAP，也就是預設方式。',
+  q2d: 'README 列出全部限制，包含單一登入以及沒有地方輸入驗證碼的登入方式如何處理。',
+  in_h: '安裝',
+  in_sub: '在信箱伺服器上以 root 執行。',
+  i1_h: '安裝',
+  i1_d: '下載相同版本的安裝包、檢查 SHA-256，重新啟動 mailboxd 之前會先詢問。',
+  i1a: '只是安裝不會影響使用者。',
+  i1b: '<b>請把 <code>/opt/zimbra/conf/jt-zbr-2fa/key</code> 備份到安全的地方。</b>它保護驗證器 App 的金鑰。',
+  i1c: '多台信箱伺服器與 Z-Push 各需要多一個步驟，見 README。',
+  i2_h: '啟用',
+  i2_d: '在管理主控台：首頁 > 設定 > jt-zbr-2fa。',
+  i2a: '先從一個測試帳戶開始，選擇「允許」。',
+  i2b: '使用者在喜好設定 > 帳戶完成設定。',
+  i2c: '確認正常後，再套用到服務類別。',
+  u_h: '升級',
+  u_d: '執行新版的安裝程式。設定與已完成設定的帳戶都會保留。',
+  u1: '升級 Zimbra 之後，請執行一次 <code>jt-zbr-2fa-check --print</code>。',
+  x_h: '移除',
+  x_d: '移除之後所有人都只用密碼登入，包含已完成設定的使用者。',
+  x1: '金鑰檔與使用者的設定會保留，重新安裝後可以繼續使用；<code>--purge</code> 會一併刪除金鑰檔。',
+  np_h: '手機遺失',
+  np_d: '用一組一次性代碼就能登入網頁信箱。沒有代碼時，在管理主控台重設該帳戶。唯一的管理員遺失手機時，在伺服器上執行：',
+  np1: '請先確認確實是本人提出。',
+  np2: '重設也會結束所有登入、應用程式代碼與信任的裝置。',
+  sec_h: '資安',
+  sec_sub: '代碼如何受到保護，以及做過哪些檢查。',
+  sec1_h: '金鑰加密儲存',
+  sec1: '驗證器 App 的金鑰以 AES-GCM 加密儲存，加密用的金鑰只放在信箱伺服器上，不在 LDAP。應用程式代碼與信任的裝置只儲存加鹽的雜湊。',
+  sec2_h: '只限全域管理員',
+  sec2: '重設與設定頁面只有全域管理員能使用。管理員檢視使用者信箱時，不能關閉雙重認證，也不能新增應用程式代碼。',
+  sec3_h: '外掛沒有運作時',
+  sec3: '擴充元件無法載入時，Zimbra 會照常啟動，只憑密碼就能登入。因此另有檢查程式從外部詢問並寄信通知。',
+  sec4_h: '留下記錄',
+  sec4: '登入、輸入錯誤、重設與變更都記錄在 Zimbra 的 audit.log。',
+  sec5_h: '涵蓋各種連線方式',
+  sec5: '啟用雙重認證的帳戶，IMAP、POP3、SMTP、CalDAV、CardDAV 與 ActiveSync 都會拒絕一般密碼。',
+  sec6_h: '不修改 Zimbra 的檔案',
+  sec6: '外掛只新增自己的檔案，升級 Zimbra 時不會被覆蓋。',
+  ver_h: '這一版做過的檢查',
+  ver1: '各種連線方式，包含啟用與未啟用雙重認證 (91 項)：網頁、IMAP、POP3、SMTP、CalDAV、CardDAV、ActiveSync 請求與管理主控台。',
+  ver2: '只憑密碼嘗試進入 (32 項與 98 項)：其他登入請求、未完成的登入、設定之前的登入、偽造的連接埠與權杖、由他人進行設定。',
+  ver3: '全部功能 (51 項)；在實際瀏覽器中測試 Classic 網頁版與登入頁 (26 項) 以及管理主控台 (15 項)，三種語言各一次；金鑰遺失、移除與重新安裝 (23 項)；與 jt-zbr-sso 並存 (37 項)。',
+  ver4: '獨立的安全審查，重複進行到沒有必須修正的問題為止；以 Semgrep、SpotBugs 加 FindSecBugs、ShellCheck 掃描，GitHub 上每次變更由 CodeQL 掃描。',
+  ver5: '安裝程式會核對安裝包的 SHA-256。發布前先安裝在正式郵件伺服器上驗證。',
+ },
+ ja: {
+  all_plugins: '← すべてのプラグイン',
+  nav_features: '機能',
+  nav_screens: 'スクリーンショット',
+  nav_how: '仕組み',
+  nav_req: '動作環境',
+  nav_install: 'インストール',
+  nav_security: 'セキュリティ',
+  get_started: 'インストール',
+  releases: 'リリース',
+  changelog: '変更履歴',
+  car_prev: '前の画像',
+  car_next: '次の画像',
+  c_yes: '# 最初に確認します。--yes で確認を省略',
+  in_more: 'すべてのオプションと詳細：',
+  in_more_link: 'README',
+  sec_policy: 'セキュリティポリシー',
+  lb_open: '原寸で開く',
+  close: '閉じる',
+  disc: '免責事項：「現状のまま」提供され、いかなる保証もありません（AGPL-3.0 第 15 条・第 16 条）。Zimbra はその所有者の商標です。まず本番以外の環境でテストしてください。',
+  copy: 'コピー',
+  title: 'jt-zbr-2fa — Zimbra オープンソース版の2要素認証',
+  meta_desc: 'Zimbra オープンソース版 10.1 の2要素認証：パスワードのあとに認証アプリのコードを入力。IMAP、POP3、SMTP、CalDAV、CardDAV、ActiveSync ではアプリケーションコードを使用。Zimbra のファイルは変更しません。',
+  lead: 'Zimbra オープンソース版（OSE）の2要素認証です。パスワードのあとに、Web クライアントがスマートフォンの認証アプリのコードを求めます。メールソフトや携帯端末では、専用のアプリケーションコードを使います。Zimbra のファイルは変更しません。拡張機能1つと zimlet 2つだけで、Zimbra が用意している仕組みを使います。',
+  chip_zimbra: 'Zimbra 10.1 OSE',
+  chip_app: 'TOTP 認証アプリ',
+  chip_ui: 'Classic Web クライアント',
+  chip_ext: 'Zimbra のファイルは変更なし',
+  f_h: '機能',
+  f_sub: 'Web クライアントにもう1段階、メールソフトにはそれぞれ専用のコード。',
+  f1_h: 'Zimbra の画面をそのまま使用',
+  f1: 'QR コードでの設定、ログイン時のコード入力、ワンタイムコード、信頼できるデバイス、アプリケーションコードの一覧は、Zimbra に元からある画面です（プリファレンス > アカウント）。このプラグインを入れると使えます。',
+  f2_h: '一般的な認証アプリに対応',
+  f2: '30秒ごとに6桁の TOTP に対応したアプリを使えます。',
+  f3_h: 'アプリケーションコード',
+  f3: 'メールソフトや携帯端末ごとに1つ使います。2要素認証を設定したアカウントでは、通常のパスワードはそこでは使えなくなります。アプリケーションコードで Web クライアントは開けません。',
+  f4_h: 'ワンタイムコード',
+  f4: '10個あり、端末が手元にないときに使います。',
+  f5_h: '信頼できるデバイス',
+  f5: 'ブラウザーを既定で30日間記憶できます。パスワードは引き続き必要です。',
+  f6_h: 'オフ・許可・必須',
+  f6: 'サービスクラスまたはアカウントごとに設定できます。必須の場合、ユーザーは次回ログイン時に設定します。管理コンソールのページで設定済みのユーザーを確認でき、端末を紛失したアカウントもここでリセットします。',
+  f7_h: '推測の制限',
+  f7: '5回続けて間違えると、そのアカウントのコード確認を5分間停止し、その後は最長1時間まで延長します。コードは1回だけ有効です。',
+  f8_h: '外部からの確認',
+  f8: '10分ごとにプラグインの動作を確認し、動作していなければシステムログとメールで管理者に知らせます。',
+  f9_h: '3つの言語',
+  f9: '英語、繁体字中国語（台湾）、日本語。',
+  s_h: 'スクリーンショット',
+  s_sub: 'テストサーバーと架空のアカウントです。鍵とコードは隠しています。',
+  s_login_code: 'ログイン時にコードを入力するページ',
+  s_setup_qr: 'プリファレンス > アカウントでの設定：QR コードを読み取ります',
+  s_preferences: 'ワンタイムコード、信頼できるデバイス、アプリケーションコード',
+  s_app_code: 'メールソフト用のアプリケーションコード。表示は1回だけです',
+  s_confirm: '重要な変更の前にコードをもう一度尋ねます',
+  s_admin: '管理コンソール：サーバーの状態、設定、設定済みのユーザー',
+  h_h: '仕組み',
+  h_sub: '2要素認証を設定したアカウントで、接続方法ごとに必要なもの。',
+  w_c: '接続方法',
+  w_n: '必要なもの',
+  w1_c: 'Web クライアント（Classic）',
+  w1_n: 'パスワードとコード',
+  w2_c: '管理コンソール',
+  w2_n: 'パスワードとコード',
+  w3_c: 'IMAP、POP3、SMTP',
+  w3_n: 'アプリケーションコード',
+  w4_c: 'CalDAV、CardDAV',
+  w4_n: 'アプリケーションコード',
+  w5_c: 'Z-Push 経由の ActiveSync',
+  w5_n: 'アプリケーションコード（Z-Push の設定が1つ必要）',
+  h1_h: '許可または必須',
+  h1: '管理者がサービスクラスまたはアカウントで「許可」か「必須」を選びます。',
+  h2_h: '設定',
+  h2: 'ユーザーが QR コードを読み取り、アプリに表示されたコードを入力し、ワンタイムコードを保管します。そのアカウントの他のセッションはすべて終了します。',
+  h3_h: 'メールソフト',
+  h3: 'メールソフトや端末ごとにアプリケーションコードを作成し、パスワードの欄に入力します。',
+  h4_h: 'ログイン',
+  h4: '以後、Web クライアントはパスワードとコードを求めます。',
+  h_note: '2要素認証の無効化や新しいコードの作成の前に、コードをもう一度尋ねます。同じセッションで10分以内に入力していれば尋ねません。',
+  q_h: '動作環境',
+  q_sub: 'Zimbra Network Edition には独自の2要素認証があるため、インストーラーは実行を拒否します。',
+  q1_h: '必要なもの',
+  q1a: 'Zimbra オープンソース版 10.1（Ubuntu 22.04 の 10.1.21 で検証済み）。',
+  q1b: 'メールボックスサーバーの root 権限と、mailboxd の再起動1回（Web メール、IMAP、ActiveSync が1〜2分停止します）。',
+  q1c: 'サーバーと携帯端末の時刻が正しいこと（NTP）。',
+  q2_h: '制限',
+  q2a: '認証アプリのみに対応します。メールや SMS のコード、セキュリティキー（FIDO2）には対応していません。',
+  q2b: '未検証：複数のメールボックスサーバー、外部ディレクトリ（Active Directory）によるパスワード確認、実機での Z-Push 経由の接続。',
+  q2c: '独立した IMAP サービス <code>imapd</code> は拡張機能を読み込まないため、パスワードだけで接続できます。既定である mailboxd 内蔵の IMAP を使ってください。',
+  q2d: 'シングルサインオンや、コードを入力できないログインの扱いを含め、すべての制限を README に記載しています。',
+  in_h: 'インストール',
+  in_sub: 'メールボックスサーバーで root として実行します。',
+  i1_h: 'インストール',
+  i1_d: '同じバージョンのパッケージをダウンロードして SHA-256 を確認します。mailboxd を再起動する前に確認します。',
+  i1a: 'インストールだけではユーザーへの影響はありません。',
+  i1b: '<b><code>/opt/zimbra/conf/jt-zbr-2fa/key</code> を安全な場所に控えてください。</b>認証アプリの秘密鍵を保護するファイルです。',
+  i1c: '複数のメールボックスサーバーと Z-Push では、それぞれ手順が1つ増えます。README を参照してください。',
+  i2_h: '有効にする',
+  i2_d: '管理コンソール：ホーム > 設定 > jt-zbr-2fa。',
+  i2a: 'まずテスト用アカウント1つで「許可」を選びます。',
+  i2b: 'ユーザーがプリファレンス > アカウントで設定します。',
+  i2c: '問題がなければサービスクラスに適用します。',
+  u_h: 'アップグレード',
+  u_d: '新しいバージョンのインストーラーを実行します。設定と設定済みのアカウントは残ります。',
+  u1: 'Zimbra をアップグレードしたあとに、<code>jt-zbr-2fa-check --print</code> を一度実行してください。',
+  x_h: 'アンインストール',
+  x_d: 'その後は、設定済みのユーザーも含めて全員がパスワードだけでログインします。',
+  x1: '鍵ファイルとユーザーの設定は残り、再インストール後に再び使えます。<code>--purge</code> を付けると鍵ファイルも削除します。',
+  np_h: '端末を紛失した場合',
+  np_d: 'ワンタイムコードで Web クライアントを開けます。コードがない場合は、管理コンソールでアカウントをリセットします。唯一の管理者が端末を紛失した場合は、サーバーで次を実行します：',
+  np1: '必ず本人からの依頼か確認してください。',
+  np2: 'リセットすると、セッション、アプリケーションコード、信頼できるデバイスもすべて無効になります。',
+  sec_h: 'セキュリティ',
+  sec_sub: 'コードの保護方法と、確認した内容。',
+  sec1_h: '秘密鍵の暗号化',
+  sec1: '認証アプリの秘密鍵は AES-GCM で暗号化して保存します。暗号化の鍵はメールボックスサーバーだけにあり、LDAP にはありません。アプリケーションコードと信頼できるデバイスは、ソルト付きハッシュだけを保存します。',
+  sec2_h: 'グローバル管理者のみ',
+  sec2: 'リセットと設定ページはグローバル管理者だけが使えます。管理者がユーザーのメールボックスを表示しているときは、2要素認証の無効化もアプリケーションコードの追加もできません。',
+  sec3_h: 'プラグインが動作していない場合',
+  sec3: '拡張機能が読み込めないと、Zimbra はそのまま起動し、パスワードだけでログインできてしまいます。そのため、確認プログラムが外部から確認し、メールで知らせます。',
+  sec4_h: 'ログへの記録',
+  sec4: 'ログイン、コードの間違い、リセット、変更は Zimbra の audit.log に記録されます。',
+  sec5_h: 'すべての接続方法が対象',
+  sec5: '2要素認証を設定したアカウントでは、IMAP、POP3、SMTP、CalDAV、CardDAV、ActiveSync は通常のパスワードを拒否します。',
+  sec6_h: 'Zimbra のファイルは変更なし',
+  sec6: 'プラグインは自分のファイルを追加するだけなので、Zimbra のアップグレードで上書きされません。',
+  ver_h: 'このリリースで確認した内容',
+  ver1: '2要素認証あり・なしのすべての接続方法（91 項目）：Web、IMAP、POP3、SMTP、CalDAV、CardDAV、ActiveSync のリクエスト、管理コンソール。',
+  ver2: 'パスワードだけで入ろうとする試み（32 項目と 98 項目）：他のログイン要求、途中のログイン、設定前のセッション、偽造したポートやトークン、他人による設定。',
+  ver3: '全機能（51 項目）。Classic Web クライアントとログインページ（26 項目）、管理コンソール（15 項目）を実際のブラウザーで3言語それぞれ確認。鍵の紛失、削除、再インストール（23 項目）。jt-zbr-sso との併用（37 項目）。',
+  ver4: '独立したセキュリティレビューを、修正が必要な指摘がなくなるまで繰り返し実施。Semgrep、SpotBugs と FindSecBugs、ShellCheck でスキャンし、GitHub ではすべての変更を CodeQL でスキャン。',
+  ver5: 'インストーラーはパッケージの SHA-256 を確認します。公開前に本番のメールサーバーにインストールして確認します。',
+ },
+};
+</script>
+<script src="../assets/site.js"></script>
+</body>
+</html>

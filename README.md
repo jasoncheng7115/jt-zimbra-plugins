@@ -16,6 +16,8 @@ with other systems. Every plugin has its own folder, documentation, changelog an
 | [jt-zbr-kanban](plugins/jt-zbr-kanban/README.md) | Kanban board, Gantt chart and Tags view for Zimbra Tasks: task lists as columns, drag a card to move or complete a task, shared lists, progress log, export — zimlet only, no server extension | Classic, Modern | 1.2.4 |
 | [jt-zbr-doc](plugins/jt-zbr-doc/README.md) | Online documents: view and edit Word, Excel, PowerPoint and OpenDocument files from the Briefcase and mail attachments on your own WOPI document server (OxOffice Online); every save is a new Briefcase revision | Classic, Modern | 1.0.2 |
 | [jt-zbr-dir](plugins/jt-zbr-dir/README.md) | LDAPS address book gateway: Outlook and Thunderbird search the company address book outside the office network through a read-only gateway that Zimbra pushes to, with separate LDAP address book passwords and anti-harvest limits; optional Active Directory, Samba AD and UCS export | Classic, Modern | 0.8.2 |
+| [jt-zbr-2fa](plugins/jt-zbr-2fa/README.md) | Two-factor login for Zimbra Open Source Edition: a code from an authenticator app after the password; application codes for IMAP, POP3, SMTP, CalDAV, CardDAV and ActiveSync | Classic | 0.1.0 |
+| [jt-zbr-sso](plugins/jt-zbr-sso/README.md) | Single sign-on for Zimbra Open Source Edition with OpenID Connect or SAML 2.0; application codes for mail programs and phones | Classic | 0.1.0 |
 
 ## Compatibility
 
@@ -26,6 +28,8 @@ with other systems. Every plugin has its own folder, documentation, changelog an
 | jt-zbr-kanban | 10.1 (tested: OSE 10.1.21; NE 10.1.22 and 10.1.23 with Modern UI 5.0.0) | none |
 | jt-zbr-doc | 10.1 (tested: OSE 10.1.21; NE 10.1.22 and 10.1.23 with Modern UI 5.0.0) | a WOPI document server (tested OxOffice Online Community 5.0.1, Collabora CODE 26.04, NCODS with Euro-Office DocumentServer 9.3.8) |
 | jt-zbr-dir | 10.1 (tested: OSE 10.1.21; NE 10.1.23 with Modern UI 5.0.0) | LDAPS mail programs (tested Thunderbird 153 ESR; Outlook not tested yet); optional Windows Server AD, Samba AD DC, UCS (tested Windows Server 2016, Samba 4, UCS 5.2) |
+| jt-zbr-2fa | 10.1 (tested: OSE 10.1.21; not for NE, which has its own two-factor login) | an authenticator app (TOTP); optional Z-Push (tested with the requests Z-Push sends, not with a real phone) |
+| jt-zbr-sso | 10.1 (tested: OSE 10.1.21; NE not tested, the installer refuses) | an identity provider with OpenID Connect or SAML 2.0 (tested Keycloak 26; Microsoft Entra ID not tested yet); optional Z-Push |
 
 ## Repository layout
 

@@ -1,0 +1,21 @@
+.jt2f-page { padding: 16px 24px 40px; max-width: 980px; font-size: 13px; color: #222; }
+.jt2f-page h1 { display: inline-block; margin: 0 8px 0 0; font-size: 20px; }
+.jt2f-page h2 { font-size: 15px; margin: 0 0 6px; }
+.jt2f-ver, .jt2f-hint { color: #666; }
+.jt2f-intro { margin: 6px 0 12px; color: #444; }
+.jt2f-section { border-top: 1px solid #ddd; padding: 12px 0; }
+.jt2f-hint { font-size: 12px; margin: 2px 0 8px; }
+.jt2f-warn { background: #fff4e5; border: 1px solid #f0b46b; padding: 6px 10px; border-radius: 4px; margin: 6px 0; }
+.jt2f-good { background: #eaf6ec; border: 1px solid #9ccfa8; padding: 6px 10px; border-radius: 4px; margin: 6px 0; }
+.jt2f-table { border-collapse: collapse; margin: 6px 0; width: 100%; }
+.jt2f-table th, .jt2f-table td { border-bottom: 1px solid #e7e7e7; padding: 5px 12px 5px 0; text-align: left; vertical-align: middle; }
+.jt2f-table th { color: #555; font-size: 12px; }
+.jt2f-table td.jt2f-num, .jt2f-table th.jt2f-num { text-align: right; font-variant-numeric: tabular-nums; }
+.jt2f-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0; }
+.jt2f-search input[type=text] { width: 260px; }
+.jt2f-page button { padding: 3px 12px; cursor: pointer; }
+.jt2f-danger { color: #b3261e; border: 1px solid #e0a39f; background: #fff; border-radius: 3px; }
+.jt2f-danger[disabled] { color: #999; border-color: #ddd; cursor: default; }
+.jt2f-err { color: #b3261e; }
+.jt2f-ok { color: #1e7b34; }
+.jt2f-status { min-height: 18px; margin: 4px 0; }

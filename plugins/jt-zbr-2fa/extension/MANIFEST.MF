@@ -1,0 +1,4 @@
+Manifest-Version: 1.0
+Zimbra-Extension-Class: io.github.jasoncheng7115.zbr2fa.JtZbr2faExtension
+Implementation-Title: jt-zbr-2fa
+Implementation-Version: 0.1.0

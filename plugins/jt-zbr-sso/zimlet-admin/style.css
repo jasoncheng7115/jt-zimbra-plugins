@@ -1,0 +1,31 @@
+.jtss-page { padding: 16px 24px 40px; max-width: 980px; font-size: 13px; color: #222; }
+.jtss-page h1 { display: inline-block; margin: 0 8px 0 0; font-size: 20px; }
+.jtss-page h2 { font-size: 15px; margin: 0 0 6px; }
+.jtss-ver, .jtss-hint { color: #666; }
+.jtss-intro { margin: 6px 0 12px; color: #444; }
+.jtss-section { border-top: 1px solid #ddd; padding: 12px 0; }
+.jtss-hint { font-size: 12px; margin: 2px 0 8px; }
+.jtss-warn { background: #fff4e5; border: 1px solid #f0b46b; padding: 6px 10px; border-radius: 4px; margin: 6px 0; }
+.jtss-good { background: #eaf6ec; border: 1px solid #9ccfa8; padding: 6px 10px; border-radius: 4px; margin: 6px 0; }
+.jtss-table { border-collapse: collapse; margin: 6px 0; width: 100%; }
+.jtss-table th, .jtss-table td { border-bottom: 1px solid #e7e7e7; padding: 5px 12px 5px 0; text-align: left; vertical-align: middle; }
+.jtss-table th { color: #555; font-size: 12px; }
+.jtss-table td.jtss-num, .jtss-table th.jtss-num { text-align: right; font-variant-numeric: tabular-nums; }
+.jtss-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0; }
+.jtss-search input[type=text] { width: 260px; }
+.jtss-page button { padding: 3px 12px; cursor: pointer; }
+.jtss-danger { color: #b3261e; border: 1px solid #e0a39f; background: #fff; border-radius: 3px; }
+.jtss-danger[disabled] { color: #999; border-color: #ddd; cursor: default; }
+.jtss-err { color: #b3261e; }
+.jtss-ok { color: #1e7b34; }
+.jtss-status { min-height: 18px; margin: 4px 0; }
+.jtss-form { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 8px 14px; margin: 10px 0; align-items: start; }
+.jtss-form label { padding-top: 4px; }
+.jtss-form input[type=text], .jtss-form input[type=password], .jtss-form textarea { width: 100%; max-width: 560px; box-sizing: border-box; padding: 4px 6px; }
+.jtss-form textarea { font-family: monospace; font-size: 12px; }
+.jtss-form .jtss-hint { margin: 3px 0 0; max-width: 560px; }
+.jtss-form code, .jtss-page code { background: #f3f5f7; padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; user-select: all; }
+.jtss-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.jtss-bad { outline: 2px solid #b3261e; }
+.jtss-table tr.jtss-on td { background: #eef5fa; }
+.jtss-link { background: none; border: 0; padding: 0; color: #0067a5; text-decoration: underline; }

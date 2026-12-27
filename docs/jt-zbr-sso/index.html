@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jt-zbr-sso — single sign-on for Zimbra Open Source Edition</title>
+<meta name="description" content="Single sign-on for Zimbra Open Source Edition 10.1 with OpenID Connect or SAML 2.0, for example Keycloak. Application codes for IMAP, POP3, SMTP, CalDAV, CardDAV and ActiveSync. No file of Zimbra is changed.">
+<link rel="canonical" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-sso/">
+<link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-sso/">
+<link rel="alternate" hreflang="zh-TW" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-sso/zh-TW.html">
+<link rel="alternate" hreflang="ja" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-sso/ja.html">
+<link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-sso/">
+<meta property="og:url" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-sso/">
+<meta property="og:title" content="jt-zbr-sso — single sign-on for Zimbra Open Source Edition">
+<meta property="og:description" content="Single sign-on for Zimbra Open Source Edition 10.1 with OpenID Connect or SAML 2.0, for example Keycloak. Application codes for IMAP, POP3, SMTP, CalDAV, CardDAV and ActiveSync. No file of Zimbra is changed.">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:image" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-sso/og-card-en.png">
+<meta property="og:image:alt" content="jt-zbr-sso — single sign-on for Zimbra Open Source Edition">
+<meta name="twitter:image" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-sso/og-card-en.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="jt-zimbra-plugins">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="icon.svg" alt="">jt-zbr-sso</a>
+  <a class="home-top" href="../" data-page="../" data-t="all_plugins"></a>
+  <nav class="links">
+    <a href="#features" data-t="nav_features"></a><a href="#screens" data-t="nav_screens"></a><a href="#how" data-t="nav_how"></a>
+    <a href="#req" data-t="nav_req"></a><a href="#install" data-t="nav_install"></a><a href="#security" class="opt" data-t="nav_security"></a>
+  </nav>
+  <a class="gh-btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-sso" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59 .4 .07 .55-.17 .55-.38 0-.19-.01-.82-.01-1.49-2.01 .37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53 .63-.01 1.08 .58 1.23 .82 .72 1.21 1.87 .87 2.33 .66 .07-.52 .28-.87 .51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87 .31-1.59 .82-2.15-.08-.2-.36-1.02 .08-2.12 0 0 .67-.21 2.2 .82 .64-.18 1.32-.27 2-.27 .68 0 1.36 .09 2 .27 1.53-1.04 2.2-.82 2.2-.82 .44 1.1 .16 1.92 .08 2.12 .51 .56 .82 1.27 .82 2.15 0 3.07-1.87 3.75-3.65 3.95 .29 .25 .54 .73 .54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21 .15 .46 .55 .38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
+  <div class="lang">
+    <button type="button" class="lang-btn" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" aria-label="Language">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
+      <span id="lang-cur">EN</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="lang-menu" id="lang-menu" role="menu" hidden>
+      <button type="button" role="menuitemradio" data-lang="en" lang="en">English</button>
+      <button type="button" role="menuitemradio" data-lang="zh-TW" lang="zh-TW">繁體中文</button>
+      <button type="button" role="menuitemradio" data-lang="ja" lang="ja">日本語</button>
+    </div>
+  </div>
+</div></header>
+<div class="hero"><div class="wrap">
+  <div>
+    <h1>jt-zbr-sso <span class="ver">v0.1.0</span></h1>
+    <p class="lead" data-t="lead"></p>
+    <div class="btns">
+      <a class="btn primary" href="#install" data-t="get_started"></a>
+      <a class="btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-sso/README.md" data-doc="plugins/jt-zbr-sso/README">README</a>
+      <a class="btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases?q=jt-zbr-sso" data-t="releases"></a>
+      <a class="btn" href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-sso/CHANGELOG.md" data-doc="plugins/jt-zbr-sso/CHANGELOG" data-t="changelog"></a>
+    </div>
+    <div class="chips"><span class="chip" data-t="chip_zimbra"></span><span class="chip" data-t="chip_proto"></span><span class="chip" data-t="chip_ui"></span><span class="chip" data-t="chip_ext"></span><span class="chip">AGPL-3.0</span></div>
+  </div>
+  <div class="car" id="car">
+    <div class="car-track">
+      <a class="shotlink car-slide on" href="shots/en/admin-form.webp" data-shot="admin-form" data-cap="s_admin_form"><img class="shot whole" src="shots/en/admin-form.webp" alt=""></a>
+      <a class="shotlink car-slide" href="shots/en/codes-new.webp" data-shot="codes-new" data-cap="s_codes_new" aria-hidden="true" tabindex="-1"><img class="shot whole" src="shots/en/codes-new.webp" alt=""></a>
+      <button type="button" class="car-btn prev" id="car-prev" data-ta="car_prev">&#8249;</button>
+      <button type="button" class="car-btn next" id="car-next" data-ta="car_next">&#8250;</button>
+    </div>
+    <div class="car-foot"><span class="car-cap" id="car-cap"></span>
+      <span class="car-dots"><button type="button" data-i="0" data-ta="s_admin_form" aria-current="true"></button><button type="button" data-i="1" data-ta="s_codes_new"></button></span></div>
+  </div>
+</div></div>
+<section id="features"><div class="wrap">
+  <h2 data-t="f_h"></h2><p class="sub" data-t="f_sub"></p>
+  <div class="grid">
+    <div class="card"><h3><span class="ic">⌂</span><span data-t="f1_h"></span></h3><p data-t="f1"></p></div>
+    <div class="card"><h3><span class="ic">⇆</span><span data-t="f2_h"></span></h3><p data-t="f2"></p></div>
+    <div class="card"><h3><span class="ic">✓</span><span data-t="f3_h"></span></h3><p data-t="f3"></p></div>
+    <div class="card"><h3><span class="ic">◎</span><span data-t="f4_h"></span></h3><p data-t="f4"></p></div>
+    <div class="card"><h3><span class="ic">✉</span><span data-t="f5_h"></span></h3><p data-t="f5"></p></div>
+    <div class="card"><h3><span class="ic">↪</span><span data-t="f6_h"></span></h3><p data-t="f6"></p></div>
+    <div class="card"><h3><span class="ic">⚿</span><span data-t="f7_h"></span></h3><p data-t="f7"></p></div>
+    <div class="card"><h3><span class="ic">↻</span><span data-t="f8_h"></span></h3><p data-t="f8"></p></div>
+    <div class="card"><h3><span class="ic">↩</span><span data-t="f9_h"></span></h3><p data-t="f9"></p></div>
+  </div>
+</div></section>
+<section id="screens" class="alt"><div class="wrap">
+  <h2 data-t="s_h"></h2><p class="sub" data-t="s_sub"></p>
+  <div class="shots">
+    <figure><a class="shotlink" href="shots/en/admin-form.webp" data-shot="admin-form" data-cap="s_admin_form"><img src="shots/en/admin-form.webp" alt="" loading="lazy"></a><figcaption data-t="s_admin_form"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/codes-new.webp" data-shot="codes-new" data-cap="s_codes_new"><img src="shots/en/codes-new.webp" alt="" loading="lazy"></a><figcaption data-t="s_codes_new"></figcaption></figure>
+  </div>
+</div></section>
+<section id="how"><div class="wrap">
+  <h2 data-t="h_h"></h2><p class="sub" data-t="h_sub"></p>
+  <div class="tbl-wrap"><table class="tbl">
+    <thead><tr><th data-t="w_c"></th><th data-t="w_n"></th></tr></thead>
+    <tbody>
+      <tr><td data-t="w1_c"></td><td data-t="w1_n"></td></tr>
+      <tr><td data-t="w2_c"></td><td data-t="w2_n"></td></tr>
+      <tr><td data-t="w3_c"></td><td data-t="w3_n"></td></tr>
+      <tr><td data-t="w4_c"></td><td data-t="w4_n"></td></tr>
+      <tr><td data-t="w5_c"></td><td data-t="w5_n"></td></tr>
+    </tbody>
+  </table></div>
+  <ol class="flow" style="margin-top:22px">
+    <li><b data-t="h1_h"></b><span data-t="h1"></span></li>
+    <li><b data-t="h2_h"></b><span data-t="h2"></span></li>
+    <li><b data-t="h3_h"></b><span data-t="h3"></span></li>
+    <li><b data-t="h4_h"></b><span data-t="h4"></span></li>
+  </ol>
+  <p class="note" data-th="h_note"></p>
+</div></section>
+<section id="req" class="alt"><div class="wrap">
+  <h2 data-t="q_h"></h2><p class="sub" data-t="q_sub"></p>
+  <div class="req-stack">
+    <div class="card"><h3><span class="ic">✓</span><span data-t="q1_h"></span></h3>
+      <ul class="ticks"><li data-th="q1a"></li><li data-th="q1b"></li><li data-th="q1c"></li><li data-th="q1d"></li></ul></div>
+    <div class="card"><h3><span class="ic">!</span><span data-t="q2_h"></span></h3>
+      <ul class="ticks"><li data-th="q2a"></li><li data-th="q2b"></li><li data-th="q2c"></li><li data-th="q2d"></li></ul></div>
+  </div>
+</div></section>
+<section id="install"><div class="wrap">
+  <h2 data-t="in_h"></h2><p class="sub" data-t="in_sub"></p>
+  <div class="inst">
+    <div class="iblock c-install">
+      <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-th="i1_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-sso-v<span class="v-cur">0.1.0</span>/jt-zbr-sso-install.sh
+bash jt-zbr-sso-install.sh</pre></div>
+      <ul class="ticks"><li data-th="i1a"></li><li data-th="i1b"></li></ul>
+    </div>
+    <div class="iblock c-install">
+      <div class="ihead"><span class="ic">2</span><div><h3 data-t="i2_h"></h3><p data-th="i2_d"></p></div></div>
+      <ul class="ticks"><li data-th="i2a"></li><li data-th="i2b"></li><li data-th="i2c"></li><li data-th="i2d"></li></ul>
+    </div>
+    <div class="iblock c-upgrade">
+      <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-th="u_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-sso-v<span class="v-cur">0.1.0</span>/jt-zbr-sso-install.sh
+bash jt-zbr-sso-install.sh</pre></div>
+      <ul class="ticks"><li data-th="u1"></li></ul>
+    </div>
+    <div class="iblock c-remove">
+      <div class="ihead"><span class="ic">✕</span><div><h3 data-t="x_h"></h3><p data-th="x_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>bash jt-zbr-sso-install.sh --uninstall
+<span class="c" data-t="c_yes"></span></pre></div>
+      <ul class="ticks"><li data-th="x1"></li></ul>
+    </div>
+    <div class="iblock c-help">
+      <div class="ihead"><span class="ic">?</span><div><h3 data-t="np_h"></h3><p data-th="np_d"></p></div></div>
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>jt-zbr-sso-undo --all</pre></div>
+      <ul class="ticks"><li data-th="np1"></li><li data-th="np2"></li></ul>
+    </div>
+  </div>
+  <p class="guide-note" style="margin-top:22px"><span data-t="in_more"></span> <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/plugins/jt-zbr-sso/README.md" data-doc="plugins/jt-zbr-sso/README" data-t="in_more_link"></a></p>
+</div></section>
+<section id="security" class="alt"><div class="wrap">
+  <h2 data-t="sec_h"></h2><p class="sub" data-t="sec_sub"></p>
+  <div class="grid">
+    <div class="card"><h3><span class="ic">✓</span><span data-t="sec1_h"></span></h3><p data-t="sec1"></p></div>
+    <div class="card"><h3><span class="ic">▤</span><span data-t="sec2_h"></span></h3><p data-t="sec2"></p></div>
+    <div class="card"><h3><span class="ic">⚿</span><span data-t="sec3_h"></span></h3><p data-t="sec3"></p></div>
+    <div class="card"><h3><span class="ic">⌂</span><span data-t="sec4_h"></span></h3><p data-t="sec4"></p></div>
+    <div class="card"><h3><span class="ic">!</span><span data-t="sec5_h"></span></h3><p data-t="sec5"></p></div>
+    <div class="card"><h3><span class="ic">◎</span><span data-t="sec6_h"></span></h3><p data-t="sec6"></p></div>
+  </div>
+  <h3 data-t="ver_h"></h3>
+  <ul class="ticks"><li data-th="ver1"></li><li data-th="ver2"></li><li data-th="ver3"></li><li data-th="ver4"></li><li data-th="ver5"></li></ul>
+</div></section>
+<footer><div class="wrap">
+  jt-zbr-sso · <a href="../" data-page="../" data-t="all_plugins"></a> · AGPL-3.0 · <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-sso">GitHub</a> ·
+  <a href="https://github.com/jasoncheng7115/jt-zimbra-plugins/blob/main/SECURITY.md" data-doc="SECURITY" data-t="sec_policy"></a>
+  <p class="disc" data-t="disc"></p>
+</div></footer>
+<dialog id="lb" aria-labelledby="lb-title">
+  <div class="lb-bar"><span id="lb-title"></span><a id="lb-open" href="#" target="_blank" rel="noopener" data-t="lb_open"></a><button type="button" class="lb-x" id="lb-x" data-ta="close">✕</button></div>
+  <div class="lb-body"><img id="lb-img" alt=""></div>
+</dialog>
+<script>
+const T = {
+ en: {
+  all_plugins: '← All plugins',
+  nav_features: 'Features',
+  nav_screens: 'Screenshots',
+  nav_how: 'How it works',
+  nav_req: 'Requirements',
+  nav_install: 'Install',
+  nav_security: 'Security',
+  get_started: 'Install',
+  releases: 'Releases',
+  changelog: 'Changelog',
+  car_prev: 'Previous picture',
+  car_next: 'Next picture',
+  c_yes: '# asks first; add --yes to skip the question',
+  in_more: 'All options and details:',
+  in_more_link: 'README',
+  sec_policy: 'Security policy',
+  lb_open: 'Open full size',
+  close: 'Close',
+  disc: 'Disclaimer: provided "as is", without warranty of any kind (AGPL-3.0, sections 15 and 16). Zimbra is a trademark of its owner. Test in a non-production environment first.',
+  copy: 'Copy',
+  title: 'jt-zbr-sso — single sign-on for Zimbra Open Source Edition',
+  meta_desc: 'Single sign-on for Zimbra Open Source Edition 10.1 with OpenID Connect or SAML 2.0, for example Keycloak. Application codes for IMAP, POP3, SMTP, CalDAV, CardDAV and ActiveSync. No file of Zimbra is changed.',
+  lead: 'Single sign-on for Zimbra Open Source Edition. Users log in at the company\'s identity provider with OpenID Connect or SAML 2.0, and the web client opens. Password rules, two-factor login and closed accounts are managed in that one place. Mail programs and phones use an application code. No file of Zimbra is changed.',
+  chip_zimbra: 'Zimbra 10.1 OSE',
+  chip_proto: 'OpenID Connect · SAML 2.0',
+  chip_ui: 'Classic web client',
+  chip_ext: 'No file of Zimbra changed',
+  f_h: 'Features',
+  f_sub: 'One login for the web client, a separate code for every mail program.',
+  f1_h: 'Settings per mail domain',
+  f1: 'Each domain can have its own identity provider, and three ways to log in: off, next to passwords for a trial, or provider only.',
+  f2_h: 'OpenID Connect or SAML 2.0',
+  f2: 'For SAML the metadata of the provider can be pasted in, and the metadata for the provider can be downloaded.',
+  f3_h: 'Test first',
+  f3: 'A domain can be switched on only after a test login. When the connection to the provider is changed later, the old values stay in use until a test login with the new ones has worked.',
+  f4_h: 'Links between accounts and people',
+  f4: 'At the first login the mailbox is found by the mail address the provider has verified; after that only the person\'s lasting id counts. An address that is given to somebody else does not open another person\'s mailbox.',
+  f5_h: 'Application codes',
+  f5: 'One for each mail program or phone, made after a new login at the provider. A code does not open the web client and stops after 30 days without a login at the provider (can be changed).',
+  f6_h: 'Logout',
+  f6: 'With OpenID Connect, logout ends the session at the provider too. A provider with back-channel logout also ends the web session in Zimbra.',
+  f7_h: 'Accounts that keep their password',
+  f7: 'The Administration Console keeps its own login, and single accounts can be named for emergencies, so there is a way in when the provider is down.',
+  f8_h: 'Checked from outside',
+  f8: 'Every 10 minutes a check looks at the plugin, the provider, its certificate and the clock, writes problems to the system log and sends the administrator a mail.',
+  f9_h: 'One command to go back',
+  f9: 'jt-zbr-sso-undo --all restores the login every domain had before, also when the Administration Console cannot be used.',
+  s_h: 'Screenshots',
+  s_sub: 'Test server with fictional names. English, Traditional Chinese (Taiwan) and Japanese.',
+  s_admin_form: 'Administration Console: settings of the identity provider',
+  s_codes_new: 'An application code for a mail program, shown once',
+  h_h: 'How it works',
+  h_sub: 'What each way to connect needs when a domain is set to "provider only".',
+  w_c: 'Connection',
+  w_n: 'Needed',
+  w1_c: 'Web client (Classic)',
+  w1_n: 'Login at the identity provider',
+  w2_c: 'IMAP, POP3, SMTP',
+  w2_n: 'Application code',
+  w3_c: 'CalDAV, CardDAV',
+  w3_n: 'Application code',
+  w4_c: 'ActiveSync through Z-Push',
+  w4_n: 'Application code, after one setting in Z-Push',
+  w5_c: 'Administration Console',
+  w5_n: 'Zimbra password, as before',
+  h1_h: 'Register',
+  h1: 'The administrator registers Zimbra at the identity provider and enters the connection in the Administration Console.',
+  h2_h: 'Test login',
+  h2: 'A test login shows which Zimbra account belongs to the person. Only then can the domain be switched on.',
+  h3_h: 'Trial',
+  h3: '"Next to passwords" lets a few people try it; nothing changes for the others.',
+  h4_h: 'Switch over',
+  h4: '"Provider only" sends everybody to the provider. A transition period can keep old passwords working in mail programs for a while.',
+  h_note: 'Can be used together with <a href="../jt-zbr-2fa/">jt-zbr-2fa</a>, for example when only some domains use an identity provider.',
+  q_h: 'Requirements',
+  q_sub: 'The installer refuses to run on Zimbra Network Edition, which has not been tested.',
+  q1_h: 'Needed',
+  q1a: 'Zimbra Open Source Edition 10.1 (tested: 10.1.21 on Ubuntu 22.04).',
+  q1b: 'An identity provider with OpenID Connect or SAML 2.0 (tested: Keycloak 26).',
+  q1c: 'The web client runs over HTTPS, and its host name is the virtual host name of the domain (<code>zimbraVirtualHostname</code>).',
+  q1d: 'Root on the mailbox server, one restart of mailboxd, and correct clocks (NTP).',
+  q2_h: 'Limitations',
+  q2a: 'Microsoft Entra ID is supported according to its documentation, but has not been tested yet.',
+  q2b: 'Not tested: several mailbox servers, and a real phone through Z-Push.',
+  q2c: 'SAML: no encrypted assertions, no single logout, and the login has to begin at Zimbra. Application codes need a provider that accepts signed requests only.',
+  q2d: 'The separate IMAP service <code>imapd</code> loads no extensions, so these domains cannot log in there. Use the IMAP server inside mailboxd, which is the default.',
+  in_h: 'Install',
+  in_sub: 'Run as root on the mailbox server.',
+  i1_h: 'Install',
+  i1_d: 'Downloads the package of the same version, checks its SHA-256 and asks before it restarts mailboxd.',
+  i1a: 'The installation alone changes nothing for the users.',
+  i1b: 'Several mailbox servers and Z-Push need more steps; see the README.',
+  i2_h: 'Set up a domain',
+  i2_d: 'In the Administration Console: Home > Configure > jt-zbr-sso.',
+  i2a: 'Enter the address of the provider, the client id and the secret, or paste the SAML metadata.',
+  i2b: 'Enter the addresses shown there at the provider.',
+  i2c: 'Press "Test login" and check the account.',
+  i2d: 'Begin with "Next to passwords", then choose "Provider only".',
+  u_h: 'Upgrade',
+  u_d: 'Run the installer of the new version. Settings, links and application codes stay.',
+  u1: 'After an upgrade of Zimbra, run <code>jt-zbr-sso-check --print</code> once.',
+  x_h: 'Uninstall',
+  x_d: 'First restores the login every domain had before.',
+  x1: 'The settings stay; <code>--purge</code> deletes them too.',
+  np_h: 'Nobody can log in',
+  np_d: 'This gives every domain the login it had before. Run it as root on the mailbox server:',
+  np1: 'Accounts that keep their Zimbra password log in at <code>https://mail.example.com/?ignoreLoginURL=1</code>.',
+  np2: 'When the extension cannot be loaded, Zimbra refuses every password of these domains; nobody gets in without a check.',
+  sec_h: 'Security',
+  sec_sub: 'How a login is checked, and what was tested.',
+  sec1_h: 'Answers are checked',
+  sec1: 'OpenID Connect: authorization code flow with PKCE, state and nonce; signature, issuer, audience and time of the ID token. SAML: signature with the certificates of the settings only, exactly one assertion, issuer, audience, recipient, time and the request it belongs to.',
+  sec2_h: 'Secrets stay on the server',
+  sec2: 'The settings with the client secret are on the mailbox server, readable by the Zimbra service account only, not in LDAP. Tokens are not given to scripts in the browser and are not written to the log.',
+  sec3_h: 'Application codes',
+  sec3: 'Only a salted hash is stored. The person has to log in at the provider again before a code is made.',
+  sec4_h: 'Administrators',
+  sec4: 'Administrator accounts cannot log in through the provider and cannot be linked. The settings are for global administrators only.',
+  sec5_h: 'Closed when something fails',
+  sec5: 'Without the extension Zimbra refuses the passwords of these domains instead of letting people in without a check. The undo command brings the old login back.',
+  sec6_h: 'No file of Zimbra changed',
+  sec6: 'The plugin adds its own files only, so an upgrade of Zimbra does not overwrite it.',
+  ver_h: 'Checked for this release',
+  ver1: 'OpenID Connect with Keycloak: login, logout, linking, blocking, application codes over IMAP, POP3, SMTP and CalDAV (123 checks); a provider that lies, is slow or down, codes meant for another mail domain, forged logout messages (90 checks).',
+  ver2: 'SAML with Keycloak (70 checks), and 77 forged or damaged SAML answers, such as moved signatures and weak algorithms.',
+  ver3: 'The Administration Console and the Classic web client in a real browser (29 checks), and SAML with the cookie rules of Chrome (11), each in three languages; missing extension, putting the old login back and removal (45); together with jt-zbr-2fa (37).',
+  ver4: 'Independent security reviews, repeated until no finding was left that had to be fixed; scans with Semgrep, SpotBugs with FindSecBugs and ShellCheck, and GitHub CodeQL on every change.',
+  ver5: 'The installer checks the SHA-256 of the package. Installed on a production mail server before it is published, to verify that nothing changes for its users; logins through a provider were tested on test servers.',
+ },
+ 'zh-TW': {
+  all_plugins: '← 所有外掛',
+  nav_features: '功能',
+  nav_screens: '畫面',
+  nav_how: '運作方式',
+  nav_req: '需求',
+  nav_install: '安裝',
+  nav_security: '資安',
+  get_started: '安裝',
+  releases: '發行版本',
+  changelog: '變更記錄',
+  car_prev: '上一張',
+  car_next: '下一張',
+  c_yes: '# 會先詢問；加上 --yes 可略過詢問',
+  in_more: '所有選項與細節：',
+  in_more_link: 'README',
+  sec_policy: '資安政策',
+  lb_open: '開啟原圖',
+  close: '關閉',
+  disc: '免責聲明：依「現狀」提供，不提供任何形式的保證 (AGPL-3.0 第 15、16 條)。Zimbra 是其所有者的商標。請先在非正式環境測試。',
+  copy: '複製',
+  title: 'jt-zbr-sso — Zimbra 開源版的單一登入',
+  meta_desc: 'Zimbra 開源版 10.1 的單一登入，支援 OpenID Connect 與 SAML 2.0，例如 Keycloak。IMAP、POP3、SMTP、CalDAV、CardDAV 與 ActiveSync 使用應用程式代碼。不修改 Zimbra 的任何檔案。',
+  lead: 'Zimbra 開源版 (OSE) 的單一登入。使用者在公司的身分識別提供者以 OpenID Connect 或 SAML 2.0 登入，就能開啟網頁信箱；密碼規則、雙重認證與停用帳號都在那裡統一管理。郵件程式與手機使用應用程式代碼。不修改 Zimbra 的任何檔案。',
+  chip_zimbra: 'Zimbra 10.1 OSE',
+  chip_proto: 'OpenID Connect · SAML 2.0',
+  chip_ui: 'Classic 網頁版',
+  chip_ext: '不修改 Zimbra 的檔案',
+  f_h: '功能',
+  f_sub: '網頁信箱統一登入，每個郵件程式各有自己的代碼。',
+  f1_h: '每個郵件網域各自設定',
+  f1: '可以使用不同的身分識別提供者。登入方式有三種：關閉、與密碼並用 (適合試用)、只用身分識別提供者。',
+  f2_h: 'OpenID Connect 或 SAML 2.0',
+  f2: '使用 SAML 時可以直接貼上提供者的中繼資料，也能下載要交給提供者的中繼資料。',
+  f3_h: '先測試才能啟用',
+  f3: '完成一次測試登入之後，才能切換到新的登入方式。之後若變更連線設定，在新設定測試成功之前，仍使用原本的設定。',
+  f4_h: '帳號連結',
+  f4: '第一次登入時，以身分識別提供者驗證過的郵件地址找到信箱，之後只認固定識別碼。地址日後轉給別人，也不會開啟別人的信箱。',
+  f5_h: '應用程式代碼',
+  f5: '每個郵件程式或手機一組，建立前必須在身分識別提供者重新登入。代碼不能開啟網頁信箱；超過 30 天 (可調整) 沒有在身分識別提供者登入就會停用。',
+  f6_h: '登出',
+  f6: '使用 OpenID Connect 時，登出會同時結束身分識別提供者的登入階段。提供者支援 back-channel logout 時，在那裡登出也會結束 Zimbra 的網頁登入。',
+  f7_h: '保留 Zimbra 密碼的帳號',
+  f7: '管理主控台維持原本的登入方式，另可指定供緊急情況使用的帳號，身分識別提供者停擺時仍有辦法進入。',
+  f8_h: '由外部檢查',
+  f8: '每 10 分鐘確認外掛、身分識別提供者、憑證與時間是否正常，有問題時寫入系統記錄並寄信通知管理員。',
+  f9_h: '一行指令還原',
+  f9: 'jt-zbr-sso-undo --all 會恢復各網域原本的登入方式，管理主控台無法使用時也能執行。',
+  s_h: '畫面',
+  s_sub: '測試伺服器與虛構的名稱。介面有英文、繁體中文 (台灣) 與日文。',
+  s_admin_form: '管理主控台：身分識別提供者的設定',
+  s_codes_new: '郵件程式使用的應用程式代碼，只顯示一次',
+  h_h: '運作方式',
+  h_sub: '網域設為「只用身分識別提供者」時，各種連線方式需要什麼。',
+  w_c: '連線方式',
+  w_n: '需要',
+  w1_c: '網頁信箱 (Classic)',
+  w1_n: '在身分識別提供者登入',
+  w2_c: 'IMAP、POP3、SMTP',
+  w2_n: '應用程式代碼',
+  w3_c: 'CalDAV、CardDAV',
+  w3_n: '應用程式代碼',
+  w4_c: '透過 Z-Push 的 ActiveSync',
+  w4_n: '應用程式代碼，Z-Push 要先改一項設定',
+  w5_c: '管理主控台',
+  w5_n: 'Zimbra 密碼，維持不變',
+  h1_h: '登記',
+  h1: '管理員在身分識別提供者登記 Zimbra，並在管理主控台填入連線設定。',
+  h2_h: '測試登入',
+  h2: '測試登入會顯示這個人對應到哪個 Zimbra 帳號，成功之後才能啟用這個網域。',
+  h3_h: '試用',
+  h3: '「與密碼並用」讓少數人先試用，不影響其他人。',
+  h4_h: '切換',
+  h4: '「只用身分識別提供者」會把所有人帶到提供者登入。可以設定轉換期間，讓郵件程式暫時繼續使用舊密碼。',
+  h_note: '可以與 <a href="../jt-zbr-2fa/">jt-zbr-2fa</a> 一起使用，例如只有部分網域使用身分識別提供者時。',
+  q_h: '需求',
+  q_sub: '安裝程式在 Zimbra Network Edition 上會拒絕執行，尚未測試。',
+  q1_h: '需要準備',
+  q1a: 'Zimbra 開源版 10.1 (已測試：Ubuntu 22.04 的 10.1.21)。',
+  q1b: '支援 OpenID Connect 或 SAML 2.0 的身分識別提供者 (已測試：Keycloak 26)。',
+  q1c: '網頁信箱使用 HTTPS，而且主機名稱已登記為該網域的虛擬主機名稱 (<code>zimbraVirtualHostname</code>)。',
+  q1d: '信箱伺服器的 root 權限、重新啟動 mailboxd 一次，以及正確的時間 (NTP)。',
+  q2_h: '限制',
+  q2a: 'Microsoft Entra ID 依其文件支援，尚未實際測試。',
+  q2b: '尚未測試：多台信箱伺服器、真正的手機透過 Z-Push 連線。',
+  q2c: 'SAML：不支援加密的聲明與單一登出，而且必須從 Zimbra 開始登入。要使用應用程式代碼，提供者必須只接受有簽章的請求。',
+  q2d: '獨立的 IMAP 服務 <code>imapd</code> 不會載入擴充元件，這些網域在那裡無法登入。請使用 mailboxd 內建的 IMAP，也就是預設方式。',
+  in_h: '安裝',
+  in_sub: '在信箱伺服器上以 root 執行。',
+  i1_h: '安裝',
+  i1_d: '下載相同版本的安裝包、檢查 SHA-256，重新啟動 mailboxd 之前會先詢問。',
+  i1a: '只是安裝不會影響使用者。',
+  i1b: '多台信箱伺服器與 Z-Push 需要額外步驟，見 README。',
+  i2_h: '設定網域',
+  i2_d: '在管理主控台：首頁 > 設定 > jt-zbr-sso。',
+  i2a: '填入提供者的網址、用戶端識別碼與密鑰，或貼上 SAML 中繼資料。',
+  i2b: '把畫面上顯示的網址填回身分識別提供者。',
+  i2c: '按「測試登入」，確認帳號正確。',
+  i2d: '先選「與密碼並用」，之後再改選「只用身分識別提供者」。',
+  u_h: '升級',
+  u_d: '執行新版的安裝程式。設定、帳號連結與應用程式代碼都會保留。',
+  u1: '升級 Zimbra 之後，請執行一次 <code>jt-zbr-sso-check --print</code>。',
+  x_h: '移除',
+  x_d: '移除前會先恢復各網域原本的登入方式。',
+  x1: '設定會保留；<code>--purge</code> 會一併刪除。',
+  np_h: '無法登入時',
+  np_d: '這個指令會讓各網域恢復原本的登入方式。在信箱伺服器上以 root 執行：',
+  np1: '保留 Zimbra 密碼的帳號可以從 <code>https://mail.example.com/?ignoreLoginURL=1</code> 登入。',
+  np2: '擴充元件無法載入時，Zimbra 會拒絕這些網域的所有密碼，不會放行。',
+  sec_h: '資安',
+  sec_sub: '登入如何檢查，以及做過哪些測試。',
+  sec1_h: '檢查每一個回應',
+  sec1: 'OpenID Connect：授權碼流程搭配 PKCE、state 與 nonce，並檢查識別權杖的簽章、發行者、對象與有效時間。SAML：只接受設定中的憑證所做的簽章、只能有一份聲明，並核對發行者、對象、接收網址、有效時間與所對應的請求。',
+  sec2_h: '密鑰留在伺服器上',
+  sec2: '設定與用戶端密鑰放在信箱伺服器上，只有 Zimbra 服務帳號能讀取，不在 LDAP。權杖不會送到瀏覽器的指令碼，也不會寫入記錄。',
+  sec3_h: '應用程式代碼',
+  sec3: '只儲存加鹽的雜湊。建立代碼之前，必須在身分識別提供者重新登入。',
+  sec4_h: '管理員',
+  sec4: '管理員帳號不能透過身分識別提供者登入，也不能連結。設定只限全域管理員使用。',
+  sec5_h: '出錯時不放行',
+  sec5: '沒有載入擴充元件時，Zimbra 會拒絕這些網域的密碼，而不是略過檢查直接放行。還原指令可以恢復原本的登入方式。',
+  sec6_h: '不修改 Zimbra 的檔案',
+  sec6: '外掛只新增自己的檔案，升級 Zimbra 時不會被覆蓋。',
+  ver_h: '這一版做過的檢查',
+  ver1: '以 Keycloak 測試 OpenID Connect：登入、登出、連結、封鎖、應用程式代碼用於 IMAP、POP3、SMTP 與 CalDAV (123 項)；說謊、緩慢或停擺的提供者，屬於其他郵件網域的授權碼，偽造的登出訊息 (90 項)。',
+  ver2: '以 Keycloak 測試 SAML (70 項)，以及 77 種偽造或損壞的 SAML 回應，例如移動過的簽章與過弱的演算法。',
+  ver3: '在實際瀏覽器中測試管理主控台與 Classic 網頁版 (29 項)，以及 Chrome 的 cookie 規則下的 SAML (11 項)，三種語言各一次；擴充元件遺失、還原登入方式與移除 (45 項)；與 jt-zbr-2fa 並存 (37 項)。',
+  ver4: '獨立的安全審查，重複進行到沒有必須修正的問題為止；以 Semgrep、SpotBugs 加 FindSecBugs、ShellCheck 掃描，GitHub 上每次變更由 CodeQL 掃描。',
+  ver5: '安裝程式會核對安裝包的 SHA-256。發布前先安裝在正式郵件伺服器上，確認對使用者沒有任何影響；透過提供者的登入則在測試伺服器上測試。',
+ },
+ ja: {
+  all_plugins: '← すべてのプラグイン',
+  nav_features: '機能',
+  nav_screens: 'スクリーンショット',
+  nav_how: '仕組み',
+  nav_req: '動作環境',
+  nav_install: 'インストール',
+  nav_security: 'セキュリティ',
+  get_started: 'インストール',
+  releases: 'リリース',
+  changelog: '変更履歴',
+  car_prev: '前の画像',
+  car_next: '次の画像',
+  c_yes: '# 最初に確認します。--yes で確認を省略',
+  in_more: 'すべてのオプションと詳細：',
+  in_more_link: 'README',
+  sec_policy: 'セキュリティポリシー',
+  lb_open: '原寸で開く',
+  close: '閉じる',
+  disc: '免責事項：「現状のまま」提供され、いかなる保証もありません（AGPL-3.0 第 15 条・第 16 条）。Zimbra はその所有者の商標です。まず本番以外の環境でテストしてください。',
+  copy: 'コピー',
+  title: 'jt-zbr-sso — Zimbra オープンソース版のシングルサインオン',
+  meta_desc: 'Zimbra オープンソース版 10.1 のシングルサインオン。OpenID Connect と SAML 2.0 に対応（Keycloak など）。IMAP、POP3、SMTP、CalDAV、CardDAV、ActiveSync ではアプリケーションコードを使用。Zimbra のファイルは変更しません。',
+  lead: 'Zimbra オープンソース版（OSE）のシングルサインオン。会社の ID プロバイダーで OpenID Connect または SAML 2.0 によりログインすると、Web メールが開きます。パスワードの規則、二要素認証、アカウントの停止を一か所で管理できます。メールソフトとスマートフォンではアプリケーションコードを使います。Zimbra のファイルは変更しません。',
+  chip_zimbra: 'Zimbra 10.1 OSE',
+  chip_proto: 'OpenID Connect · SAML 2.0',
+  chip_ui: 'Classic Web クライアント',
+  chip_ext: 'Zimbra のファイルは変更なし',
+  f_h: '機能',
+  f_sub: 'Web メールは 1 つのログインで、メールソフトにはそれぞれ専用のコード。',
+  f1_h: 'メールドメインごとに設定',
+  f1: 'ドメインごとに別の ID プロバイダーを使えます。ログイン方法は 3 つ：オフ、パスワードと併用（試用向け）、ID プロバイダーのみ。',
+  f2_h: 'OpenID Connect または SAML 2.0',
+  f2: 'SAML では ID プロバイダーのメタデータを貼り付けて設定でき、ID プロバイダーに渡すメタデータもダウンロードできます。',
+  f3_h: 'テストしてから有効化',
+  f3: 'テストログインに成功するまで切り替えられません。後から接続設定を変更した場合も、新しい値のテストに成功するまでは以前の設定を使います。',
+  f4_h: 'アカウントの関連付け',
+  f4: '初回ログインでは ID プロバイダーが確認したメールアドレスでメールボックスを探し、その後は固定 ID だけで判断します。アドレスが別の人に割り当てられても、他人のメールボックスは開きません。',
+  f5_h: 'アプリケーションコード',
+  f5: 'メールソフトやスマートフォンごとに 1 つ。作成時には ID プロバイダーで再度ログインします。コードで Web メールは開けません。ID プロバイダーでのログインが 30 日間（変更可）ないと停止します。',
+  f6_h: 'ログアウト',
+  f6: 'OpenID Connect では、ログアウトすると ID プロバイダーのセッションも終了します。back-channel logout に対応した ID プロバイダーでは、そこでのログアウトで Zimbra の Web セッションも終了します。',
+  f7_h: 'パスワードを残すアカウント',
+  f7: '管理コンソールのログイン方法は変わりません。緊急用のアカウントも指定できるため、ID プロバイダーが停止しても入る方法が残ります。',
+  f8_h: '外部からの確認',
+  f8: '10 分ごとにプラグイン、ID プロバイダー、証明書、時刻を確認し、問題があればシステムログに記録して管理者にメールで知らせます。',
+  f9_h: '1 つのコマンドで元に戻す',
+  f9: 'jt-zbr-sso-undo --all は各ドメインを以前のログイン方法に戻します。管理コンソールが使えないときも実行できます。',
+  s_h: 'スクリーンショット',
+  s_sub: 'テストサーバーと架空の名前です。画面は英語、繁体字中国語（台湾）、日本語に対応しています。',
+  s_admin_form: '管理コンソール：ID プロバイダーの設定',
+  s_codes_new: 'メールソフト用のアプリケーションコード。表示は 1 回だけ',
+  h_h: '仕組み',
+  h_sub: 'ドメインを「ID プロバイダーのみ」にした場合に、接続方法ごとに必要なもの。',
+  w_c: '接続方法',
+  w_n: '必要なもの',
+  w1_c: 'Web メール（Classic）',
+  w1_n: 'ID プロバイダーでログイン',
+  w2_c: 'IMAP、POP3、SMTP',
+  w2_n: 'アプリケーションコード',
+  w3_c: 'CalDAV、CardDAV',
+  w3_n: 'アプリケーションコード',
+  w4_c: 'Z-Push 経由の ActiveSync',
+  w4_n: 'アプリケーションコード（Z-Push の設定が 1 つ必要）',
+  w5_c: '管理コンソール',
+  w5_n: 'Zimbra のパスワード（変更なし）',
+  h1_h: '登録',
+  h1: '管理者が ID プロバイダーに Zimbra を登録し、管理コンソールに接続設定を入力します。',
+  h2_h: 'テストログイン',
+  h2: 'その人に対応する Zimbra アカウントが表示されます。成功すると、ドメインを切り替えられます。',
+  h3_h: '試用',
+  h3: '「パスワードと併用」なら少人数で試せます。ほかの人には影響しません。',
+  h4_h: '切り替え',
+  h4: '「ID プロバイダーのみ」にすると、全員が ID プロバイダーでログインします。移行期間を設けると、メールソフトではしばらく以前のパスワードを使えます。',
+  h_note: '一部のドメインだけが ID プロバイダーを使う場合など、<a href="../jt-zbr-2fa/">jt-zbr-2fa</a> と一緒に使えます。',
+  q_h: '動作環境',
+  q_sub: 'Zimbra Network Edition では未検証のため、インストーラーは実行を拒否します。',
+  q1_h: '必要なもの',
+  q1a: 'Zimbra オープンソース版 10.1（Ubuntu 22.04 の 10.1.21 で検証済み）。',
+  q1b: 'OpenID Connect または SAML 2.0 に対応した ID プロバイダー（Keycloak 26 で検証済み）。',
+  q1c: 'Web メールが HTTPS で動作し、ホスト名がドメインの仮想ホスト名（<code>zimbraVirtualHostname</code>）に登録されていること。',
+  q1d: 'メールボックスサーバーの root 権限、mailboxd の再起動 1 回、正しい時刻（NTP）。',
+  q2_h: '制限',
+  q2a: 'Microsoft Entra ID は公式文書に沿って対応していますが、まだ検証していません。',
+  q2b: '未検証：複数のメールボックスサーバー、実機のスマートフォンによる Z-Push 接続。',
+  q2c: 'SAML：暗号化されたアサーションとシングルログアウトには未対応で、ログインは Zimbra 側から始める必要があります。アプリケーションコードを使うには、ID プロバイダーが署名付きの要求だけを受け付ける必要があります。',
+  q2d: '独立した IMAP サービス <code>imapd</code> は拡張機能を読み込まないため、これらのドメインはそこではログインできません。既定の mailboxd 内蔵の IMAP を使ってください。',
+  in_h: 'インストール',
+  in_sub: 'メールボックスサーバーで root として実行します。',
+  i1_h: 'インストール',
+  i1_d: '同じバージョンのパッケージをダウンロードして SHA-256 を確認します。mailboxd を再起動する前に確認します。',
+  i1a: 'インストールしただけではユーザーに影響はありません。',
+  i1b: '複数のメールボックスサーバーと Z-Push では追加の手順があります。README を参照してください。',
+  i2_h: 'ドメインを設定',
+  i2_d: '管理コンソール：ホーム > 設定 > jt-zbr-sso。',
+  i2a: 'ID プロバイダーのアドレス、クライアント ID、シークレットを入力するか、SAML のメタデータを貼り付けます。',
+  i2b: '画面に表示されたアドレスを ID プロバイダーに登録します。',
+  i2c: '「テストログイン」を押し、アカウントを確認します。',
+  i2d: 'まず「パスワードと併用」、その後「ID プロバイダーのみ」を選びます。',
+  u_h: 'アップグレード',
+  u_d: '新しいバージョンのインストーラーを実行します。設定、関連付け、アプリケーションコードは残ります。',
+  u1: 'Zimbra をアップグレードした後に、<code>jt-zbr-sso-check --print</code> を 1 回実行してください。',
+  x_h: '削除',
+  x_d: '先に各ドメインを以前のログイン方法に戻します。',
+  x1: '設定は残ります。<code>--purge</code> を付けると設定も削除します。',
+  np_h: 'ログインできないとき',
+  np_d: '各ドメインを以前のログイン方法に戻すコマンドです。メールボックスサーバーで root として実行します：',
+  np1: 'Zimbra のパスワードを残したアカウントは <code>https://mail.example.com/?ignoreLoginURL=1</code> からログインできます。',
+  np2: '拡張機能を読み込めない場合、Zimbra はこれらのドメインのパスワードをすべて拒否します。確認なしにログインできることはありません。',
+  sec_h: 'セキュリティ',
+  sec_sub: 'ログインの確認方法と、テストした内容。',
+  sec1_h: '応答の確認',
+  sec1: 'OpenID Connect：認可コードフローと PKCE、state、nonce を使い、ID トークンの署名、発行者、対象、有効期間を確認します。SAML：設定にある証明書による署名だけを受け入れ、アサーションは 1 つだけとし、発行者、対象、受信アドレス、有効期間、対応する要求を照合します。',
+  sec2_h: 'シークレットはサーバーに保存',
+  sec2: 'クライアントシークレットを含む設定は LDAP ではなくメールボックスサーバーにあり、Zimbra のサービスアカウントだけが読み取れます。トークンはブラウザーのスクリプトに渡さず、ログにも書きません。',
+  sec3_h: 'アプリケーションコード',
+  sec3: 'ソルト付きハッシュだけを保存します。コードを作成する前に、ID プロバイダーで再度ログインする必要があります。',
+  sec4_h: '管理者',
+  sec4: '管理者アカウントは ID プロバイダーでログインできず、関連付けもできません。設定はグローバル管理者だけが使えます。',
+  sec5_h: '障害時は拒否',
+  sec5: '拡張機能がない場合、Zimbra は確認を省いて通すのではなく、これらのドメインのパスワードを拒否します。元に戻すコマンドで以前のログイン方法に戻せます。',
+  sec6_h: 'Zimbra のファイルは変更なし',
+  sec6: 'プラグインは自分のファイルを追加するだけなので、Zimbra のアップグレードで上書きされません。',
+  ver_h: 'このリリースで確認した内容',
+  ver1: 'Keycloak による OpenID Connect：ログイン、ログアウト、関連付け、ブロック、IMAP、POP3、SMTP、CalDAV でのアプリケーションコード（123 項目）。偽の応答を返す・遅い・停止した ID プロバイダー、別のメールドメイン宛ての認可コード、偽造したログアウト通知（90 項目）。',
+  ver2: 'Keycloak による SAML（70 項目）と、署名の移動や弱いアルゴリズムなど、偽造または破損した SAML 応答 77 種類。',
+  ver3: '管理コンソールと Classic Web クライアントを実際のブラウザーで（29 項目）、Chrome の Cookie の規則のもとでの SAML（11 項目）を、3言語それぞれで確認。拡張機能の欠落、以前のログインへの復元、削除（45 項目）。jt-zbr-2fa との併用（37 項目）。',
+  ver4: '独立したセキュリティレビューを、修正が必要な指摘がなくなるまで繰り返し実施。Semgrep、SpotBugs と FindSecBugs、ShellCheck でスキャンし、GitHub ではすべての変更を CodeQL でスキャン。',
+  ver5: 'インストーラーはパッケージの SHA-256 を確認します。公開前に本番のメールサーバーにインストールし、利用者に影響がないことを確認します。ID プロバイダーによるログインはテストサーバーで確認しました。',
+ },
+};
+</script>
+<script src="../assets/site.js"></script>
+</body>
+</html>
