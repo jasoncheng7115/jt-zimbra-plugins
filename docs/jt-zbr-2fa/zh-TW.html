@@ -75,6 +75,14 @@
       <span class="car-dots"><button type="button" data-i="0" data-ta="s_login_code" aria-current="true"></button><button type="button" data-i="1" data-ta="s_setup_qr"></button><button type="button" data-i="2" data-ta="s_admin"></button></span></div>
   </div>
 </div></div>
+<section id="upgrade" class="alt"><div class="wrap">
+  <h2 data-t="zu_h"></h2><p class="sub" data-t="zu_sub"></p>
+  <div class="grid">
+    <div class="card"><h3><span class="ic">◎</span><span data-t="zu1_h"></span></h3><p data-t="zu1"></p></div>
+    <div class="card"><h3><span class="ic">⚙</span><span data-t="zu2_h"></span></h3><p data-t="zu2"></p></div>
+    <div class="card"><h3><span class="ic">↻</span><span data-t="zu3_h"></span></h3><p data-t="zu3"></p></div>
+  </div>
+</div></section>
 <section id="features"><div class="wrap">
   <h2 data-t="f_h"></h2><p class="sub" data-t="f_sub"></p>
   <div class="grid">
@@ -214,6 +222,14 @@ const T = {
   chip_app: 'TOTP authenticator apps',
   chip_ui: 'Classic web client',
   chip_ext: 'No file of Zimbra changed',
+  zu_h: 'An upgrade of Zimbra does not overwrite this plugin',
+  zu_sub: 'No file of Zimbra is changed, so there is nothing to patch again after an upgrade.',
+  zu1_h: 'Files of its own',
+  zu1: 'The extension and the zimlets are separate files. An upgrade of Zimbra replaces the files of Zimbra.',
+  zu2_h: 'No patching',
+  zu2: 'Plugins that change the pages of Zimbra have to do it again after an upgrade. This one does not.',
+  zu3_h: 'Check once afterwards',
+  zu3: 'The plugin uses the login checks and account fields of Zimbra, and a new version can change them. After an upgrade, run jt-zbr-2fa-check --print. The check also runs every 10 minutes and sends a mail when two-factor login is not active.',
   f_h: 'Features',
   f_sub: 'A second step for the web client, a separate code for every mail program.',
   f1_h: 'Zimbra\'s own pages',
@@ -347,6 +363,14 @@ const T = {
   chip_app: 'TOTP 驗證器 App',
   chip_ui: 'Classic 網頁版',
   chip_ext: '不修改 Zimbra 的檔案',
+  zu_h: 'Zimbra 主程式升級不會覆蓋本外掛',
+  zu_sub: '不修改 Zimbra 的任何檔案，所以升級之後不必重新修改。',
+  zu1_h: '檔案各自獨立',
+  zu1: '擴充元件與 zimlet 都是外掛自己的檔案，Zimbra 升級時更換的是 Zimbra 的檔案。',
+  zu2_h: '不必重新修改',
+  zu2: '會修改 Zimbra 頁面的外掛，升級後要再改一次；本外掛不用。',
+  zu3_h: '升級後檢查一次',
+  zu3: '外掛會用到 Zimbra 的登入檢查與帳戶欄位，新版可能會變更這些部分。升級後請執行 jt-zbr-2fa-check --print。檢查程式也會每 10 分鐘執行，雙重認證沒有運作時會寄信通知。',
   f_h: '功能',
   f_sub: '網頁信箱多一道驗證，每個郵件軟體各有自己的代碼。',
   f1_h: '使用 Zimbra 原本的畫面',
@@ -480,6 +504,14 @@ const T = {
   chip_app: 'TOTP 認証アプリ',
   chip_ui: 'Classic Web クライアント',
   chip_ext: 'Zimbra のファイルは変更なし',
+  zu_h: 'Zimbra 本体のアップグレードで上書きされません',
+  zu_sub: 'Zimbra のファイルを変更しないため、アップグレード後に修正し直す必要はありません。',
+  zu1_h: '独立したファイル',
+  zu1: '拡張機能と zimlet はプラグイン自身のファイルです。アップグレードで置き換わるのは Zimbra のファイルです。',
+  zu2_h: '再修正は不要',
+  zu2: 'Zimbra の画面を変更するプラグインは、アップグレード後に再度変更が必要です。このプラグインでは不要です。',
+  zu3_h: 'アップグレード後に一度確認',
+  zu3: 'プラグインは Zimbra のログイン確認とアカウント項目を使用し、新しいバージョンで変わる可能性があります。アップグレード後に jt-zbr-2fa-check --print を実行してください。確認は 10 分ごとにも行われ、2要素認証が動作していないときはメールで通知します。',
   f_h: '機能',
   f_sub: 'Web クライアントにもう1段階、メールソフトにはそれぞれ専用のコード。',
   f1_h: 'Zimbra の画面をそのまま使用',
