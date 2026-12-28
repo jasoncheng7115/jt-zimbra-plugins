@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.2.4
+# jt-zbr-kanban v1.2.5
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -96,7 +96,7 @@ made in the native Tasks view, on a phone or by other tools show up on the board
   and its toolbar (Zimbra's logo, search and tabs hidden); **Show Zimbra** / **Board only** in that window switches the
   header back and forth, and a second click brings the open window to the front.
 - **Modern web client** (Network Edition): the same board, Gantt chart, Tags view, side panel and settings in a
-  **Kanban** tab under **Integrations**. The settings are shared with the Classic web client. On phones one column is
+  **Kanban** tab below **Calendar**. The settings are shared with the Classic web client. On phones one column is
   shown at a time: column tabs or swipe to switch, touch and hold a card to drag it, the side panel full width (swipe
   right to close it).
 - Three languages: English, Traditional Chinese (Taiwan), Japanese.
@@ -139,9 +139,9 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 ### Modern web client
 
-**The Kanban tab under Integrations**
+**The Kanban tab below Calendar**
 
-![The Kanban tab under Integrations](docs/screenshots/modern-board-en.png)
+![The Kanban tab below Calendar](docs/screenshots/modern-board-en.png)
 
 **Side panel**
 
@@ -182,7 +182,7 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.4/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.5/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # try it with one account first
 bash jt-zbr-kanban-install.sh --cos default                  # then enable it for a COS
 ```
@@ -201,7 +201,7 @@ Who gets the board:
 
 Other options: `--package <file>` (install from a downloaded package), `--no-modern` (Classic web client only).
 `--help` shows all. Users then reload the web client with **F5 / Ctrl+R / Cmd+R** and find the **Kanban** tab (Modern
-web client: under **Integrations**).
+web client: below **Calendar**).
 
 ### Users do not see the plugin
 

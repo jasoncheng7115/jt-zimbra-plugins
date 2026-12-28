@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.2.4
+# jt-zbr-kanban v1.2.5
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -92,7 +92,7 @@
   ロゴ、検索、タブは非表示）。そのウィンドウの **Zimbra を表示** / **かんばんのみ** でヘッダーを切り替え、もう一度押すと
   開いているウィンドウを前面に表示します。
 - **Modern Web クライアント**（Network Edition）：同じボード、ガントチャート、タグ表示、サイドパネル、設定を、
-  **Integrations**（統合）の「かんばん」タブで使えます。設定は Classic Web クライアントと共通です。スマートフォンでは
+  **カレンダー**の下の「かんばん」タブで使えます。設定は Classic Web クライアントと共通です。スマートフォンでは
   1 列ずつ表示し、列のタブまたはスワイプで切り替え、カードを長押しするとドラッグでき、サイドパネルは全幅（右にスワイプで
   閉じる）。
 - 3 言語：英語、繁体字中国語（台湾）、日本語。
@@ -135,9 +135,9 @@
 
 ### Modern Web クライアント
 
-**Integrations（統合）の「かんばん」タブ**
+**カレンダーの下の「かんばん」タブ**
 
-![Integrations（統合）の「かんばん」タブ](docs/screenshots/modern-board-ja.png)
+![カレンダーの下の「かんばん」タブ](docs/screenshots/modern-board-ja.png)
 
 **サイドパネル**
 
@@ -176,7 +176,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.4/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.5/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # まず 1 つのアカウントで試す
 bash jt-zbr-kanban-install.sh --cos default                  # その後 COS に対して有効にする
 ```

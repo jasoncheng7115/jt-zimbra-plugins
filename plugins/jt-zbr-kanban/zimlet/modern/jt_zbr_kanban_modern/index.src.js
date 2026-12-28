@@ -10,7 +10,7 @@
  *     "prefs" of jt_zbr_kanban via GetInfo / ModifyPropertiesRequest (one settings set for both clients), the user's
  *     time zone and language from GetInfo.
  *   - "Modern layer" (after the Classic scripts): what only the Modern client needs - the "Kanban" tab under
- *     Integrations (slot integrations-tab-item, route /integrations/jt-zbr-kanban) rendered with the client's preact;
+ *     Calendar (slot calendar-tab-item, route /calendar/jt-zbr-kanban) rendered with the client's preact;
  *     reloading every 60 s while the page is shown and the user is active (the Modern client gives zimlets no change
  *     notifications; paused when the browser tab is hidden or after 10 min idle); light / dark from the client; and
  *     phones: one column at a time with column tabs, swipe, touch and hold to drag (touch is translated into the mouse
@@ -343,12 +343,12 @@ __CLASSIC__
 
 	/*
 	 * "Open in new window": the Kanban page's own address (route) with the marker. In that window the Classic code (init,
-	 * appLaunch / appActive = attach / detach) sets the class that hides the client's header and the Integrations tab row
+	 * appLaunch / appActive = attach / detach) sets the class that hides the client's header and its tab row
 	 * while the page is shown (style.css); there is no tab to switch to - the address is the page.
 	 */
 	proto._fullUrl = function () {
 		var l = window.location, p = String(l.pathname), i = p.indexOf('/' + ROUTE);
-		var path = i >= 0 ? p.substring(0, i + ROUTE.length + 1) : '/modern/integrations/' + ROUTE;
+		var path = i >= 0 ? p.substring(0, i + ROUTE.length + 1) : '/modern/calendar/' + ROUTE;
 		return l.protocol + '//' + l.host + path + '?' + JtKb.FULL_PARAM;
 	};
 
@@ -1014,12 +1014,13 @@ __CLASSIC__
 		try { return zh.useClientConfig({ slugs: 'routes.slugs' }).slugs || {}; } catch (e) { return {}; }
 	}
 
-	/* "Kanban" tab in the Integrations area (next to the other integration tabs) */
+	/* "Kanban" tab below Calendar, next to Zimbra's own tab (Zimbra's tasks belong to its calendar as well) */
+	var TAB_SLOT = 'slot::calendar-tab-item';
 	function TabItem() {
 		var slugs = useSlugs();
 		var Item = zc.MenuItem;
 		var label = [h('span', { class: 'JtKb-tabIcon', 'aria-hidden': 'true' }), t('tabLabel')];
-		var href = '/' + (slugs.integrations || 'integrations') + '/' + ROUTE;
+		var href = '/' + (slugs.calendar || 'calendar') + '/' + ROUTE;
 		if (!Item) {
 			return h('a', { href: href, title: t('tabTooltip'), class: 'JtKb-tabLink' }, label);
 		}
@@ -1053,7 +1054,9 @@ __CLASSIC__
 
 	function Routes() {
 		var slugs = useSlugs();
-		return [h(SafeKanbanPage, { key: 'jt-zbr-kanban', path: '/' + (slugs.integrations || 'integrations') + '/' + ROUTE })];
+		// up to 1.2.4 the page was under Integrations: bookmarks and windows left open keep working
+		return [h(SafeKanbanPage, { key: 'jt-zbr-kanban', path: '/' + (slugs.calendar || 'calendar') + '/' + ROUTE }),
+			h(SafeKanbanPage, { key: 'jt-zbr-kanban-old', path: '/' + (slugs.integrations || 'integrations') + '/' + ROUTE })];
 	}
 
 	/* ---- styles ------------------------------------------------------------------------------------------------- */
@@ -1099,14 +1102,14 @@ __CLASSIC__
 		}
 		var tab = guarded('tab', TabItem), routes = guarded('routes', Routes), tabDone = false;
 		try {
-			plugins.register('slot::integrations-tab-item', tab);
+			plugins.register(TAB_SLOT, tab);
 			tabDone = true;
 			plugins.register('slot::routes', routes);
 		} catch (e) {
 			try { window.console.error('jt-zbr-kanban: start failed', e); } catch (e2) { /* no console */ }
 			// all or nothing: a tab without its route would lead nowhere, so take it back
 			if (tabDone && typeof plugins.unregister === 'function') {
-				try { plugins.unregister('slot::integrations-tab-item', tab); } catch (e3) { /* keep going */ }
+				try { plugins.unregister(TAB_SLOT, tab); } catch (e3) { /* keep going */ }
 			}
 			return;
 		}

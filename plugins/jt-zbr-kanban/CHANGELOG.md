@@ -2,6 +2,14 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.5
+
+- Modern web client: the **Kanban** tab is now below **Calendar**, next to Zimbra's own tab, where the tasks belong;
+  until now it was under Integrations. The old address still opens the board.
+- Fixed: moving to an element near the edge (for example with the Tab key) could push the whole page to the left; the
+  message with Undo was then outside the window.
+- Zimlets only: mailboxd is not restarted.
+
 ## 1.2.4
 
 - Gantt chart, Month scale: the month the period starts in now has its own cell in the date header. The default

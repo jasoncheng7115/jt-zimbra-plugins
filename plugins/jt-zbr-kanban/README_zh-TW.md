@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.2.4
+# jt-zbr-kanban v1.2.5
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -70,7 +70,7 @@ CalDAV 用戶端看到的是同一份資料，修改是雙向同步：在看板�
   (Modern 網頁版約 1 分鐘內)；按工具列的**重新整理**或 Zimbra 右上角的重新整理按鈕 (Classic 網頁版) 可立即重新讀取。
 - **在新視窗開啟** (工具列右端的圖示)：在獨立的視窗只顯示看板與它的工具列 (隱藏 Zimbra 的標誌、搜尋與分頁)；
   在該視窗按**顯示 Zimbra** / **只顯示看板**切換頁首，再按一次按鈕會把已開啟的視窗帶到前面。
-- **Modern 網頁版** (Network Edition)：相同的看板、甘特圖、標記檢視、側欄與設定，位於 **Integrations** (整合) 下的
+- **Modern 網頁版** (Network Edition)：相同的看板、甘特圖、標記檢視、側欄與設定，位於**行事曆**底下的
   「看板」分頁，設定與 Classic 網頁版共用。手機上一次顯示一欄：用欄位分頁或左右滑動切換，長按卡片即可拖曳，側欄全寬
   顯示 (向右滑動關閉)。
 - 三種語言：英文、繁體中文 (台灣)、日文。
@@ -113,9 +113,9 @@ CalDAV 用戶端看到的是同一份資料，修改是雙向同步：在看板�
 
 ### Modern 網頁版
 
-**Integrations (整合) 下的「看板」分頁**
+**行事曆底下的「看板」分頁**
 
-![Integrations (整合) 下的「看板」分頁](docs/screenshots/modern-board-zh_TW.png)
+![行事曆底下的「看板」分頁](docs/screenshots/modern-board-zh_TW.png)
 
 **側欄**
 
@@ -152,7 +152,7 @@ CalDAV 用戶端看到的是同一份資料，修改是雙向同步：在看板�
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.4/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.5/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # 先用一個帳號試用
 bash jt-zbr-kanban-install.sh --cos default                  # 再對 COS 開放
 ```
@@ -169,7 +169,7 @@ bash jt-zbr-kanban-install.sh --cos default                  # 再對 COS 開放
   載入網頁版的 `default` COS 使用者，在重新整理之前可能會看到「看板」分頁。之後 `--cos none --account …` 只讓這些帳號使用看板。
 
 其他選項：`--package <檔案>` (用已下載的安裝包安裝)、`--no-modern` (只安裝 Classic 網頁版)。`--help` 列出全部選項。
-接著使用者按 **F5 / Ctrl+R / Cmd+R** 重新整理網頁版，就會看到「看板」分頁 (Modern 網頁版在 **Integrations** 下)。
+接著使用者按 **F5 / Ctrl+R / Cmd+R** 重新整理網頁版，就會看到「看板」分頁 (Modern 網頁版在**行事曆**底下)。
 
 ### 使用者看不到外掛
 
