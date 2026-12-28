@@ -42,7 +42,7 @@ if [ "$now" = ok ]; then
     subject="jt-zbr-2fa on $host: working again"; text="Two-factor login is active again."
 elif [ "$now" = not_active ]; then
     subject="jt-zbr-2fa on $host: two-factor login is NOT active"
-    text="The extension is not loaded. Users can log in with the password alone. Look for jt-zbr-2fa in /opt/zimbra/log/mailbox.log, then install it again or restart mailboxd."
+    text="The extension is not loaded. The password alone is enough to log in. When the login page of jt-zbr-2fa is switched on, users see an error instead of a login page; until it is repaired Zimbra's own page is at /?ignoreLoginURL=1, or for everybody after: su - zimbra -c \"zmprov mcf zimbraWebClientLoginURL ''\". Look for jt-zbr-2fa in /opt/zimbra/log/mailbox.log, then install it again or restart mailboxd."
 elif [ "$now" = down ]; then
     subject="jt-zbr-2fa on $host: no answer"
     text="The check got no answer from $HEALTH_URL for more than 30 minutes, so it is not known whether two-factor login is active. Is mailboxd running? Is the port in /etc/jt-zbr-2fa-check.conf right?"

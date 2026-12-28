@@ -154,7 +154,7 @@ bash jt-zbr-sso-install.sh --uninstall
   封鎖該帳號，其應用程式代碼也會同時停用。Zimbra 把登入記錄存放在 LDAP 以外 (`zimbraEphemeralBackendURL`) 時，登入階段在到期之前
   不會完全結束。
 - 有多台信箱伺服器時，提供者的登出訊息只會送到其中一台。如果當初是在另一台登入，該使用者的所有網頁登入階段都會結束。
-- 安裝程式在 Zimbra Network Edition 上會拒絕執行，尚未測試。
+- 不提供 Zimbra Network Edition 版：NE 已隨附 SAML 單一登入，兩者可能互相衝突 (未測試)，安裝程式在那裡會拒絕執行。
 - 尚未測試：多台信箱伺服器、真正的手機透過 Z-Push 連線 (已用與 Z-Push 相同的請求測試)。
 - 「只用身分識別提供者」管的是密碼。Zimbra 本身不需要密碼的登入方式若已設定，仍然可以使用：網域的 preauth 金鑰
   (`zimbraPreAuthKey`)、SPNEGO 與用戶端憑證。

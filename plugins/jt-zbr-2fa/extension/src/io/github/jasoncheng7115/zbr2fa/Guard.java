@@ -66,6 +66,13 @@ final class Guard {
         return true;
     }
 
+    static synchronized void forgetStep(String id) {
+        State s = STATES.get(id);
+        if (s != null) {
+            s.lastStep = -1;
+        }
+    }
+
     static synchronized void forget(String id) {
         STATES.remove(id);
     }

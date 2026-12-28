@@ -12,6 +12,7 @@ else echo "no Zimbra jars: run this on a Zimbra server, or copy them into $(pwd)
 rm -rf build && mkdir -p build/classes ../dist
 mapfile -t SRC < <(find src -name '*.java' | sort)
 "$JAVAC" --release 17 -encoding UTF-8 -nowarn -cp "$CP" -d build/classes "${SRC[@]}"
+(cd src && find . -type f ! -name '*.java' -exec cp --parents {} ../build/classes/ \;)   # style, scripts and texts of the pages
 # Reproducible: when the classes and the manifest lines are the same as in the jar already built, that jar is kept
 # byte for byte (a jar made again differs only in its time stamps; a server then needs no mailboxd restart).
 same=0

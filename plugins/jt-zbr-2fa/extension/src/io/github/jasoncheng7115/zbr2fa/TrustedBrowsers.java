@@ -10,6 +10,10 @@ import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import com.zimbra.common.account.ZAttrProvisioning;
 import com.zimbra.common.service.ServiceException;
 import com.zimbra.common.soap.AccountConstants;
@@ -24,7 +28,8 @@ import com.zimbra.soap.SoapServlet;
 
 /**
  * "Always trust this computer": the browser keeps a random token (cookie ZM_TRUST_TOKEN) and is not asked for a code
- * until it runs out. The password is still needed. LDAP has only the hash: t1:id:hash:created:expires
+ * until it runs out. The password is still needed. LDAP has only the hash: t2:id:hash:created:expires:browser (t1, of
+ * version 0.1.0, without the browser)
  */
 final class TrustedBrowsers implements TrustedDevices {
 
@@ -92,14 +97,16 @@ final class TrustedBrowsers implements TrustedDevices {
         final String hash;
         final long created;
         final long expires;
+        final String browser;
         final String line;
 
-        Entry(int id, String hash, long created, long expires) {
+        Entry(int id, String hash, long created, long expires, String browser) {
             this.id = id;
             this.hash = hash;
             this.created = created;
             this.expires = expires;
-            line = "t1:" + id + ":" + hash + ":" + created + ":" + expires;
+            this.browser = browser == null ? Browser.UNKNOWN : browser;
+            line = (browser == null ? "t1:" : "t2:") + id + ":" + hash + ":" + created + ":" + expires + (browser == null ? "" : ":" + browser);
         }
 
         @Override
@@ -150,8 +157,8 @@ final class TrustedBrowsers implements TrustedDevices {
         for (String line : account.getTwoFactorAuthTrustedDevices()) {
             String[] p = line.split(":", -1);
             try {
-                if (p.length == 5 && "t1".equals(p[0])) {
-                    out.add(new Entry(Integer.parseInt(p[1]), p[2], Long.parseLong(p[3]), Long.parseLong(p[4])));
+                if (p.length == 5 && "t1".equals(p[0]) || p.length == 6 && "t2".equals(p[0])) {
+                    out.add(new Entry(Integer.parseInt(p[1]), p[2], Long.parseLong(p[3]), Long.parseLong(p[4]), p.length == 6 ? p[5] : null));
                 }
             } catch (NumberFormatException e) {
                 continue;   // not ours
@@ -206,7 +213,7 @@ final class TrustedBrowsers implements TrustedDevices {
             }
             int id = 1 + Store.RNG.nextInt(Integer.MAX_VALUE - 1);
             String text = id + "." + Store.random(ALPHABET, LENGTH);
-            new Entry(id, Store.hash(text), now, now + life).register();
+            new Entry(id, Store.hash(text), now, now + life, LoginDoor.browser()).register();
             ZimbraLogs.event("browser trusted", account);
             return new Token(id, text, now + life);
         }
@@ -221,6 +228,30 @@ final class TrustedBrowsers implements TrustedDevices {
             }
         }
         return out;
+    }
+
+    /** For the page: id, expires (ms), browser (see {@link Browser}), and whether it is the one that asks. */
+    JSONArray list(TrustedDeviceToken mine) throws JSONException {
+        Entry here = find(mine);
+        JSONArray out = new JSONArray();
+        for (Entry e : all()) {
+            if (!e.isExpired()) {
+                out.put(new JSONObject().put("id", e.id).put("expires", e.expires).put("browser", e.browser)
+                        .put("here", here != null && here.id == e.id));
+            }
+        }
+        return out;
+    }
+
+    void revoke(int id) throws ServiceException {
+        synchronized (TrustedBrowsers.class) {
+            Store.refresh(account);
+            for (Entry e : all()) {
+                if (e.id == id) {
+                    e.revoke();
+                }
+            }
+        }
     }
 
     @Override
@@ -264,8 +295,13 @@ final class TrustedBrowsers implements TrustedDevices {
     public TrustedDeviceToken getTokenFromRequest(Element req, Map<String, Object> context) {
         Element e = req.getOptionalElement(AccountConstants.E_TRUSTED_TOKEN);
         String text = e == null ? req.getAttribute(AccountConstants.E_TRUSTED_TOKEN, null) : e.getText();
+        return known(text, (HttpServletRequest) context.get(SoapServlet.SERVLET_REQUEST));
+    }
+
+    /** @param given what the request says itself; without it the cookie counts */
+    TrustedDeviceToken known(String given, HttpServletRequest http) {
+        String text = given;
         if (text == null || text.isEmpty()) {
-            HttpServletRequest http = (HttpServletRequest) context.get(SoapServlet.SERVLET_REQUEST);
             Cookie[] cookies = http == null ? null : http.getCookies();
             for (Cookie c : cookies == null ? new Cookie[0] : cookies) {
                 if (ZimbraCookie.COOKIE_ZM_TRUST_TOKEN.equals(c.getName())) {

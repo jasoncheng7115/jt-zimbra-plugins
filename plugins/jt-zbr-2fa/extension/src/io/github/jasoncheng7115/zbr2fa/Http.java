@@ -17,7 +17,7 @@ import com.zimbra.cs.account.Provisioning;
 import com.zimbra.cs.service.AuthProvider;
 import com.zimbra.cs.servlet.util.CsrfUtil;
 
-/** Small helpers of the two HTTP handlers. */
+/** Small helpers of the HTTP handlers. */
 final class Http {
 
     static final String CSRF_HEADER = "X-Zimbra-Csrf-Token";
@@ -41,9 +41,31 @@ final class Http {
 
     /** A valid admin session, its CSRF token, and the marker header (forces a preflight for cross-site attempts). */
     static AuthToken adminSession(HttpServletRequest req) throws Reject {
+        return checked(req, session(req, true));
+    }
+
+    /** The same for a user. */
+    static AuthToken userSession(HttpServletRequest req) throws Reject {
+        return checked(req, session(req, false));
+    }
+
+    static boolean marked(HttpServletRequest req) {
+        return "1".equals(req.getHeader(MARKER_HEADER));
+    }
+
+    private static AuthToken checked(HttpServletRequest req, AuthToken at) throws Reject {
+        String csrf = req.getHeader(CSRF_HEADER);
+        if (!marked(req) || csrf == null || !CsrfUtil.isValidCsrfToken(csrf, at)) {
+            throw new Reject(403, "csrf");
+        }
+        return at;
+    }
+
+    /** Only for showing a page: whoever changes something calls one of the two above. */
+    static AuthToken session(HttpServletRequest req, boolean admin) throws Reject {
         AuthToken at;
         try {
-            at = AuthProvider.getAuthToken(req, true);
+            at = AuthProvider.getAuthToken(req, admin);
         } catch (Exception e) {
             at = null;
         }
@@ -54,10 +76,6 @@ final class Http {
             AuthProvider.validateAuthToken(Provisioning.getInstance(), at, false);
         } catch (ServiceException e) {
             throw new Reject(401, "session");
-        }
-        String csrf = req.getHeader(CSRF_HEADER);
-        if (!"1".equals(req.getHeader(MARKER_HEADER)) || csrf == null || !CsrfUtil.isValidCsrfToken(csrf, at)) {
-            throw new Reject(403, "csrf");
         }
         return at;
     }

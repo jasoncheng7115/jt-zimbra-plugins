@@ -33,6 +33,7 @@ import com.zimbra.soap.admin.type.CacheEntryType;
  *
  *   status                                 state of this server, and the classes of service with their switches
  *   cos {"id", "mode", "apps", "trust"}    changes a class of service; mode: off, allow, require
+ *   login {"on"}                           our login page for all domains without an address of their own
  *   users {"q", "all"}                     accounts with a second step; with "all" every account that matches q
  *   user {"id", "mode"}                    one account; mode: inherit, off, allow, require
  *   reset {"id"}                           removes the second step of an account (lost phone)
@@ -70,6 +71,11 @@ public final class AdminHandler extends ExtensionHttpHandler {
                     return;
                 case "cos":
                     setCos(prov, in, admin);
+                    Http.send(resp, 200, status(prov));
+                    return;
+                case "login":
+                    LoginPage.set(prov, in.optBoolean("on", false), req.getServletContext());
+                    log(admin, "own login page: " + LoginPage.state(prov));
                     Http.send(resp, 200, status(prov));
                     return;
                 case "users":
@@ -112,6 +118,7 @@ public final class AdminHandler extends ExtensionHttpHandler {
         return new JSONObject().put("version", JtZbr2faExtension.version()).put("server", prov.getLocalServer().getName())
                 .put("servers", prov.getAllServers(Provisioning.SERVICE_MAILBOX).size())
                 .put("key", Conf.fingerprint()).put("sync", JtZbr2faExtension.syncOn())
+                .put("login", LoginPage.state(prov)).put("loginOthers", LoginPage.others(prov))
                 .put("problems", new JSONArray(Health.problems())).put("cos", cos);
     }
 

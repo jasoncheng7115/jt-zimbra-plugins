@@ -104,6 +104,10 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         state.appendChild(el("div", { cls: "jt2f-hint", text: d.sync ? t("sync_on") : t("sync_off") }));
         root.appendChild(state);
 
+        this.loginBox = el("div", { cls: "jt2f-section" });
+        root.appendChild(this.loginBox);
+        this.renderLogin(d);
+
         this.cosBox = el("div", { cls: "jt2f-section" });
         root.appendChild(this.cosBox);
         this.renderCos(d.cos);
@@ -129,6 +133,30 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         s.addEventListener("change", function () { change(s.value); });
         return s;
     }
+
+    /* our login page or Zimbra's, for all domains without an address of their own */
+    Page.prototype.renderLogin = function (d, message, bad) {
+        var self = this, box = this.loginBox, status = el("div", { cls: "jt2f-status" });
+        var on = el("input", { type: "checkbox", id: "jt2f-login" });
+        on.checked = d.login === "on";
+        on.disabled = d.login === "other";
+        on.addEventListener("change", function () {
+            if (!on.checked && !window.confirm(t("confirm_login_off"))) { on.checked = true; return; }
+            self.say(status, t("saving"));
+            on.disabled = true;
+            call({ action: "login", on: on.checked }, function (st, r) {
+                self.renderLogin(st === 200 ? r : d, st === 200 ? t("saved") : errorText(r), st !== 200);
+            });
+        });
+        box.textContent = "";
+        box.appendChild(el("h2", { text: t("login") }));
+        box.appendChild(el("div", {}, [on, el("label", { "for": "jt2f-login", text: " " + t("login_on") })]));
+        box.appendChild(el("div", { cls: "jt2f-hint", text: t("login_hint") }));
+        if (d.login === "other") { box.appendChild(el("div", { cls: "jt2f-warn", text: t("err_login_other") })); }
+        if (d.loginOthers) { box.appendChild(el("div", { cls: "jt2f-hint", text: t("login_others", d.loginOthers) })); }
+        box.appendChild(status);
+        if (message) { this.say(status, message, bad); }
+    };
 
     Page.prototype.renderCos = function (list, message, bad) {
         var self = this, box = this.cosBox;

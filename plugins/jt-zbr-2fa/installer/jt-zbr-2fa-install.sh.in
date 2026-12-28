@@ -89,6 +89,20 @@ if [ "$UNINSTALL" = 1 ]; then
         read -r -p "Remove jt-zbr-2fa from this server? [y/N] " ans </dev/tty || ans=n
         [[ "$ans" =~ ^[Yy] ]] || die "nothing was changed"
     fi
+    # first of all: without the extension the address of our login page does not exist and nobody could log in
+    OURS=': /service/extension/jt-zbr-2fa/login$'
+    now=$(zm "zmprov -l gacf zimbraWebClientLoginURL" 2>/dev/null) || die "the login page setting cannot be read (is LDAP running?) - nothing was removed"
+    if grep -q "$OURS" <<< "$now"; then
+        zm "zmprov mcf zimbraWebClientLoginURL ''" || die "could not go back to Zimbra's login page - nothing was removed"
+        say "Zimbra's own login page is used again"
+    fi
+    domains=$(zm "zmprov -l gad" 2>/dev/null) || die "the domains cannot be read - nothing was removed"
+    for d in $(grep -E '^[A-Za-z0-9._-]{1,253}$' <<< "$domains" || true); do   # set by hand for one domain
+        now=$(zm "zmprov -l gd $d zimbraWebClientLoginURL" 2>/dev/null) || die "domain $d cannot be read - nothing was removed"
+        if grep -q "$OURS" <<< "$now"; then
+            zm "zmprov md $d zimbraWebClientLoginURL ''" || die "could not go back to Zimbra's login page for $d - nothing was removed"
+        fi
+    done
     remove_check
     for z in jt_zbr_2fa jt_zbr_2fa_admin; do
         if deployed "$z"; then zm "zmzimletctl undeploy $z" >/dev/null 2>&1 && say "Zimlet $z removed" || warn "could not remove zimlet $z"; fi
@@ -204,7 +218,7 @@ if ! same_zimlet "$PKG/zimbra/jt_zbr_2fa.zip" "$ZB/zimlets-deployed/jt_zbr_2fa";
     cp "$PKG/zimbra/jt_zbr_2fa.zip" "$WORK/"
     zm "zmzimletctl deploy $WORK/jt_zbr_2fa.zip" >/dev/null 2>&1 || die "the web client zimlet could not be deployed"
 fi
-# The web client zimlet only asks for the code: every class of service gets it. The admin page belongs to none.
+# The web client zimlet adds the page in Preferences: every class of service gets it. The admin page belongs to none.
 while IFS= read -r c; do
     [ -z "$c" ] && continue
     if ! [[ "$c" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then warn "class of service with an unusual name skipped: $(printf '%q' "$c") - enable the zimlet jt_zbr_2fa there yourself"; continue; fi
@@ -217,7 +231,7 @@ done <<< "$(zm "zmprov -l gac")"
 # accounts with their own zimlet list do not follow the class of service
 OWN=$(zm "zmprov -l sa '(&(zimbraZimletAvailableZimlets=*)(!(zimbraZimletAvailableZimlets=+jt_zbr_2fa)))'" 2>/dev/null | grep -c @ || true)
 if [ "${OWN:-0}" -gt 0 ]; then
-    warn "$OWN account(s) have their own list of zimlets and do not get jt_zbr_2fa from the class of service. They see an error instead of the question for a code."
+    warn "$OWN account(s) have their own list of zimlets and do not get jt_zbr_2fa from the class of service. They do not get the page Preferences > Two-factor login."
     warn "list them:  zmprov -l sa '(&(zimbraZimletAvailableZimlets=*)(!(zimbraZimletAvailableZimlets=+jt_zbr_2fa)))'   add it:  zmprov ma <account> +zimbraZimletAvailableZimlets +jt_zbr_2fa"
 fi
 zm "zmprov fc zimlet" >/dev/null 2>&1 || true
@@ -267,4 +281,4 @@ if [ -f "$CONF/sync-name" ]; then
     printf "    define('ZIMBRA_CUSTOM_AUTH_PAGE', '%s');\n" "$(zm "head -c 100 $CONF/sync-name" | tr -cd 'A-Za-z0-9')"
 fi
 say "Done. Keep a copy of $CONF/key in a safe place: without it every user has to set up the app again."
-say "Next: Administration Console > Home > Configure > jt-zbr-2fa: allow or require two-factor login."
+say "Next: Administration Console > Home > Configure > jt-zbr-2fa: use its login page, then allow or require two-factor login."

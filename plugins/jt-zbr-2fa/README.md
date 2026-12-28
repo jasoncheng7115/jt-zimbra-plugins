@@ -1,4 +1,4 @@
-# jt-zbr-2fa v0.1.0
+# jt-zbr-2fa v0.2.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -9,13 +9,16 @@ authenticator app on the phone. Mail programs and phones, which cannot ask for a
 password of their own) instead: IMAP, POP3, SMTP, CalDAV, CardDAV, and ActiveSync through Z-Push. No file of Zimbra is
 changed: the plugin is one extension and two zimlets that use the hooks Zimbra has for this.
 
-Zimbra Network Edition has its own two-factor login; the installer refuses to run there.
+Not offered for Zimbra Network Edition: it has two-factor login built in, and the two would conflict. The installer refuses to
+run there.
 
 ## Features
 
-- **Zimbra's own pages**: the setup with a QR code, the field for the code at login, one-time codes, trusted devices and
-  the list of application codes are the pages Zimbra already contains (Preferences > Accounts). They work once this
-  plugin is installed.
+- **Pages of its own**: login, code, setup with a QR code, one-time codes, and the settings in Preferences > Two-factor
+  login come from the plugin, not from Zimbra. They follow the light or dark setting of the device and work on phones.
+- **Login step by step**: password, then code. When setup is required or the password has to be changed first, the login
+  leads through it. The name of the organisation and its logo are those of the mail domain.
+- **Change phone**: move to another phone and keep the application codes, one-time codes and trusted devices.
 - **Any authenticator app** that supports TOTP with six digits every 30 seconds.
 - **Application codes** for mail programs and phones, one for each. The normal password does not work there any more
   for accounts with two-factor login. An application code does not open the web client.
@@ -46,17 +49,21 @@ Zimbra Network Edition has its own two-factor login; the installer refuses to ru
 
 ## Screenshots
 
-**Set-up in Preferences > Accounts: scan the QR code with the authenticator app**
+**The login page, with the name of the organisation**
 
-![Set-up in Preferences > Accounts: scan the QR code with the authenticator app](docs/screenshots/setup-qr-en.png)
+![The login page, with the name of the organisation](docs/screenshots/login-en.png)
+
+**Set-up in Preferences > Two-factor login: scan the QR code with the authenticator app**
+
+![Set-up in Preferences > Two-factor login: scan the QR code with the authenticator app](docs/screenshots/setup-qr-en.png)
 
 **Login: the page for the code**
 
 ![Login: the page for the code](docs/screenshots/login-code-en.png)
 
-**Preferences > Accounts: one-time codes, trusted devices and application codes**
+**Preferences > Two-factor login: one-time codes, trusted devices and application codes**
 
-![Preferences > Accounts: one-time codes, trusted devices and application codes](docs/screenshots/preferences-en.png)
+![Preferences > Two-factor login: one-time codes, trusted devices and application codes](docs/screenshots/preferences-en.png)
 
 **An application code for a mail program, shown once**
 
@@ -81,7 +88,7 @@ Zimbra Network Edition has its own two-factor login; the installer refuses to ru
 On the mailbox server, as **root**:
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.1.0/jt-zbr-2fa-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.2.0/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh
 ```
 
@@ -93,6 +100,23 @@ Without it, everybody has to set up the app again (one-time codes still work).
 
 Options: `--yes` (restart without asking), `--no-restart`, `--mailto <address>` (who gets the alert), `--package <file>`,
 `--zpush`, `--key-file <file>`, `--uninstall`, `--purge`, `--help`.
+
+### Login page
+
+Administration Console > Home > Configure > jt-zbr-2fa > "Use the login page of jt-zbr-2fa". It applies to all domains
+that have no login page of their own (`zimbraWebClientLoginURL`); domains with jt-zbr-sso keep theirs. Two-factor login
+also works without it, on Zimbra's own login page.
+
+The name at the left is the field `o` of the domain, or the domain name when it was never changed. The logo is the
+picture set in `zimbraSkinLogoLoginBanner`:
+
+```
+zmprov md example.com o "Example Company"
+zmprov md example.com zimbraSkinLogoLoginBanner https://www.example.com/logo.png
+```
+
+Zimbra's own login page stays available at `https://mail.example.com/?ignoreLoginURL=1`, for example when the pages of
+the plugin cannot be shown. Codes are needed there too.
 
 ### Several mailbox servers
 
@@ -111,12 +135,13 @@ than needed: its log then contains the secret name.
 
 ## For users
 
-1. Preferences > Accounts > Set up two-factor authentication. Scan the QR code with the authenticator app and enter the
-   code it shows.
+1. Preferences > Two-factor login > Set up. Scan the QR code with the authenticator app and enter the code it shows.
 2. Write down or print the one-time codes.
-3. For each mail program or phone: "Add Application Code", and enter the result there instead of the password.
+3. For each mail program or phone: "New application code", and enter the result there instead of the password.
 
 Turning it on ends all other sessions of the account.
+
+Changing to another phone: Preferences > Two-factor login > Change phone. Everything else stays as it is.
 
 ## A user has lost the phone
 
@@ -134,6 +159,13 @@ su - zimbra -c "zmsoap -z ClearTwoFactorAuthDataRequest/account=admin@example.co
 If an extension does not load, Zimbra goes on without it and accepts passwords alone. That is why the check
 (`jt-zbr-2fa-check`, a systemd timer) asks from outside and sends a mail. `jt-zbr-2fa-check --print` shows the state.
 After an upgrade of Zimbra, run it once.
+
+With the login page of the plugin switched on, users then see an error instead of a login page. Zimbra's own page is
+still at `/?ignoreLoginURL=1`. To use it for everybody until the plugin works again:
+
+```
+su - zimbra -c "zmprov mcf zimbraWebClientLoginURL ''"
+```
 
 ## Uninstall
 
@@ -164,8 +196,8 @@ set it up again after a new installation, reset every account that had it and re
   `zmprov fc -a account` makes it count at once.
 - A mail program that keeps trying the old password can lock the account, if a lockout policy is on in Zimbra. Change
   the mail programs at the same time as the setup.
-- Accounts with their own list of zimlets do not get the zimlet that asks for the code. The installer names the number
-  and shows the command.
+- Accounts with their own list of zimlets do not get the page in Preferences by themselves. The installer names the
+  number and shows the command.
 - Domains with `zimbraAuthMech` "custom:..." (other than jt-zbr-sso) or "kerberos5" are not protected reliably: mail programs, and some ways into
   the web mailbox, need the password only. The settings page and the check warn about it.
 - The separate IMAP service (`imapd`, `zimbraRemoteImapServerEnabled`) loads no extensions: IMAP needs the password only
@@ -197,9 +229,9 @@ set it up again after a new installation, reset every account that had it and re
   ActiveSync request, Administration Console.
 - Attempts to get in with the password alone (32 and 98 checks): other login requests, half-finished logins, sessions
   from before the setup, forged ports and tokens, setup by somebody else.
-- All functions (51 checks); the Classic web client and the login page (26) and the Administration Console (15) in a
-  real browser, each in three languages; missing key, removal and new installation (23); together with jt-zbr-sso
-  (37).
+- All functions (51 checks); the pages of the plugin (56), Zimbra's own login page and the Administration Console in a
+  real browser, each in three languages; attacks on the pages (61); missing key, removal and new installation; together
+  with jt-zbr-sso (37).
 - Independent security reviews, repeated until no finding was left that had to be fixed; scans with Semgrep, SpotBugs
   with FindSecBugs and ShellCheck, and GitHub CodeQL on every change.
 - The installer checks the SHA-256 of the package. Installed and verified on a production mail server before it is

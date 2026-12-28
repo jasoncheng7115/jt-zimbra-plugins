@@ -58,6 +58,7 @@ public class JtZbr2faExtension implements ZimbraExtension {
         SoapServlet.addService(ADMIN_SERVLET, new AdminService());
         ExtensionDispatcherServlet.register(this, new HealthHandler());
         ExtensionDispatcherServlet.register(this, new AdminHandler());
+        ExtensionDispatcherServlet.register(this, new WebHandler());
         ZimbraLog.extensions.info("%s %s: loaded, key %s", PRODUCT, version(), Conf.fingerprint());
     }
 

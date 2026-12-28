@@ -1,4 +1,4 @@
-# jt-zbr-2fa v0.1.0
+# jt-zbr-2fa v0.2.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -8,12 +8,15 @@
 驗證碼，改用「應用程式代碼」(專屬的密碼)：IMAP、POP3、SMTP、CalDAV、CardDAV，以及透過 Z-Push 的 ActiveSync。不修改
 Zimbra 的任何檔案：外掛只有一個擴充元件與兩個 zimlet，使用 Zimbra 本來就提供的介面。
 
-Zimbra Network Edition 有自己的雙重認證，安裝程式在那裡會拒絕執行。
+不提供 Zimbra Network Edition 版：NE 已內建雙重認證，兩者會互相衝突，安裝程式在那裡會拒絕執行。
 
 ## 功能
 
-- **使用 Zimbra 原本的畫面**：QR code 設定、登入時的驗證碼欄位、一次性代碼、信任的裝置與應用程式代碼清單，都是 Zimbra
-  已經內建的頁面 (喜好設定 > 帳戶)，安裝這個外掛之後就能使用。
+- **自己的畫面**：登入、輸入驗證碼、掃描 QR code 設定、一次性代碼，以及「喜好設定 > 雙重認證」的各項設定，都由外掛提供，
+  不依賴 Zimbra 內建的頁面。會依裝置切換淺色或深色，手機上也能操作。
+- **分步登入**：先輸入密碼，再輸入驗證碼。規定要先完成設定或變更密碼時，會在登入過程中一步步引導。頁面顯示郵件網域的單位名稱
+  與標誌。
+- **更換手機**：換到新手機時，應用程式代碼、一次性代碼與信任的裝置都會保留。
 - **一般的驗證器 App 都可以用**：支援 TOTP、每 30 秒六位數即可。
 - **應用程式代碼**給郵件軟體與手機使用，每個軟體一組。啟用雙重認證的帳戶，一般密碼在這些軟體上不再有效；應用程式代碼
   也不能開啟網頁信箱。
@@ -40,17 +43,21 @@ Zimbra Network Edition 有自己的雙重認證，安裝程式在那裡會拒絕
 
 ## 畫面
 
-**在喜好設定 > 帳戶設定：用驗證器 App 掃描 QR code**
+**登入頁，顯示單位名稱**
 
-![在喜好設定 > 帳戶設定：用驗證器 App 掃描 QR code](docs/screenshots/setup-qr-zh_TW.png)
+![登入頁，顯示單位名稱](docs/screenshots/login-zh_TW.png)
+
+**在喜好設定 > 雙重認證設定：用驗證器 App 掃描 QR code**
+
+![在喜好設定 > 雙重認證設定：用驗證器 App 掃描 QR code](docs/screenshots/setup-qr-zh_TW.png)
 
 **登入時輸入驗證碼的頁面**
 
 ![登入時輸入驗證碼的頁面](docs/screenshots/login-code-zh_TW.png)
 
-**喜好設定 > 帳戶：一次性代碼、信任的裝置與應用程式代碼**
+**喜好設定 > 雙重認證：一次性代碼、信任的裝置與應用程式代碼**
 
-![喜好設定 > 帳戶：一次性代碼、信任的裝置與應用程式代碼](docs/screenshots/preferences-zh_TW.png)
+![喜好設定 > 雙重認證：一次性代碼、信任的裝置與應用程式代碼](docs/screenshots/preferences-zh_TW.png)
 
 **給郵件軟體使用的應用程式代碼，只顯示一次**
 
@@ -75,7 +82,7 @@ Zimbra Network Edition 有自己的雙重認證，安裝程式在那裡會拒絕
 在信箱伺服器上以 **root** 執行：
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.1.0/jt-zbr-2fa-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.2.0/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh
 ```
 
@@ -87,6 +94,21 @@ bash jt-zbr-2fa-install.sh
 
 選項：`--yes` (不詢問直接重新啟動)、`--no-restart`、`--mailto <地址>` (收到告警的人)、`--package <檔案>`、`--zpush`、
 `--key-file <檔案>`、`--uninstall`、`--purge`、`--help`。
+
+### 登入頁
+
+管理主控台 > 首頁 > 設定 > jt-zbr-2fa > 「使用 jt-zbr-2fa 的登入頁」。適用於沒有自訂登入頁
+(`zimbraWebClientLoginURL`) 的所有網域；使用 jt-zbr-sso 的網域維持原本的登入頁。不開啟這個選項，雙重認證在 Zimbra 內建的
+登入頁一樣有效。
+
+左側的單位名稱取自網域的 `o` 欄位，沒有設定時顯示網域名稱。標誌取自 `zimbraSkinLogoLoginBanner` 指定的圖片：
+
+```
+zmprov md example.com o "範例股份有限公司"
+zmprov md example.com zimbraSkinLogoLoginBanner https://www.example.com/logo.png
+```
+
+Zimbra 內建的登入頁仍在 `https://mail.example.com/?ignoreLoginURL=1`，外掛的頁面無法顯示時可以使用，同樣需要驗證碼。
 
 ### 多台信箱伺服器
 
@@ -103,11 +125,13 @@ bash jt-zbr-2fa-install.sh
 
 ## 給使用者
 
-1. 喜好設定 > 帳戶 > 設定雙重認證。用驗證器 App 掃描 QR code，再輸入 App 顯示的驗證碼。
+1. 喜好設定 > 雙重認證 > 開始設定。用驗證器 App 掃描 QR code，再輸入 App 顯示的驗證碼。
 2. 把一次性代碼抄下來或印出來。
 3. 每一個郵件軟體或手機：按「新增應用程式代碼」，把產生的代碼填在原本輸入密碼的地方。
 
 啟用時，這個帳戶的其他登入都會結束。
+
+換手機：在「喜好設定 > 雙重認證」按「更換手機」，其餘設定都不變。
 
 ## 使用者遺失手機
 
@@ -124,6 +148,13 @@ su - zimbra -c "zmsoap -z ClearTwoFactorAuthDataRequest/account=admin@example.co
 
 擴充元件無法載入時，Zimbra 會照常啟動，只憑密碼就能登入。因此檢查程式 (`jt-zbr-2fa-check`，systemd timer) 從外部詢問並
 寄信通知。`jt-zbr-2fa-check --print` 會顯示目前狀態。升級 Zimbra 之後請執行一次。
+
+如果開啟了外掛的登入頁，此時使用者會看到錯誤訊息，看不到登入頁。Zimbra 內建的登入頁仍在 `/?ignoreLoginURL=1`。外掛恢復之前，
+可以讓所有人先改用內建的登入頁：
+
+```
+su - zimbra -c "zmprov mcf zimbraWebClientLoginURL ''"
+```
 
 ## 移除
 
@@ -149,7 +180,7 @@ bash jt-zbr-2fa-install.sh --uninstall
 - 有多台信箱伺服器時，在一台上的變更最久要 15 分鐘才會反映到其他台 (Zimbra 的帳戶快取)。不經由本產品的頁面變更服務類別時也一樣，
   單一伺服器也不例外；執行 `zmprov fc -a account` 可立即生效。
 - Zimbra 有開啟帳戶鎖定政策時，郵件軟體若一直用舊密碼重試，可能會鎖住帳戶。請在設定雙重認證的同時更新郵件軟體。
-- 有自訂 zimlet 清單的帳戶，不會自動取得詢問驗證碼的 zimlet。安裝程式會顯示數量與處理指令。
+- 有自訂 zimlet 清單的帳戶，不會自動出現「喜好設定 > 雙重認證」。安裝程式會顯示數量與處理指令。
 - 網域的 `zimbraAuthMech` 設為「custom:...」(jt-zbr-sso 除外) 或「kerberos5」時，無法可靠保護帳戶：郵件軟體以及部分進入網頁信箱的方式只憑
   密碼就能連線。設定頁面與檢查程式會提出警告。
 - 獨立的 IMAP 服務 (`imapd`、`zimbraRemoteImapServerEnabled`) 不會載入擴充元件，經由它的 IMAP 只憑密碼就能連線。請使用
@@ -175,7 +206,7 @@ bash jt-zbr-2fa-install.sh --uninstall
 
 - 各種連線方式，包含啟用與未啟用雙重認證 (91 項)：網頁、IMAP、POP3、SMTP、CalDAV、CardDAV、ActiveSync 請求與管理主控台。
 - 只憑密碼嘗試進入 (32 項與 98 項)：其他登入請求、未完成的登入、設定之前的登入、偽造的連接埠與權杖、由他人進行設定。
-- 全部功能 (51 項)；在實際瀏覽器中測試 Classic 網頁版與登入頁 (26 項) 以及管理主控台 (15 項)，三種語言各一次；金鑰遺失、移除與重新安裝 (23 項)；與 jt-zbr-sso 並存 (37 項)。
+- 全部功能 (51 項)；在實際瀏覽器中測試外掛的頁面 (56 項)、Zimbra 內建的登入頁與管理主控台，三種語言各一次；對外掛頁面的攻擊測試 (61 項)；金鑰遺失、移除與重新安裝；與 jt-zbr-sso 並存 (37 項)。
 - 獨立的安全審查，重複進行到沒有必須修正的問題為止；以 Semgrep、SpotBugs 加 FindSecBugs、ShellCheck 掃描，GitHub 上每次變更由 CodeQL 掃描。
 - 安裝程式會核對安裝包的 SHA-256。發布前先安裝在正式郵件伺服器上驗證。
 

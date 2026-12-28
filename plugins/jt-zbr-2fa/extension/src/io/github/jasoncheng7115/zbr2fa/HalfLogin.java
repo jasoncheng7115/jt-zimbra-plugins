@@ -42,6 +42,7 @@ final class HalfLogin {
      */
     private static final String PREFIX = "jt2f_";
     private static final String PURPOSE = "half login ";   // never the id of an account, see Conf.seal
+    static final String TRUST_DAYS = "jtTrustDays";
     private static final String DOOR = JtZbr2faExtension.PRODUCT + ".door";
     /** What Zimbra calls at the start of its login handlers, whoever runs them. */
     private static final String[] STARTS = {"com.zimbra.cs.service.account.Auth:validate", "com.zimbra.cs.service.admin.Auth:validate"};
@@ -291,6 +292,9 @@ final class HalfLogin {
         }
         if (needed(a)) {
             dropCookies((HttpServletResponse) context.get(SoapServlet.SERVLET_RESPONSE));
+            if (at.getUsage() == AuthToken.Usage.TWO_FACTOR_AUTH && a != null && a.isFeatureTrustedDevicesEnabled()) {
+                res.addAttribute(TRUST_DAYS, a.getTwoFactorAuthTrustedDeviceTokenLifetime() / 86_400_000L);   // for our login page
+            }
             seal(t, at.getUsage(), a);   // for the code, or for the password change that must come first
         }
         return res;

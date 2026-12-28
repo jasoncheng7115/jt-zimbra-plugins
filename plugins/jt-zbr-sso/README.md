@@ -172,7 +172,8 @@ It first restores the login every domain had before. The settings stay; `--purge
   When Zimbra keeps sessions outside LDAP (`zimbraEphemeralBackendURL`), they do not end completely before they run out.
 - With several mailbox servers the provider's logout message reaches one of them. If the login was on another one, all web
   sessions of the person end.
-- The installer refuses to run on Zimbra Network Edition, which has not been tested.
+- Not offered for Zimbra Network Edition: it comes with SAML single sign-on, and the two could conflict (not tested). The
+  installer refuses to run there.
 - Not tested: several mailbox servers, and a real phone through Z-Push (tested with the same requests Z-Push sends).
 - "Provider only" is about passwords. Other ways that Zimbra itself offers without a password go on working if they are set
   up: a pre-authentication key of the domain (`zimbraPreAuthKey`), SPNEGO and client certificates.

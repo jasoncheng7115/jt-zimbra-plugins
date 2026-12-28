@@ -183,18 +183,7 @@ final class SecondStep extends TwoFactorAuth {
             if (pause < 0) {
                 throw refused("too many wrong codes, paused");
             }
-            String c = code == null ? "" : code.replaceAll("[\\s-]", "");
-            String sealed;
-            try {
-                long step = c.length() == Totp.DIGITS ? Totp.match(secret, c, now) : -1;
-                if (step < 0 || !Guard.useStep(account.getId(), step, 0)) {
-                    throw refused("wrong two-factor code");
-                }
-                sealed = "k1." + Conf.fingerprint() + "." + Conf.seal(account.getId(), secret) + "." + step;
-            } catch (GeneralSecurityException e) {
-                throw ServiceException.FAILURE("no key to store the secret with", e);
-            }
-            Guard.passed(account.getId());
+            String sealed = sealedWhenRight(secret, code, now);
             List<String> codes = BackupCodes.fresh();
             Map<String, Object> m = new HashMap<>();
             m.put(ZAttrProvisioning.A_zimbraTwoFactorAuthSecret, sealed);
@@ -218,6 +207,42 @@ final class SecondStep extends TwoFactorAuth {
                 ZimbraLog.account.warn("%s: list of old sessions not cleared", JtZbr2faExtension.PRODUCT, e);
             }
             return codes;
+        }
+    }
+
+    /** A right code of the new secret: the form it is stored in. */
+    private String sealedWhenRight(String secret, String code, long now) throws ServiceException {
+        String c = code == null ? "" : code.replaceAll("[\\s-]", "");
+        String sealed;
+        try {
+            long step = c.length() == Totp.DIGITS ? Totp.match(secret, c, now) : -1;
+            if (step < 0 || !Guard.useStep(account.getId(), step, 0)) {
+                throw refused("wrong two-factor code");
+            }
+            sealed = "k1." + Conf.fingerprint() + "." + Conf.seal(account.getId(), secret) + "." + step;
+        } catch (GeneralSecurityException e) {
+            throw ServiceException.FAILURE("no key to store the secret with", e);
+        }
+        Guard.passed(account.getId());
+        return sealed;
+    }
+
+    /**
+     * Another phone: only the secret changes, everything else stays. The caller has made sure that the user has just
+     * given a code of the old one. Codes of the old phone do not work any more.
+     */
+    void replaceSecret(String secret, String code) throws ServiceException {
+        synchronized (SET_UP) {
+            Provisioning.getInstance().reload(account);
+            Confirmed.needSetUp(account);
+            long now = System.currentTimeMillis();
+            Guard.forgetStep(account.getId());   // the step of the old secret says nothing about the new one
+            if (Guard.attempt(account.getId(), now) < 0) {
+                throw refused("too many wrong codes, paused");
+            }
+            Map<String, Object> m = new HashMap<>();
+            m.put(ZAttrProvisioning.A_zimbraTwoFactorAuthSecret, sealedWhenRight(secret, code, now));
+            Store.put(account, m);
         }
     }
 

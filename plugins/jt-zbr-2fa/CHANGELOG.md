@@ -2,6 +2,13 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.2.0
+
+- Pages of its own for login, code, setup, new password and the settings in Preferences > Two-factor login. They no longer depend on the two-factor pages inside Zimbra.
+- The login page is switched on in the Administration Console (Home > Configure > jt-zbr-2fa). An upgrade from 0.1.0 does not switch it on.
+- New: change to another phone without setting up everything again; the list of trusted devices names browser and system, and each can be removed.
+- The login also works on phones and other small screens.
+
 ## 0.1.0
 
 - First version: two-factor login for Zimbra Open Source Edition 10.1.

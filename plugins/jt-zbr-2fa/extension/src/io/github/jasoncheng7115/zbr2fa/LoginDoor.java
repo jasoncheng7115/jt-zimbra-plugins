@@ -35,6 +35,7 @@ final class LoginDoor extends Auth {
 
     /** Set while a login runs that a mail program or phone made, not a browser: the port that counts for it. */
     private static final ThreadLocal<Integer> PROGRAM = new ThreadLocal<>();
+    private static final ThreadLocal<String> BROWSER = new ThreadLocal<>();
     private static final Field PORT = field(ZimbraSoapContext.class, "mPort");
     private static final Field NAME = field(Element.class, "mName");
 
@@ -81,6 +82,12 @@ final class LoginDoor extends Auth {
         return p == null ? 0 : p;
     }
 
+    /** @return the browser that logs in at this moment, for the list of trusted browsers. */
+    static String browser() {
+        String b = BROWSER.get();
+        return b == null ? Browser.UNKNOWN : b;
+    }
+
     @Override
     public Element handle(Element req, Map<String, Object> context) throws ServiceException {
         HttpServletRequest http = (HttpServletRequest) context.get(SoapServlet.SERVLET_REQUEST);
@@ -106,7 +113,12 @@ final class LoginDoor extends Auth {
             HalfLogin.refuseSecondStep(req);
         }
         if (!sync && !smtp) {
-            return HalfLogin.login(req, context, r -> super.handle(r, context));
+            BROWSER.set(Browser.of(http.getHeader("User-Agent")));
+            try {
+                return HalfLogin.login(req, context, r -> super.handle(r, context));
+            } finally {
+                BROWSER.remove();
+            }
         }
         PROGRAM.set(port);
         try {

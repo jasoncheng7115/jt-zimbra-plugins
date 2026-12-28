@@ -37,6 +37,21 @@ final class Confirmed {
         note(session);
     }
 
+    /** For everything that weakens the protection: only the user, not an administrator viewing the mailbox; with a code. */
+    static void needOwn(Account a, AuthToken session, String code) throws ServiceException {
+        if (session == null || session.isDelegatedAuth() || !a.getId().equals(session.getAccountId())) {
+            throw ServiceException.PERM_DENIED("only the user can do this; administrators reset the account instead");
+        }
+        needSetUp(a);
+        need(a, session, code);
+    }
+
+    static void needSetUp(Account a) throws ServiceException {
+        if (!new SecondStep(a, a.getName()).isSetUp()) {
+            throw ServiceException.PERM_DENIED("two-factor authentication is not set up");
+        }
+    }
+
     static void note(AuthToken session) throws ServiceException {
         String k = keyOf(session);
         synchronized (UNTIL) {

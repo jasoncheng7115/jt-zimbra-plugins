@@ -52,7 +52,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-2fa <span class="ver">v0.1.0</span></h1>
+    <h1>jt-zbr-2fa <span class="ver">v0.2.0</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -99,6 +99,7 @@
 <section id="screens" class="alt"><div class="wrap">
   <h2 data-t="s_h"></h2><p class="sub" data-t="s_sub"></p>
   <div class="shots">
+    <figure><a class="shotlink" href="shots/en/login.webp" data-shot="login" data-cap="s_login"><img src="shots/en/login.webp" alt="" loading="lazy"></a><figcaption data-t="s_login"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/login-code.webp" data-shot="login-code" data-cap="s_login_code"><img src="shots/en/login-code.webp" alt="" loading="lazy"></a><figcaption data-t="s_login_code"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/setup-qr.webp" data-shot="setup-qr" data-cap="s_setup_qr"><img src="shots/en/setup-qr.webp" alt="" loading="lazy"></a><figcaption data-t="s_setup_qr"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/preferences.webp" data-shot="preferences" data-cap="s_preferences"><img src="shots/en/preferences.webp" alt="" loading="lazy"></a><figcaption data-t="s_preferences"></figcaption></figure>
@@ -231,8 +232,8 @@ const T = {
   zu3: 'The plugin uses the login checks and account fields of Zimbra, and a new version can change them. After an upgrade, run jt-zbr-2fa-check --print. The check also runs every 10 minutes and sends a mail when two-factor login is not active.',
   f_h: 'Features',
   f_sub: 'A second step for the web client, a separate code for every mail program.',
-  f1_h: 'Zimbra\'s own pages',
-  f1: 'Setup with a QR code, the field for the code at login, one-time codes, trusted devices and the list of application codes are the pages Zimbra already contains (Preferences > Accounts). They work once this plugin is installed.',
+  f1_h: 'Pages of its own',
+  f1: 'Login, code, setup with a QR code, one-time codes and the settings in Preferences > Two-factor login come from the plugin and do not depend on Zimbra\'s pages. Light and dark, also on phones, with the name and logo of your organisation.',
   f2_h: 'Any authenticator app',
   f2: 'Every app that supports TOTP with six digits every 30 seconds.',
   f3_h: 'Application codes',
@@ -251,8 +252,9 @@ const T = {
   f9: 'English, Traditional Chinese (Taiwan) and Japanese.',
   s_h: 'Screenshots',
   s_sub: 'Test server with fictional accounts. Keys and codes are masked.',
+  s_login: 'The login page, with the name of the organisation',
   s_login_code: 'Login: the page for the code',
-  s_setup_qr: 'Setup in Preferences > Accounts: scan the QR code',
+  s_setup_qr: 'Setup in Preferences > Two-factor login: scan the QR code',
   s_preferences: 'One-time codes, trusted devices and application codes',
   s_app_code: 'An application code for a mail program, shown once',
   s_confirm: 'Before an important change the code is asked again',
@@ -281,7 +283,7 @@ const T = {
   h4: 'From then on the web client asks for the password and the code.',
   h_note: 'Before two-factor login is turned off or new codes are made, the code is asked again, unless one was given in the same session within the last 10 minutes.',
   q_h: 'Requirements',
-  q_sub: 'Zimbra Network Edition has its own two-factor login; the installer refuses to run there.',
+  q_sub: 'Not offered for Zimbra Network Edition: it has two-factor login built in, and the two would conflict. The installer refuses to run there.',
   q1_h: 'Needed',
   q1a: 'Zimbra Open Source Edition 10.1 (tested: 10.1.21 on Ubuntu 22.04).',
   q1b: 'Root on the mailbox server and one restart of mailboxd (web client, IMAP and ActiveSync stop for one or two minutes).',
@@ -301,7 +303,7 @@ const T = {
   i2_h: 'Switch it on',
   i2_d: 'In the Administration Console: Home > Configure > jt-zbr-2fa.',
   i2a: 'Start with one test account and choose "Allowed".',
-  i2b: 'The user sets it up under Preferences > Accounts.',
+  i2b: 'The user sets it up under Preferences > Two-factor login.',
   i2c: 'Then go on with a class of service.',
   u_h: 'Upgrade',
   u_d: 'Run the installer of the new version. Settings and set-up accounts stay.',
@@ -330,7 +332,7 @@ const T = {
   ver_h: 'Checked for this release',
   ver1: 'Every way to connect, with and without two-factor login (91 checks): web, IMAP, POP3, SMTP, CalDAV, CardDAV, ActiveSync request, Administration Console.',
   ver2: 'Attempts to get in with the password alone (32 and 98 checks): other login requests, half-finished logins, sessions from before the setup, forged ports and tokens, setup by somebody else.',
-  ver3: 'All functions (51 checks); the Classic web client and the login page (26) and the Administration Console (15) in a real browser, each in three languages; missing key, removal and new installation (23); together with jt-zbr-sso (37).',
+  ver3: 'All functions (51 checks); the pages of the plugin (56), Zimbra\'s own login page and the Administration Console in a real browser, each in three languages; attacks on the pages (61); missing key, removal and new installation; together with jt-zbr-sso (37).',
   ver4: 'Independent security reviews, repeated until no finding was left that had to be fixed; scans with Semgrep, SpotBugs with FindSecBugs and ShellCheck, and GitHub CodeQL on every change.',
   ver5: 'The installer checks the SHA-256 of the package. Installed and verified on a production mail server before it is published.',
  },
@@ -372,8 +374,8 @@ const T = {
   zu3: '外掛會用到 Zimbra 的登入檢查與帳戶欄位，新版可能會變更這些部分。升級後請執行 jt-zbr-2fa-check --print。檢查程式也會每 10 分鐘執行，雙重認證沒有運作時會寄信通知。',
   f_h: '功能',
   f_sub: '網頁信箱多一道驗證，每個郵件軟體各有自己的代碼。',
-  f1_h: '使用 Zimbra 原本的畫面',
-  f1: 'QR code 設定、登入時的驗證碼欄位、一次性代碼、信任的裝置與應用程式代碼清單，都是 Zimbra 已經內建的頁面 (喜好設定 > 帳戶)，安裝這個外掛之後就能使用。',
+  f1_h: '自己的畫面',
+  f1: '登入、驗證碼、掃描 QR code 設定、一次性代碼，以及「喜好設定 > 雙重認證」都由外掛提供，不依賴 Zimbra 內建的頁面。支援淺色與深色，手機上也能操作，並顯示單位名稱與標誌。',
   f2_h: '一般的驗證器 App',
   f2: '支援 TOTP、每 30 秒產生六位數驗證碼的 App 都可以使用。',
   f3_h: '應用程式代碼',
@@ -392,8 +394,9 @@ const T = {
   f9: '英文、繁體中文 (台灣) 與日文。',
   s_h: '畫面',
   s_sub: '測試伺服器與虛構的帳戶，金鑰與代碼已遮蓋。',
+  s_login: '登入頁，顯示單位名稱',
   s_login_code: '登入時輸入驗證碼的頁面',
-  s_setup_qr: '在喜好設定 > 帳戶設定：掃描 QR code',
+  s_setup_qr: '在喜好設定 > 雙重認證設定：掃描 QR code',
   s_preferences: '一次性代碼、信任的裝置與應用程式代碼',
   s_app_code: '給郵件軟體使用的應用程式代碼，只顯示一次',
   s_confirm: '重要變更之前會再詢問一次驗證碼',
@@ -422,7 +425,7 @@ const T = {
   h4: '之後網頁信箱會要求密碼與驗證碼。',
   h_note: '關閉雙重認證或產生新代碼之前，會再詢問一次驗證碼；同一次登入在 10 分鐘內輸入過的話就不再詢問。',
   q_h: '需求',
-  q_sub: 'Zimbra Network Edition 有自己的雙重認證，安裝程式在那裡會拒絕執行。',
+  q_sub: '不提供 Zimbra Network Edition 版：NE 已內建雙重認證，兩者會互相衝突，安裝程式在那裡會拒絕執行。',
   q1_h: '需要準備',
   q1a: 'Zimbra 開源版 10.1 (已測試：Ubuntu 22.04 的 10.1.21)。',
   q1b: '信箱伺服器的 root 權限，並重新啟動 mailboxd 一次 (網頁信箱、IMAP 與 ActiveSync 中斷一到兩分鐘)。',
@@ -442,7 +445,7 @@ const T = {
   i2_h: '啟用',
   i2_d: '在管理主控台：首頁 > 設定 > jt-zbr-2fa。',
   i2a: '先從一個測試帳戶開始，選擇「允許」。',
-  i2b: '使用者在喜好設定 > 帳戶完成設定。',
+  i2b: '使用者在喜好設定 > 雙重認證完成設定。',
   i2c: '確認正常後，再套用到服務類別。',
   u_h: '升級',
   u_d: '執行新版的安裝程式。設定與已完成設定的帳戶都會保留。',
@@ -471,7 +474,7 @@ const T = {
   ver_h: '這一版做過的檢查',
   ver1: '各種連線方式，包含啟用與未啟用雙重認證 (91 項)：網頁、IMAP、POP3、SMTP、CalDAV、CardDAV、ActiveSync 請求與管理主控台。',
   ver2: '只憑密碼嘗試進入 (32 項與 98 項)：其他登入請求、未完成的登入、設定之前的登入、偽造的連接埠與權杖、由他人進行設定。',
-  ver3: '全部功能 (51 項)；在實際瀏覽器中測試 Classic 網頁版與登入頁 (26 項) 以及管理主控台 (15 項)，三種語言各一次；金鑰遺失、移除與重新安裝 (23 項)；與 jt-zbr-sso 並存 (37 項)。',
+  ver3: '全部功能 (51 項)；在實際瀏覽器中測試外掛的頁面 (56 項)、Zimbra 內建的登入頁與管理主控台，三種語言各一次；對外掛頁面的攻擊測試 (61 項)；金鑰遺失、移除與重新安裝；與 jt-zbr-sso 並存 (37 項)。',
   ver4: '獨立的安全審查，重複進行到沒有必須修正的問題為止；以 Semgrep、SpotBugs 加 FindSecBugs、ShellCheck 掃描，GitHub 上每次變更由 CodeQL 掃描。',
   ver5: '安裝程式會核對安裝包的 SHA-256。發布前先安裝在正式郵件伺服器上驗證。',
  },
@@ -513,8 +516,8 @@ const T = {
   zu3: 'プラグインは Zimbra のログイン確認とアカウント項目を使用し、新しいバージョンで変わる可能性があります。アップグレード後に jt-zbr-2fa-check --print を実行してください。確認は 10 分ごとにも行われ、2要素認証が動作していないときはメールで通知します。',
   f_h: '機能',
   f_sub: 'Web クライアントにもう1段階、メールソフトにはそれぞれ専用のコード。',
-  f1_h: 'Zimbra の画面をそのまま使用',
-  f1: 'QR コードでの設定、ログイン時のコード入力、ワンタイムコード、信頼できるデバイス、アプリケーションコードの一覧は、Zimbra に元からある画面です（プリファレンス > アカウント）。このプラグインを入れると使えます。',
+  f1_h: '独自の画面',
+  f1: 'ログイン、コード入力、QR コードでの設定、ワンタイムコード、「プリファレンス > 2要素認証」はプラグインが提供し、Zimbra 内蔵の画面には依存しません。ライトとダークに対応し、スマートフォンでも使え、組織名とロゴを表示します。',
   f2_h: '一般的な認証アプリに対応',
   f2: '30秒ごとに6桁の TOTP に対応したアプリを使えます。',
   f3_h: 'アプリケーションコード',
@@ -533,8 +536,9 @@ const T = {
   f9: '英語、繁体字中国語（台湾）、日本語。',
   s_h: 'スクリーンショット',
   s_sub: 'テストサーバーと架空のアカウントです。鍵とコードは隠しています。',
+  s_login: '組織名を表示するログインページ',
   s_login_code: 'ログイン時にコードを入力するページ',
-  s_setup_qr: 'プリファレンス > アカウントでの設定：QR コードを読み取ります',
+  s_setup_qr: 'プリファレンス > 2要素認証での設定：QR コードを読み取ります',
   s_preferences: 'ワンタイムコード、信頼できるデバイス、アプリケーションコード',
   s_app_code: 'メールソフト用のアプリケーションコード。表示は1回だけです',
   s_confirm: '重要な変更の前にコードをもう一度尋ねます',
@@ -563,7 +567,7 @@ const T = {
   h4: '以後、Web クライアントはパスワードとコードを求めます。',
   h_note: '2要素認証の無効化や新しいコードの作成の前に、コードをもう一度尋ねます。同じセッションで10分以内に入力していれば尋ねません。',
   q_h: '動作環境',
-  q_sub: 'Zimbra Network Edition には独自の2要素認証があるため、インストーラーは実行を拒否します。',
+  q_sub: 'Zimbra Network Edition 版はありません。NE には2要素認証が内蔵されており、互いに競合するため、インストーラーは実行を拒否します。',
   q1_h: '必要なもの',
   q1a: 'Zimbra オープンソース版 10.1（Ubuntu 22.04 の 10.1.21 で検証済み）。',
   q1b: 'メールボックスサーバーの root 権限と、mailboxd の再起動1回（Web メール、IMAP、ActiveSync が1〜2分停止します）。',
@@ -583,7 +587,7 @@ const T = {
   i2_h: '有効にする',
   i2_d: '管理コンソール：ホーム > 設定 > jt-zbr-2fa。',
   i2a: 'まずテスト用アカウント1つで「許可」を選びます。',
-  i2b: 'ユーザーがプリファレンス > アカウントで設定します。',
+  i2b: 'ユーザーがプリファレンス > 2要素認証で設定します。',
   i2c: '問題がなければサービスクラスに適用します。',
   u_h: 'アップグレード',
   u_d: '新しいバージョンのインストーラーを実行します。設定と設定済みのアカウントは残ります。',
@@ -612,7 +616,7 @@ const T = {
   ver_h: 'このリリースで確認した内容',
   ver1: '2要素認証あり・なしのすべての接続方法（91 項目）：Web、IMAP、POP3、SMTP、CalDAV、CardDAV、ActiveSync のリクエスト、管理コンソール。',
   ver2: 'パスワードだけで入ろうとする試み（32 項目と 98 項目）：他のログイン要求、途中のログイン、設定前のセッション、偽造したポートやトークン、他人による設定。',
-  ver3: '全機能（51 項目）。Classic Web クライアントとログインページ（26 項目）、管理コンソール（15 項目）を実際のブラウザーで3言語それぞれ確認。鍵の紛失、削除、再インストール（23 項目）。jt-zbr-sso との併用（37 項目）。',
+  ver3: '全機能（51 項目）。プラグインの画面（56 項目）、Zimbra 標準のログインページ、管理コンソールを実際のブラウザーで3言語それぞれ確認。プラグインの画面への攻撃テスト（61 項目）。鍵の紛失、削除、再インストール。jt-zbr-sso との併用（37 項目）。',
   ver4: '独立したセキュリティレビューを、修正が必要な指摘がなくなるまで繰り返し実施。Semgrep、SpotBugs と FindSecBugs、ShellCheck でスキャンし、GitHub ではすべての変更を CodeQL でスキャン。',
   ver5: 'インストーラーはパッケージの SHA-256 を確認します。公開前に本番のメールサーバーにインストールして確認します。',
  },
