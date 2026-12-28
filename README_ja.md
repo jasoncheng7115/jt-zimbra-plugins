@@ -13,6 +13,7 @@
 | [jt-zbr-pmg](plugins/jt-zbr-pmg/README_ja.md) | Proxmox Mail Gateway 連携：自分の迷惑メール隔離エリアをシングルサインオンで Zimbra 内に表示、閲覧ウィンドウに PMG の判定バーを表示、送信者の信頼/ブロック | Classic・Modern | 1.1.5 |
 | [jt-zbr-ai](plugins/jt-zbr-ai/README_ja.md) | AI アシスタント：フィッシング判定（固定ルールとご自身の AI サーバー）、スレッドの要約、翻訳、返信の下書き、自分のメールボックスの AI 検索。自動では送信しません | Classic、Modern | 1.2.4 |
 | [jt-zbr-kanban](plugins/jt-zbr-kanban/README_ja.md) | Zimbra タスクのかんばん、ガントチャート、タグ表示：タスクリストが列になり、カードのドラッグで移動・完了、共有リスト、進捗記録、エクスポート。zimlet のみでサーバー拡張なし | Classic、Modern | 1.2.4 |
+| [jt-zbr-cal](plugins/jt-zbr-cal/README_ja.md) | 予定とタスクを読みやすい 1 ページに。短い予定が多い日に向いた日表示とリスト表示で、件名の全文、空き時間、重なりを表示し、隣のタスクをその場で完了にできます。zimlet のみ、サーバー拡張なし | Classic、Modern | 0.1.0 |
 | [jt-zbr-doc](plugins/jt-zbr-doc/README_ja.md) | オンライン文書：自前の WOPI 文書サーバー（OxOffice Online、Collabora Online、NCODS）で、ブリーフケースとメール添付の Word、Excel、PowerPoint、OpenDocument ファイルを表示・編集。保存のたびにブリーフケースの新しい版になります | Classic、Modern | 1.0.2 |
 | [jt-zbr-dir](plugins/jt-zbr-dir/README_ja.md) | LDAPS アドレス帳ゲートウェイ：社外からも Outlook と Thunderbird で、Zimbra からプッシュされる読み取り専用ゲートウェイを通して会社のアドレス帳を検索。専用の LDAP アドレス帳接続パスワードと一括取得を防ぐ制限。Active Directory、Samba AD、UCS からのエクスポートも利用可能 | Classic、Modern | 0.8.2 |
 | [jt-zbr-2fa](plugins/jt-zbr-2fa/README_ja.md) | Zimbra オープンソース版の2要素認証：パスワードのあとに認証アプリのコードを入力。IMAP、POP3、SMTP、CalDAV、CardDAV、ActiveSync ではアプリケーションコードを使用 | Classic | 0.2.0 |
@@ -25,6 +26,7 @@
 | jt-zbr-pmg | 10.1（動作確認：OSE 10.1.21、NE 10.1.21・10.1.22・10.1.23・Modern UI 5.0.0） | Proxmox Mail Gateway 9.x（9.1.4・9.1.9 で動作確認） |
 | jt-zbr-ai | 10.1（テスト済み：OSE 10.1.21、NE 10.1.22・10.1.23・Modern UI 5.0.0） | OpenAI 互換の AI サーバー（テスト済み：Ollama と gemma4:26b） |
 | jt-zbr-kanban | 10.1（テスト済み：OSE 10.1.21、NE 10.1.22・10.1.23・Modern UI 5.0.0） | なし |
+| jt-zbr-cal | 10.1（テスト済み：OSE 10.1.21、NE 10.1.23・Modern UI 5.0.0） | なし |
 | jt-zbr-doc | 10.1（テスト済み：OSE 10.1.21、NE 10.1.22・10.1.23・Modern UI 5.0.0） | WOPI 文書サーバー（テスト済み：OxOffice Online Community 5.0.1、Collabora CODE 26.04、Euro-Office DocumentServer 9.3.8 による NCODS） |
 | jt-zbr-dir | 10.1（テスト済み：OSE 10.1.21、NE 10.1.23・Modern UI 5.0.0） | LDAPS 対応メールソフト（Thunderbird 153 ESR でテスト済み、Outlook は未テスト）。任意で Windows Server AD、Samba AD DC、UCS（Windows Server 2016、Samba 4、UCS 5.2 でテスト済み） |
 | jt-zbr-2fa | 10.1（テスト済み：OSE 10.1.21。NE には2要素認証が内蔵されており、互いに競合するため対象外） | 認証アプリ（TOTP）。任意で Z-Push（Z-Push と同じ要求でテスト済み、実機は未テスト） |

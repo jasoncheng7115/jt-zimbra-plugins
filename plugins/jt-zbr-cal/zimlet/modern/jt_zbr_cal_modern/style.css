@@ -1,0 +1,11 @@
+/* jt-zbr-cal: what only the Modern client needs; build.py puts the Classic zimlet's styles in front */
+.JtCal-page { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; }
+.JtCal-boot { padding: 24px; color: #6b7480; font-size: 13px; }
+.JtCal-bootBtn { margin-left: 8px; }
+.JtCal-tabIcon { display: inline-block; margin-right: 6px; vertical-align: -3px; }
+.JtCal-tabLink { display: inline-flex; align-items: center; padding: 0 10px; color: inherit; text-decoration: none; }
+.JtCal-modern { border-top: 0; }
+.JtCal-modern button { margin: 0; text-transform: none; letter-spacing: normal; }
+.JtCal-modern .JtCal-search { -webkit-appearance: none; appearance: none; margin: 0; }
+.JtCal-modern .JtCal-ck input { -webkit-appearance: auto; appearance: auto; position: static; }
+.JtCal-modern .JtCal-bar.JtCal-tiny { flex-wrap: wrap; }

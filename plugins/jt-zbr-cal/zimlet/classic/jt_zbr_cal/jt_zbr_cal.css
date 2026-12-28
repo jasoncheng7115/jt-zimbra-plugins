@@ -1,0 +1,240 @@
+/* jt-zbr-cal - Classic UI zimlet styles. Prefix JtCal-. Light and dark colours (dark: .JtCal-dark, follows the skin).
+   Icons are separate files: Zimbra rewrites url() in zimlet CSS, which breaks data: URIs. */
+.JtCal-tabIcon, .ImgJtCal-tabIcon { width: 16px; height: 16px; background: no-repeat center/16px 16px url("img/planner.svg"); }
+
+.JtCal-root, .JtCal-bar {
+	--jc-bg: #ffffff; --jc-side: #f5f7f9; --jc-ink: #1c2730; --jc-soft: #56636e; --jc-line: #d5dce2; --jc-hair: #e9eef2;
+	--jc-late: #b3261e; --jc-warn: #fdefed; --jc-now: #c62828; --jc-task: #985a00; --jc-key: #0067a8; --jc-on-key: #ffffff; --jc-sel: #e3f0f9;
+	color-scheme: light;   /* the page may allow both: check boxes would turn dark with the system */
+}
+.JtCal-root.JtCal-dark, .JtCal-bar.JtCal-dark {
+	--jc-bg: #182026; --jc-side: #1e282f; --jc-ink: #e4eaee; --jc-soft: #a3b3be; --jc-line: #3a4852; --jc-hair: #2a363f;
+	--jc-late: #ff9c92; --jc-warn: #3a2523; --jc-now: #ff7468; --jc-task: #e6a94e; --jc-key: #6fb8ea; --jc-on-key: #0d1117; --jc-sel: #21394a;
+	color-scheme: dark;
+}
+.JtCal-root {
+	position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+	display: flex; flex-direction: column; overflow: hidden;
+	background: var(--jc-bg); color: var(--jc-ink); font-size: 14px; line-height: 1.45; cursor: default;
+}
+/* Zimbra's skins set font sizes on plain elements */
+.JtCal-root *, .JtCal-bar * { box-sizing: border-box; font-size: inherit; line-height: inherit; }
+.JtCal-root button, .JtCal-root input, .JtCal-bar button, .JtCal-bar input { font: inherit; color: inherit; }
+.JtCal-root h1, .JtCal-root h2 { margin: 0; font-weight: 700; color: inherit; }
+.JtCal-root button:focus-visible, .JtCal-root [tabindex]:focus-visible, .JtCal-root input:focus-visible, .JtCal-root a:focus-visible,
+.JtCal-bar button:focus-visible, .JtCal-bar input:focus-visible { outline: 2px solid var(--jc-key); outline-offset: 1px; }
+
+/* toolbar */
+.JtCal-bar { display: flex; align-items: center; gap: 7px; padding: 7px 12px; border-bottom: 1px solid var(--jc-line); background: var(--jc-bg); color: var(--jc-ink); font-size: 14px; flex: none; }
+/* in Zimbra's own toolbar row (24 px high) */
+.JtCal-bar.JtCal-hosted { position: absolute; top: 0; right: 0; bottom: 0; left: 0; padding: 0 12px; border: 0; background: transparent; }
+.JtCal-bar.JtCal-hosted.JtCal-dark { background: var(--jc-bg); }
+.JtCal-btn, .JtCal-seg button { background: var(--jc-bg); border: 1px solid var(--jc-line); border-radius: 4px; height: 28px; padding: 0 11px; cursor: pointer; white-space: nowrap; flex: none; }
+.JtCal-btn:hover, .JtCal-seg button:hover { border-color: var(--jc-key); }
+.JtCal-root .JtCal-primary, .JtCal-bar .JtCal-primary { background: var(--jc-key); border-color: var(--jc-key); color: var(--jc-on-key); font-weight: 600; }
+.JtCal-arrow { padding: 0 6px; display: inline-flex; align-items: center; }
+.JtCal-withIco { display: inline-flex; align-items: center; gap: 6px; }
+.JtCal-withIco .JtCal-ico { width: 14px; height: 14px; background-size: 14px 14px; }
+.JtCal-title { font-size: 17px; font-weight: 700; margin: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.JtCal-status { flex: 1; min-width: 0; color: var(--jc-soft); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.JtCal-status.JtCal-err { color: var(--jc-late); }
+.JtCal-search { width: 180px; min-width: 70px; height: 28px; background: var(--jc-bg); border: 1px solid var(--jc-line); border-radius: 4px; padding: 0 9px; }
+.JtCal-seg { display: flex; flex: none; }
+.JtCal-seg button { position: relative; border-radius: 0; margin-left: -1px; }
+/* the buttons share their borders: the one in use lies on top, otherwise the next one covers its right border */
+.JtCal-seg button:hover, .JtCal-seg button:focus-visible { z-index: 1; }
+.JtCal-seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+.JtCal-seg button:last-child { border-radius: 0 4px 4px 0; }
+.JtCal-root .JtCal-seg .JtCal-on, .JtCal-bar .JtCal-seg .JtCal-on { background: var(--jc-sel); color: var(--jc-key); font-weight: 700; }
+.JtCal-dark .JtCal-seg .JtCal-on { color: var(--jc-ink); }
+.JtCal-tight .JtCal-search { width: 110px; }
+.JtCal-tiny.JtCal-bar .JtCal-search, .JtCal-tiny.JtCal-bar .JtCal-status { display: none; }
+
+.JtCal-ico { display: inline-block; width: 16px; height: 16px; flex: none; vertical-align: -3px; background: no-repeat center/16px 16px; }
+.JtCal-dark .JtCal-ico { filter: brightness(1.7); }
+/* icons on the filled button: white, or dark on the light blue of the dark theme */
+.JtCal-dark .JtCal-primary .JtCal-ico { filter: brightness(0); }
+.JtCal-i-prev { background-image: url("img/prev.svg"); }
+.JtCal-i-next { background-image: url("img/next.svg"); }
+.JtCal-i-refresh { background-image: url("img/refresh.svg"); }
+.JtCal-i-close { background-image: url("img/close.svg"); }
+.JtCal-i-recur { background-image: url("img/recur.svg"); }
+.JtCal-i-lock { background-image: url("img/lock.svg"); }
+.JtCal-i-new { background-image: url("img/new.svg"); }
+.JtCal-i-open { background-image: url("img/open.svg"); }
+.JtCal-i-today { background-image: url("img/today.svg"); }
+.JtCal-i-clock { background-image: url("img/clock.svg"); }
+.JtCal-i-pin { background-image: url("img/pin.svg"); }
+.JtCal-i-people { background-image: url("img/people.svg"); }
+.JtCal-i-person { background-image: url("img/person.svg"); }
+.JtCal-i-tag { background-image: url("img/tag.svg"); }
+.JtCal-i-clip { background-image: url("img/clip.svg"); }
+
+.JtCal-body { flex: 1; display: flex; min-height: 0; position: relative; }
+
+/* left */
+.JtCal-side { width: 214px; flex: none; background: var(--jc-side); border-right: 1px solid var(--jc-line); padding: 9px 12px 16px; overflow: auto; }
+.JtCal-side h2, .JtCal-pane h2 { font-size: 13px; margin: 15px 0 5px; color: var(--jc-soft); font-weight: 600; }
+.JtCal-mh { display: grid; grid-template-columns: 26px 1fr 26px; align-items: center; text-align: center; font-size: 13px; height: 26px; }
+.JtCal-mini + .JtCal-mh { margin-top: 8px; }
+.JtCal-mb { border: 0; background: none; padding: 0; width: 26px; height: 24px; cursor: pointer; border-radius: 4px; }
+.JtCal-mb:hover { background: var(--jc-hair); }
+.JtCal-mini { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; }
+.JtCal-mini i { font-style: normal; color: var(--jc-soft); line-height: 23px; }
+.JtCal-root .JtCal-mini button { border: 0; background: none; padding: 0; height: 24px; cursor: pointer; border-radius: 3px; font-variant-numeric: tabular-nums; }
+.JtCal-root .JtCal-mini button:hover { background: var(--jc-hair); }
+.JtCal-root .JtCal-mini .JtCal-has { box-shadow: inset 0 -2px 0 var(--jc-key); }
+.JtCal-root .JtCal-mini .JtCal-today { color: var(--jc-now); font-weight: 700; }
+.JtCal-root .JtCal-mini .JtCal-day { background: var(--jc-key); color: var(--jc-on-key); font-weight: 700; }
+.JtCal-root .JtCal-mini .JtCal-day.JtCal-has { box-shadow: inset 0 -2px 0 var(--jc-key), inset 0 -4px 0 var(--jc-on-key); }
+.JtCal-months { margin-top: 9px; }
+.JtCal-root .JtCal-months button { flex: 1; height: 25px; font-size: 12.5px; padding: 0; }
+.JtCal-ck { display: flex; align-items: flex-start; gap: 8px; padding: 3px 0; cursor: pointer; overflow-wrap: anywhere; }
+.JtCal-ck input { flex: none; width: 15px; height: 15px; margin: 3px 0 0; accent-color: var(--c, var(--jc-soft)); cursor: pointer; }
+.JtCal-ck span { min-width: 0; }
+.JtCal-ck em { font-style: normal; font-size: 12px; color: var(--jc-late); flex: none; margin-top: 2px; }
+
+/* middle */
+.JtCal-main { flex: 1; min-width: 0; overflow: auto; padding-bottom: 24px; position: relative; }
+.JtCal-main, .JtCal-pane { -webkit-user-select: text; -moz-user-select: text; user-select: text; }
+.JtCal-m { color: var(--jc-soft); font-size: 13px; }
+.JtCal-late { color: var(--jc-late) !important; }
+.JtCal-tag { display: inline-block; border: 1px solid var(--jc-line); border-radius: 3px; padding: 0 5px; font-size: 12px; line-height: 17px; color: var(--jc-soft); margin-left: 6px; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; vertical-align: text-bottom; }
+.JtCal-clash { color: var(--jc-task); border-color: var(--jc-task); }
+.JtCal-run { color: var(--jc-now); border-color: var(--jc-now); }
+.JtCal-canc { text-decoration: line-through; }
+.JtCal-loc { margin-left: 10px; }
+.JtCal-mk { margin-left: 6px; }
+.JtCal-mk .JtCal-ico { width: 13px; height: 13px; background-size: 13px 13px; vertical-align: -2px; }
+.JtCal-warn { display: flex; align-items: center; gap: 12px; padding: 7px 18px; background: var(--jc-warn); border-bottom: 1px solid var(--jc-line); }
+.JtCal-warn .JtCal-btn { height: 26px; }
+.JtCal-empty { padding: 26px 18px; color: var(--jc-soft); }
+.JtCal-pane .JtCal-empty { padding: 16px 0; }
+
+.JtCal-head { padding: 9px 18px 5px; border-bottom: 1px solid var(--jc-line); position: sticky; top: 0; background: var(--jc-bg); z-index: 3; }
+.JtCal-sum { display: flex; flex-wrap: wrap; gap: 2px 20px; margin-bottom: 7px; font-weight: 600; }
+.JtCal-clashText { color: var(--jc-task); }
+.JtCal-tbar { position: relative; height: 24px; background: var(--jc-side); border: 1px solid var(--jc-line); border-radius: 3px; overflow: hidden; }
+.JtCal-tbar i { position: absolute; background: var(--c); min-width: 2px; border-radius: 2px; border-right: 1px solid var(--jc-bg); }
+.JtCal-tbar .JtCal-free { opacity: .4; }
+.JtCal-tbar u { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--jc-line); }
+.JtCal-tnow { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--jc-now); }
+.JtCal-tbox { cursor: pointer; }
+.JtCal-tbar.JtCal-dim i { opacity: .4; }
+.JtCal-tbar.JtCal-dim .JtCal-lit { opacity: 1; }
+.JtCal-tline { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--jc-ink); pointer-events: none; }
+.JtCal-root .JtCal-hrs .JtCal-tchip { position: absolute; top: 0; transform: translateX(-50%); padding: 0 5px; border-radius: 3px; background: var(--jc-ink); color: var(--jc-bg); font-weight: 600; line-height: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.JtCal-hrs { position: relative; height: 17px; font-size: 11.5px; color: var(--jc-soft); }
+.JtCal-hrs span { position: absolute; transform: translateX(-50%); }
+.JtCal-allday { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 7px 18px; border-bottom: 1px solid var(--jc-line); }
+.JtCal-pill { background: var(--jc-side); border-left: 4px solid var(--c); border-radius: 2px; padding: 2px 10px; cursor: pointer; }
+
+.JtCal-r { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; padding: 0 18px 0 10px; }
+.JtCal-ev { cursor: pointer; }
+/* frame of the row in use: inside the row and above its cells, so that the rows next to it cannot cover a part of it */
+.JtCal-ev, .JtCal-li[role=button], .JtCal-pill { position: relative; }
+.JtCal-root .JtCal-main [role=button][data-key]:focus, .JtCal-root .JtCal-main [role=button][data-key]:focus-visible { outline: none; }
+.JtCal-main .JtCal-sel::after, .JtCal-main [role=button][data-key]:focus-visible::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 2; border: 1px solid var(--jc-key); border-radius: 3px; pointer-events: none; }
+.JtCal-main [role=button][data-key]:focus-visible::after { border-width: 2px; }
+.JtCal-t { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.JtCal-r .JtCal-t { padding: 5px 12px 5px 0; text-align: right; font-weight: 600; }
+.JtCal-r .JtCal-t small { color: var(--jc-soft); font-weight: 400; font-size: inherit; }
+.JtCal-r .JtCal-e { border-bottom: 1px solid var(--jc-hair); padding: 5px 0 5px 12px; position: relative; overflow-wrap: anywhere; }
+.JtCal-r .JtCal-e::before { content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 4px; border-radius: 2px; background: var(--c); }
+.JtCal-d { color: var(--jc-soft); font-size: 13px; text-align: right; white-space: nowrap; }
+.JtCal-r .JtCal-d { padding: 6px 0 5px 12px; border-bottom: 1px solid var(--jc-hair); }
+.JtCal-past { color: var(--jc-soft); }
+.JtCal-r.JtCal-past .JtCal-t { font-weight: 400; }
+.JtCal-past .JtCal-e::before { opacity: .55; }
+.JtCal-nx { background: var(--jc-sel); }
+.JtCal-ev:hover, .JtCal-li[role=button]:hover, .JtCal-pill:hover { background: var(--jc-side); }
+.JtCal-ev.JtCal-sel, .JtCal-li.JtCal-sel, .JtCal-pill.JtCal-sel { background: var(--jc-sel); }
+/* rows at the time under the pointer on the time bar */
+.JtCal-r.JtCal-hit { background: var(--jc-sel); box-shadow: inset 4px 0 0 var(--jc-key); }
+.JtCal-r.JtCal-hit .JtCal-t, .JtCal-r.JtCal-hit .JtCal-e { color: var(--jc-ink); }
+.JtCal-gap .JtCal-t, .JtCal-gap .JtCal-e { font-size: 13px; font-weight: 400; color: var(--jc-soft); padding-top: 3px; padding-bottom: 3px; border: 0; }
+.JtCal-gap .JtCal-e::before { background: none; border-left: 2px dotted var(--jc-soft); width: 0; left: 1px; top: 2px; bottom: 2px; }
+.JtCal-grp { border: 1.5px solid var(--jc-task); border-radius: 5px; margin: 4px 12px 4px 6px; }
+.JtCal-grp .JtCal-r { padding: 0 4.5px 0 2.5px; }
+.JtCal-grp .JtCal-r:last-child .JtCal-e, .JtCal-grp .JtCal-r:last-child .JtCal-d { border: 0; }
+.JtCal-gh { color: var(--jc-task); font-size: 13px; font-weight: 600; padding: 3px 0 1px 134px; }
+.JtCal-now { display: grid; grid-template-columns: 108px 1fr; gap: 12px; padding: 3px 18px 3px 10px; color: var(--jc-now); font-weight: 700; align-items: center; }
+.JtCal-now > span { text-align: right; white-space: nowrap; }
+.JtCal-now > div { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.JtCal-now i { flex: 1; border-top: 2px solid var(--jc-now); }
+
+/* list */
+.JtCal-root .JtCal-dh { position: sticky; top: 0; background: var(--jc-side); border-bottom: 1px solid var(--jc-line); padding: 6px 18px; font-size: 14px; z-index: 1; }
+.JtCal-dh small { font-weight: 400; font-size: 13px; color: var(--jc-soft); margin-left: 10px; }
+.JtCal-li { display: grid; grid-template-columns: 104px 92px minmax(0, 1fr); gap: 12px; padding: 6px 18px; border-bottom: 1px solid var(--jc-hair); }
+.JtCal-li[role=button] { cursor: pointer; }
+.JtCal-li .JtCal-t { text-align: right; }
+.JtCal-li .JtCal-d { padding-top: 1px; }
+.JtCal-x { padding-left: 10px; border-left: 4px solid var(--c); overflow-wrap: anywhere; }
+.JtCal-x.JtCal-k { border: 0; padding: 0; display: flex; gap: 9px; align-items: flex-start; }
+.JtCal-moreBox { display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
+
+/* right */
+.JtCal-pane { width: 27%; min-width: 300px; max-width: 420px; flex: none; border-left: 1px solid var(--jc-line); padding: 0 14px 16px; overflow: auto; background: var(--jc-bg); }
+.JtCal-pane h2 em { font-style: normal; font-weight: 400; }
+.JtCal-tk { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 9px; padding: 6px 0; border-bottom: 1px solid var(--jc-hair); }
+.JtCal-root .JtCal-rd { width: 17px; height: 17px; padding: 0; border: 1.5px solid var(--jc-task); border-radius: 50%; background: var(--jc-bg); cursor: pointer; margin-top: 2px; flex: none; }
+.JtCal-root .JtCal-rd:hover:enabled { background: var(--jc-sel); }
+.JtCal-root .JtCal-rd:disabled { opacity: .45; cursor: default; }
+.JtCal-root .JtCal-rd.JtCal-done { background: var(--jc-task); box-shadow: inset 0 0 0 3px var(--jc-bg); }
+.JtCal-root .JtCal-tn { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.JtCal-root .JtCal-tn:hover { text-decoration: underline; }
+.JtCal-root .JtCal-due { border: 0; background: none; padding: 0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.JtCal-date { height: 28px; background: var(--jc-bg); border: 1px solid var(--jc-line); border-radius: 4px; padding: 0 6px; margin: 3px 5px 3px 0; }
+.JtCal-root .JtCal-mini2 { height: 26px; padding: 0 8px; margin: 2px 5px 2px 0; }
+.JtCal-root .JtCal-all { border: 0; background: none; color: var(--jc-key); padding: 7px 0 3px; cursor: pointer; font-weight: 600; }
+.JtCal-root .JtCal-all:hover { text-decoration: underline; }
+.JtCal-moreRow { padding: 0 18px 6px 218px; border-bottom: 1px solid var(--jc-hair); }
+.JtCal-dtop { display: grid; grid-template-columns: minmax(0, 1fr) 26px; gap: 8px; margin: 12px 0 12px; }
+.JtCal-root .JtCal-dtop h1 { font-size: 15.5px; line-height: 1.45; border-left: 4px solid var(--c); padding-left: 10px; overflow-wrap: anywhere; }
+.JtCal-facts { display: grid; gap: 8px; }
+.JtCal-fact { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 9px; }
+.JtCal-factIco { height: 20px; display: flex; align-items: center; justify-content: center; }
+.JtCal-dot { width: 11px; height: 11px; border-radius: 3px; background: var(--c, var(--jc-soft)); }
+.JtCal-factText { overflow-wrap: anywhere; }
+.JtCal-factText .JtCal-tag { margin: 0 6px 3px 0; }
+.JtCal-strong { font-weight: 600; }
+.JtCal-num { font-variant-numeric: tabular-nums; }
+.JtCal-len { margin-left: 9px; }
+.JtCal-who { display: flex; justify-content: space-between; gap: 10px; }
+.JtCal-who .JtCal-m { flex: none; }
+.JtCal-acts { margin: 13px 0 0; }
+.JtCal-sec { margin-top: 15px; border-top: 1px solid var(--jc-line); }
+.JtCal-pane .JtCal-sec h2 { margin: 11px 0 6px; }
+.JtCal-notes { line-height: 1.55; }
+.JtCal-nl { overflow-wrap: anywhere; white-space: pre-wrap; margin-top: 6px; }
+.JtCal-nl:first-child { margin-top: 0; }
+.JtCal-nl.JtCal-nGap { margin-top: 15px; }
+.JtCal-n-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px; padding-left: 4px; margin-top: 4px; }
+.JtCal-nMark { color: var(--jc-soft); font-variant-numeric: tabular-nums; }
+.JtCal-n-warn { background: var(--jc-warn); border-left: 3px solid var(--jc-late); border-radius: 3px; padding: 5px 9px; }
+.JtCal-root a.JtCal-link, .JtCal-root a.JtCal-file { color: var(--jc-key); }
+.JtCal-root.JtCal-dark a.JtCal-link, .JtCal-root.JtCal-dark a.JtCal-file { color: #8cc8f0; }   /* the accent of the skin is too dark for text */
+.JtCal-dmore { color: inherit; }
+.JtCal-file { display: block; }
+
+/* messages */
+.JtCal-toast { position: absolute; left: 16px; bottom: 16px; z-index: 40; display: none; align-items: center; gap: 10px; max-width: 560px; padding: 8px 10px 8px 14px; border-radius: 5px; background: #1c2730; color: #ffffff; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
+.JtCal-dark .JtCal-toast { background: #e4eaee; color: #182026; }
+.JtCal-toast.JtCal-show { display: flex; }
+.JtCal-toastErr { border-left: 4px solid #ff7468; }
+.JtCal-toastBtn { border: 1px solid currentColor; border-radius: 4px; background: none; padding: 2px 10px; cursor: pointer; font-weight: bold; }
+.JtCal-toastX { border: 0; background: none; padding: 2px; cursor: pointer; }
+.JtCal-toast .JtCal-ico { filter: invert(1) brightness(2); }
+.JtCal-dark .JtCal-toast .JtCal-ico { filter: none; }
+
+.JtCal-hosted .JtCal-btn, .JtCal-hosted .JtCal-seg button, .JtCal-hosted .JtCal-search { height: 24px; line-height: 20px; }
+.JtCal-root { border-top: 1px solid var(--jc-line); }
+
+/* less room */
+.JtCal-narrow .JtCal-side { width: 190px; padding-left: 8px; padding-right: 8px; }
+.JtCal-narrow .JtCal-pane { width: 250px; min-width: 0; }
+.JtCal-tiny .JtCal-body { flex-direction: column; overflow: auto; }
+.JtCal-tiny .JtCal-side { display: none; }
+.JtCal-tiny .JtCal-main { flex: none; overflow: visible; }
+.JtCal-tiny .JtCal-pane { width: auto; max-width: none; flex: none; border-left: 0; border-top: 1px solid var(--jc-line); overflow: visible; }
