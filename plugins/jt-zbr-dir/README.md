@@ -1,4 +1,4 @@
-# jt-zbr-dir v0.8.2
+# jt-zbr-dir v0.8.3
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -218,7 +218,7 @@ The release has one installer for every part. It downloads the package of the sa
 then runs the installer inside the package with the options you give. Run it as **root**.
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.2/jt-zbr-dir-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.3/jt-zbr-dir-install.sh
 ```
 
 ### 1. Zimbra side (on every mailbox server)
@@ -296,7 +296,7 @@ The gateway starts with a temporary self-signed certificate. Then either:
    domain is published. Users sign in to the web client themselves: a mailbox opened from the Administration Console
    with "View Mail" cannot create LDAP address book passwords (by design).
 4. Users reload the web client and find the zimlet:
-   - Classic: **LDAP address book password** in the Zimlets panel on the left;
+   - Classic: **Preferences > LDAP address book password**;
    - Modern: **Integrations > LDAP address book password**.
 
 In Outlook and Thunderbird, users sign in with their **email address** and an **LDAP address book password** (the

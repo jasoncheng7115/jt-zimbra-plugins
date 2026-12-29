@@ -1,4 +1,4 @@
-# jt-zbr-dir v0.8.2
+# jt-zbr-dir v0.8.3
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -214,7 +214,7 @@ Zimbra サーバーは多く、Outlook や Thunderbird でメールの送受信�
 指定したオプションでパッケージ内のインストーラーを実行します。**root** で実行してください。
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.2/jt-zbr-dir-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.3/jt-zbr-dir-install.sh
 ```
 
 ### 1. Zimbra 側（すべてのメールボックスサーバー）
@@ -290,7 +290,7 @@ bash jt-zbr-dir-install.sh --pair-local
    公開されている場合です。ユーザー本人が Web クライアントにサインインする必要があります。管理コンソールの「メールを表示」で
    開いたメールボックスでは LDAP アドレス帳接続パスワードを作成できません（意図した設計です）。
 4. ユーザーが Web クライアントを再読み込みすると zimlet が表示されます：
-   - Classic：左の Zimlet パネルの **LDAP アドレス帳接続パスワード**
+   - Classic：**プリファレンス > LDAP アドレス帳接続パスワード**
    - Modern：**統合 > LDAP アドレス帳接続パスワード**
 
 Outlook と Thunderbird では、**メールアドレス**と **LDAP アドレス帳接続パスワード**でサインインします（zimlet の「設定方法」

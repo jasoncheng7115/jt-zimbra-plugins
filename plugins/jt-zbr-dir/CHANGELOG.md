@@ -2,6 +2,11 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.3
+
+- Classic web client: the LDAP address book passwords are now a page in **Preferences**. Until now they were in the Zimlets
+  panel at the bottom left of Mail; that entry is gone.
+
 ## 0.8.2
 
 - Refused-password list: one entry removed (other checks unchanged).

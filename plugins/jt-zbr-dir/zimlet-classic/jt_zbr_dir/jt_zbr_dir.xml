@@ -3,11 +3,4 @@
     <include>jt_zbr_dir.js</include>
     <includeCSS>jt_zbr_dir.css</includeCSS>
     <handlerObject>jt_zbr_dir_HandlerObject</handlerObject>
-    <!-- Left "Zimlets" panel: a click opens the address book password dialog. -->
-    <zimletPanelItem label="${msg.label}" icon="JtZbrDir-icon">
-        <toolTipText>${msg.panelTooltip}</toolTipText>
-        <contextMenu>
-            <menuItem label="${msg.open}" id="JTZBRDIR_OPEN" icon="JtZbrDir-icon"/>
-        </contextMenu>
-    </zimletPanelItem>
 </zimlet>

@@ -1,4 +1,4 @@
-# jt-zbr-dir v0.8.2
+# jt-zbr-dir v0.8.3
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -194,7 +194,7 @@ Outlook、Thunderbird 能收發信，卻查不到同事的地址。jt-zbr-dir �
 安裝程式。請以 **root** 執行。
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.2/jt-zbr-dir-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dir-v0.8.3/jt-zbr-dir-install.sh
 ```
 
 ### 1. Zimbra 端 (每一台信箱伺服器)
@@ -264,7 +264,7 @@ bash jt-zbr-dir-install.sh --pair-local
 3. 使用者要能建立 LDAP 通訊錄連接密碼，需要**同時**符合：他的 COS 或帳號已開放這個 zimlet，而且他的網域已發布。使用者必須
    自己登入網頁版：從管理主控台以「檢視郵件」開啟的信箱不能建立 LDAP 通訊錄連接密碼 (刻意的設計)。
 4. 使用者重新載入網頁版後，就能找到 zimlet：
-   - Classic：左側 Zimlet 面板裡的 **LDAP 通訊錄連接密碼**；
+   - Classic：**喜好設定 > LDAP 通訊錄連接密碼**；
    - Modern：**整合 > LDAP 通訊錄連接密碼**。
 
 在 Outlook 與 Thunderbird 裡，使用者以**電子郵件地址**與 **LDAP 通訊錄連接密碼**登入 (zimlet 的「設定方式」分頁列出所有設定值)。

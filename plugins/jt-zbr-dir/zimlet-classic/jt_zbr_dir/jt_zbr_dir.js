@@ -1,7 +1,7 @@
 /*
  * jt-zbr-dir - Classic UI zimlet: the user's own address-book passwords for Outlook and Thunderbird (SPEC 8.2).
  *
- * "Address book password" in the left Zimlets panel opens a dialog with the shared UI (jt_zbr_dir_ui.js): own
+ * A page of its own in Preferences ("LDAP address book password") with the shared UI (jt_zbr_dir_ui.js): own
  * passwords (create, revoke), set-up steps for Outlook and Thunderbird, own sign-ins of the last 30 days.
  * Server: POST /service/extension/jt-zbr-dir with the Zimbra session, its CSRF token and the X-JtZbrDir marker.
  * ES3, ASCII only; methods on the prototype (Zimbra's zimlet compressor, see jt_zbr_dir_ui.js).
@@ -19,24 +19,56 @@ JtZbrDir.VERSION = "@VERSION@";   // set by build.py from ../VERSION
 JtZbrDir.ENDPOINT = "/service/extension/jt-zbr-dir";
 JtZbrDir.TIMEOUT_MS = 30000;
 JtZbrDir.instance = null;
-JtZbrDir.CLOSE_BUTTON = "JtZbrDirClose";
+JtZbrDir.SECTION = "JT_ZBR_DIR";   // the page in Preferences
 
 JtZbrDir.prototype.init = function() {
 	JtZbrDir.instance = this;
+	if (appCtxt.isChildWindow || !window.ZmPref || !ZmPref.registerPrefSection) {
+		return;
+	}
+	ZmPref.registerPrefSection(JtZbrDir.SECTION, {title: this._text("title"), icon: "JtZbrDir-icon", priority: 26,
+		manageChanges: true, prefs: [], createView: JtZbrDir.view});
 };
 
-/* the panel item: a click (or the context menu) opens the dialog */
-JtZbrDir.prototype.singleClicked = function() {
-	this.open();
+/* called by Preferences when it opens: its classes are loaded only then */
+JtZbrDir.view = function(parent, section, controller) {
+	var page = new ZmPreferencesPage(parent, section, controller);
+	page.showMe = JtZbrDir.showMe;
+	page.hideMe = JtZbrDir.hideMe;
+	page.hasResetButton = JtZbrDir.no;
+	return page;
 };
 
-JtZbrDir.prototype.doubleClicked = function() {
-	this.open();
+JtZbrDir.no = function() {
+	return false;
 };
 
-JtZbrDir.prototype.menuItemSelected = function(id) {
-	if (id === "JTZBRDIR_OPEN") {
-		this.open();
+/* these two take the place of the methods of the page; "this" is the page */
+JtZbrDir.showMe = function() {
+	DwtTabViewPage.prototype.showMe.call(this);
+	Dwt.setTitle(this._title);
+	this._controller._resetOperations(this._controller._toolbar, this._section.id);
+	this.hasRendered = true;
+	JtZbrDir.instance._showIn(this.getHtmlElement());
+};
+
+JtZbrDir.hideMe = function() {
+	DwtTabViewPage.prototype.hideMe.call(this);
+	JtZbrDir.instance._leave();
+	JtZbrDir.instance._open = false;
+};
+
+/* another part of the web client is shown (Mail, Calendar, ...) or Preferences again: Preferences does not tell its pages */
+JtZbrDir.prototype.onShowView = function(viewId) {
+	if (!this._open) {
+		return;
+	}
+	if (/^PREF/.test(String(viewId))) {
+		if (!this._mounted) {
+			this._mountUi();
+		}
+	} else {
+		this._leave();
 	}
 };
 
@@ -51,45 +83,43 @@ JtZbrDir.prototype._text = function(key) {
 	return typeof s === "string" && s && s.indexOf("???") !== 0 ? s : key;
 };
 
-JtZbrDir.prototype.open = function() {
-	if (!this._dlg) {
-		this._createDialog();
+/* the passwords in the page of Preferences */
+JtZbrDir.prototype._showIn = function(el) {
+	if (!this._ui) {
+		this._ui = new JtZbrDirUI({
+			t: AjxCallback.simpleClosure(this._text, this),
+			api: AjxCallback.simpleClosure(this._api, this),
+			version: JtZbrDir.VERSION,
+			dark: false
+		});
 	}
-	if (this._dlg.isPoppedUp()) {
-		return;
+	this._leave();
+	while (el.firstChild) {
+		el.removeChild(el.firstChild);
 	}
-	this._ui.mount(this._host);   // first: the dialog is centred for its full size when it pops up
-	this._dlg.popup();
+	el.style.overflow = "auto";
+	this._host = document.createElement("div");
+	this._host.className = "JtZbrDir-page";
+	this._host.id = "JtZbrDirPage";
+	// Tab / Shift-Tab between our own fields: Zimbra's keyboard manager (document keydown) would keep the focus in its
+	// own tab group, so Tab stops here and the browser moves the focus
+	this._host.onkeydown = JtZbrDir._hostKey;
+	el.appendChild(this._host);
+	this._open = true;
+	this._mountUi();
+};
+
+JtZbrDir.prototype._mountUi = function() {
+	this._ui.mount(this._host);
+	this._mounted = true;
 	this._ui.setDark(JtZbrDir.isDark(this._host));
 };
 
-JtZbrDir.prototype._createDialog = function() {
-	// own Close button: its label comes from our texts (Zimbra's own "Close" is not translated in every language);
-	// Esc still closes the dialog (DwtDialog pops down on Esc)
-	var close = new DwtDialog_ButtonDescriptor(JtZbrDir.CLOSE_BUTTON, this._text("close"), DwtDialog.ALIGN_RIGHT,
-		new AjxCallback(this, this._close));
-	var dlg = new DwtDialog({ parent: appCtxt.getShell(), title: this._text("title"),
-		standardButtons: DwtDialog.NO_BUTTONS, extraButtons: [close], id: "JtZbrDirDialog" });
-	var view = new DwtComposite({ parent: dlg, className: "JtZbrDir-dlgview" });
-	dlg.setView(view);
-	this._host = view.getHtmlElement();
-	// Tab / Shift-Tab between our own fields: Zimbra's keyboard manager (document keydown) would keep the focus in its
-	// own tab group, so Tab stops here and the browser moves the focus (Esc still reaches the dialog and closes it)
-	this._host.onkeydown = JtZbrDir._hostKey;
-	this._dlg = dlg;
-	this._ui = new JtZbrDirUI({
-		t: AjxCallback.simpleClosure(this._text, this),
-		api: AjxCallback.simpleClosure(this._api, this),
-		version: JtZbrDir.VERSION,
-		dark: false
-	});
-	// closing (Close button, Esc) drops everything the UI holds, passwords first
-	dlg.addPopdownListener(new AjxListener(this, this._onPopdown));
-};
-
-JtZbrDir.prototype._close = function() {
-	if (this._dlg) {
-		this._dlg.popdown();
+/* drops everything the page holds, passwords first */
+JtZbrDir.prototype._leave = function() {
+	if (this._mounted) {
+		this._mounted = false;
+		this._ui.unmount();
 	}
 };
 
@@ -97,7 +127,7 @@ JtZbrDir._hostKey = function(ev) {
 	ev = ev || window.event;
 	var t = ev && (ev.target || ev.srcElement);
 	// Tab, and Enter / Space on one of our buttons (the set-up headings, Copy, tabs): handled by the browser, not by
-	// Zimbra's keyboard manager, which would take Enter for the dialog and keep the button from being pressed
+	// Zimbra's keyboard manager, which would keep the button from being pressed
 	if (ev && (ev.keyCode === 9 || ev.key === "Tab"
 		|| ((ev.keyCode === 13 || ev.keyCode === 32) && t && t.tagName === "BUTTON"))) {
 		if (ev.stopPropagation) {
@@ -106,12 +136,6 @@ JtZbrDir._hostKey = function(ev) {
 		ev.cancelBubble = true;
 	}
 	return true;
-};
-
-JtZbrDir.prototype._onPopdown = function() {
-	if (this._ui) {
-		this._ui.unmount();
-	}
 };
 
 /*
@@ -142,8 +166,8 @@ JtZbrDir.prototype._apiDone = function(cb, resp) {
 };
 
 /*
- * Light or dark: every Classic skin of Zimbra 10.1 draws dialogs light, so this measures what is actually drawn
- * behind the dialog's content (a dark custom skin then gets the dark colours).
+ * Light or dark: every Classic skin of Zimbra 10.1 draws Preferences light, so this measures what is actually drawn
+ * behind the page (a dark custom skin then gets the dark colours).
  */
 JtZbrDir.isDark = function(el) {
 	for (var e = el; e && e.nodeType === 1; e = e.parentNode) {

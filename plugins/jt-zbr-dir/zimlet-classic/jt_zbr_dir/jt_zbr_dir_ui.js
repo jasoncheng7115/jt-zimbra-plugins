@@ -1,6 +1,6 @@
 /*
  * jt-zbr-dir - the user's own address-book passwords (SPEC 8.2, 17.4). Shared UI core of both zimlets:
- *   Classic: jt_zbr_dir.js shows it in a dialog (Zimlets panel item "Address book password");
+ *   Classic: jt_zbr_dir.js shows it on a page of its own in Preferences;
  *   Modern:  zimlet-modern/build.py puts this file into index.js; the page /integrations/jt-zbr-dir mounts it.
  *
  * Plain DOM, no Zimbra objects: the host hands in
@@ -833,7 +833,7 @@ JtZbrDirUI.prototype._onMode = function() {
 
 JtZbrDirUI.prototype._onKey = function(e) {
 	if (JtZbrDirUI.isEnter(e)) {
-		JtZbrDirUI.stop(e);   // also keeps Enter away from the host (a Classic dialog would act on it)
+		JtZbrDirUI.stop(e);   // also keeps Enter away from the host (Zimbra's keyboard manager would act on it)
 		if (this._f && this._f.go && !this._f.go.disabled) {
 			this._onCreateGo();
 		}

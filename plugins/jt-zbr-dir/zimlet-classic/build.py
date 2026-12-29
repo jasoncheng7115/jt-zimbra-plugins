@@ -103,7 +103,7 @@ def main():
     texts = strings()
     js = {n: open(os.path.join(SRC, n), encoding='utf-8').read() for n in SCRIPTS}
     check_scripts(js)
-    check_keys(texts, '\n'.join(js.values()), extra=('label', 'description', 'panelTooltip', 'open', 'close', 'title'))
+    check_keys(texts, '\n'.join(js.values()), extra=('label', 'description', 'panelTooltip', 'title'))
     xml = open(os.path.join(SRC, 'jt_zbr_dir.xml'), encoding='utf-8').read().replace('@VERSION@', v)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with zipfile.ZipFile(OUT, 'w', zipfile.ZIP_DEFLATED) as z:
