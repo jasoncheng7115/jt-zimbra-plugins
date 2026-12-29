@@ -1,0 +1,255 @@
+#!/bin/bash
+# jt-zbr-who installer @VERSION@ - https://github.com/jasoncheng7115/jt-zimbra-plugins/tree/main/plugins/jt-zbr-who
+#
+# Sign-in history for Zimbra: every user sees where and with which program the account was used (chart, map, sources).
+# Downloads the release package, verifies its SHA-256, then installs on THIS mailbox server: the server extension, the
+# page in Preferences and the Administration Console page (Home > Configure > jt-zbr-who). No file of Zimbra is changed.
+# Works on the Open Source Edition and the Network Edition. With several mailbox servers, run it on each.
+#
+#   Install / upgrade:  bash jt-zbr-who-install.sh [--yes] [--no-restart]
+#   For some people only (a trial):  add --accounts a@example.com,b@example.com
+#     Without it, every class of service gets the page. An upgrade keeps what is set.
+#   After a trial, for everybody:  add --all-users
+#   Uninstall:          bash jt-zbr-who-install.sh --uninstall [--purge]
+#     The records and the settings stay; --purge deletes them.
+#
+# Options:  --package <file>   use a local package instead of downloading
+#           --yes              restart mailboxd without asking
+#           --no-restart       do not restart mailboxd (do it later yourself)
+#           -h, --help
+set -euo pipefail
+
+VERSION="@VERSION@"
+PKG_SHA256="@SHA256@"
+PKG_URL="https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v${VERSION}/jt-zbr-who-${VERSION}.tar.gz"
+
+say()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[33mWARNING:\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit "${1:-0}"; }
+
+YES=0; NO_RESTART=0; PACKAGE=""; UNINSTALL=0; PURGE=0; ACCOUNTS=""; ALL=0; RESTARTED=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --yes|-y)     YES=1; shift ;;
+        --no-restart) NO_RESTART=1; shift ;;
+        --package)    PACKAGE="${2:?}"; shift 2 ;;
+        --accounts)   ACCOUNTS="${2:?}"; shift 2 ;;
+        --all-users)  ALL=1; shift ;;
+        --uninstall)  UNINSTALL=1; shift ;;
+        --purge)      PURGE=1; shift ;;
+        -h|--help)    usage 0 ;;
+        *) die "unknown option: $1 (see --help)" ;;
+    esac
+done
+[ -z "$ACCOUNTS" ] || [[ "$ACCOUNTS" =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+(,[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+)*$ ]] || die "--accounts: mail addresses, separated by commas"
+[ -z "$ACCOUNTS" ] || [ "$ALL" = 0 ] || die "--accounts and --all-users: only one of them"
+
+[ "$(id -u)" -eq 0 ] || die "run as root"
+[ -x /opt/zimbra/bin/zmcontrol ] || die "this is not a Zimbra server"
+zm() { su - zimbra -c "$*"; }
+ZB=/opt/zimbra
+EXT=$ZB/lib/ext/jt-zbr-who
+CONF=$ZB/conf/jt-zbr-who
+DATA=$ZB/data/jt-zbr-who
+PENDING=$CONF/.restart-pending
+CLASSES=$CONF/.classes-pending   # not every class of service has the page yet
+TRIAL=$CONF/trial-accounts       # accounts of --accounts with the zimlet list they were given, or = when they had one of their own
+
+restart_mailboxd() {   # restart_mailboxd <reason>
+    if [ "$NO_RESTART" = 1 ]; then
+        warn "restart mailboxd later ($1):  su - zimbra -c 'zmmailboxdctl restart'"; return
+    fi
+    local ans=y
+    if [ "$YES" != 1 ]; then
+        read -r -p "Restart mailboxd now ($1)? Webmail, IMAP and sending mail stop for 1-2 minutes. [y/N] " ans </dev/tty || ans=n
+    fi
+    if [[ "$ans" =~ ^[Yy] ]]; then
+        say "Restarting mailboxd"
+        if zm "zmmailboxdctl restart" >/dev/null; then zm "rm -f $PENDING"; RESTARTED=1
+        else die "mailboxd did not restart - look at it now:  su - zimbra -c 'zmmailboxdctl status'  and /opt/zimbra/log/zmmailboxd.out"; fi
+    else warn "restart mailboxd later ($1):  su - zimbra -c 'zmmailboxdctl restart'"; fi
+}
+deployed() { zm "zmzimletctl listZimlets" 2>/dev/null | grep -w "$1" >/dev/null; }   # not -q: it could end the list early
+
+own_list() { zm "zmprov -l ga -e $1 zimbraZimletAvailableZimlets" 2>/dev/null | sed -n -E 's/^zimbraZimletAvailableZimlets: ([+!-]?[A-Za-z0-9._-]+)$/\1/p' | sort; }
+end_trial() {   # end_trial <keep|remove>: accounts whose list nobody changed since follow their class of service again
+    local a list own v
+    [ -f "$TRIAL" ] && [ ! -L "$TRIAL" ] || return 0
+    while read -r a list <&3; do
+        [[ "$a" =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$ ]] || continue
+        own=$(own_list "$a") || own=""   # the account may be gone
+        [ -n "$own" ] || continue
+        if [ "$(grep -vE '^[+!-]?jt_zbr_who$' <<< "$own" | tr '\n' ' ')" = "${list:+$list }" ]; then
+            zm "zmprov ma $a zimbraZimletAvailableZimlets ''" </dev/null || warn "zimlet list of $a not set back"
+        elif [ "$1" = remove ]; then
+            for v in $(grep -E '^[+!-]?jt_zbr_who$' <<< "$own" || true); do zm "zmprov ma $a -zimbraZimletAvailableZimlets '$v'" </dev/null || true; done
+        fi
+    done 3< "$TRIAL"
+    zm "rm -f $TRIAL"
+}
+
+# ---------------------------------------------------------------- uninstall
+if [ "$UNINSTALL" = 1 ]; then
+    end_trial remove
+    for z in jt_zbr_who jt_zbr_who_admin; do
+        if deployed "$z"; then zm "zmzimletctl undeploy $z" >/dev/null 2>&1 && say "Zimlet $z removed" || warn "could not remove zimlet $z"; fi
+    done
+    if [ -d "$EXT" ]; then
+        rm -rf "$EXT"
+        say "Extension removed"
+        zm "rm -f $CLASSES; [ ! -d $CONF ] || touch $PENDING"
+        restart_mailboxd "to unload the extension"
+    elif [ ! -f "$PENDING" ]; then RESTARTED=1; fi   # nothing of it runs any more
+    if [ "$PURGE" = 1 ]; then
+        [ "$RESTARTED" = 1 ] || die "the extension still runs until mailboxd restarts and would write again - records and settings were NOT deleted. After the restart:  rm -f $PENDING, then --uninstall --purge once more"
+        for d in "$CONF" "$DATA"; do [ -L "$d" ] && die "$d is a symbolic link - not deleted"; done
+        zm "rm -rf $CONF $DATA"; say "Records and settings deleted"
+    elif [ -d "$DATA" ]; then say "Kept $DATA (records) and $CONF (settings); --purge deletes them"; fi
+    say "Done."
+    exit 0
+fi
+
+# ---------------------------------------------------------------- can it work here
+zm "zmprov -l gs \$(zmhostname) zimbraServiceEnabled" | grep -q 'zimbraServiceEnabled: mailbox' \
+    || die "this Zimbra server does not run the mailbox service - run the installer on the mailbox server(s)"
+REL=$(zm "zmcontrol -v" 2>/dev/null | head -1)
+[[ "$REL" =~ (^|[^0-9])10\.[1-9][0-9]*\.[0-9]+ ]] || die "Zimbra 10.1 or newer is needed (found: $REL)"
+command -v curl >/dev/null || die "curl is needed"
+if [ -n "$ACCOUNTS" ]; then
+    for a in ${ACCOUNTS//,/ }; do zm "zmprov -l ga $a zimbraId" >/dev/null 2>&1 || die "--accounts: there is no account $a - nothing was changed"; done
+fi
+
+# ---------------------------------------------------------------- package
+WORK=$(mktemp -d /tmp/jt-zbr-who-install.XXXXXX)
+TMPF=""
+cleanup() { if [ -n "$TMPF" ]; then rm -f -- "$TMPF"; TMPF=""; fi; rm -rf -- "$WORK"; }
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+put_file() {  # put_file MODE OWNER GROUP SRC DEST: a new file, renamed over the old one, never written in place
+    local dst=$5
+    if [ -L "$dst" ]; then die "refusing to use $dst: it is a symbolic link"; fi
+    if [ -d "$dst" ]; then die "refusing to use $dst: it is a directory"; fi
+    TMPF=$(mktemp "$(dirname -- "$dst")/.$(basename -- "$dst").XXXXXXXX") || die "cannot create a temporary file next to $dst"
+    install -m "$1" -o "$2" -g "$3" "$4" "$TMPF" || die "cannot write $TMPF"
+    mv -fT -- "$TMPF" "$dst" || die "cannot replace $dst"
+    TMPF=""
+}
+chmod 755 "$WORK"
+if [ -z "$PACKAGE" ]; then
+    say "Downloading jt-zbr-who $VERSION"
+    curl -fsSL -o "$WORK/pkg.tar.gz" "$PKG_URL" || die "download failed: $PKG_URL"
+else
+    cp -- "$PACKAGE" "$WORK/pkg.tar.gz" || die "cannot read $PACKAGE"
+fi
+echo "$PKG_SHA256  $WORK/pkg.tar.gz" | sha256sum -c --quiet - 2>/dev/null || die "SHA-256 mismatch for the package - not installing"
+tar xzf "$WORK/pkg.tar.gz" -C "$WORK"
+PKG="$WORK/jt-zbr-who-$VERSION"
+[ -f "$PKG/VERSION" ] || die "unexpected package layout"
+chmod -R a+rX "$PKG"
+say "Zimbra server: $(zm zmhostname), $REL"
+NEED_RESTART=0; WHY=""
+
+
+# ---------------------------------------------------------------- settings directory (written as zimbra)
+for p in "$CONF" "$PENDING" "$DATA"; do [ -L "$p" ] && die "$p is a symbolic link - refusing to continue"; done
+zm "mkdir -p $CONF && chmod 0700 $CONF" || die "could not create $CONF"
+[ -f "$PENDING" ] && { NEED_RESTART=1; WHY="the previous installation was not restarted yet"; }
+
+# ---------------------------------------------------------------- extension
+[ -L "$EXT" ] && die "$EXT is a symbolic link - refusing to continue (check the server)"
+install -d -o root -g root -m 0755 "$EXT"
+if ! cmp -s "$PKG/zimbra/jt-zbr-who.jar" "$EXT/jt-zbr-who.jar"; then
+    zm "touch $PENDING"
+    put_file 0644 root root "$PKG/zimbra/jt-zbr-who.jar" "$EXT/jt-zbr-who.jar"
+    NEED_RESTART=1; WHY="to load the extension"
+    say "Installed the extension"
+else
+    say "Extension unchanged"
+fi
+
+# ---------------------------------------------------------------- zimlets
+same_zimlet() {  # same_zimlet <zip> <deployed dir>
+    python3 -I - "$1" "$2" <<'PY'
+import os, sys, zipfile
+try:
+    with zipfile.ZipFile(sys.argv[1]) as z:
+        same = all(open(os.path.join(sys.argv[2], n), "rb").read() == z.read(n) for n in z.namelist())
+except OSError:
+    same = False
+sys.exit(0 if same else 1)
+PY
+}
+FIRST=1; if deployed jt_zbr_who; then FIRST=0; fi
+EVERY=0   # switch the page on for every class of service: at the first installation, also when that was interrupted, or when asked to
+if [ -z "$ACCOUNTS" ] && { [ "$FIRST" = 1 ] || [ "$ALL" = 1 ] || [ -f "$CLASSES" ]; }; then EVERY=1; zm "touch $CLASSES"; fi
+if [ -n "$ACCOUNTS" ] && [ "$FIRST" = 0 ]; then
+    while IFS= read -r c; do
+        [[ "$c" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || continue
+        if zm "zmprov -l gc $c zimbraZimletAvailableZimlets" | grep -qE '^zimbraZimletAvailableZimlets: [+!]?jt_zbr_who$'; then
+            die "--accounts is for trying it out, but the page is already on for the class of service $c. Take it off there first, or leave --accounts out."
+        fi
+    done <<< "$(zm "zmprov -l gac")"
+fi
+if ! same_zimlet "$PKG/zimbra/jt_zbr_who_admin.zip" "$ZB/zimlets-deployed/jt_zbr_who_admin"; then
+    zm "touch $PENDING"   # the console keeps zimlet scripts until mailboxd restarts
+    NEED_RESTART=1; WHY="${WHY:-for the new Administration Console page}"
+    cp "$PKG/zimbra/jt_zbr_who_admin.zip" "$WORK/"
+    zm "zmzimletctl deploy $WORK/jt_zbr_who_admin.zip" >/dev/null 2>&1 || die "the Administration Console page could not be deployed"
+fi
+if ! same_zimlet "$PKG/zimbra/jt_zbr_who.zip" "$ZB/zimlets-deployed/jt_zbr_who"; then
+    cp "$PKG/zimbra/jt_zbr_who.zip" "$WORK/"
+    # Zimbra switches the zimlet on for "default", at an upgrade too: unless it is to be on there, it goes off again in the same step
+    take_back=true
+    if [ "$EVERY" = 0 ] && ! zm "zmprov -l gc default zimbraZimletAvailableZimlets" | grep -E '^zimbraZimletAvailableZimlets: [+!]?jt_zbr_who$' >/dev/null; then
+        take_back="for v in jt_zbr_who +jt_zbr_who !jt_zbr_who; do zmprov -l mc default -zimbraZimletAvailableZimlets \$v; done"
+    fi
+    zm "zmzimletctl deploy $WORK/jt_zbr_who.zip; r=\$?; $take_back; exit \$r" >/dev/null 2>&1 || die "the web client zimlet could not be deployed"
+fi
+# Zimbra switches a new zimlet on for the class of service "default" by itself. The admin page belongs to none.
+while IFS= read -r c; do
+    [ -z "$c" ] && continue
+    if ! [[ "$c" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then warn "class of service with an unusual name skipped: $(printf '%q' "$c")"; continue; fi
+    have=$(zm "zmprov -l gc $c zimbraZimletAvailableZimlets")
+    if [ -n "$ACCOUNTS" ]; then
+        for v in $(sed -n -E 's/^zimbraZimletAvailableZimlets: ([+!-]?jt_zbr_who)$/\1/p' <<< "$have"); do zm "zmprov mc $c -zimbraZimletAvailableZimlets '$v'" || warn "zimlet not switched off for $c"; done
+    elif [ "$EVERY" = 1 ]; then
+        grep -qE '^zimbraZimletAvailableZimlets: [+!]?jt_zbr_who$' <<< "$have" || zm "zmprov mc $c +zimbraZimletAvailableZimlets +jt_zbr_who" || { warn "zimlet not enabled for $c"; EVERY=2; }
+    fi
+    for v in $(sed -n -E 's/^zimbraZimletAvailableZimlets: ([+!-]?jt_zbr_who_admin)$/\1/p' <<< "$have"); do
+        zm "zmprov mc $c -zimbraZimletAvailableZimlets '$v'" || true
+    done
+done <<< "$(zm "zmprov -l gac")"
+if [ "$EVERY" = 1 ]; then zm "rm -f $CLASSES"; end_trial keep; fi
+if [ -n "$ACCOUNTS" ]; then
+    for a in ${ACCOUNTS//,/ }; do
+        # an account with a list of its own no longer follows its class of service: give it that list first
+        own=$(zm "zmprov -l ga -e $a zimbraZimletAvailableZimlets" | sed -n 's/^zimbraZimletAvailableZimlets: //p')
+        if [ -z "$own" ]; then
+            args=""; list=""
+            for v in $(zm "zmprov -l ga $a zimbraZimletAvailableZimlets" | sed -n -E 's/^zimbraZimletAvailableZimlets: ([+!-]?[A-Za-z0-9._-]+)$/\1/p'); do [ "${v#[+!-]}" = jt_zbr_who ] || { args="$args +zimbraZimletAvailableZimlets $v"; list="$list$v"$'\n'; }; done
+            [ -L "$TRIAL" ] && die "$TRIAL is a symbolic link - refusing to continue"
+            printf '%s %s\n' "$a" "$(sort <<< "${list%$'\n'}" | tr '\n' ' ')" | sed 's/ *$//' | zm "cat >> $TRIAL"
+            zm "zmprov ma $a $args +zimbraZimletAvailableZimlets +jt_zbr_who" || die "zimlet not enabled for $a"
+        elif ! grep -qE '^[+!]?jt_zbr_who$' <<< "$own"; then
+            [ -L "$TRIAL" ] && die "$TRIAL is a symbolic link - refusing to continue"
+            printf '%s =\n' "$a" | zm "cat >> $TRIAL"   # had a list of its own before
+            zm "zmprov ma $a +zimbraZimletAvailableZimlets +jt_zbr_who" || die "zimlet not enabled for $a"
+        fi
+    done
+    say "Page switched on for: ${ACCOUNTS//,/, } (and nobody else through a class of service)"
+fi
+zm "zmprov fc zimlet" >/dev/null 2>&1 || true
+say "Zimlets installed (Administration Console: Home > Configure > jt-zbr-who)"
+
+[ "$NEED_RESTART" = 1 ] && restart_mailboxd "$WHY"
+if [ "$RESTARTED" = 1 ]; then
+    loaded=""
+    for _ in $(seq 60); do
+        if grep -hE "jt-zbr-who [0-9.]+: loaded" $ZB/log/mailbox.log 2>/dev/null | tail -1 | grep -qF "jt-zbr-who $VERSION: loaded"; then loaded=1; break; fi
+        sleep 3
+    done
+    if [ -n "$loaded" ]; then say "The extension is running"; else warn "the extension did not report itself - see $ZB/log/mailbox.log"; fi
+fi
+if [ -z "$ACCOUNTS" ] && [ -f "$TRIAL" ]; then say "Done. The page is on for the accounts of the trial only; for everybody run it again with --all-users."
+else say "Done. Users who have the page find it in Preferences after reloading the web client."; fi

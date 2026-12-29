@@ -1,0 +1,11 @@
+<zimlet name="jt_zbr_who" version="__VERSION__" label="${msg.label}" description="${msg.description}">
+    <include>who_core.js</include>
+    <include>who_map.js</include>
+    <include>who_ui.js</include>
+    <include>jt_zbr_who.js</include>
+    <includeCSS>jt_zbr_who.css</includeCSS>
+    <handlerObject>jt_zbr_who_HandlerObject</handlerObject>
+    <userProperties>
+        <property name="known" type="string" visible="false"/>
+    </userProperties>
+</zimlet>
