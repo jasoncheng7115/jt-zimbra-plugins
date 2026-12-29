@@ -20,7 +20,8 @@ final class Health {
     private Health() {
     }
 
-    private static boolean skipsHook(Domain d, String attr) {
+    /** a login method that does not ask Zimbra for the second step */
+    static boolean skipsHook(Domain d, String attr) {
         String mech = d.getAttr(attr, "");
         if ("custom:jt-zbr-sso".equals(mech)) {
             return false;   // jt-zbr-sso asks us for every account that still has a Zimbra password
@@ -36,6 +37,9 @@ final class Health {
             }
             if (!LoginDoor.works() || !HalfLogin.isWatching()) {
                 out.add("zimbra_version");
+            }
+            if (!FolderDoor.works()) {
+                out.add("folder_door");   // such addresses are refused, with a code too
             }
             if (!Conf.hasKey()) {
                 out.add(keyProblem == null ? "key" : keyProblem);

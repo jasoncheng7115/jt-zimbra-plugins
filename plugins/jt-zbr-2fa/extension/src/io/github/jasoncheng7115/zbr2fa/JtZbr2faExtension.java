@@ -52,6 +52,7 @@ public class JtZbr2faExtension implements ZimbraExtension {
     public void init() throws ServiceException {
         TwoFactorAuth.setFactory(Hook.Factory.class.getName());
         HalfLogin.watchOtherDoors();
+        FolderDoor.open();
         String syncName = readFiles();
         SoapServlet.addService(USER_SERVLET, AccountService.forUsers(syncName));
         SoapServlet.addService(ADMIN_SERVLET, AccountService.forAdminServlet());
@@ -59,6 +60,11 @@ public class JtZbr2faExtension implements ZimbraExtension {
         ExtensionDispatcherServlet.register(this, new HealthHandler());
         ExtensionDispatcherServlet.register(this, new AdminHandler());
         ExtensionDispatcherServlet.register(this, new WebHandler());
+        try {
+            java.nio.file.Files.deleteIfExists(Conf.DIR.resolve(".restart-pending"));   // the installer's mark: done
+        } catch (java.io.IOException e) {
+            ZimbraLog.extensions.warn("%s: the installer's mark could not be removed", PRODUCT, e);
+        }
         ZimbraLog.extensions.info("%s %s: loaded, key %s", PRODUCT, version(), Conf.fingerprint());
     }
 

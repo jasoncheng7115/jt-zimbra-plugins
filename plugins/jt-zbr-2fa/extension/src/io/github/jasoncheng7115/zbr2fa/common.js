@@ -137,7 +137,7 @@ function showSecret(s, steps, go, cancel) {
     const b = button("copy_key", () => copy(s.secret, b), "t");
     show(t("scan_title"), steps, 0, el("p", { text: t("scan_text") }),
         el("div", { cls: "scan" }, s.qr.length ? picture(s.qr) : null, el("div", {}, el("label", { cls: "f", text: t("key") }),
-            el("div", { cls: "key", id: "secret", text: s.secret.replace(/(.{4})(?=.)/g, "$1 ") }), b)),
+            el("div", { cls: "key", id: "secret", text: s.secret }), b)),
         el("div", { cls: "row" }, button("next", go), button("cancel", cancel, "q")));
 }
 

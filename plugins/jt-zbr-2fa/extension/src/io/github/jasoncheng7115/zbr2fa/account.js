@@ -95,8 +95,8 @@ function newApp() {
         if (state.apps.some(a => a.name === name)) { say(errorText("app_used")); return; }
         await change({ action: "addApp", name }, r => {
             state = r;
-            const text = r.appCode.replace(/(.{4})(?=.)/g, "$1 "), b = button("copy", () => copy(r.appCode, b), "q");
-            show(t("app_done_title"), [], 0, bold("app_done_text", name), el("div", { cls: "key once-shown", id: "app-code", text }),
+            const b = button("copy", () => copy(r.appCode, b), "q");
+            show(t("app_done_title"), [], 0, bold("app_done_text", name), el("div", { cls: "key once-shown", id: "app-code", text: r.appCode }),
                 el("div", { cls: "note", text: t("app_done_note") }), el("div", { cls: "row" }, button("finish", overview), b));
         });
     }, n.box, el("div", { cls: "row" }, submit("create"), button("cancel", overview, "q"))));

@@ -6,7 +6,7 @@ body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.6 system-ui,
 :lang(ja) body{font-family:system-ui,"Noto Sans JP","Noto Sans CJK JP",Meiryo,sans-serif}
 body.account{background:var(--panel)}
 .page{min-height:100vh;display:grid;place-items:center;padding:24px 16px}
-.account .page{min-height:0;display:block;place-items:normal;padding:28px 24px 48px}.account .panel{margin:0 auto}
+.account .page{min-height:0;display:block;place-items:normal;padding:8px 2px 16px}.account .panel{margin:0 auto}
 .panel{width:100%;max-width:760px;background:var(--panel);border:1px solid var(--line);border-radius:6px;display:grid;grid-template-columns:220px 1fr;overflow:hidden}
 .rail{background:var(--rail);border-right:1px solid var(--line);padding:32px 24px}
 .org{font-weight:700;font-size:17px;line-height:1.35;margin-bottom:36px;overflow-wrap:anywhere}
@@ -41,7 +41,7 @@ a{color:var(--key)}.other{margin-top:26px;padding-top:16px;border-top:1px solid 
 .once-shown{font-size:20px;max-width:340px}
 .note{background:var(--warn-bg);color:var(--warn);border-radius:4px;padding:10px 14px;margin-bottom:20px;font-size:15px}
 .bad{color:var(--bad);font-weight:600;margin:0 0 16px}.bad:empty{display:none}
-.prefs{max-width:980px;margin:0 auto}
+.prefs{max-width:1200px}
 .status{display:flex;justify-content:space-between;gap:20px;align-items:center;flex-wrap:wrap;border-bottom:2px solid var(--key);padding-bottom:18px;margin-bottom:8px}.status p{margin:0}
 .item{display:grid;grid-template-columns:230px 1fr;gap:24px;padding:22px 0;border-bottom:1px solid var(--line)}
 .item>div{min-width:0}.item p{margin:4px 0 0;font-size:14px}.item p.now{margin:0 0 12px;font-size:15px}.wide{overflow-x:auto}

@@ -1,4 +1,4 @@
-# jt-zbr-2fa v0.9.0
+# jt-zbr-2fa v0.9.2
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -39,6 +39,7 @@ Zimbra 的任何檔案：外掛只有一個擴充元件與兩個 zimlet，使用
 | 管理主控台 | 密碼與驗證碼 |
 | IMAP, POP3, SMTP | 應用程式代碼 |
 | CalDAV, CardDAV | 應用程式代碼 |
+| 訂閱的行事曆、RSS、匯出與匯入 (`/home/...`) | 以應用程式代碼當作密碼 |
 | 透過 Z-Push 的 ActiveSync | 應用程式代碼，Z-Push 要先改一項設定 (見下方) |
 
 ## 畫面
@@ -82,7 +83,7 @@ Zimbra 的任何檔案：外掛只有一個擴充元件與兩個 zimlet，使用
 在信箱伺服器上以 **root** 執行：
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.0/jt-zbr-2fa-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.2/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh
 ```
 
@@ -185,8 +186,8 @@ bash jt-zbr-2fa-install.sh --uninstall
   密碼就能連線。設定頁面與檢查程式會提出警告。
 - 獨立的 IMAP 服務 (`imapd`、`zimbraRemoteImapServerEnabled`) 不會載入擴充元件，經由它的 IMAP 只憑密碼就能連線。請使用
   mailboxd 內建的 IMAP，也就是預設方式。設定頁面與檢查程式會提出警告。
-- 啟用雙重認證的帳戶，下列沒有地方輸入驗證碼的方式會被拒絕：對 `/home` 以基本認證匯出與匯入 (網址帶密碼的行事曆訂閱、
-  指令稿)、要求 JWT 的登入，以及用寄到救援信箱的代碼登入。忘記密碼時由管理員重設。
+- 啟用雙重認證的帳戶，下列沒有地方輸入驗證碼的方式會被拒絕：要求 JWT 的登入，以及用寄到救援信箱的代碼登入。忘記密碼時
+  由管理員重設。
 - 單一登入 (preauth 金鑰、SPNEGO、用戶端憑證) 視為已完成登入：背後的系統是受信任的。
 - 供 Z-Push 使用的名稱不會寫入記錄檔，但擴充元件未載入、某台伺服器沒有相同名稱，或開啟 SOAP 除錯記錄時例外。發生這類
   情況後，請用安裝程式產生新的名稱。

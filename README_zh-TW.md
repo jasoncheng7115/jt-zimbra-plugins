@@ -17,7 +17,7 @@
 | [jt-zbr-doc](plugins/jt-zbr-doc/README_zh-TW.md) | 線上文件：在自己的 WOPI 文件伺服器 (OxOffice Online、Collabora Online 或 NCODS) 上，檢視、編輯公事包與郵件附件中的 Word、Excel、PowerPoint 與 OpenDocument 檔案；每次存檔都是公事包的新版本 | Classic、Modern | 1.0.3 |
 | [jt-zbr-dir](plugins/jt-zbr-dir/README_zh-TW.md) | LDAPS 通訊錄閘道：在公司網路外，Outlook 與 Thunderbird 也能經由 Zimbra 推送資料的唯讀閘道查詢公司通訊錄，使用另外的 LDAP 通訊錄連接密碼，並有防止整份抓取的限制；可選用 Active Directory、Samba AD 與 UCS 匯出 | Classic、Modern | 0.8.4 |
 | [jt-zbr-who](plugins/jt-zbr-who/README_zh-TW.md) | 登入記錄：每位使用者都能看到自己的帳號在哪裡、什麼時候、用什麼程式登入過，以時間軸、世界地圖和清單呈現，並提示新的來源；管理者可以查看整台伺服器 | Classic | 0.1.1 |
-| [jt-zbr-2fa](plugins/jt-zbr-2fa/README_zh-TW.md) | Zimbra 開源版的雙重認證：輸入密碼後，再輸入驗證器 App 的驗證碼；IMAP、POP3、SMTP、CalDAV、CardDAV 與 ActiveSync 使用應用程式代碼 | Classic | 0.9.0 |
+| [jt-zbr-2fa](plugins/jt-zbr-2fa/README_zh-TW.md) | Zimbra 開源版的雙重認證：輸入密碼後，再輸入驗證器 App 的驗證碼；IMAP、POP3、SMTP、CalDAV、CardDAV 與 ActiveSync 使用應用程式代碼 | Classic | 0.9.2 |
 | [jt-zbr-sso](plugins/jt-zbr-sso/README_zh-TW.md) | Zimbra 開源版的單一登入，支援 OpenID Connect 與 SAML 2.0；郵件程式與手機使用應用程式代碼 | Classic | 0.1.0 |
 
 ## 相容性

@@ -18,7 +18,7 @@ with other systems. Every plugin has its own folder, documentation, changelog an
 | [jt-zbr-doc](plugins/jt-zbr-doc/README.md) | Online documents: view and edit Word, Excel, PowerPoint and OpenDocument files from the Briefcase and mail attachments on your own WOPI document server (OxOffice Online, Collabora Online or NCODS); every save is a new Briefcase revision | Classic, Modern | 1.0.3 |
 | [jt-zbr-dir](plugins/jt-zbr-dir/README.md) | LDAPS address book gateway: Outlook and Thunderbird search the company address book outside the office network through a read-only gateway that Zimbra pushes to, with separate LDAP address book passwords and anti-harvest limits; optional Active Directory, Samba AD and UCS export | Classic, Modern | 0.8.4 |
 | [jt-zbr-who](plugins/jt-zbr-who/README.md) | Sign-in history: every user sees where, when and with which program the account was used, on a time axis, a world map and as a list, with a notice about new sources; the administrator sees the whole server | Classic | 0.1.1 |
-| [jt-zbr-2fa](plugins/jt-zbr-2fa/README.md) | Two-factor login for Zimbra Open Source Edition: a code from an authenticator app after the password; application codes for IMAP, POP3, SMTP, CalDAV, CardDAV and ActiveSync | Classic | 0.9.0 |
+| [jt-zbr-2fa](plugins/jt-zbr-2fa/README.md) | Two-factor login for Zimbra Open Source Edition: a code from an authenticator app after the password; application codes for IMAP, POP3, SMTP, CalDAV, CardDAV and ActiveSync | Classic | 0.9.2 |
 | [jt-zbr-sso](plugins/jt-zbr-sso/README.md) | Single sign-on for Zimbra Open Source Edition with OpenID Connect or SAML 2.0; application codes for mail programs and phones | Classic | 0.1.0 |
 
 ## Compatibility

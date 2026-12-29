@@ -1,4 +1,4 @@
-# jt-zbr-2fa v0.9.0
+# jt-zbr-2fa v0.9.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -46,6 +46,7 @@ run there.
 | Administration Console | password and code |
 | IMAP, POP3, SMTP | application code |
 | CalDAV, CardDAV | application code |
+| Subscribed calendars, feeds, export and import (`/home/...`) | application code as the password |
 | ActiveSync through Z-Push | application code, after one setting in Z-Push (see below) |
 
 ## Screenshots
@@ -89,7 +90,7 @@ run there.
 On the mailbox server, as **root**:
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.0/jt-zbr-2fa-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.2/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh
 ```
 
@@ -203,9 +204,8 @@ set it up again after a new installation, reset every account that had it and re
   the web mailbox, need the password only. The settings page and the check warn about it.
 - The separate IMAP service (`imapd`, `zimbraRemoteImapServerEnabled`) loads no extensions: IMAP needs the password only
   there. Use the IMAP server inside mailboxd, which is the default. The settings page and the check warn about it.
-- For accounts with two-factor login these are refused, because they have no place for a code: basic authentication for
-  exports and imports under `/home` (calendar subscriptions with a password in the address, scripts), logins that ask for
-  a JWT, and the login with a code sent to a recovery address. A forgotten password is set by the administrator.
+- For accounts with two-factor login these are refused, because they have no place for a code: logins that ask for a JWT,
+  and the login with a code sent to a recovery address. A forgotten password is set by the administrator.
 - Single sign-on (preauth key, SPNEGO, client certificates) counts as a finished login: the system behind it is trusted.
 - The name for Z-Push is kept out of the log files, but not while the extension is not loaded, on a server without the same
   name, or with debug logging of SOAP. Make a new one with the installer after such a case.

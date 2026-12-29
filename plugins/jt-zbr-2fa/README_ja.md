@@ -1,4 +1,4 @@
-# jt-zbr-2fa v0.9.0
+# jt-zbr-2fa v0.9.2
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -41,6 +41,7 @@ Zimbra Network Edition 版はありません。NE には2要素認証が内蔵�
 | 管理コンソール | パスワードとコード |
 | IMAP、POP3、SMTP | アプリケーションコード |
 | CalDAV、CardDAV | アプリケーションコード |
+| 購読カレンダー、フィード、エクスポートとインポート（`/home/...`） | パスワード欄にアプリケーションコード |
 | Z-Push 経由の ActiveSync | アプリケーションコード（Z-Push の設定が1つ必要、下記参照） |
 
 ## 画面
@@ -84,7 +85,7 @@ Zimbra Network Edition 版はありません。NE には2要素認証が内蔵�
 メールボックスサーバーで **root** として実行します。
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.0/jt-zbr-2fa-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.2/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh
 ```
 
@@ -197,9 +198,8 @@ bash jt-zbr-2fa-install.sh --uninstall
   一部の経路は、パスワードだけで接続できます。設定ページと確認プログラムが警告します。
 - 独立した IMAP サービス（`imapd`、`zimbraRemoteImapServerEnabled`）は拡張機能を読み込まないため、その IMAP はパスワード
   だけで接続できます。既定である mailboxd 内蔵の IMAP を使ってください。設定ページと確認プログラムが警告します。
-- 2要素認証を使うアカウントでは、コードを入力できない次の方法は拒否されます：`/home` への Basic 認証によるエクスポートと
-  インポート（アドレスにパスワードを含むカレンダー購読、スクリプト）、JWT を求めるログイン、復旧用アドレスに届くコードでの
-  ログイン。パスワードを忘れた場合は管理者が設定します。
+- 2要素認証を使うアカウントでは、コードを入力できない次の方法は拒否されます：JWT を求めるログインと、復旧用アドレスに届く
+  コードでのログイン。パスワードを忘れた場合は管理者が設定します。
 - シングルサインオン（preauth 鍵、SPNEGO、クライアント証明書）は完了したログインとして扱います。背後のシステムは信頼されます。
 - Z-Push 用の名前はログに書かれません。ただし、拡張機能が読み込まれていないとき、同じ名前がないサーバー、SOAP の
   デバッグログが有効なときは例外です。その場合はインストーラーで新しい名前を作成してください。

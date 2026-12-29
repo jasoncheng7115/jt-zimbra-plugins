@@ -2,6 +2,16 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.2
+
+- Classic web client: less empty space around the page in Preferences.
+
+## 0.9.1
+
+- Application codes now also work for subscribed calendars, feeds, export and import (addresses under `/home` and `/user`). Such programs, for example a calendar subscribed on an iPad, were refused before. The program gets no session of the web client.
+- The application code and the key for typing in are shown and copied without spaces, exactly as they are entered. Codes entered with spaces still work.
+- The settings page in the Administration Console and the check report it when the server does not support codes for these addresses.
+
 ## 0.9.0
 
 - The pages show the full name of the mail server (`zimbraPublicServiceHostname`, otherwise the server's own name) instead of the domain, unless a name of the organisation is set. The entry in the authenticator app has the name of the mail server too; entries made earlier keep their old name.
