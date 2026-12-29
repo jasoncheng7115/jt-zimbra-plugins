@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.2.4
+# jt-zbr-ai v1.2.5
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -42,7 +42,7 @@
   （1 ページ 50 件）。クリックするとメールが開き、Classic Web クライアントの **メールで開く** は同じ検索を通常のメール一覧で実行します。人名はユーザーの
   アドレス帳と GAL でも検索し（オートコンプリートと同じ結果）、見つかったアドレスも検索に含めます。**AI サーバーに送るのは文、
   今日の日付、タイムゾーンだけ**で、メールの内容は送りません。AI の回答を使えない場合は、入力した語句をそのままキーワードとして
-  検索し、その旨を表示します。Classic は専用の「AI 検索」タブ、Modern は「統合」（Integrations）の「AI 検索」。zimlet を
+  検索し、その旨を表示します。Classic は専用の「AI 検索」タブ、Modern は「メール」の下の「AI 検索」。zimlet を
   使えるすべてのユーザーに対して既定で有効で、管理者はオフにしたり COS で限定したりできます。
   - **方向を問わない関係者**（「Oceanさんとの」「mail with Dan」）：その人からのメール、その人宛て、その人が CC に入っている
     メール。複数の関係者はすべて関係している必要があり、依頼が「または」でつないでいる場合はいずれかで構いません。
@@ -94,7 +94,7 @@
   （未チェックのリンクは回答が完成するまで隠します）。いつでも取り消せます。
 - **Web クライアントのどこからでも**：各メール上部のバー、メールツールバーの「AI」ボタン、右クリックメニューの「AI アシスタント」
   サブメニュー、返信画面の「AI 下書き」。新しいウィンドウで開いたメールでも使えます。「AI 検索」タブもあります。Modern Web
-  クライアントにはバー、メールの「その他」メニュー、「統合」の「AI 検索」があります。Zimlet の一覧での名前は「AI メールアシスタント」です。
+  クライアントにはバー、メールの「その他」メニュー、「メール」の下の「AI 検索」があります。Zimlet の一覧での名前は「AI メールアシスタント」です。
 - **管理コンソールの設定ページ**（ホーム > 設定 > jt-zbr-ai、グローバル管理者のみ）：
   - AI サーバー（最大 5 台）、機能ごとのモデル（サーバーのモデル一覧から選択）、思考モード、タイムアウト、どの COS がどの機能を
     使えるか、ユーザーごと・サーバーごとの制限。
@@ -179,9 +179,9 @@
 
 ![Modern Web クライアント：送信者と返信先アドレスとのやり取り](docs/screenshots/modern-history-ja.png)
 
-**Modern Web クライアント：統合の AI 検索、検索条件と結果**
+**Modern Web クライアント：メールの下の AI 検索、検索条件と結果**
 
-![Modern Web クライアント：統合の AI 検索、検索条件と結果](docs/screenshots/modern-search-ja.png)
+![Modern Web クライアント：メールの下の AI 検索、検索条件と結果](docs/screenshots/modern-search-ja.png)
 
 **Modern Web クライアント：返信の下書き、下に日本語の参考訳。下書き保存（差出人または全員に返信）**
 
@@ -237,7 +237,7 @@
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.4/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.5/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、zimlet

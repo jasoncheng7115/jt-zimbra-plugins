@@ -1,7 +1,7 @@
 /*
  * jt-zbr-ai - Modern UI zimlet (Zimbra Modern web client): "AI check" bar above the message body
- * (slot message-body-top), and the "AI Search" page under Integrations (slot integrations-tab-item + route
- * /integrations/jt-zbr-ai-search, 1.1.0). Same server side and behaviour as the Classic zimlet:
+ * (slot message-body-top), and the "AI Search" page below Mail (slot email-tab-item + route
+ * /email/jt-zbr-ai-search, 1.1.0). Same server side and behaviour as the Classic zimlet:
  *   click -> POST /service/extension/jt-zbr-ai {action: submit} (Zimbra session + CSRF token) -> background job on
  *   the mail server -> poll every 2 s -> fixed program checks and the AI assessment, shown separately.
  * This script never talks to the AI server and never does anything to the message.
@@ -883,8 +883,8 @@ __SEARCH_CORE__
 		try { return (zh.useClientConfig && zh.useClientConfig({ slugs: 'routes.slugs' }).slugs) || {}; } catch (e) { return {}; }
 	}
 	function basePath(slugs) {
-		var p = String(window.location.pathname || ''), i = p.indexOf('/' + (slugs.integrations || 'integrations') + '/' + SROUTE);
-		var base = i > 0 ? p.substring(0, i) : '';
+		var p = String(window.location.pathname || ''), i = p.indexOf('/' + SROUTE);
+		var base = i > 0 ? p.substring(0, p.lastIndexOf('/', i - 1)) : '';   // without the area's name before the route
 		return /^(\/[A-Za-z0-9._-]+)*$/.test(base) ? base : '';   // a plain path only (it goes into links)
 	}
 	/* the message in the client: /email/<folder path, each segment encoded>/message/<id>. (No "Open in Mail" here: the
@@ -897,7 +897,7 @@ __SEARCH_CORE__
 			+ encodeURIComponent(JtAiSearchCore.itemId(row) || '');
 	}
 
-	/* "AI Search" tab in the Integrations area; nothing for users without the feature */
+	/* "AI Search" tab below Mail, next to Zimbra's own tab; nothing for users without the feature */
 	function SearchTab() {
 		var s1 = useState(0), setTick = s1[1];
 		useEffect(function () {
@@ -905,7 +905,7 @@ __SEARCH_CORE__
 		}, []);
 		var slugs = useSlugs();
 		if (!info || !feature('search')) { return null; }
-		var href = basePath(slugs) + '/' + (slugs.integrations || 'integrations') + '/' + SROUTE;
+		var href = basePath(slugs) + '/' + (slugs.email || 'email') + '/' + SROUTE;
 		var label = [h('span', { key: 'i', class: 'jtzbrai-s-tabIcon', 'aria-hidden': 'true' }), t('s_tab')];
 		if (!zc.MenuItem) { return h('a', { href: href, title: t('s_tabTip'), class: 'jtzbrai-s-tabLink' }, label); }
 		return h(zc.MenuItem, { responsive: true, href: href, title: t('s_tabTip') }, label);
@@ -1336,7 +1336,9 @@ __SEARCH_CORE__
 	}
 	function SearchRoutes() {
 		var slugs = useSlugs();
-		return [h(GuardedSearchPage, { key: SROUTE, path: '/' + (slugs.integrations || 'integrations') + '/' + SROUTE })];
+		// up to 1.2.4 the page was under Integrations: bookmarks keep working
+		return [h(GuardedSearchPage, { key: SROUTE, path: '/' + (slugs.email || 'email') + '/' + SROUTE }),
+			h(GuardedSearchPage, { key: SROUTE + '-old', path: '/' + (slugs.integrations || 'integrations') + '/' + SROUTE })];
 	}
 
 	var CSS = __CSS__;
@@ -1383,8 +1385,8 @@ __SEARCH_CORE__
 	}
 	var GuardedAiBar = guarded('message-body-top', BoundedAiBar), GuardedMoreMenu = guarded('action-menu-mail-more', MoreMenu);
 	/* AI search: the tab is drawn as a component of its own (own hooks) under an error boundary, like the bar */
-	var GuardedSearchTab = guarded('integrations-tab-item', function () {
-		return Boundary ? h(Boundary, { name: 'integrations-tab-item' }, h(SearchTab, null)) : h(SearchTab, null);
+	var GuardedSearchTab = guarded('email-tab-item', function () {
+		return Boundary ? h(Boundary, { name: 'email-tab-item' }, h(SearchTab, null)) : h(SearchTab, null);
 	});
 	var GuardedSearchPage = guarded('ai-search-page', BoundedSearchPage), GuardedSearchRoutes = guarded('routes', SearchRoutes);
 	/* Under a Content Security Policy without 'unsafe-inline' for styles the browser refuses an inline <style> (its
@@ -1410,11 +1412,11 @@ __SEARCH_CORE__
 			done.push(['slot::message-body-top', GuardedAiBar]);
 			context.plugins.register('slot::action-menu-mail-more', GuardedMoreMenu);
 			done.push(['slot::action-menu-mail-more', GuardedMoreMenu]);
-			// AI search: a tab under Integrations and its page (the tab is shown only when the feature is on); only in a
+			// AI search: a tab below Mail and its page (the tab is shown only when the feature is on); only in a
 			// client that also hands out useRef (the page needs it)
 			if (typeof useRef === 'function') {
-				context.plugins.register('slot::integrations-tab-item', GuardedSearchTab);
-				done.push(['slot::integrations-tab-item', GuardedSearchTab]);
+				context.plugins.register('slot::email-tab-item', GuardedSearchTab);
+				done.push(['slot::email-tab-item', GuardedSearchTab]);
 				context.plugins.register('slot::routes', GuardedSearchRoutes);
 			}
 		} catch (e) {

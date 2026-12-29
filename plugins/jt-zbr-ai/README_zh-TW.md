@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.2.4
+# jt-zbr-ai v1.2.5
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -35,7 +35,7 @@ AI 不會寄出或刪除郵件。
   資料夾與摘要 (每頁 50 封)；按一下即可開啟郵件，Classic 網頁版的**在郵件中開啟**則在一般的郵件清單執行同樣的搜尋。人名也會在使用者的通訊錄與
   GAL 中查詢 (與自動完成看到的相同)，找到的地址一併搜尋。**送到 AI 伺服器的只有這句話、今天的日期與時區**，不含任何郵件內容。
   AI 的回答無法使用時，直接把使用者輸入的文字當關鍵字搜尋，並在畫面上註明。Classic 為獨立的「AI 搜尋」分頁；Modern 在
-  「整合」(Integrations) 區的「AI 搜尋」。所有有此 zimlet 的使用者預設開啟，管理員可以關閉或限定 COS。
+  「郵件」底下的「AI 搜尋」分頁。所有有此 zimlet 的使用者預設開啟，管理員可以關閉或限定 COS。
   - **不分方向的相關人** (「跟 dan 有關」、「mail with Dan」)：這個人寄來、寄給他或副本給他的郵件；多個相關人必須全部有關，
     描述中用「或」連接時任一人即可。
   - **排除條件** (「排除 Nextcloud 通知」、「not Nextcloud notifications」)：紅色的「排除寄件者」與「排除字詞」條件。
@@ -161,9 +161,9 @@ AI 不會寄出或刪除郵件。
 
 ![Modern 網頁版：寄件者與回覆地址的往來記錄](docs/screenshots/modern-history-zh_TW.png)
 
-**Modern 網頁版：整合區的 AI 搜尋，搜尋條件與結果**
+**Modern 網頁版：郵件底下的 AI 搜尋，搜尋條件與結果**
 
-![Modern 網頁版：整合區的 AI 搜尋，搜尋條件與結果](docs/screenshots/modern-search-zh_TW.png)
+![Modern 網頁版：郵件底下的 AI 搜尋，搜尋條件與結果](docs/screenshots/modern-search-zh_TW.png)
 
 **Modern 網頁版：回信草稿，下方是中文參考翻譯；可存成草稿 (回覆寄件者或全部回覆)**
 
@@ -217,7 +217,7 @@ AI 不會寄出或刪除郵件。
 
 在**每一台信箱伺服器**上以 **root** 執行：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.4/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.5/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 安裝程式會下載同版本的安裝包並檢查 SHA-256，安裝擴充程式、管理主控台設定頁與 zimlet (Modern 只裝在 Network Edition)，

@@ -1,4 +1,4 @@
-# jt-zbr-ai v1.2.4
+# jt-zbr-ai v1.2.5
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -49,8 +49,8 @@ sent or deleted by the AI.
   in the Classic web client, **Open in Mail** runs the same search in the normal mail list. A name is also looked up in the user's address books
   and the GAL (as autocomplete shows them), and the addresses found are searched too. **Only the sentence, today's date
   and the time zone go to the AI server** — no mail content. When the AI's answer cannot be used, the user's words are
-  searched as plain keywords and the page says so. Classic: its own **AI Search** tab; Modern: **AI Search** under
-  Integrations. On for everyone who has the zimlet; the administrator can turn it off or limit it to COS.
+  searched as plain keywords and the page says so. Classic: its own **AI Search** tab; Modern: **AI Search** below
+  Mail. On for everyone who has the zimlet; the administrator can turn it off or limit it to COS.
   - **People in either direction** ("mail with Dan", "跟 dan 有關"): mail from, to or copied to that person; several
     people must all be involved, or any of them when the request says "or".
   - **Exclusions** ("not Nextcloud notifications", "排除 Nextcloud 通知"): "Not from" and "Without" criteria in red.
@@ -106,8 +106,8 @@ sent or deleted by the AI.
   time.
 - **Everywhere in the web client** — a bar above each message, an **AI** button in the mail toolbar, an **AI assistant**
   submenu in the right-click menu, **AI draft** in the reply window, also for a message opened in a new window, and the
-  **AI Search** tab. The Modern web client has the bar, the message "more" menu and the **AI Search** page under
-  Integrations. The zimlet is listed as **AI Mail Assistant**.
+  **AI Search** tab. The Modern web client has the bar, the message "more" menu and the **AI Search** page below
+  Mail. The zimlet is listed as **AI Mail Assistant**.
 - **Administration Console page** (Home > Configure > jt-zbr-ai, global administrators only):
   - AI servers (up to five), a model per feature picked from the server's model list, thinking mode, timeouts, which
     COS may use which feature, limits per user and per server.
@@ -191,9 +191,9 @@ sent or deleted by the AI.
 
 ![Modern web client: correspondence history with the sender and the Reply-To address](docs/screenshots/modern-history-en.png)
 
-**Modern web client: AI search under Integrations, the criteria and the results**
+**Modern web client: AI search below Mail, the criteria and the results**
 
-![Modern web client: AI search under Integrations, the criteria and the results](docs/screenshots/modern-search-en.png)
+![Modern web client: AI search below Mail, the criteria and the results](docs/screenshots/modern-search-en.png)
 
 **Modern web client: reply draft with a reference translation; save as a draft (reply to sender or reply all)**
 
@@ -251,7 +251,7 @@ sent or deleted by the AI.
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.4/jt-zbr-ai-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-ai-v1.2.5/jt-zbr-ai-install.sh
 bash jt-zbr-ai-install.sh --cos default
 ```
 The installer downloads the package of the same version, checks its SHA-256, installs the extension, the Administration

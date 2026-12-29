@@ -121,7 +121,7 @@ final class Wire implements AutoCloseable {
         BasicHttpClientConnectionManager one = new BasicHttpClientConnectionManager(RegistryBuilder.<ConnectionSocketFactory>create()
             .register("http", PlainConnectionSocketFactory.getSocketFactory())
             .register("https", new Tls(tls)).build(), null, null, dns);
-        int read = (int) Math.min(Integer.MAX_VALUE, (readSeconds + 30) * 1000L);   // the caller's deadline comes first
+        int read = (Math.max(0, Math.min(readSeconds, 86_400)) + 30) * 1000;   // the caller's deadline comes first
         one.setConnectionConfig(org.apache.http.config.ConnectionConfig.custom().setMessageConstraints(
             org.apache.http.config.MessageConstraints.custom().setMaxLineLength(16 * 1024).setMaxHeaderCount(200).build()).build());
         one.setSocketConfig(SocketConfig.custom().setSoTimeout(read).build());

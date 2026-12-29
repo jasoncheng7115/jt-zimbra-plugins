@@ -2,6 +2,12 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.5
+
+- Modern web client: the **AI Search** tab is now below **Mail**, next to Zimbra's own tab; until now it was under
+  Integrations. The old address still opens the page.
+- The time limit of connections to the AI server is checked for its range before it is calculated.
+
 ## 1.2.4
 
 Security fixes after an outside source review and further reviews. Please upgrade.
