@@ -2,6 +2,10 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.4
+
+- Classic web client: less empty space around the page in Preferences; the tables use the whole width.
+
 ## 0.8.3
 
 - Classic web client: the LDAP address book passwords are now a page in **Preferences**. Until now they were in the Zimlets
