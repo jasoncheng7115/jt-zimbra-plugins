@@ -154,7 +154,8 @@ final class Pinned {
         InputStream in = e.getContent();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[16_384];
-        while (length < 0 || out.size() < length) {   // the read that finds the end also releases the connection
+        int want = length < 0 ? Integer.MAX_VALUE : (int) length;   // at most max, checked above
+        while (out.size() < want) {   // the read that finds the end also releases the connection
             int n = in.read(buf);
             if (n == -1) {
                 break;

@@ -40,6 +40,29 @@
 .zimbra-client_attachment-viewer_inner:has(.jtzbrdoc-viewer-doc) > .zimbra-client_attachment-viewer_spinner,
 .zimbra-client_attachment-viewer_inner:has(.jtzbrdoc-viewer-doc) .zimbra-client_attachment-viewer_controls { display: none; }
 
+/* (b) Briefcase reading pane: the document server's viewer in the place of the built-in preview (same spinner and zoom bar
+   to leave out). The viewer keeps the light page the editor draws; around it the colours follow the theme. */
+/* the client gives the viewer the height of its content and moves it down: here it takes all the room below the two toolbars, also in full screen */
+.zimbra-client_briefcase_pane_read-pane_readPane:has(> .zimbra-client_briefcase_pane_read-pane_attachmentViewer .jtzbrdoc-pane),
+.zimbra-client_briefcase_pane_read-pane_attachmentViewer:has(.jtzbrdoc-pane),
+.zimbra-client_briefcase_pane_read-pane_modal:has(> .zimbra-client_attachment-viewer_inner .jtzbrdoc-pane) { display: flex; flex-direction: column; }
+.zimbra-client_briefcase_pane_read-pane_readPane:has(.jtzbrdoc-pane) > .zimbra-client_briefcase_pane_read-pane_actionToolbar,
+.zimbra-client_attachment-viewer_toolbar:has(~ .zimbra-client_attachment-viewer_inner .jtzbrdoc-pane) { flex: none; }
+.zimbra-client_briefcase_pane_read-pane_readPane > .zimbra-client_briefcase_pane_read-pane_attachmentViewer:has(.jtzbrdoc-pane) { flex: 1 1 auto; min-height: 0; }
+.zimbra-client_attachment-viewer_inner:has(> .jtzbrdoc-pane) { position: relative; top: 0; flex: 1 1 auto; width: 100%; min-height: 0; }
+.zimbra-client_attachment-viewer_inner:has(.jtzbrdoc-pane) > .zimbra-client_attachment-viewer_spinner,
+.zimbra-client_attachment-viewer_inner:has(.jtzbrdoc-pane) .zimbra-client_attachment-viewer_controls { display: none; }
+.jtzbrdoc-pane { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; background: #fff; color: #222; font-size: 14px; line-height: 1.5; }
+.jtzbrdoc-paneBox { flex: 1; min-height: 0; position: relative; }
+.jtzbrdoc-paneFrame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
+.jtzbrdoc-paneOn { visibility: visible; }
+.jtzbrdoc-paneNote { position: absolute; top: 38%; left: 0; right: 0; padding: 0 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; overflow-wrap: anywhere; }
+.jtzbrdoc-paneBar { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; padding: 6px 12px; background: #fff6e0; color: #4d3b00; font-size: 13px; }
+.jtzbrdoc-paneBar .jtzbrdoc-link { color: #174f99; }
+html.jtzbrdoc-dark .jtzbrdoc-pane { background: #1e2027; color: #e4e6ee; }
+html.jtzbrdoc-dark .jtzbrdoc-paneBar { background: #3b3320; color: #f3e3b3; }
+html.jtzbrdoc-dark .jtzbrdoc-paneBar .jtzbrdoc-link { color: #a9c9f8; }
+
 /* (b) Briefcase: fallback menu item (when the client has no ActionMenuItem) and the toolbar buttons */
 .jtzbrdoc-menuItem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .jtzbrdoc-menuItem:hover { background: rgba(127, 127, 127, 0.15); }

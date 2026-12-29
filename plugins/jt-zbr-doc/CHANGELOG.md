@@ -2,6 +2,17 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.3
+
+- Modern web client: the Briefcase preview on the right shows Word, Excel, PowerPoint and OpenDocument files in the online
+  viewer (read only), as the Classic web client already does, older versions included. PDF, pictures, files over the size
+  limit and other types keep Zimbra's own preview; it also comes back when a document cannot be opened.
+- When files are selected quickly one after the other, only the last one is opened. The previous document is closed first.
+- "Edit online" closes the read-only view of the same document first and shows it again when you return to the page.
+- When the document server has not answered after 20 seconds, the preview says so and offers the standard preview.
+- Requests to the document server: the reading limit of a response is written more clearly. Behaviour is unchanged.
+- The extension changed, so mailboxd needs a restart (the installer handles it).
+
 ## 1.0.2
 
 **Before upgrading an installation with more than one mailbox server**

@@ -1,4 +1,4 @@
-# jt-zbr-doc v1.0.2
+# jt-zbr-doc v1.0.3
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -34,7 +34,9 @@ Zimbra の間は WOPI プロトコルでやり取りします。対応する文�
     代わりにその旨の案内を表示します（[NCODS](#nextcloud-office-document-server) を参照）。
 - **Modern Web クライアント**（Network Edition）：添付ファイルの横の「オンラインで表示」、添付ファイルビューアーの
   「オンラインビューアーで開く」と「ブリーフケースに保存して編集」、ブリーフケースのメニューとツールバーの「オンラインで表示」
-  「オンラインで編集」。文書は新しいブラウザータブで開きます。スマートフォンや幅 1025 px 未満のウィンドウでは、ブリーフケースで
+  「オンラインで編集」。文書は新しいブラウザータブで開きます。ブリーフケースの**右側のプレビュー**では、対応するファイルを
+  オンラインビューアー（読み取り専用）で表示します（古い版も含む）。PDF、画像、その他のファイルは Zimbra 標準のプレビューのままで、
+  文書を開けないときも標準のプレビューに戻ります。スマートフォンや幅 1025 px 未満のウィンドウでは、ブリーフケースで
   文書をタップすると Zimbra のプレビューの代わりに「オンラインで表示」「オンラインで編集」が表示されます。このとき文書は同じタブで
   開き、ブラウザーの「戻る」で Web クライアントに戻ります。
 - **Zimbra Docs を隠す**（既定でオン）：プラグインが開けるファイル形式では、Classic のブリーフケースのツールバーと右クリック
@@ -176,7 +178,7 @@ Modern Web クライアントのスクリーンショットは後日追加しま
 
 **すべてのメールボックスサーバー**で **root** として実行します：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v1.0.2/jt-zbr-doc-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-doc-v1.0.3/jt-zbr-doc-install.sh
 bash jt-zbr-doc-install.sh --cos default
 ```
 インストーラーは同じバージョンのパッケージをダウンロードして SHA-256 を確認し、拡張機能、管理コンソールの設定ページ、

@@ -8,7 +8,8 @@
  *     attachment-viewer                "Open in online viewer" panel for supported formats; null for everything else
  *                                      (the built-in preview stays); below 1025 px it also shows "View online" /
  *                                      "Edit online" for a Briefcase document (the phone layout draws neither of the
- *                                      two Briefcase slots below)
+ *                                      two Briefcase slots below); on wider screens it shows a Briefcase document in the
+ *                                      document server's viewer, read only (1.0.3, as the Classic reading pane does)
  *     briefcase-document-context-menu  "View online" / "Edit online" (+ "Edit with Zimbra Docs" when the admin chose
  *     briefcase-document-header-action  zimbraDocs "offer", "Hide Zimbra Docs" is off (0.9.3; on by default) and the
  *                                      slot passed handleEditZimbraDocument); nothing at all when zimbraDocs is "yield"
@@ -41,6 +42,7 @@ zimlet(function (context) {
 	var shims = context.shims || {};
 	var preact = shims['preact'] || {};
 	var h = preact.createElement || preact.h;
+	var hooks = shims['preact/hooks'] || {};
 	var zc = shims['@zimbra-client/components'] || {};
 	var zb = shims['@zimbra-client/blocks'] || {};
 
@@ -327,7 +329,8 @@ zimlet(function (context) {
 		tabText(w, text);
 		return w;
 	}
-	function ticketForm(d, ticket, target, back) {
+	// pane: the reading pane's frame (the host page fits the document to it and says when the editor answers)
+	function ticketForm(d, ticket, target, back, pane) {
 		var form = d.createElement('form');
 		form.method = 'post';
 		form.action = origin() + HOST_PATH;
@@ -344,6 +347,13 @@ zimlet(function (context) {
 		theme.name = 'theme';
 		theme.value = isDark() ? 'dark' : 'light';
 		form.appendChild(theme);
+		if (pane) {
+			var pn = d.createElement('input');
+			pn.type = 'hidden';
+			pn.name = 'pane';
+			pn.value = '1';
+			form.appendChild(pn);
+		}
 		if (back) {   // 0.9.8: opened in the web client's own tab: the editor's close button goes back here
 			var bk = d.createElement('input');
 			bk.type = 'hidden';
@@ -353,6 +363,7 @@ zimlet(function (context) {
 		}
 		d.body.appendChild(form);
 		form.submit();
+		if (pane) { window.setTimeout(function () { if (form.parentNode) { form.parentNode.removeChild(form); } }, 2000); }
 		if (target === '_blank' && form.parentNode) { form.parentNode.removeChild(form); }
 	}
 	// r: the answer to {action: open}
@@ -377,6 +388,7 @@ zimlet(function (context) {
 		toast(t('e_popup'), true, { label: t('btnOpen'), run: function () { ticketForm(document, ticket, '_blank'); } });
 	}
 	function openDoc(ref, mode) {
+		if (mode === 'edit') { releasePanes(ref.id); }
 		var w = blankTab(t('opening', { name: ref.name }));
 		api({ action: 'open', src: 'doc', id: ref.id, mode: mode === 'edit' ? 'edit' : 'view' }).then(function (r) { finish(w, r); });
 	}
@@ -536,7 +548,7 @@ zimlet(function (context) {
 	// and its built-in HTML preview (view=html) unless a plugin fills the "attachment-viewer" slot. So there, for the
 	// formats we open, the slot shows the same choices as the desktop toolbar. No "Show the standard preview" link here
 	// (0.9.7, user feedback): it was redundant next to View online and, once tapped, stayed in force for that document
-	// until the page was reloaded. On wider screens the desktop reading pane draws the same viewer: nothing changes there.
+	// until the page was reloaded. On wider screens the desktop reading pane draws the same viewer: see paneViewer.
 	var DESKTOP = '(min-width: 1025px)';
 	function phoneLayout() {
 		try { return !window.matchMedia(DESKTOP).matches; } catch (e) { return false; }
@@ -545,7 +557,8 @@ zimlet(function (context) {
 		return !!d && typeof d === 'object' && !d.messageId && !d.part && typeof d.url === 'string' && d.url.indexOf('/home/') === 0;
 	}
 	function BriefcaseViewer(d) {
-		if (!info || info.zimbraDocs === 'yield' || !briefcaseItem(d) || !phoneLayout()) { return null; }
+		if (!info || info.zimbraDocs === 'yield' || !briefcaseItem(d)) { return null; }
+		if (!phoneLayout()) { return paneViewer(d); }
 		var ref = docRef(d), f = ref && fmtOf(ref.name);
 		if (!f || tooBig(ref.size)) { return null; }
 		var edit = null;
@@ -561,6 +574,177 @@ zimlet(function (context) {
 						icon('view'), h('span', null, t('viewOnline'))),
 					edit ? h('button', { type: 'button', class: 'jtzbrdoc-btn jtzbrdoc-docEdit', onClick: function (e) { stop(e); edit(); } },
 						icon('edit'), h('span', null, t('editOnline'))) : null)));
+	}
+
+	/*
+	 * (b) Briefcase reading pane on wider screens (1.0.3): the document in the document server's viewer, read only, in
+	 * place of the built-in preview, as in the Classic web client. PDF (Zimbra's own viewer), other formats, files over
+	 * the size limit and everything that fails to open keep the built-in preview. Selecting files quickly opens only the
+	 * last one (short delay), and the previous document is unloaded first: one viewer per pane on the document server.
+	 */
+	var PANE_DELAY_MS = 350, PANE_SLOW_MS = 20000, PANE_REOPEN_MS = 5000, VER = /^[1-9][0-9]{0,8}$/;
+	// as FRAME_SANDBOX in the Classic zimlet: our host page and the editor inside it cannot navigate the web client
+	var PANE_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals';
+	var panes = [], paneSeq = 0, paneSkip = null;   // paneSkip: the one document that shows the built-in preview for now
+
+	// an older version comes with the plain id and "&ver=<n>" in its address; without that number it is left alone
+	function paneRef(d) {
+		var ver = query(d.url, 'ver');
+		if (ver ? !VER.test(ver) : d.isLatest === false) { return null; }
+		var ref = docRef({ id: d.id, name: d.name || d.filename, folderId: d.folderId, size: d.size });
+		if (ref) {
+			ref.ver = ver ? Number(ver) : 0;
+			ref.key = ref.id + '@' + (ver || d.version || '') + '@' + (d.date || '');
+		}
+		return ref;
+	}
+	function paneViewer(d) {
+		if (typeof hooks.useState !== 'function' || typeof hooks.useEffect !== 'function' || typeof hooks.useRef !== 'function') { return null; }
+		// skipPane needs it to give the area back to the built-in preview
+		if (!context.plugins || typeof context.plugins.unregister !== 'function') { return null; }
+		var ref = paneRef(d), f = ref && fmtOf(ref.name);
+		if (!f || f.ext === 'pdf' || tooBig(ref.size)) { return null; }
+		if (paneSkip === ref.key) { return null; }
+		paneSkip = null;   // another document: the earlier one gets a new try when it is selected again
+		return h(SafePane, { key: 'jtzbrdoc-pane', doc: ref, paneKey: ref.key });
+	}
+	function BriefcasePane(props) {
+		var box = hooks.useRef(null), st = hooks.useState('wait'), pane = hooks.useRef(null);
+		hooks.useEffect(function () {
+			var p = null;
+			try { p = pane.current = startPane(box.current, props.doc, st[1]); } catch (e) { debug('pane', String((e && e.message) || e)); }
+			return function () {
+				pane.current = null;
+				if (p) { p.stop(); }
+			};
+		}, [props.paneKey]);
+		var skip = function (e) { stop(e); skipPane(props.paneKey); };
+		var link = h('button', { type: 'button', class: 'jtzbrdoc-link', onClick: skip }, t('viewerBuiltin'));
+		var state = st[0], note = null;
+		if (state === 'slow') {
+			note = h('div', { class: 'jtzbrdoc-paneBar', role: 'status' }, h('span', null, t('paneSlow')), link);
+		} else if (state === 'wait') {
+			note = h('div', { class: 'jtzbrdoc-paneNote jtzbrdoc-muted', role: 'status' }, t('opening', { name: props.doc.name }));
+		} else if (state === 'released') {
+			note = h('div', { class: 'jtzbrdoc-paneNote' }, h('div', { class: 'jtzbrdoc-muted' }, t('paneEditing')),
+				h('button', { type: 'button', class: 'jtzbrdoc-btn', onClick: function (e) { stop(e); if (pane.current) { pane.current.open(0); } } },
+					icon('view'), h('span', null, t('paneShow'))));
+		}
+		// the frame is put into paneBox by startPane: preact has no children there and leaves it alone
+		return h('div', { class: 'jtzbrdoc-pane' }, note, h('div', { class: 'jtzbrdoc-paneBox', ref: box }));
+	}
+	var SafePane = guard('briefcase-pane', BriefcasePane);
+	function skipPane(key) {
+		paneSkip = key;
+		refresh('attachment-viewer');
+	}
+	/*
+	 * Before a document opens for editing, a pane that shows it read only lets it go: a viewer that is already open can
+	 * make the new session read only (one document per file on the document server). It comes back when the user returns
+	 * to this page, or with its button. (Whether the editor's tab was closed cannot be asked: its page has COOP.)
+	 */
+	function releasePanes(id) {
+		panes.slice().forEach(function (p) { if (p.id === id) { p.release(); } });
+	}
+	// the host page's marker (same origin): "reload" when the browser reloaded the frame or went back to it
+	function frameMarker(f) {
+		try { return f.contentDocument.documentElement.getAttribute('data-jtzbrdoc'); } catch (e) { return null; }
+	}
+	function startPane(box, ref, show) {
+		var alive = true, seq = 0, frame = null, timer = 0, slow = 0, posted = false, reopens = 0, releasedAt = 0;
+		// the host page tells when the editor answered; an older extension (not restarted yet) does not
+		var tells = !!info && info.version === VERSION;
+		function clear() {   // a removed frame unloads its document
+			seq++;
+			posted = false;
+			if (timer) { window.clearTimeout(timer); timer = 0; }
+			if (slow) { window.clearTimeout(slow); slow = 0; }
+			if (frame && frame.parentNode) { frame.parentNode.removeChild(frame); }
+			frame = null;
+		}
+		function answered() {
+			if (slow) { window.clearTimeout(slow); slow = 0; }
+			show('on');
+		}
+		// a new, never navigated frame for every document: posting into it adds no entry to the browser history
+		function freshFrame() {
+			var f = document.createElement('iframe');
+			f.name = 'jtZbrDocPane' + (++paneSeq);
+			f.className = 'jtzbrdoc-paneFrame';
+			f.title = t('viewOnline') + ': ' + ref.name;
+			f.setAttribute('sandbox', PANE_SANDBOX);
+			f.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen');
+			f.setAttribute('referrerpolicy', 'no-referrer');
+			f.addEventListener('load', function () {
+				if (!alive || f !== frame || !posted) { return; }   // the first, empty page
+				if (frameMarker(f) === 'reload') { reopen(); return; }
+				f.className = 'jtzbrdoc-paneFrame jtzbrdoc-paneOn';
+				if (!tells) { answered(); }
+			});
+			box.appendChild(f);
+			frame = f;
+		}
+		function open(delay) {
+			clear();
+			releasedAt = 0;
+			show('wait');
+			freshFrame();
+			var n = seq;
+			timer = window.setTimeout(function () {
+				timer = 0;
+				var body = { action: 'open', src: 'doc', id: ref.id, mode: 'view' };
+				if (ref.ver) { body.ver = ref.ver; }
+				api(body).then(function (r) {
+					if (!alive || n !== seq) { return; }   // another file meanwhile: this ticket expires unused
+					var ticket = r.status === 200 && r.data && typeof r.data.ticket === 'string' ? r.data.ticket : '';
+					if (!TICKET.test(ticket)) {
+						debug('pane open', { status: r.status, error: errorCode(r) });
+						clear();
+						skipPane(ref.key);   // the built-in preview of this file instead
+						return;
+					}
+					posted = true;
+					slow = window.setTimeout(function () { slow = 0; show('slow'); }, PANE_SLOW_MS);
+					ticketForm(document, ticket, frame.name, false, true);
+				});
+			}, delay);
+		}
+		function reopen() {   // new ticket, at most 3 times per document
+			if (timer || ++reopens > 3) { return; }
+			open(0);
+		}
+		function onMessage(e) {
+			if (!alive || !frame || !e || e.origin !== origin() || e.source !== frame.contentWindow) { return; }
+			if (e.data === 'jtzbrdoc-ready') { answered(); }
+			else if (e.data === 'jtzbrdoc-reopen') { reopen(); }
+		}
+		function onVisible() {   // back from the editor's tab
+			if (!alive || !releasedAt || document.visibilityState !== 'visible') { return; }
+			var wait = Math.max(PANE_DELAY_MS, releasedAt + PANE_REOPEN_MS - Date.now());   // the edit session comes first
+			if (timer) { window.clearTimeout(timer); }
+			timer = window.setTimeout(function () { timer = 0; if (alive && releasedAt) { open(0); } }, wait);
+		}
+		var me = {
+			id: ref.id,
+			open: open,
+			release: function () {
+				clear();
+				releasedAt = Date.now();
+				show('released');
+			},
+			stop: function () {
+				alive = false;
+				clear();
+				window.removeEventListener('message', onMessage);
+				document.removeEventListener('visibilitychange', onVisible);
+				panes = panes.filter(function (p) { return p !== me; });
+			}
+		};
+		window.addEventListener('message', onMessage);
+		document.addEventListener('visibilitychange', onVisible);
+		panes.push(me);
+		open(PANE_DELAY_MS);
+		return me;
 	}
 
 	// (b) Briefcase: context menu and toolbar. Anything returned here replaces the built-in "Edit" (Zimbra Docs),
@@ -714,6 +898,6 @@ zimlet(function (context) {
 	// The theme watch lives as long as the page, like the zimlet. unload() removes it for a caller that takes the zimlet
 	// out of the page (the tests; a client that unloads zimlets), so nothing is left listening.
 	exports.unload = function () { unwatchTheme(); };
-	exports.__test = { watching: function () { return !!themeOff; }, attRef: attRef, docRef: docRef, briefcaseItem: briefcaseItem, cleanInfo: cleanInfo, errorText: errorText, t: t, dump: dump, fmtOf: function (n, i) { info = i; return fmtOf(n); } };
+	exports.__test = { watching: function () { return !!themeOff; }, attRef: attRef, docRef: docRef, paneRef: paneRef, panes: function () { return panes.length; }, briefcaseItem: briefcaseItem, cleanInfo: cleanInfo, errorText: errorText, t: t, dump: dump, fmtOf: function (n, i) { info = i; return fmtOf(n); } };
 	return exports;
 });

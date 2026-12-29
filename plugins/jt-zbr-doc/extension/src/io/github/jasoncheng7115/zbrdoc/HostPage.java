@@ -327,8 +327,20 @@ final class HostPage {
                 + "if(window.innerWidth<520){ids=ids.concat(['search','searchprev','searchnext','cancelsearch','break1']);}"
                 + "ids.forEach(function(i){jpost('Remove_Statusbar_Element',{id:i});});" : "")
             + "return;}"
-            + (eo ? "});" : "if(m.MessageId==='Doc_ModifiedStatus'){var now=v.Modified===true;if(jm&&!now){jtoast(2500);}jm=now;}});");
+            + (eo ? "});" : "if(m.MessageId==='Doc_ModifiedStatus'){var now=v.Modified===true;if(jm&&!now){jtoast(2500);}jm=now;}});")
+            + (paneKind == null ? "" : READY);
     }
+
+    /**
+     * Script part, reading pane only: tells the Zimbra page around this one (same origin) once that the editor answered
+     * ("jtzbrdoc-ready"). Without that word the Modern zimlet offers Zimbra's own preview after a while. The message
+     * carries no data; the same source and origin rules as in saveNotice.
+     */
+    private static final String READY = "(function(){var said=false;window.addEventListener('message',function(e){"
+        + "var fr=document.getElementById('jtzbrdoc_editor');"
+        + "if(said||e.origin!==jo||!fr||e.source!==fr.contentWindow||typeof e.data!=='string'||e.data.length>65536){return;}"
+        + "var m;try{m=JSON.parse(e.data);}catch(x){return;}if(!m||m.MessageId!=='App_LoadingStatus'||window.top===window.self){return;}"
+        + "said=true;try{parent.postMessage('jtzbrdoc-ready',location.protocol+'//'+location.host);}catch(x){}});})();";
 
     /**
      * GET of the host page: what a browser loads when it reloads the page or goes back to it in its history (the host
