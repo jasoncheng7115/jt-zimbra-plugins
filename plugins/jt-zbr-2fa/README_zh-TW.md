@@ -1,4 +1,4 @@
-# jt-zbr-2fa v0.2.0
+# jt-zbr-2fa v0.9.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -14,8 +14,8 @@ Zimbra 的任何檔案：外掛只有一個擴充元件與兩個 zimlet，使用
 
 - **自己的畫面**：登入、輸入驗證碼、掃描 QR code 設定、一次性代碼，以及「喜好設定 > 雙重認證」的各項設定，都由外掛提供，
   不依賴 Zimbra 內建的頁面。會依裝置切換淺色或深色，手機上也能操作。
-- **分步登入**：先輸入密碼，再輸入驗證碼。規定要先完成設定或變更密碼時，會在登入過程中一步步引導。頁面顯示郵件網域的單位名稱
-  與標誌。
+- **分步登入**：先輸入密碼，再輸入驗證碼。規定要先完成設定或變更密碼時，會在登入過程中一步步引導。頁面顯示郵件伺服器的名稱
+  (有設定單位名稱時顯示單位名稱) 與郵件網域的標誌。
 - **更換手機**：換到新手機時，應用程式代碼、一次性代碼與信任的裝置都會保留。
 - **一般的驗證器 App 都可以用**：支援 TOTP、每 30 秒六位數即可。
 - **應用程式代碼**給郵件軟體與手機使用，每個軟體一組。啟用雙重認證的帳戶，一般密碼在這些軟體上不再有效；應用程式代碼
@@ -82,7 +82,7 @@ Zimbra 的任何檔案：外掛只有一個擴充元件與兩個 zimlet，使用
 在信箱伺服器上以 **root** 執行：
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.2.0/jt-zbr-2fa-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.0/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh
 ```
 
@@ -101,7 +101,7 @@ bash jt-zbr-2fa-install.sh
 (`zimbraWebClientLoginURL`) 的所有網域；使用 jt-zbr-sso 的網域維持原本的登入頁。不開啟這個選項，雙重認證在 Zimbra 內建的
 登入頁一樣有效。
 
-左側的單位名稱取自網域的 `o` 欄位，沒有設定時顯示網域名稱。標誌取自 `zimbraSkinLogoLoginBanner` 指定的圖片：
+左側的單位名稱取自網域的 `o` 欄位，沒有設定時顯示郵件伺服器的完整名稱 (`zimbraPublicServiceHostname`)。標誌取自 `zimbraSkinLogoLoginBanner` 指定的圖片：
 
 ```
 zmprov md example.com o "範例股份有限公司"

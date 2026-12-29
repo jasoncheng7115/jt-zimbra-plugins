@@ -2,6 +2,10 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.0
+
+- The pages show the full name of the mail server (`zimbraPublicServiceHostname`, otherwise the server's own name) instead of the domain, unless a name of the organisation is set. The entry in the authenticator app has the name of the mail server too; entries made earlier keep their old name.
+
 ## 0.2.0
 
 - Pages of its own for login, code, setup, new password and the settings in Preferences > Two-factor login. They no longer depend on the two-factor pages inside Zimbra.

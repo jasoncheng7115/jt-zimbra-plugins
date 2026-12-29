@@ -1,4 +1,4 @@
-# jt-zbr-2fa v0.2.0
+# jt-zbr-2fa v0.9.0
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -16,7 +16,7 @@ Zimbra Network Edition 版はありません。NE には2要素認証が内蔵�
 - **独自の画面**：ログイン、コード入力、QRコードでの設定、ワンタイムコード、「プリファレンス > 2要素認証」の設定画面は
   プラグインが提供し、Zimbra 内蔵の画面には依存しません。端末のライト・ダーク設定に従い、スマートフォンでも使えます。
 - **順を追ったログイン**：パスワードのあとにコードを入力します。先に設定やパスワードの変更が必要な場合は、ログインの流れの中で
-  案内します。画面にはメールドメインの組織名とロゴを表示します。
+  案内します。画面にはメールサーバーの名前（組織名を設定している場合は組織名）とメールドメインのロゴを表示します。
 - **機種変更**：アプリケーションコード、ワンタイムコード、信頼できるデバイスを残したまま、新しい端末に移せます。
 - **一般的な認証アプリに対応**：30秒ごとに6桁の TOTP に対応したアプリです。
 - **アプリケーションコード**をメールソフトや携帯端末ごとに1つ使います。2要素認証を設定したアカウントでは、通常のパスワードは
@@ -84,7 +84,7 @@ Zimbra Network Edition 版はありません。NE には2要素認証が内蔵�
 メールボックスサーバーで **root** として実行します。
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.2.0/jt-zbr-2fa-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.0/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh
 ```
 
@@ -103,7 +103,7 @@ bash jt-zbr-2fa-install.sh
 （`zimbraWebClientLoginURL`）を持たないすべてのドメインに適用されます。jt-zbr-sso を使うドメインはそのままです。この設定を
 使わなくても、Zimbra 標準のログインページで2要素認証は有効です。
 
-左側の組織名はドメインの `o` で、設定していない場合はドメイン名を表示します。ロゴは `zimbraSkinLogoLoginBanner` の画像です：
+左側の組織名はドメインの `o` で、設定していない場合はメールサーバーの完全な名前（`zimbraPublicServiceHostname`）を表示します。ロゴは `zimbraSkinLogoLoginBanner` の画像です：
 
 ```
 zmprov md example.com o "サンプル株式会社"

@@ -1,4 +1,4 @@
-# jt-zbr-2fa v0.2.0
+# jt-zbr-2fa v0.9.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -17,7 +17,8 @@ run there.
 - **Pages of its own**: login, code, setup with a QR code, one-time codes, and the settings in Preferences > Two-factor
   login come from the plugin, not from Zimbra. They follow the light or dark setting of the device and work on phones.
 - **Login step by step**: password, then code. When setup is required or the password has to be changed first, the login
-  leads through it. The name of the organisation and its logo are those of the mail domain.
+  leads through it. The pages show the mail server, or the name of the
+  organisation if one is set, and the logo of the mail domain.
 - **Change phone**: move to another phone and keep the application codes, one-time codes and trusted devices.
 - **Any authenticator app** that supports TOTP with six digits every 30 seconds.
 - **Application codes** for mail programs and phones, one for each. The normal password does not work there any more
@@ -88,7 +89,7 @@ run there.
 On the mailbox server, as **root**:
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.2.0/jt-zbr-2fa-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.0/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh
 ```
 
@@ -107,7 +108,7 @@ Administration Console > Home > Configure > jt-zbr-2fa > "Use the login page of 
 that have no login page of their own (`zimbraWebClientLoginURL`); domains with jt-zbr-sso keep theirs. Two-factor login
 also works without it, on Zimbra's own login page.
 
-The name at the left is the field `o` of the domain, or the domain name when it was never changed. The logo is the
+The name at the left is the field `o` of the domain, or the full name of the mail server (`zimbraPublicServiceHostname`) when it was never changed. The logo is the
 picture set in `zimbraSkinLogoLoginBanner`:
 
 ```

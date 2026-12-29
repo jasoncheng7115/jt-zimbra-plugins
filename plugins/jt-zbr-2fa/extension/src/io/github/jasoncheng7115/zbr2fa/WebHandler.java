@@ -176,8 +176,9 @@ public final class WebHandler extends ExtensionHttpHandler {
     /** What the app has to know, as text and as a picture. */
     private static JSONObject secret(Account a, String secret, String token) throws ServiceException, JSONException {
         String domain = a.getName().substring(a.getName().indexOf('@') + 1);
-        String org = Pages.organisation(Provisioning.getInstance().getDomain(a), domain);
-        String[] qr = Qr.rows(address(a.getName(), secret, org.length() > MAX_ISSUER ? domain : org));
+        // the app lists the entry by the mail server: a person can have accounts on several servers
+        String server = Pages.serverName(Provisioning.getInstance().getDomain(a));
+        String[] qr = Qr.rows(address(a.getName(), secret, server.isEmpty() || server.length() > MAX_ISSUER ? domain : server));
         if (qr == null) {
             qr = Qr.rows(address(a.getName(), secret, domain));
         }

@@ -81,13 +81,12 @@ final class Pages {
     }
 
     static void login(HttpServletRequest req, HttpServletResponse resp) throws IOException, ServiceException, JSONException {
-        String host = req.getServerName();
         Domain d = domainOf(req);
         if (d == null) {
             d = Provisioning.getInstance().getDefaultDomain();
         }
         String logo = d == null ? "" : logo(d.getAttr(ZAttrProvisioning.A_zimbraSkinLogoLoginBanner, ""));
-        JSONObject data = new JSONObject().put("org", organisation(d, host)).put("logo", logo)
+        JSONObject data = new JSONObject().put("org", organisation(d)).put("logo", logo)
                 .put("forgot", d != null && "enabled".equals(d.getAttr(ZAttrProvisioning.A_zimbraFeatureResetPasswordStatus, "")));
         send(req, resp, language(req, req.getParameter("locale")), "login", LOGIN, data, origin(logo), "'none'");
     }
@@ -96,7 +95,7 @@ final class Pages {
     static void account(HttpServletRequest req, HttpServletResponse resp, Account a, String csrf)
             throws IOException, ServiceException, JSONException {
         JSONObject data = new JSONObject().put("csrf", csrf == null ? "" : csrf).put("name", a == null ? "" : a.getName())
-                .put("org", a == null ? "" : organisation(Provisioning.getInstance().getDomain(a), ""));
+                .put("org", a == null ? "" : organisation(Provisioning.getInstance().getDomain(a)));
         send(req, resp, language(req, a == null ? null : a.getAttr(ZAttrProvisioning.A_zimbraPrefLocale, null)), "account", ACCOUNT, data,
                 "", "'self'");
     }
@@ -107,13 +106,25 @@ final class Pages {
         return host == null ? null : Provisioning.getInstance().get(Key.DomainBy.virtualHostname, host.toLowerCase(Locale.ROOT));
     }
 
-    /** The name of the organisation: the field o of the domain, which Zimbra fills with "(domain) domain". */
-    static String organisation(Domain d, String otherwise) {
-        if (d == null) {
-            return otherwise == null ? "" : otherwise;
+    /**
+     * The name on top of the pages: the organisation, if the administrator entered one in the field o of the domain (Zimbra
+     * fills it with "(domain) domain"), otherwise the full name of the mail server.
+     */
+    static String organisation(Domain d) throws ServiceException {
+        String o = d == null ? "" : d.getAttr("o", "").trim();
+        return o.isEmpty() || o.equals(d.getName()) || o.equals(d.getName() + " domain") ? serverName(d) : o;
+    }
+
+    /** @return the full name users reach the mail server by: the public service name (domain or global), or the server's own */
+    static String serverName(Domain d) throws ServiceException {
+        String host = d == null ? null : d.getAttr(ZAttrProvisioning.A_zimbraPublicServiceHostname, null);
+        if (host == null || host.trim().isEmpty()) {
+            host = Provisioning.getInstance().getConfig().getAttr(ZAttrProvisioning.A_zimbraPublicServiceHostname, null);
         }
-        String o = d.getAttr("o", "").trim();
-        return o.isEmpty() || o.equals(d.getName() + " domain") ? d.getName() : o;
+        if (host == null || host.trim().isEmpty()) {
+            host = Provisioning.getInstance().getLocalServer().getAttr(ZAttrProvisioning.A_zimbraServiceHostname, "");
+        }
+        return host.trim();
     }
 
     private static String logo(String value) {
