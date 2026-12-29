@@ -20,7 +20,7 @@ OUT=dist/release; STAGE=$(mktemp -d); P="$STAGE/jt-zbr-who-$V"
 rm -rf "$OUT"; mkdir -p "$OUT" "$P/zimbra"
 echo "$V" > "$P/VERSION"
 cp ../LICENSE "$P/" 2>/dev/null || cp LICENSE "$P/" 2>/dev/null || cp ../jt-zbr-pmg/LICENSE "$P/"
-cp dist/jt-zbr-who.jar dist/jt_zbr_who_admin.zip dist/jt_zbr_who.zip "$P/zimbra/"
+cp dist/jt-zbr-who.jar dist/jt_zbr_who_admin.zip dist/jt_zbr_who.zip dist/jt_zbr_who_modern.zip "$P/zimbra/"
 cat > "$P/README.txt" <<TXT
 jt-zbr-who $V - sign-in history for Zimbra.
 Install with jt-zbr-who-install.sh (see the project page):

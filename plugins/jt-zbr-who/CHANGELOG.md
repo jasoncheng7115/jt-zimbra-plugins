@@ -2,6 +2,12 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.2.0
+
+- New: the page is also in the Modern web client (Network Edition), under Settings, with the same chart, map, lists and notice about new
+  sources, in light and dark and on the phone. Sources confirmed with "It was me" count in both web clients.
+- Installer: the Modern page is switched on for the same accounts as the Classic one.
+
 ## 0.1.1
 
 - First version: sign-ins of every account on a time axis, on a world map and as a list, statistics by source, notice about new

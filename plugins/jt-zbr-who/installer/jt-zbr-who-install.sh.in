@@ -3,8 +3,8 @@
 #
 # Sign-in history for Zimbra: every user sees where and with which program the account was used (chart, map, sources).
 # Downloads the release package, verifies its SHA-256, then installs on THIS mailbox server: the server extension, the
-# page in Preferences and the Administration Console page (Home > Configure > jt-zbr-who). No file of Zimbra is changed.
-# Works on the Open Source Edition and the Network Edition. With several mailbox servers, run it on each.
+# page in Preferences (Classic) and Settings (Modern web client, Network Edition only) and the Administration Console page
+# (Home > Configure > jt-zbr-who). No file of Zimbra is changed. Works on the Open Source Edition and the Network Edition. With several mailbox servers, run it on each.
 #
 #   Install / upgrade:  bash jt-zbr-who-install.sh [--yes] [--no-restart]
 #   For some people only (a trial):  add --accounts a@example.com,b@example.com
@@ -53,6 +53,7 @@ EXT=$ZB/lib/ext/jt-zbr-who
 CONF=$ZB/conf/jt-zbr-who
 DATA=$ZB/data/jt-zbr-who
 PENDING=$CONF/.restart-pending
+OURS='jt_zbr_who(_modern)?'
 CLASSES=$CONF/.classes-pending   # not every class of service has the page yet
 TRIAL=$CONF/trial-accounts       # accounts of --accounts with the zimlet list they were given, or = when they had one of their own
 
@@ -80,10 +81,10 @@ end_trial() {   # end_trial <keep|remove>: accounts whose list nobody changed si
         [[ "$a" =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$ ]] || continue
         own=$(own_list "$a") || own=""   # the account may be gone
         [ -n "$own" ] || continue
-        if [ "$(grep -vE '^[+!-]?jt_zbr_who$' <<< "$own" | tr '\n' ' ')" = "${list:+$list }" ]; then
+        if [ "$(grep -vE "^[+!-]?$OURS\$" <<< "$own" | tr '\n' ' ')" = "${list:+$list }" ]; then
             zm "zmprov ma $a zimbraZimletAvailableZimlets ''" </dev/null || warn "zimlet list of $a not set back"
         elif [ "$1" = remove ]; then
-            for v in $(grep -E '^[+!-]?jt_zbr_who$' <<< "$own" || true); do zm "zmprov ma $a -zimbraZimletAvailableZimlets '$v'" </dev/null || true; done
+            for v in $(grep -E "^[+!-]?$OURS\$" <<< "$own" || true); do zm "zmprov ma $a -zimbraZimletAvailableZimlets '$v'" </dev/null || true; done
         fi
     done 3< "$TRIAL"
     zm "rm -f $TRIAL"
@@ -92,7 +93,7 @@ end_trial() {   # end_trial <keep|remove>: accounts whose list nobody changed si
 # ---------------------------------------------------------------- uninstall
 if [ "$UNINSTALL" = 1 ]; then
     end_trial remove
-    for z in jt_zbr_who jt_zbr_who_admin; do
+    for z in jt_zbr_who jt_zbr_who_modern jt_zbr_who_admin; do
         if deployed "$z"; then zm "zmzimletctl undeploy $z" >/dev/null 2>&1 && say "Zimlet $z removed" || warn "could not remove zimlet $z"; fi
     done
     if [ -d "$EXT" ]; then
@@ -227,7 +228,7 @@ if [ -n "$ACCOUNTS" ]; then
         own=$(zm "zmprov -l ga -e $a zimbraZimletAvailableZimlets" | sed -n 's/^zimbraZimletAvailableZimlets: //p')
         if [ -z "$own" ]; then
             args=""; list=""
-            for v in $(zm "zmprov -l ga $a zimbraZimletAvailableZimlets" | sed -n -E 's/^zimbraZimletAvailableZimlets: ([+!-]?[A-Za-z0-9._-]+)$/\1/p'); do [ "${v#[+!-]}" = jt_zbr_who ] || { args="$args +zimbraZimletAvailableZimlets $v"; list="$list$v"$'\n'; }; done
+            for v in $(zm "zmprov -l ga $a zimbraZimletAvailableZimlets" | sed -n -E 's/^zimbraZimletAvailableZimlets: ([+!-]?[A-Za-z0-9._-]+)$/\1/p'); do [[ "${v#[+!-]}" =~ ^$OURS$ ]] || { args="$args +zimbraZimletAvailableZimlets $v"; list="$list$v"$'\n'; }; done
             [ -L "$TRIAL" ] && die "$TRIAL is a symbolic link - refusing to continue"
             printf '%s %s\n' "$a" "$(sort <<< "${list%$'\n'}" | tr '\n' ' ')" | sed 's/ *$//' | zm "cat >> $TRIAL"
             zm "zmprov ma $a $args +zimbraZimletAvailableZimlets +jt_zbr_who" || die "zimlet not enabled for $a"
@@ -239,6 +240,35 @@ if [ -n "$ACCOUNTS" ]; then
     done
     say "Page switched on for: ${ACCOUNTS//,/, } (and nobody else through a class of service)"
 fi
+
+# ---------------------------------------------------------------- Modern web client (Network Edition): the page goes where the
+# Classic one is, class by class and account by account. The Open Source Edition has none. A problem here is only a warning.
+modern_page() {
+    local zip="$PKG/zimbra/jt_zbr_who_modern.zip" c a v have on
+    [ -f "$zip" ] || { warn "no page for the Modern web client in this package"; return 0; }
+    if ! same_zimlet "$zip" "$ZB/zimlets-deployed/jt_zbr_who_modern"; then
+        cp "$zip" "$WORK/"
+        on=true   # as above: Zimbra switches it on for "default"
+        zm "zmprov -l gc default zimbraZimletAvailableZimlets" | grep -E '^zimbraZimletAvailableZimlets: [+!]?jt_zbr_who$' >/dev/null || on="for v in jt_zbr_who_modern +jt_zbr_who_modern !jt_zbr_who_modern; do zmprov -l mc default -zimbraZimletAvailableZimlets \$v; done"
+        zm "zmzimletctl deploy $WORK/jt_zbr_who_modern.zip; r=\$?; $on; exit \$r" >/dev/null 2>&1 || { warn "the page for the Modern web client could not be deployed - the Classic one is not affected"; return 0; }
+    fi
+    while IFS= read -r c; do
+        [[ "$c" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || continue
+        have=$(zm "zmprov -l gc $c zimbraZimletAvailableZimlets")
+        if grep -E '^zimbraZimletAvailableZimlets: [+!]?jt_zbr_who$' <<< "$have" >/dev/null; then
+            grep -E '^zimbraZimletAvailableZimlets: [+!]?jt_zbr_who_modern$' <<< "$have" >/dev/null || zm "zmprov mc $c +zimbraZimletAvailableZimlets +jt_zbr_who_modern" || warn "Modern page not enabled for $c"
+        else
+            for v in $(sed -n -E 's/^zimbraZimletAvailableZimlets: ([+!-]?jt_zbr_who_modern)$/\1/p' <<< "$have"); do zm "zmprov mc $c -zimbraZimletAvailableZimlets '$v'" || warn "Modern page not switched off for $c"; done
+        fi
+    done <<< "$(zm "zmprov -l gac")"
+    # accounts with a zimlet list of their own that has the Classic page
+    while IFS= read -r a; do
+        [[ "$a" =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$ ]] || continue
+        own_list "$a" </dev/null | grep -E '^[+!]?jt_zbr_who_modern$' >/dev/null || zm "zmprov ma $a +zimbraZimletAvailableZimlets +jt_zbr_who_modern" </dev/null || warn "Modern page not enabled for $a"
+    done <<< "$(zm "zmprov -l sa '(&(objectClass=zimbraAccount)(|(zimbraZimletAvailableZimlets=+jt_zbr_who)(zimbraZimletAvailableZimlets=!jt_zbr_who)(zimbraZimletAvailableZimlets=jt_zbr_who)))'" 2>/dev/null)"
+    say "Page for the Modern web client installed (Settings), for the same accounts"
+}
+if [ -d "$ZB/jetty_base/webapps/zimbra/modern" ]; then modern_page; else say "No Modern web client on this server - Classic web client only"; fi
 zm "zmprov fc zimlet" >/dev/null 2>&1 || true
 say "Zimlets installed (Administration Console: Home > Configure > jt-zbr-who)"
 

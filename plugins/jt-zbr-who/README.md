@@ -1,4 +1,4 @@
-# jt-zbr-who v0.1.1
+# jt-zbr-who v0.2.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -6,7 +6,7 @@ Part of [jt-zimbra-plugins](../../README.md).
 
 **Shows every user where, when and with which program their Zimbra account was used**, as a chart on a time axis, on a world map and
 as a list. Zimbra writes every sign-in to its log files, but only the administrator can read them there. The page is in
-**Preferences** of the Classic web client; the administrator gets the same for the whole server in the Administration Console.
+**Preferences** of the Classic web client and in **Settings** of the Modern web client; the administrator gets the same for the whole server in the Administration Console.
 
 ## Features
 
@@ -44,6 +44,14 @@ All names, addresses and numbers in the pictures are invented.
 
 ![Statistics by source](docs/screenshots/sources-en.png)
 
+**Modern web client: Settings**
+
+![Modern web client: Settings](docs/screenshots/modern-en.png)
+
+**Modern web client: world map**
+
+![Modern web client: world map](docs/screenshots/modern-map-en.png)
+
 **"Not me": change the password, sign out all other devices**
 
 ![Not me: change the password, sign out all other devices](docs/screenshots/notme-en.png)
@@ -62,15 +70,15 @@ All names, addresses and numbers in the pictures are invented.
 
 ## Requirements
 
-Zimbra 10.1, Open Source Edition or Network Edition, on the mailbox server. This version has the page in the **Classic** web client;
-a page for the Modern web client (Network Edition) is planned.
+Zimbra 10.1, Open Source Edition or Network Edition, on the mailbox server. The page is in the **Classic** web client and, on
+the Network Edition, in the **Modern** web client too. The installer adds what the server has.
 
 ## Installation
 
 Run as root on every mailbox server:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.1.1/jt-zbr-who-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.2.0/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh --accounts user@example.com   # try it with some accounts first
 bash jt-zbr-who-install.sh                               # every class of service
 bash jt-zbr-who-install.sh --all-users                   # after a trial: now for everybody

@@ -1,4 +1,4 @@
-# jt-zbr-who v0.1.1
+# jt-zbr-who v0.2.0
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -6,7 +6,7 @@
 
 **自分の Zimbra アカウントが、いつ、どこから、どのプログラムで使われたかをユーザーごとに表示します**。時間軸、世界地図、一覧で確認できます。
 Zimbra はすべてのログインをログファイルに記録しますが、サーバー上で読めるのは管理者だけです。このページは Classic Web クライアントの
-**プリファレンス**にあります。管理者は管理コンソールでサーバー全体のログイン履歴を確認できます。
+**プリファレンス**と Modern Web クライアントの**設定**にあります。管理者は管理コンソールでサーバー全体のログイン履歴を確認できます。
 
 ## 機能
 
@@ -43,6 +43,14 @@ Zimbra はすべてのログインをログファイルに記録しますが、�
 
 ![ログイン元の集計](docs/screenshots/sources-ja.png)
 
+**Modern Web クライアント：設定**
+
+![Modern Web クライアント：設定](docs/screenshots/modern-ja.png)
+
+**Modern Web クライアント：世界地図**
+
+![Modern Web クライアント：世界地図](docs/screenshots/modern-map-ja.png)
+
 **「自分ではない」：パスワードの変更、ほかのすべてのデバイスのログアウト**
 
 ![「自分ではない」：パスワードの変更、ほかのすべてのデバイスのログアウト](docs/screenshots/notme-ja.png)
@@ -61,15 +69,15 @@ Zimbra はすべてのログインをログファイルに記録しますが、�
 
 ## 要件
 
-Zimbra 10.1、Open Source Edition または Network Edition。メールボックスサーバーにインストールします。このバージョンのページは **Classic** Web
-クライアント用です。Modern Web クライアント（Network Edition）用のページは今後のバージョンで提供する予定です。
+Zimbra 10.1、Open Source Edition または Network Edition。メールボックスサーバーにインストールします。**Classic** Web
+クライアントで使えます。Network Edition では **Modern** Web クライアントでも使えます。インストーラーはサーバーにあるクライアントに合わせてページを追加します。
 
 ## インストール
 
 すべてのメールボックスサーバーで root として実行します。
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.1.1/jt-zbr-who-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.2.0/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh --accounts user@example.com   # まずいくつかのアカウントで試す
 bash jt-zbr-who-install.sh                               # すべてのサービスクラスで有効にする
 bash jt-zbr-who-install.sh --all-users                   # 試用の後、すべてのユーザーで有効にする

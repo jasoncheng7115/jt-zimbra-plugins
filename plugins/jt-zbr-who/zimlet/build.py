@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""build.py - ../dist/jt_zbr_who.zip (Classic) and jt_zbr_who_admin.zip (Administration Console). The page itself (core/) is the same in every client.
+"""build.py - ../dist/jt_zbr_who.zip (Classic), jt_zbr_who_modern.zip (Modern) and jt_zbr_who_admin.zip (Administration Console). The page itself (core/) is the same in every client.
 Translations: i18n/{en,zh_TW,ja}.properties (UTF-8; written out \\u-escaped, Zimbra reads ISO-8859-1). No npm, no bundler."""
 import json
 import os
@@ -75,6 +75,28 @@ def admin(version, user):
     print('built', out)
 
 
+def modern(version, strings):
+    name = NAME + '_modern'
+    src = os.path.join(HERE, 'modern', name)
+    js = open(os.path.join(src, 'index.src.js'), encoding='utf-8').read()
+    assert all(ord(c) < 128 for c in js), 'index.src.js must be ASCII'
+    for k in re.findall(r"""\b(?:t|button)\((?:error \? )?'(\w+)'""", js):
+        assert k in strings['en'], 'text missing: ' + k
+    css = open(os.path.join(HERE, 'core', 'who.css')).read() + open(os.path.join(src, 'style.css')).read()
+    fill = {'__CORE__': '\n'.join(script(os.path.join(HERE, 'core', f), version) for f in CORE), '__STRINGS__': json.dumps(strings, sort_keys=True),
+            '__CSS__': json.dumps(css), '__VERSION__': version}
+    for k in fill:
+        assert js.count(k) == 1, 'placeholder %s must appear exactly once' % k
+    js = ''.join(fill.get(p, p) for p in re.split('(%s)' % '|'.join(fill), js))
+    out = os.path.join(DIST, name + '.zip')
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr(name + '.xml', open(os.path.join(src, name + '.xml')).read().replace('__VERSION__', version))
+        z.writestr('index.js', js)
+        for lang, suf in LANGS + (('en', '_en'),):
+            z.writestr(name + suf + '.properties', escaped({k: strings[lang][k] for k in ('label', 'description')}))
+    print('built', out)
+
+
 def main():
     version = open(os.path.join(HERE, '..', 'VERSION')).read().strip()
     strings = {lang: props(os.path.join(HERE, 'i18n', lang + '.properties')) for lang, _ in LANGS}
@@ -96,6 +118,7 @@ def main():
             z.writestr(NAME + suf + '.properties', escaped(strings[lang]))
     print('built', out)
     admin(version, strings)
+    modern(version, strings)
 
 
 if __name__ == '__main__':

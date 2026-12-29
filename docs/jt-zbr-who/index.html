@@ -52,7 +52,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-who <span class="ver">v0.1.1</span></h1>
+    <h1>jt-zbr-who <span class="ver">v0.2.0</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -104,6 +104,8 @@
     <figure><a class="shotlink" href="shots/en/home.webp" data-shot="home" data-cap="s_home"><img src="shots/en/home.webp" alt="" loading="lazy"></a><figcaption data-t="s_home"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/sources.webp" data-shot="sources" data-cap="s_sources"><img src="shots/en/sources.webp" alt="" loading="lazy"></a><figcaption data-t="s_sources"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/notme.webp" data-shot="notme" data-cap="s_notme"><img src="shots/en/notme.webp" alt="" loading="lazy"></a><figcaption data-t="s_notme"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/modern.webp" data-shot="modern" data-cap="s_modern"><img src="shots/en/modern.webp" alt="" loading="lazy"></a><figcaption data-t="s_modern"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/modern-map.webp" data-shot="modern-map" data-cap="s_modern_map"><img src="shots/en/modern-map.webp" alt="" loading="lazy"></a><figcaption data-t="s_modern_map"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/admin.webp" data-shot="admin" data-cap="s_admin"><img src="shots/en/admin.webp" alt="" loading="lazy"></a><figcaption data-t="s_admin"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/admin-map.webp" data-shot="admin-map" data-cap="s_admin_map"><img src="shots/en/admin-map.webp" alt="" loading="lazy"></a><figcaption data-t="s_admin_map"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/admin-settings.webp" data-shot="admin-settings" data-cap="s_admin_settings"><img src="shots/en/admin-settings.webp" alt="" loading="lazy"></a><figcaption data-t="s_admin_settings"></figcaption></figure>
@@ -143,7 +145,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-th="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v<span class="v-cur">0.1.1</span>/jt-zbr-who-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v<span class="v-cur">0.2.0</span>/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh --accounts user@example.com   <span class="c" data-t="c_some"></span>
 bash jt-zbr-who-install.sh                               <span class="c" data-t="c_all"></span></pre></div>
       <ul class="ticks"><li data-th="i1a"></li><li data-th="i1b"></li><li data-th="i1c"></li></ul>
@@ -154,7 +156,7 @@ bash jt-zbr-who-install.sh                               <span class="c" data-t=
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-th="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v<span class="v-cur">0.1.1</span>/jt-zbr-who-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v<span class="v-cur">0.2.0</span>/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh</pre></div>
       <ul class="ticks"><li data-th="u1"></li></ul>
     </div>
@@ -203,7 +205,7 @@ const T = {
   changelog: 'Changelog',
   chip_app: 'World map',
   chip_ext: 'No file of Zimbra changed',
-  chip_ui: 'Classic web client',
+  chip_ui: 'Classic and Modern web client',
   chip_zimbra: 'Zimbra 10.1 OSE / NE',
   close: 'Close',
   copy: 'Copy',
@@ -267,7 +269,7 @@ const T = {
   q1b: 'root on the mailbox server and one restart of mailboxd (webmail, IMAP and ActiveSync are down for one or two minutes).',
   q1c: '<code>zimbraMailTrustedIP</code> with the addresses of Zimbra\'s own proxy and mail servers. For the map: jt-ipam or a free MaxMind account.',
   q2_h: 'Limitations',
-  q2a: 'The page is in the Classic web client; a page for the Modern web client is planned.',
+  q2a: 'The page is in the Classic web client and, on the Network Edition, in the Modern web client. The Open Source Edition has no Modern web client.',
   q2b: 'Every server shows its own records. With several mailbox servers, sign-ins on another one are not included.',
   q2c: 'A place is estimated from the address and can be wrong.',
   q2d: 'Not yet: e-mail about new sources, and single sign-on with a pre-authentication key.',
@@ -280,6 +282,8 @@ const T = {
   s_h: 'Screenshots',
   s_home: 'All external sources in the home country: the map shows that country only',
   s_map: 'World map',
+  s_modern: 'Modern web client: Settings',
+  s_modern_map: 'Modern web client: world map',
   s_notme: '"Not me": change the password, sign out all other devices',
   s_sources: 'Statistics by source',
   s_sub: 'Test server; all names, addresses and numbers are invented.',
@@ -344,7 +348,7 @@ const T = {
   changelog: '變更記錄',
   chip_app: '世界地圖',
   chip_ext: '不修改 Zimbra 的檔案',
-  chip_ui: 'Classic 網頁版',
+  chip_ui: 'Classic 與 Modern 網頁版',
   chip_zimbra: 'Zimbra 10.1 OSE / NE',
   close: '關閉',
   copy: '複製',
@@ -408,7 +412,7 @@ const T = {
   q1b: '信箱伺服器的 root 權限，並重新啟動 mailboxd 一次 (網頁信箱、IMAP 與 ActiveSync 中斷一到兩分鐘)。',
   q1c: '<code>zimbraMailTrustedIP</code> 要包含 Zimbra 自己的 Proxy 與郵件伺服器的 IP。地圖需要 jt-ipam 或免費的 MaxMind 帳號。',
   q2_h: '限制',
-  q2a: '頁面目前在 Classic 網頁版；Modern 網頁版的頁面會在之後的版本提供。',
+  q2a: 'Classic 網頁版可以使用；Network Edition 的 Modern 網頁版也可以使用。Open Source Edition 沒有 Modern 網頁版。',
   q2b: '每台伺服器只顯示自己的記錄。有多台信箱伺服器時，不包含在其他伺服器上的登入。',
   q2c: '地點由 IP 推估，不一定準確。',
   q2d: '目前還沒有：新來源的郵件通知，以及使用預先驗證金鑰的單一登入記錄。',
@@ -421,6 +425,8 @@ const T = {
   s_h: '畫面',
   s_home: '外部來源都在所在國家時，地圖只顯示這個國家',
   s_map: '世界地圖',
+  s_modern: 'Modern 網頁版：設定',
+  s_modern_map: 'Modern 網頁版：世界地圖',
   s_notme: '「不是我」：變更密碼、登出其他所有裝置',
   s_sources: '來源統計',
   s_sub: '測試伺服器，名稱、IP 和數字都是虛構的。',
@@ -485,7 +491,7 @@ const T = {
   changelog: '変更履歴',
   chip_app: '世界地図',
   chip_ext: 'Zimbra のファイルは変更なし',
-  chip_ui: 'Classic Web クライアント',
+  chip_ui: 'Classic と Modern Web クライアント',
   chip_zimbra: 'Zimbra 10.1 OSE / NE',
   close: '閉じる',
   copy: 'コピー',
@@ -549,7 +555,7 @@ const T = {
   q1b: 'メールボックスサーバーの root 権限と mailboxd の再起動 1 回（Web メール、IMAP、ActiveSync が 1～2 分停止します）。',
   q1c: '<code>zimbraMailTrustedIP</code> に Zimbra 自身のプロキシとメールサーバーの IP アドレスを設定。地図には jt-ipam または無料の MaxMind アカウントが必要です。',
   q2_h: '制限',
-  q2a: 'ページは Classic Web クライアント用です。Modern Web クライアント用は今後提供する予定です。',
+  q2a: 'Classic Web クライアントで使えます。Network Edition では Modern Web クライアントでも使えます。Open Source Edition に Modern Web クライアントはありません。',
   q2b: '各サーバーは自分の記録だけを表示します。複数のメールボックスサーバーがある場合、他のサーバーでのログインは含まれません。',
   q2c: '場所は IP アドレスからの推定で、正確とは限りません。',
   q2d: '未対応：新しいログイン元のメール通知、事前認証キーを使うシングルサインオンの表示。',
@@ -562,6 +568,8 @@ const T = {
   s_h: 'スクリーンショット',
   s_home: '外部のログイン元がすべて自国にあるとき、地図はその国だけを表示',
   s_map: '世界地図',
+  s_modern: 'Modern Web クライアント：設定',
+  s_modern_map: 'Modern Web クライアント：世界地図',
   s_notme: '「自分ではない」：パスワードの変更、ほかのすべてのデバイスのログアウト',
   s_sources: 'ログイン元の集計',
   s_sub: 'テストサーバー。名前、IP アドレス、数値はすべて架空のものです。',

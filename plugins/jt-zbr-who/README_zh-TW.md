@@ -1,11 +1,11 @@
-# jt-zbr-who v0.1.1
+# jt-zbr-who v0.2.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
 [jt-zimbra-plugins](../../README_zh-TW.md) 的一部分。
 
 **讓每位使用者看到自己的 Zimbra 帳號在哪裡、什麼時候、用什麼程式登入過**，以時間軸、世界地圖和清單呈現。
-Zimbra 會把每次登入寫進記錄檔，但只有管理者才能到伺服器上查看。這一頁放在 Classic 網頁版的**喜好設定**裡；
+Zimbra 會把每次登入寫進記錄檔，但只有管理者才能到伺服器上查看。這一頁放在 Classic 網頁版的**喜好設定**與 Modern 網頁版的**設定**裡；
 管理者則可以在管理主控台查看整台伺服器的登入記錄。
 
 ## 功能
@@ -41,6 +41,14 @@ Zimbra 會把每次登入寫進記錄檔，但只有管理者才能到伺服器�
 
 ![來源統計](docs/screenshots/sources-zh_TW.png)
 
+**Modern 網頁版：設定**
+
+![Modern 網頁版：設定](docs/screenshots/modern-zh_TW.png)
+
+**Modern 網頁版：世界地圖**
+
+![Modern 網頁版：世界地圖](docs/screenshots/modern-map-zh_TW.png)
+
 **「不是我」：變更密碼、登出其他所有裝置**
 
 ![「不是我」：變更密碼、登出其他所有裝置](docs/screenshots/notme-zh_TW.png)
@@ -59,15 +67,15 @@ Zimbra 會把每次登入寫進記錄檔，但只有管理者才能到伺服器�
 
 ## 需求
 
-Zimbra 10.1，Open Source Edition 或 Network Edition，安裝在信箱伺服器上。這一版的頁面在 **Classic** 網頁版；
-Modern 網頁版 (Network Edition) 的頁面會在之後的版本提供。
+Zimbra 10.1，Open Source Edition 或 Network Edition，安裝在信箱伺服器上。**Classic** 網頁版可以使用；
+Network Edition 的 **Modern** 網頁版也可以使用。安裝程式會依伺服器有的網頁版安裝對應的頁面。
 
 ## 安裝
 
 在每一台信箱伺服器上以 root 執行：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.1.1/jt-zbr-who-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.2.0/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh --accounts user@example.com   # 先讓幾個帳號試用
 bash jt-zbr-who-install.sh                               # 為所有服務等級啟用
 bash jt-zbr-who-install.sh --all-users                   # 試用之後，改為所有人啟用

@@ -1,0 +1,21 @@
+.JtWho-modern{padding:0 2px 14px;max-width:none}
+.JtWho-modern .JtWho-btn{line-height:1.5;height:auto;min-width:0;box-shadow:none;text-transform:none}
+.JtWho-narrow .JtWho-mapbox{flex-direction:column}
+.JtWho-narrow .JtWho-side{width:auto}
+.JtWho-narrow .JtWho-table{min-width:0;font-size:13px}
+.JtWho-narrow .JtWho-table th,.JtWho-narrow .JtWho-table td{padding:7px 5px}
+.JtWho-phone .JtWho-card{padding:10px}
+.JtWho-phone .JtWho-search{width:100%}
+.JtWho-phone .JtWho-table,.JtWho-phone .JtWho-table tbody{display:block}
+.JtWho-phone .JtWho-table thead{display:none}
+.JtWho-phone .JtWho-table tr{display:flex;flex-wrap:wrap;gap:2px 12px;border-bottom:1px solid var(--line);padding:8px 2px}
+.JtWho-phone .JtWho-table tr.JtWho-warn{background:var(--warnrow)}
+.JtWho-phone .JtWho-table td{border:0;padding:0}
+.JtWho-phone .JtWho-table td:first-child,.JtWho-phone .JtWho-table td:nth-child(3){width:100%}
+.JtWho-phone .JtWho-tip{max-width:90%}
+.JtWho-phone .JtWho-tip div{white-space:normal}
+/* the Settings window is made for short forms: wider while this page is shown, on screens that have the room */
+@media (min-width:1000px){
+.JtWho-wide{width:min(1240px,94vw)!important;max-width:none!important}
+.JtWho-wide>div{width:100%!important;max-width:none!important}
+}
