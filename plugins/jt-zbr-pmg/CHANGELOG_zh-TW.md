@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md) | **繁體中文** | [日本語](CHANGELOG_ja.md)
 
+## 1.1.6
+
+- Modern 網頁版：開著隔離區頁面時，Zimbra 的**設定**視窗會被它蓋住。現在這個頁面會留在網頁版的視窗與選單後面。
+- 只有 zimlet 變更：PMG 端不需要更新，也不會重新啟動 mailboxd。
+
 ## 1.1.5
 
 依外部原始碼審查所做的資安修正，包含 PMG 端與 extension。和往常一樣，先升級 PMG，再升級每一台 Zimbra 伺服器。

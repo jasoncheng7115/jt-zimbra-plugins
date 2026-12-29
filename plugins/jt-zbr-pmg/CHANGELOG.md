@@ -2,6 +2,11 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.6
+
+- Modern web client: with the quarantine page open, the **Settings** window of Zimbra was hidden behind it. The page now stays behind the windows and menus of the web client.
+- Only the zimlets changed: no change on PMG, and mailboxd is not restarted.
+
 ## 1.1.5
 
 Security fixes on the PMG side and in the extension, after an outside source review. As usual, upgrade PMG first, then

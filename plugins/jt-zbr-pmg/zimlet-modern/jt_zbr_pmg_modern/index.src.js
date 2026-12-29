@@ -646,8 +646,15 @@ zimlet(function (context) {
 		if (step === 'done') { keepEnd(); pmg.keepStopped = false; pmg.keepWanted = false; }   // signed in: the keep-alive starts over
 		pmg.listeners.forEach(function (f) { f(); });
 	}
+	// Where the PMG page is attached. The client draws itself in one container with "contain: strict", a layer of its own:
+	// its menus and its Settings window are inside, whatever their z-index. A box in <body> covers them all, so the box
+	// goes into that container, just above the page and below menus and windows (style.css).
+	function pmgHost() {
+		return document.querySelector('[class*="app-shell-loader_app"]') || document.body;
+	}
 	function pmgBox() {
-		if (pmg.box && pmg.box.parentNode) { return pmg.box; }
+		if (pmg.box && pmg.box.parentNode && pmg.box.isConnected !== false) { return pmg.box; }
+		if (pmg.box) { pmg.step = 'idle'; pmg.busy = false; pmg.loadedAt = 0; }   // the client replaced its container: the PMG page went with it
 		pmg.box = document.createElement('div');
 		pmg.box.className = 'jtzbrpmg-persist';
 		parkBox(pmg.box);
@@ -667,7 +674,7 @@ zimlet(function (context) {
 			}
 		});
 		pmg.box.appendChild(pmg.frame);
-		document.body.appendChild(pmg.box);
+		pmgHost().appendChild(pmg.box);
 		if (!pmg.cspWatch) {   // once per page (the box lives as long as the page)
 			pmg.cspWatch = true;
 			window.addEventListener('securitypolicyviolation', onCspViolation);
@@ -856,6 +863,7 @@ zimlet(function (context) {
 			var rerender = function () { setTick(function (n) { return n + 1; }); };
 			pmg.listeners.push(rerender);
 			pmg.shown = true;
+			var box = pmgBox();   // first: when the page went with the old container this starts again from "idle"
 			if (pmg.step === 'idle' || pmg.step === 'error' || pmg.step === 'blocked' || pmg.keepWanted || (pmg.step === 'done' && pmg.theme !== isDark())) {
 				pmg.keepWanted = false;
 				pmgConnect();
@@ -872,12 +880,12 @@ zimlet(function (context) {
 				}
 			}
 			// keep the iframe exactly over the tab's area
-			var box = pmgBox();
 			var place = function () {
 				var st = stageRef.current;
 				if (!st) { return; }
-				var r = st.getBoundingClientRect();
-				box.style.left = r.left + 'px'; box.style.top = r.top + 'px';
+				var r = st.getBoundingClientRect(), o = box.parentNode === document.body ? null : box.parentNode.getBoundingClientRect();
+				// "fixed" counts from the container (contain: strict), not from the window
+				box.style.left = r.left - (o ? o.left : 0) + 'px'; box.style.top = r.top - (o ? o.top : 0) + 'px';
 				box.style.width = r.width + 'px'; box.style.height = r.height + 'px';
 				var shown = pmg.step === 'done';
 				box.style.visibility = shown ? 'visible' : 'hidden';
