@@ -1,4 +1,4 @@
-# jt-zbr-cal v1.0.0
+# jt-zbr-cal v1.0.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -82,7 +82,7 @@ Classic part only.
 Run as root on every mailbox server:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.0.0/jt-zbr-cal-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.0.1/jt-zbr-cal-install.sh
 bash jt-zbr-cal-install.sh --account user@example.com   # try it with one account
 bash jt-zbr-cal-install.sh --cos default                # a class of service
 bash jt-zbr-cal-install.sh --uninstall                  # remove

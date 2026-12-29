@@ -1,4 +1,4 @@
-# jt-zbr-cal v1.0.0
+# jt-zbr-cal v1.0.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -77,7 +77,7 @@ Zimbra 10.1。Modern 網頁版只有 Network Edition 才有；在 Open Source Ed
 在每一台信箱伺服器上以 root 執行：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.0.0/jt-zbr-cal-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.0.1/jt-zbr-cal-install.sh
 bash jt-zbr-cal-install.sh --account user@example.com   # 先讓一個帳號試用
 bash jt-zbr-cal-install.sh --cos default                # 為某個服務等級啟用
 bash jt-zbr-cal-install.sh --uninstall                  # 移除

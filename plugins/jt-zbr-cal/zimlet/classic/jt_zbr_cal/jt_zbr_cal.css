@@ -156,6 +156,8 @@
 .JtCal-gap .JtCal-e::before { background: none; border-left: 2px dotted var(--jc-soft); width: 0; left: 1px; top: 2px; bottom: 2px; }
 .JtCal-grp { border: 1.5px solid var(--jc-task); border-radius: 5px; margin: 4px 12px 4px 6px; }
 .JtCal-grp .JtCal-r { padding: 0 4.5px 0 2.5px; }
+/* the colour of the last row keeps inside the rounded corners of the frame (5px less its line) */
+.JtCal-grp .JtCal-r:last-child { border-radius: 0 0 3.5px 3.5px; }
 .JtCal-grp .JtCal-r:last-child .JtCal-e, .JtCal-grp .JtCal-r:last-child .JtCal-d { border: 0; }
 .JtCal-gh { color: var(--jc-task); font-size: 13px; font-weight: 600; padding: 3px 0 1px 134px; }
 .JtCal-now { display: grid; grid-template-columns: 108px 1fr; gap: 12px; padding: 3px 18px 3px 10px; color: var(--jc-now); font-weight: 700; align-items: center; }

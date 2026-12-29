@@ -1,4 +1,4 @@
-# jt-zbr-cal v1.0.0
+# jt-zbr-cal v1.0.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -79,7 +79,7 @@ Zimbra 10.1。Modern Web クライアントは Network Edition のみにあり�
 各メールボックスサーバーで root として実行します：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.0.0/jt-zbr-cal-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.0.1/jt-zbr-cal-install.sh
 bash jt-zbr-cal-install.sh --account user@example.com   # まず 1 つのアカウントで試す
 bash jt-zbr-cal-install.sh --cos default                # サービスクラスで有効にする
 bash jt-zbr-cal-install.sh --uninstall                  # 削除

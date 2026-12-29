@@ -2,6 +2,10 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.1
+
+- The frame around overlapping appointments is closed at its lower corners too when the last row has a background colour.
+
 ## 1.0.0
 
 - The tasks stay on the right when you click an appointment: its details open above them, and each part scrolls on its own.
