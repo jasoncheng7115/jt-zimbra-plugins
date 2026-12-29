@@ -1,4 +1,4 @@
-# jt-zbr-cal v0.1.0
+# jt-zbr-cal v1.0.0
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -38,6 +38,14 @@
 
 ![リスト表示：これからの日と期限のタスク](docs/screenshots/list-ja.png)
 
+**リスト表示と、右側の予定の詳細**
+
+![リスト表示と、右側の予定の詳細](docs/screenshots/list-detail-ja.png)
+
+**リスト表示を語句で絞り込み、一致する日だけを表示**
+
+![リスト表示を語句で絞り込み、一致する日だけを表示](docs/screenshots/list-filter-ja.png)
+
 **ダーク**
 
 ![ダーク](docs/screenshots/dark-ja.png)
@@ -45,6 +53,10 @@
 **Modern Web クライアントではカレンダーの下**
 
 ![Modern Web クライアントではカレンダーの下](docs/screenshots/modern-day-ja.png)
+
+**Modern Web クライアントのリスト表示**
+
+![Modern Web クライアントのリスト表示](docs/screenshots/modern-list-ja.png)
 
 ## Classic と Modern
 
@@ -67,7 +79,7 @@ Zimbra 10.1。Modern Web クライアントは Network Edition のみにあり�
 各メールボックスサーバーで root として実行します：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v0.1.0/jt-zbr-cal-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.0.0/jt-zbr-cal-install.sh
 bash jt-zbr-cal-install.sh --account user@example.com   # まず 1 つのアカウントで試す
 bash jt-zbr-cal-install.sh --cos default                # サービスクラスで有効にする
 bash jt-zbr-cal-install.sh --uninstall                  # 削除

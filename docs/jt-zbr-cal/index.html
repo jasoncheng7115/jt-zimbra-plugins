@@ -52,7 +52,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-cal <span class="ver">v0.1.0</span></h1>
+    <h1>jt-zbr-cal <span class="ver">v1.0.0</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -98,11 +98,15 @@
     <figure><a class="shotlink" href="shots/en/detail.webp" data-shot="detail" data-cap="s_detail"><img src="shots/en/detail.webp" alt="" loading="lazy"></a><figcaption data-t="s_detail"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/bar.webp" data-shot="bar" data-cap="s_bar"><img src="shots/en/bar.webp" alt="" loading="lazy"></a><figcaption data-t="s_bar"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/list.webp" data-shot="list" data-cap="s_list"><img src="shots/en/list.webp" alt="" loading="lazy"></a><figcaption data-t="s_list"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/list-detail.webp" data-shot="list-detail" data-cap="s_list_detail"><img src="shots/en/list-detail.webp" alt="" loading="lazy"></a><figcaption data-t="s_list_detail"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/list-filter.webp" data-shot="list-filter" data-cap="s_list_filter"><img src="shots/en/list-filter.webp" alt="" loading="lazy"></a><figcaption data-t="s_list_filter"></figcaption></figure>
   </div>
   <h3 class="shots-h" data-t="s_modern_h"></h3>
   <div class="shots">
     <figure><a class="shotlink" href="shots/en/modern-day.webp" data-shot="modern-day" data-cap="s_modern_day"><img src="shots/en/modern-day.webp" alt="" loading="lazy"></a><figcaption data-t="s_modern_day"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/modern-list.webp" data-shot="modern-list" data-cap="s_modern_list"><img src="shots/en/modern-list.webp" alt="" loading="lazy"></a><figcaption data-t="s_modern_list"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/dark.webp" data-shot="dark" data-cap="s_dark"><img src="shots/en/dark.webp" alt="" loading="lazy"></a><figcaption data-t="s_dark"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/list-dark.webp" data-shot="list-dark" data-cap="s_list_dark"><img src="shots/en/list-dark.webp" alt="" loading="lazy"></a><figcaption data-t="s_list_dark"></figcaption></figure>
   </div>
 </div></section>
 <section id="how"><div class="wrap">
@@ -139,7 +143,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v<span class="v-cur">0.1.0</span>/jt-zbr-cal-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v<span class="v-cur">1.0.0</span>/jt-zbr-cal-install.sh
 <span class="c" data-t="c_account"></span>
 bash jt-zbr-cal-install.sh --account user@example.com
 <span class="c" data-t="c_cos"></span>
@@ -152,7 +156,7 @@ bash jt-zbr-cal-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v<span class="v-cur">0.1.0</span>/jt-zbr-cal-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v<span class="v-cur">1.0.0</span>/jt-zbr-cal-install.sh
 bash jt-zbr-cal-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -322,8 +326,12 @@ const T = {
   s_detail: 'Day view with the details of an appointment',
   s_h: 'Screenshots',
   s_list: 'List view: the coming days with due tasks',
+  s_list_dark: 'List view in dark colors',
+  s_list_detail: 'List view with the details of an appointment on the right',
+  s_list_filter: 'List view filtered by a word: only the matching days remain',
   s_modern_day: 'Below Calendar in the Modern web client',
   s_modern_h: 'Modern web client',
+  s_modern_list: 'List view in the Modern web client',
   s_sub: 'Test environment with fictional data only.',
   sec1: 'No extension, no extra service and no outside connection. The browser talks only to the user\'s own Zimbra server.',
   sec1_h: 'No server component',
@@ -474,8 +482,12 @@ const T = {
   s_detail: '日檢視與約會的詳細內容',
   s_h: '畫面',
   s_list: '清單檢視：接下來的日子與到期的工作',
+  s_list_dark: '清單檢視，深色配色',
+  s_list_detail: '清單檢視，右側是約會的詳細內容',
+  s_list_filter: '清單檢視加上篩選，只留下符合的日子',
   s_modern_day: 'Modern 網頁版的「行事曆」底下',
   s_modern_h: 'Modern 網頁版',
+  s_modern_list: 'Modern 網頁版的清單檢視',
   s_sub: '測試環境，全部是虛構資料。',
   sec1: '沒有擴充程式、沒有額外的服務，也沒有對外連線。瀏覽器只和使用者自己的 Zimbra 伺服器連線。',
   sec1_h: '沒有伺服器元件',
@@ -626,8 +638,12 @@ const T = {
   s_detail: '日表示と予定の詳細',
   s_h: 'スクリーンショット',
   s_list: 'リスト表示：これからの日と期限のタスク',
+  s_list_dark: 'リスト表示、ダーク',
+  s_list_detail: 'リスト表示と、右側の予定の詳細',
+  s_list_filter: 'リスト表示を語句で絞り込み、一致する日だけを表示',
   s_modern_day: 'Modern Web クライアントではカレンダーの下',
   s_modern_h: 'Modern Web クライアント',
+  s_modern_list: 'Modern Web クライアントのリスト表示',
   s_sub: 'テスト環境、すべて架空のデータです。',
   sec1: '拡張も追加のサービスも外部への接続もありません。ブラウザーはユーザー自身の Zimbra サーバーとだけ通信します。',
   sec1_h: 'サーバー側の部品なし',

@@ -1,4 +1,4 @@
-# jt-zbr-cal v0.1.0
+# jt-zbr-cal v1.0.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -41,6 +41,14 @@ Zimbra; nothing is copied to another system. Zimlets only, no server extension: 
 
 ![List view: the coming days with due tasks](docs/screenshots/list-en.png)
 
+**List view with the details of an appointment**
+
+![List view with the details of an appointment](docs/screenshots/list-detail-en.png)
+
+**List view filtered by a word: only the matching days remain**
+
+![List view filtered by a word: only the matching days remain](docs/screenshots/list-filter-en.png)
+
 **Dark colors**
 
 ![Dark colors](docs/screenshots/dark-en.png)
@@ -48,6 +56,10 @@ Zimbra; nothing is copied to another system. Zimlets only, no server extension: 
 **Below Calendar in the Modern web client**
 
 ![Below Calendar in the Modern web client](docs/screenshots/modern-day-en.png)
+
+**List view in the Modern web client**
+
+![List view in the Modern web client](docs/screenshots/modern-list-en.png)
 
 ## Classic and Modern
 
@@ -70,7 +82,7 @@ Classic part only.
 Run as root on every mailbox server:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v0.1.0/jt-zbr-cal-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.0.0/jt-zbr-cal-install.sh
 bash jt-zbr-cal-install.sh --account user@example.com   # try it with one account
 bash jt-zbr-cal-install.sh --cos default                # a class of service
 bash jt-zbr-cal-install.sh --uninstall                  # remove

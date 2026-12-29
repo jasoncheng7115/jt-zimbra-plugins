@@ -175,7 +175,11 @@
 .JtCal-moreBox { display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
 
 /* right */
-.JtCal-pane { width: 27%; min-width: 300px; max-width: 420px; flex: none; border-left: 1px solid var(--jc-line); padding: 0 14px 16px; overflow: auto; background: var(--jc-bg); }
+.JtCal-pane { width: 27%; min-width: 300px; max-width: 420px; flex: none; border-left: 1px solid var(--jc-line); display: flex; flex-direction: column; overflow: hidden; background: var(--jc-bg); }
+.JtCal-det, .JtCal-tks { flex: 1 1 auto; min-height: 0; padding: 0 14px 16px; overflow: auto; }
+/* both: the details take the room they need, at most half; each part scrolls on its own */
+.JtCal-both .JtCal-det { flex: 0 1 auto; max-height: 50%; box-sizing: border-box; border-bottom: 1px solid var(--jc-line); box-shadow: 0 2px 6px rgba(20, 40, 60, .10); position: relative; z-index: 1; }
+.JtCal-both .JtCal-tks { flex: 1 1 0; }
 .JtCal-pane h2 em { font-style: normal; font-weight: 400; }
 .JtCal-tk { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 9px; padding: 6px 0; border-bottom: 1px solid var(--jc-hair); }
 .JtCal-root .JtCal-rd { width: 17px; height: 17px; padding: 0; border: 1.5px solid var(--jc-task); border-radius: 50%; background: var(--jc-bg); cursor: pointer; margin-top: 2px; flex: none; }
@@ -237,4 +241,5 @@
 .JtCal-tiny .JtCal-body { flex-direction: column; overflow: auto; }
 .JtCal-tiny .JtCal-side { display: none; }
 .JtCal-tiny .JtCal-main { flex: none; overflow: visible; }
-.JtCal-tiny .JtCal-pane { width: auto; max-width: none; flex: none; border-left: 0; border-top: 1px solid var(--jc-line); overflow: visible; }
+.JtCal-tiny .JtCal-pane { width: auto; max-width: none; flex: none; border-left: 0; border-top: 1px solid var(--jc-line); display: block; overflow: visible; }
+.JtCal-tiny .JtCal-det, .JtCal-tiny .JtCal-tks { max-height: none; overflow: visible; }

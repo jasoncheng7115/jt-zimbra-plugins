@@ -1,22 +1,21 @@
-/* jt-zbr-cal: right side - tasks, or the details of the appointment that was clicked */
+/* jt-zbr-cal: right side - the details of the appointment that was clicked, and the tasks below them */
 
 JtCalUi.prototype._showPane = function() {
-	var el = this._pane, top = el.scrollTop, key, act = document.activeElement, sel = this._sel && this._byKey ? this._byKey[this._sel] : null;
-	if (this._editing) { return; }   // a date is being typed there
+	var el = this._tks, top = el.scrollTop, key, act = document.activeElement, noTasks = this._prefs.view === "list" || !this._prefs.tasks, sel = this._sel && this._byKey ? this._byKey[this._sel] : null;
 	key = act && el.contains(act) ? act.getAttribute("data-key") : null;
-	if (sel) {
-		this._pane.style.display = "";
-		if (this._detailKey === sel.key && this._detailHit === sel.hit) { return; }   // already shown and unchanged
+	this._pane.style.display = sel || !noTasks ? "" : "none";
+	this._det.style.display = sel ? "" : "none";
+	JtCalUi.toggle(this._pane, "JtCal-both", !!sel && !noTasks);
+	if (!sel) {
+		this._detailKey = null;
+		JtCalUi.clear(this._det);
+	} else if (this._detailKey !== sel.key || this._detailHit !== sel.hit) {   // else already shown and unchanged
 		this._showDetail(sel);
-		return;
 	}
-	this._detailKey = null;
+	if (this._editing) { return; }   // a date is being typed there
 	JtCalUi.clear(el);
-	if (this._prefs.view === "list" || !this._prefs.tasks) {
-		el.style.display = "none";
-		return;
-	}
-	el.style.display = "";
+	el.style.display = noTasks ? "none" : "";
+	if (noTasks) { return; }
 	if (this._tasksLoaded) { this._showTasks(el); }
 	el.scrollTop = top;
 	if (key) { this._focusIn(el, key); }
@@ -168,6 +167,13 @@ JtCalUi.prototype._select = function(e) {
 	if (this._sel && this._root.className.indexOf("JtCal-tiny") >= 0) { this._pane.scrollIntoView(); }
 };
 
+JtCalUi.prototype._closeDetail = function() {
+	var key = this._sel;
+	this._sel = null;
+	this._show(true);
+	this._focusRow(key);
+};
+
 /* one fact about the appointment: an icon (or the colour of the calendar) in front, its name as tooltip and for screen readers */
 JtCalUi.prototype._fact = function(el, icon, key, text) {
 	var U = JtCalUi, n, s, box;
@@ -239,19 +245,14 @@ JtCalUi.prototype._when = function(e) {
 };
 
 JtCalUi.prototype._showDetail = function(e) {
-	var U = JtCalUi, el = this._pane, me = this, h, b, i, facts, more, seq;
+	var U = JtCalUi, el = this._det, me = this, h, b, i, facts, more, seq;
 	this._detailKey = e.key;
 	this._detailHit = e.hit;
 	U.clear(el);
 	el.scrollTop = 0;
 	h = U.add(el, U.el("div", "JtCal-dtop"));
 	U.add(h, U.el("h1", null, this._name(e))).style.setProperty("--c", this._color(e.cal));
-	b = U.button(h, null, "JtCal-mb", function() {
-		var key = e.key;
-		me._sel = null;
-		me._show(true);
-		me._focusRow(key);
-	});
+	b = U.button(h, null, "JtCal-mb", function() { me._closeDetail(); });
 	U.icon(b, "close");
 	b.title = this._m("closeIt");
 	b.setAttribute("aria-label", b.title);

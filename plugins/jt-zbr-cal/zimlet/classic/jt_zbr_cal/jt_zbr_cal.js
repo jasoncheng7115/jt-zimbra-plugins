@@ -358,12 +358,30 @@ JtCalUi.prototype._render = function() {
 	this._main = U.add(body, U.el("div", "JtCal-main"));
 	this._main.setAttribute("role", "main");
 	this._pane = U.add(body, U.el("div", "JtCal-pane"));
+	this._det = U.add(this._pane, U.el("div", "JtCal-det"));   // above: the appointment that was clicked
+	this._tks = U.add(this._pane, U.el("div", "JtCal-tks"));   // below: the tasks, always
+	this._det.style.display = "none";
 	this._toastEl = U.add(root, U.el("div", "JtCal-toast"));
 	this._toastEl.setAttribute("role", "status");
 	this._toastEl.setAttribute("aria-live", "polite");
 	U.allowSelect(this._main);
 	U.allowSelect(this._pane);
 	this._main.onkeydown = function(ev) { me._rowKey(ev || window.event); };
+	body.onkeydown = function(ev) {   // Esc closes the details (a date field in the tasks keeps its own Esc)
+		if (ev.keyCode !== 27 || !me._sel || me._editing) { return; }
+		ev.preventDefault();
+		ev.stopPropagation();
+		me._closeDetail();
+	};
+	this._main.onclick = function(ev) {   // so does a click beside the appointments
+		var n = ev.target;
+		if (!me._sel || JtCalUi.selecting()) { return; }
+		while (n && n !== me._main) {
+			if (/^(A|BUTTON|INPUT)$/.test(n.tagName) || n.getAttribute("role") === "button" || n.className === "JtCal-tbox") { return; }
+			n = n.parentNode;
+		}
+		me._closeDetail();
+	};
 	this._hostBar();
 	this._applyTheme();
 	this._show();
@@ -481,6 +499,7 @@ JtCalUi.prototype._go = function(day, scroll) {
 	var p = JtCal.parts(day), i, m, seen = false;
 	this._day = day;
 	this._sel = null;
+	this._barAt = null;   // another day: the pointer line of the old one is gone
 	this._listDays = JtCalUi.LIST_DAYS;
 	for (i = 0; i < this._prefs.months; i++) {
 		m = JtCal.addMonths(this._mon, i);

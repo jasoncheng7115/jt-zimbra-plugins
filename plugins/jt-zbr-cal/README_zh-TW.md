@@ -1,4 +1,4 @@
-# jt-zbr-cal v0.1.0
+# jt-zbr-cal v1.0.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -37,6 +37,14 @@
 
 ![清單檢視：接下來的日子與到期的工作](docs/screenshots/list-zh_TW.png)
 
+**清單檢視，右側是約會的詳細內容**
+
+![清單檢視，右側是約會的詳細內容](docs/screenshots/list-detail-zh_TW.png)
+
+**清單檢視加上篩選，只留下符合的日子**
+
+![清單檢視加上篩選，只留下符合的日子](docs/screenshots/list-filter-zh_TW.png)
+
 **深色配色**
 
 ![深色配色](docs/screenshots/dark-zh_TW.png)
@@ -44,6 +52,10 @@
 **Modern 網頁版的「行事曆」底下**
 
 ![Modern 網頁版的「行事曆」底下](docs/screenshots/modern-day-zh_TW.png)
+
+**Modern 網頁版的清單檢視**
+
+![Modern 網頁版的清單檢視](docs/screenshots/modern-list-zh_TW.png)
 
 ## Classic 與 Modern
 
@@ -65,7 +77,7 @@ Zimbra 10.1。Modern 網頁版只有 Network Edition 才有；在 Open Source Ed
 在每一台信箱伺服器上以 root 執行：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v0.1.0/jt-zbr-cal-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.0.0/jt-zbr-cal-install.sh
 bash jt-zbr-cal-install.sh --account user@example.com   # 先讓一個帳號試用
 bash jt-zbr-cal-install.sh --cos default                # 為某個服務等級啟用
 bash jt-zbr-cal-install.sh --uninstall                  # 移除

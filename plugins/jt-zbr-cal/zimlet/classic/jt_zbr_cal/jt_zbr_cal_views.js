@@ -32,6 +32,7 @@ JtCalUi.prototype._showDay = function() {
 	U.clear(el);
 	this._spans = [];      // rows of the day with their minutes, and the blocks of the time bar that belong to them
 	this._blocks = [];
+	this._barMove = null;
 	this._warnings(el);
 	if (!this._ready) { return; }
 	evs = this._visible();
@@ -56,6 +57,8 @@ JtCalUi.prototype._showDay = function() {
 	if (!d.timed.length && !d.allDay.length) {
 		U.add(el, U.el("div", "JtCal-empty", this._m(!this._prefs.appts ? "apptsHidden" : (this._words.length ? "nothingFound" : "noAppts"))));
 	}
+	// drawn again (every minute) under a resting pointer: its line stays
+	if (typeof this._barAt === "number" && this._barMove) { this._barMove({ clientX: this._barAt }); }
 };
 
 JtCalUi.prototype._workPref = function() {
@@ -117,6 +120,7 @@ JtCalUi.prototype._barPointer = function(w, b, hrs, r) {
 	w.onmousemove = function(ev) {
 		var box = b.getBoundingClientRect(), m, x;
 		if (!box.width) { return; }
+		me._barAt = ev.clientX;
 		m = r.from + Math.round((ev.clientX - box.left) / box.width * (r.to - r.from) / U.STEP) * U.STEP;
 		m = Math.max(r.from, Math.min(r.to - U.STEP, m));
 		if (m === last && line) { return; }
@@ -132,7 +136,9 @@ JtCalUi.prototype._barPointer = function(w, b, hrs, r) {
 		chip.appendChild(document.createTextNode(JtCal.pad(Math.floor(m / 60)) + ":" + JtCal.pad(m % 60)));
 		me._markMin(m);
 	};
+	this._barMove = w.onmousemove;
 	w.onmouseleave = function() {
+		me._barAt = null;
 		if (line) {
 			b.removeChild(line);
 			hrs.removeChild(chip);
