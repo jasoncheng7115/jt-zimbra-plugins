@@ -38,6 +38,8 @@ final class Collector implements Runnable {
     private String tidied = "";
     private final Browsers browsers;
     private final java.util.ArrayDeque<Waiting> waiting = new java.util.ArrayDeque<>();
+    /** sign-ins to the folder of another account: until access_log says whether it was given */
+    private final java.util.ArrayDeque<Waiting> shares = new java.util.ArrayDeque<>();
     private Path accessFile;
     private Tail accessTail;
     private long looked;
@@ -77,6 +79,7 @@ final class Collector implements Runnable {
         // the servers' own tools sign in to the administration port all the time, without an address
         if (e == null || e.way() == Entry.Way.ADMIN && e.ip().isEmpty()) { return; }
         if (e.way() == Entry.Way.SMTP && e.result() != Entry.Result.OK && mailOk) { return; }   // comes from the mail log
+        if (Shared.of(e, domain) != null) { if (past) { share(e); } else if (shares.size() < 2000) { shares.addLast(new Waiting(e, System.currentTimeMillis())); } }
         if (Browsers.unknown(e)) {
             if (!past && waiting.size() < 2000) { waiting.addLast(new Waiting(e, System.currentTimeMillis())); return; }   // its line comes a moment later
             Entry n = browsers.named(e);
@@ -86,6 +89,15 @@ final class Collector implements Runnable {
         if (past && store.filling()) {   // the days before: much at once
             try { store.flush(); } catch (IOException x) { throw new java.io.UncheckedIOException(x); }
         }
+    }
+
+    /** @return whether the folder was really read; then its owner gets a record of it */
+    private boolean share(Entry e) {
+        String program = browsers.granted(e);
+        if (program == null) { return false; }
+        Entry s = Shared.of(new Entry(e.time(), e.account(), e.way(), e.ip(), program.isEmpty() ? e.program() : program, e.result(), "", e.asked()), domain);
+        if (s != null) { store.add(s); }
+        return true;
     }
 
     private record Waiting(Entry entry, long since) { }
@@ -98,6 +110,14 @@ final class Collector implements Runnable {
             boolean late = now - w.since() >= patience;
             Entry n = late ? browsers.named(w.entry()) : now - w.since() >= EVERY - 1000 ? browsers.sure(w.entry()) : null;
             if (n != null || late) { store.add(n == null ? w.entry() : n); } else { waiting.addLast(w); }
+        }
+    }
+
+    private void settleShares(long patience) {
+        long now = System.currentTimeMillis();
+        for (int i = shares.size(); i > 0; i--) {
+            Waiting w = shares.removeFirst();
+            if (!share(w.entry()) && now - w.since() < patience) { shares.addLast(w); }
         }
     }
 
@@ -157,6 +177,7 @@ final class Collector implements Runnable {
                     accessFile = null;
                 }
                 settle(30_000);
+                settleShares(60_000);
                 if (mailOk) { more |= mailTail.read(this::takeMail); }
                 lastRead = System.currentTimeMillis();
                 if (more || lastRead - written >= WRITE) {
@@ -177,6 +198,7 @@ final class Collector implements Runnable {
         }
         Thread.interrupted();   // it would close the files
         settle(0);
+        settleShares(0);
         try { save(); } catch (IOException | JSONException e) { ZimbraLog.extensions.warn("%s: last records not written", JtZbrWhoExtension.PRODUCT, e); }
     }
 

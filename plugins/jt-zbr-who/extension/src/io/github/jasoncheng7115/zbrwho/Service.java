@@ -22,7 +22,7 @@ import com.zimbra.common.util.ZimbraLog;
 
 /** What the pages ask for. */
 final class Service {
-    static final int MAX_ROWS = 20_000, MAX_IPS = 2000, TOP = 200, MAX_GROUPS = 50_000, MAX_PAIRS = 500_000;
+    static final int MAX_ROWS = 20_000, MAX_IPS = 2000, TOP = 200, MAX_GROUPS = 50_000, MAX_PAIRS = 500_000, MAX_OTHERS = 300;
     private static final long HOUR = 3_600_000L, DAY = 24 * HOUR;
     final Path conf, dir;
     final Store store;
@@ -110,7 +110,13 @@ final class Service {
     JSONObject account(Collection<String> names, int days, int limitDays, String here, long created) throws IOException, JSONException {
         long now = System.currentTimeMillis(), from = Math.max(created, now - Math.min(days, limitDays) * DAY);
         Map<Store.Key, Store.Sum> all = new HashMap<>();
-        for (String n : names) { store.of(n, Math.max(created, now - settings.keepDays * DAY), now).forEach((k, v) -> all.merge(new Store.Key(k.hour(), "", k.way(), k.ip(), k.program(), k.result()), v, (a, b) -> { a.add(b.count, b.first, b.last); return a; })); }
+        Map<Store.Key, Store.Sum> others = new HashMap<>();   // read a shared folder; [account, folder, program]
+        for (String n : names) {
+            store.of(n, Math.max(created, now - settings.keepDays * DAY), now).forEach((k, v) -> {
+                if (k.by().isEmpty()) { merge(all, new Store.Key(k.hour(), "", k.way(), k.ip(), k.program(), k.result()), v); }
+                else if (v.last >= from && !names.contains(k.by())) { merge(others, new Store.Key(0, "", k.way(), "", k.program(), k.result(), k.by(), k.folder()), v); }
+            });
+        }
         Map<String, Integer> ips = new LinkedHashMap<>(), programs = new LinkedHashMap<>();
         Map<String, Long> seen = new HashMap<>();
         long oldest = now;
@@ -137,7 +143,17 @@ final class Service {
         for (String ip : ips.keySet()) { first.put(seen.getOrDefault(ip, 0L)); }
         List<String> ask = new ArrayList<>(ips.keySet());
         return sources(ask.size() > MAX_IPS ? ask.subList(0, MAX_IPS) : ask).put("rows", out).put("ips", new JSONArray(ips.keySet())).put("firstSeen", first).put("programs", new JSONArray(programs.keySet()))
-            .put("oldest", oldest).put("now", now).put("cut", cut).put("days", Math.min(days, limitDays)).put("maxDays", limitDays).put("home", home()).put("here", here).put("version", JtZbrWhoExtension.version());
+            .put("shared", shared(others)).put("oldest", oldest).put("now", now).put("cut", cut).put("days", Math.min(days, limitDays)).put("maxDays", limitDays).put("home", home()).put("here", here).put("version", JtZbrWhoExtension.version());
+    }
+
+    private static void merge(Map<Store.Key, Store.Sum> m, Store.Key k, Store.Sum v) { m.merge(k, v, (a, b) -> { a.add(b.count, b.first, b.last); return a; }); }
+
+    /** rows of [account, folder, program, count, first, last], the newest first */
+    private static JSONArray shared(Map<Store.Key, Store.Sum> m) {
+        JSONArray out = new JSONArray();
+        m.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue().last, a.getValue().last)).limit(MAX_OTHERS).forEach(e -> out.put(new JSONArray().put(e.getKey().by()).put(e.getKey().folder())
+            .put(e.getKey().program()).put(e.getValue().count).put(e.getValue().first).put(e.getValue().last)));
+        return out;
     }
 
     private static int place(Map<String, Integer> m, String s) {
@@ -169,7 +185,7 @@ final class Service {
             store.day(d, r -> {
                 Store.Key k = (Store.Key) r[0];
                 Store.Sum s = (Store.Sum) r[1];
-                if (s.last < from) { return; }
+                if (s.last < from || !k.by().isEmpty()) { return; }   // the sign-in itself is there under its own account
                 hours.computeIfAbsent(k.hour(), h -> new long[2])[k.result() == Entry.Result.OK ? 0 : 1] += s.count;
                 cut[0] |= !group(ips, k.ip(), k, s, k.account(), room) | !group(accounts, k.account(), k, s, k.ip(), room);
             });
@@ -192,7 +208,7 @@ final class Service {
             store.day(d, r -> {
                 Store.Key k = (Store.Key) r[0];
                 Store.Sum s = (Store.Sum) r[1];
-                if (s.last >= from && k.ip().equals(ip)) { cut[0] |= !group(accounts, k.account(), k, s, k.way().name(), room); }
+                if (s.last >= from && k.by().isEmpty() && k.ip().equals(ip)) { cut[0] |= !group(accounts, k.account(), k, s, k.way().name(), room); }
             });
         }
         return new JSONObject().put("ip", ip).put("accounts", top(accounts, new ArrayList<>())).put("count", accounts.size()).put("cut", cut[0]);

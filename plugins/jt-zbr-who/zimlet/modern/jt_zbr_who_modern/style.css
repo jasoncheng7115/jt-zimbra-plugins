@@ -6,6 +6,8 @@
 .JtWho-narrow .JtWho-table th,.JtWho-narrow .JtWho-table td{padding:7px 5px}
 .JtWho-phone .JtWho-card{padding:10px}
 .JtWho-phone .JtWho-search{width:100%}
+.JtWho-phone .JtWho-tabset{gap:0}
+.JtWho.JtWho-phone .JtWho-tab{padding:5px 7px}
 .JtWho-phone .JtWho-table,.JtWho-phone .JtWho-table tbody{display:block}
 .JtWho-phone .JtWho-table thead{display:none}
 .JtWho-phone .JtWho-table tr{display:flex;flex-wrap:wrap;gap:2px 12px;border-bottom:1px solid var(--line);padding:8px 2px}

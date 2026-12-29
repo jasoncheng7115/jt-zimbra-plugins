@@ -1,4 +1,4 @@
-# jt-zbr-who v0.2.0
+# jt-zbr-who v0.9.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -16,6 +16,8 @@ Zimbra 會把每次登入寫進記錄檔，但只有管理者才能到伺服器�
 - **登入記錄**：裝置或程式、方式、來源、最近一次、次數與結果。使用 ActiveSync 同步的手機，查得到 Apple 型號代碼時會顯示型號
   (例如 iPhone 16、iPad Air)；訂閱的行事曆會顯示讀取它的程式。
 - **來源統計**：最常從哪些 IP 登入，包含名稱、地點、成功與失敗的次數。
+- **共用存取**：誰用哪個帳號登入讀取您共用的資料夾，例如訂閱共用行事曆。對方在自己信箱裡開啟的，以及外部訪客讀取的，
+  不會列出，因為 Zimbra 沒有記下是誰。
 - **新的來源**：圖表上方會詢問是不是您本人。選「不是我」會引導您變更密碼，並登出其他所有裝置。不會自動鎖定帳號。
 - **管理者**：整台伺服器的登入、成功與失敗最多的帳號與來源、某個 IP 嘗試過哪些帳號，以及單一帳號的記錄。
 - **IP 的名稱與地點**：名稱可從 DNS (PTR) 或 [jt-ipam](https://github.com/jasoncheng7115/jt-ipam) 查詢；地點可從 jt-ipam 或 MaxMind GeoLite2 (需自備帳號) 查詢。兩者都是選用。
@@ -40,6 +42,10 @@ Zimbra 會把每次登入寫進記錄檔，但只有管理者才能到伺服器�
 **來源統計**
 
 ![來源統計](docs/screenshots/sources-zh_TW.png)
+
+**共用存取：誰用哪個帳號登入讀取**
+
+![共用存取：誰用哪個帳號登入讀取](docs/screenshots/shared-zh_TW.png)
 
 **Modern 網頁版：設定**
 
@@ -75,7 +81,7 @@ Network Edition 的 **Modern** 網頁版也可以使用。安裝程式會依伺�
 在每一台信箱伺服器上以 root 執行：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.2.0/jt-zbr-who-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.9.0/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh --accounts user@example.com   # 先讓幾個帳號試用
 bash jt-zbr-who-install.sh                               # 為所有服務等級啟用
 bash jt-zbr-who-install.sh --all-users                   # 試用之後，改為所有人啟用

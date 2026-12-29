@@ -19,17 +19,17 @@ import java.util.regex.Pattern;
  */
 final class Browsers {
     private static final long BEFORE = 15_000, AFTER = 1000;
+    private static final String GOOD = "\n";   // in no address: requests that were answered with the folder
     private static final int MAX = 50_000, PER_KEY = 50;
-    private static final Pattern LINE = Pattern.compile("^([^\"\\[]{2,600}|\\[[^\"\\]]{2,45}\\]) \\S+ \\S+ \\[([^\\]]{20,40})\\] \"([A-Z]{3,20}) ([^ \"]+) HTTP/[0-9.]+\" \\d+ \\S+ \"[^\"]*\" \"([^\"]*)\"");
+    private static final Pattern LINE = Pattern.compile("^([^\"\\[]{2,600}|\\[[^\"\\]]{2,45}\\]) \\S+ \\S+ \\[([^\\]]{20,40})\\] \"([A-Z]{3,20}) ([^ \"]+) HTTP/[0-9.]+\" (\\d{3}) \\S+ \"[^\"]*\" \"([^\"]*)\"");
     private static final Pattern LOGIN = Pattern.compile("/(?:zimbra/?|service/extension/jt-zbr-(?:2fa|sso)[^?]{0,60})?(?:\\?.*)?");
     private static final Pattern FOLDER = Pattern.compile("/(?:service/)?(?:home|user|dav|principals)/");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MMM/yyyy:HH:mm:ss Z", Locale.ENGLISH);
 
     /** the same program again and again is one thing with a beginning and an end */
     private static final class Seen {
-        final long from;
         final String agent;
-        long to;
+        long from, to;
         Seen(long time, String agent) { from = to = time; this.agent = agent; }
     }
 
@@ -61,18 +61,25 @@ final class Browsers {
         if (!m.find()) { return; }
         String folder = folder(m.group(4));
         if (folder.isEmpty() && !(m.group(3).equals("POST") && LOGIN.matcher(m.group(4)).matches())) { return; }
-        String ip = Address.client(m.group(1), trusted), agent = Text.clean(m.group(5), 200);
-        if (ip.isEmpty() || agent.length() < 2) { return; }
+        String ip = Address.client(m.group(1), trusted), agent = Text.clean(m.group(6), 200);
+        if (ip.isEmpty()) { return; }
         long time;
         try {
             time = OffsetDateTime.parse(m.group(2), TIME).toInstant().toEpochMilli();
         } catch (RuntimeException e) {
             return;
         }
+        if (!folder.isEmpty() && (m.group(5).startsWith("2") || m.group(5).equals("304"))) { seen(ip + folder + GOOD, time, agent.length() < 2 ? "" : agent, 5000); }
+        if (agent.length() >= 2) { seen(ip + folder, time, agent, folder.isEmpty() ? -1 : Long.MAX_VALUE); }
+    }
+
+    /** @param gap the same program again within this time is one thing; less than 0: never */
+    private void seen(String key, long time, String agent, long gap) {
         if (size >= MAX) { by.clear(); size = 0; }
-        ArrayDeque<Seen> q = by.computeIfAbsent(ip + folder, k -> new ArrayDeque<>());
+        ArrayDeque<Seen> q = by.computeIfAbsent(key, k -> new ArrayDeque<>());
         Seen last = q.peekLast();
-        if (!folder.isEmpty() && last != null && last.agent.equals(agent)) {
+        if (gap >= 0 && last != null && last.agent.equals(agent) && time - last.to <= gap && last.from - time <= gap) {   // a long request is written late
+            last.from = Math.min(last.from, time);
             last.to = Math.max(last.to, time);
             return;
         }
@@ -86,12 +93,23 @@ final class Browsers {
     /** the line of the same sign-in, not one of somebody else a little earlier: access_log has whole seconds */
     Entry sure(Entry e) { return named(e, 2000); }
 
+    /** the program with which the folder asked for was really read, "" without a name; null: refused, or not known (yet) */
+    String granted(Entry e) {
+        Seen s = find(e.ip() + e.asked() + GOOD, e.time(), 2000);
+        return s == null ? null : s.agent;
+    }
+
     private Entry named(Entry e, long before) {
-        Seen best = null;
-        for (Seen s : by.getOrDefault(e.ip() + e.path(), new ArrayDeque<>())) {
-            if (s.to >= e.time() - before && s.from <= e.time() + AFTER && (best == null || s.from >= best.from)) { best = s; }
-        }
+        Seen best = find(e.ip() + e.path(), e.time(), before);
         return best == null ? null : new Entry(e.time(), e.account(), e.way(), e.ip(), best.agent, e.result());
+    }
+
+    private Seen find(String key, long time, long before) {
+        Seen best = null;
+        for (Seen s : by.getOrDefault(key, new ArrayDeque<>())) {
+            if (s.to >= time - before && s.from <= time + AFTER && (best == null || s.from >= best.from)) { best = s; }
+        }
+        return best;
     }
 
     /** in daily work only the last minutes matter */

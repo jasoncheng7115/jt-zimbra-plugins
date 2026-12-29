@@ -80,7 +80,7 @@ final class AuditLine {
         Entry.Result r = error == null ? Entry.Result.OK
             : error.contains("invalid password") || error.contains("account not found") ? Entry.Result.BAD_PASSWORD : Entry.Result.REFUSED;
         return new Entry(time, account.toLowerCase(Locale.ROOT), way, ip, Text.clean(agent, 200), r,
-            way == Entry.Way.DAV && agent.isEmpty() ? Browsers.folder(request[1]) : "");
+            way == Entry.Way.DAV && agent.isEmpty() ? Browsers.folder(request[1]) : "", way == Entry.Way.DAV && r == Entry.Result.OK ? Browsers.folder(request[1]) : "");
     }
 
     /**

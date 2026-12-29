@@ -74,6 +74,8 @@ restart_mailboxd() {   # restart_mailboxd <reason>
 deployed() { zm "zmzimletctl listZimlets" 2>/dev/null | grep -w "$1" >/dev/null; }   # not -q: it could end the list early
 
 own_list() { zm "zmprov -l ga -e $1 zimbraZimletAvailableZimlets" 2>/dev/null | sed -n -E 's/^zimbraZimletAvailableZimlets: ([+!-]?[A-Za-z0-9._-]+)$/\1/p' | sort; }
+# note_trial <account>: its line from stdin; replaces the one of an earlier trial
+note_trial() { zm "touch $TRIAL && awk -v a='$1' '\$1 != a' $TRIAL > $TRIAL.new && cat >> $TRIAL.new && mv $TRIAL.new $TRIAL" || die "$TRIAL could not be written"; }
 end_trial() {   # end_trial <keep|remove>: accounts whose list nobody changed since follow their class of service again
     local a list own v
     [ -f "$TRIAL" ] && [ ! -L "$TRIAL" ] || return 0
@@ -230,11 +232,11 @@ if [ -n "$ACCOUNTS" ]; then
             args=""; list=""
             for v in $(zm "zmprov -l ga $a zimbraZimletAvailableZimlets" | sed -n -E 's/^zimbraZimletAvailableZimlets: ([+!-]?[A-Za-z0-9._-]+)$/\1/p'); do [[ "${v#[+!-]}" =~ ^$OURS$ ]] || { args="$args +zimbraZimletAvailableZimlets $v"; list="$list$v"$'\n'; }; done
             [ -L "$TRIAL" ] && die "$TRIAL is a symbolic link - refusing to continue"
-            printf '%s %s\n' "$a" "$(sort <<< "${list%$'\n'}" | tr '\n' ' ')" | sed 's/ *$//' | zm "cat >> $TRIAL"
+            printf '%s %s\n' "$a" "$(sort <<< "${list%$'\n'}" | tr '\n' ' ')" | sed 's/ *$//' | note_trial "$a"
             zm "zmprov ma $a $args +zimbraZimletAvailableZimlets +jt_zbr_who" || die "zimlet not enabled for $a"
         elif ! grep -qE '^[+!]?jt_zbr_who$' <<< "$own"; then
             [ -L "$TRIAL" ] && die "$TRIAL is a symbolic link - refusing to continue"
-            printf '%s =\n' "$a" | zm "cat >> $TRIAL"   # had a list of its own before
+            printf '%s =\n' "$a" | note_trial "$a"   # had a list of its own before
             zm "zmprov ma $a +zimbraZimletAvailableZimlets +jt_zbr_who" || die "zimlet not enabled for $a"
         fi
     done

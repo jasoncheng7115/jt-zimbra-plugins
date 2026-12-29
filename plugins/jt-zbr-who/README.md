@@ -1,4 +1,4 @@
-# jt-zbr-who v0.2.0
+# jt-zbr-who v0.9.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -16,6 +16,8 @@ as a list. Zimbra writes every sign-in to its log files, but only the administra
 - **Sign-ins**: device or program, method, source, last time, number and result. Phones that synchronize with ActiveSync appear with
   their model when Apple's model number is known (iPhone 16, iPad Air), subscribed calendars with the program that reads them.
 - **Sources**: which addresses were used most often, with name, place, successful and failed sign-ins.
+- **Shared folders**: which accounts signed in to read a folder shared by the user, for example a subscribed calendar. What others
+  open inside their own mailbox and what external guests read is not listed, because Zimbra does not write down who it was.
 - **New source**: a notice above the chart asks whether it was you. "Not me" leads to changing the password and signing out
   all other devices. Nothing is locked automatically.
 - **Administrator**: all sign-ins of the server, accounts and sources with the most successful and failed sign-ins, which accounts
@@ -43,6 +45,10 @@ All names, addresses and numbers in the pictures are invented.
 **Statistics by source**
 
 ![Statistics by source](docs/screenshots/sources-en.png)
+
+**Shared folders: which account signed in to read them**
+
+![Shared folders: which account signed in to read them](docs/screenshots/shared-en.png)
 
 **Modern web client: Settings**
 
@@ -78,7 +84,7 @@ the Network Edition, in the **Modern** web client too. The installer adds what t
 Run as root on every mailbox server:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.2.0/jt-zbr-who-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.9.0/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh --accounts user@example.com   # try it with some accounts first
 bash jt-zbr-who-install.sh                               # every class of service
 bash jt-zbr-who-install.sh --all-users                   # after a trial: now for everybody

@@ -2,6 +2,12 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.0
+
+- New: the tab "Shared folders" shows which accounts signed in to read a folder shared by the account, for example a subscribed
+  calendar, with folder, program, last time and number. Only accesses that were really allowed are listed. The address of the other
+  person is not shown. Records begin with this version.
+
 ## 0.2.0
 
 - New: the page is also in the Modern web client (Network Edition), under Settings, with the same chart, map, lists and notice about new

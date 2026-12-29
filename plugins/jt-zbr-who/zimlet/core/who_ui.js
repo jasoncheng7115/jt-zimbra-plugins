@@ -352,11 +352,13 @@ var JtWhoUi = (function () {
   };
 
   P.table = function () {
-    var i, all, tb, t, r, o, list = [], more, me = this;
+    var i, all, tb, t, r, o, list = [], more, me = this, others = this.a.shared || [];
     empty(this.tabs);
     this.tabButton('list', this.t('tabList'));
     this.tabButton('sources', this.t('tabSources'));
+    this.tabButton('shared', this.t('tabShared') + (others.length ? ' (' + this.num(others.length) + ')' : ''));
     empty(this.body);
+    if (this.tab === 'shared') { this.others(others); return; }
     all = this.tab === 'list' ? C.groups(this.list) : this.src;
     for (i = 0; i < all.length; i++) { o = this.info[all[i].ip] || {}; if (C.matches(all[i], o, this.query, this.placeText(o) + '\n' + (all[i].program ? this.programName(all[i]) : ''))) { list.push(all[i]); } }
     if (!list.length) { h('div', 'JtWho-wait', this.body, this.t(all.length ? 'noMatch' : 'nothing')); return; }
@@ -369,6 +371,31 @@ var JtWhoUi = (function () {
       for (i = 0; i < list.length; i++) { r = Math.max(r, list[i].ok, list[i].failed); }
       tb = head(t, [[this.t('colAddress'), '', '30%'], [this.t('colPlace'), '', '18%'], [this.t('colCounts'), '', '23%'], [this.t('colWay'), '', '15%'], [this.t('colLast'), '', '14%']]);
       for (i = 0; i < Math.min(this.shown, list.length); i++) { this.sourceRow(tb, list[i], r); }
+    }
+    if (list.length > this.shown) { more = h('div', 'JtWho-more', this.body); this.button(more, this.t('showMore', { n: this.num(list.length - this.shown) }), null, function () { me.shown += 200; me.table(); }); }
+  };
+
+  /** other accounts that signed in to read a shared folder of this one: [account, folder, program, count, first, last] */
+  P.others = function (all) {
+    var me = this, list = [], i, r, p, tb, tr, td, more, q = this.query.toLowerCase();
+    h('p', 'JtWho-foot', this.body, this.t('sharedNote'));
+    for (i = 0; i < all.length; i++) {
+      r = all[i];
+      p = C.program(r[2], 'DAV');
+      p = this.programName({ program: p.name, system: p.system, ways: ['DAV'] });
+      if (!q || (r[0] + '\n' + r[1] + '\n' + p).toLowerCase().indexOf(q) >= 0) { list.push([r, p]); }
+    }
+    if (!list.length) { h('div', 'JtWho-wait', this.body, this.t(all.length ? 'noMatch' : 'sharedNone')); return; }
+    tb = head(h('table', 'JtWho-table', h('div', 'JtWho-scroll', this.body)), [[this.t('colReader'), '', '32%'], [this.t('colFolder'), '', '20%'], [this.t('colProgram'), '', '25%'], [this.t('colLast'), '', '14%'], [this.t('colCount'), 'JtWho-num', '9%']]);
+    for (i = 0; i < Math.min(this.shown, list.length); i++) {
+      r = list[i][0];
+      tr = h('tr', '', tb);
+      h('b', 'JtWho-ip', h('td', '', tr), r[0] === '(other)' ? this.t('otherAccounts') : r[0]);
+      h('td', '', tr, r[1] || '\u2013');
+      td = h('td', '', tr, list[i][1]);
+      if (r[2]) { td.title = r[2]; }
+      h('td', '', tr, this.when(r[5]));
+      h('td', 'JtWho-num', tr, this.num(r[3]));
     }
     if (list.length > this.shown) { more = h('div', 'JtWho-more', this.body); this.button(more, this.t('showMore', { n: this.num(list.length - this.shown) }), null, function () { me.shown += 200; me.table(); }); }
   };

@@ -34,14 +34,17 @@ import java.util.stream.Stream;
  * day, per file, and per answer; failed sign-ins never take the room of the good ones.
  */
 final class Store {
-    static final int SHARDS = 64, MAX_PROGRAMS = 40, MAX_ROWS = 3000, MAX_READ = 60_000;
+    static final int SHARDS = 64, MAX_PROGRAMS = 40, MAX_ROWS = 3000, MAX_READ = 60_000, MAX_SHARED = 500;
     static final String OTHER = "(other)";
     private static final int MAX_QUOTAS = 20_000, MAX_NUMBERS = 400_000;
     private static final long MIN_FREE = 1L << 30, MAX_TOTAL = 4L << 30;
     private static final long HOUR = 3_600_000L;
     private static final DateTimeFormatter DAY = DateTimeFormatter.BASIC_ISO_DATE;
 
-    record Key(long hour, String account, Entry.Way way, String ip, String program, Entry.Result result) { }
+    /** by, folder: another account read a shared folder of this one; empty: a sign-in of the account itself */
+    record Key(long hour, String account, Entry.Way way, String ip, String program, Entry.Result result, String by, String folder) {
+        Key(long hour, String account, Entry.Way way, String ip, String program, Entry.Result result) { this(hour, account, way, ip, program, result, "", ""); }
+    }
 
     static final class Sum {
         long count, first = Long.MAX_VALUE, last;
@@ -102,22 +105,23 @@ final class Store {
 
     private Key key(Entry e) {
         long hour = Math.floorDiv(e.time(), HOUR);
-        Key k = new Key(hour, e.account(), e.way(), e.ip(), e.program(), e.result());
+        Key k = new Key(hour, e.account(), e.way(), e.ip(), e.program(), e.result(), e.by(), e.folder());
+        boolean shared = !e.by().isEmpty();   // counted apart: others never take the room of the account's own ones
         if (pending.containsKey(k)) { return k; }
-        Quota q = quotas.computeIfAbsent(day(hour) + " " + (e.result() == Entry.Result.OK) + " " + e.account(), x -> new Quota());
+        Quota q = quotas.computeIfAbsent(day(hour) + " " + (shared ? "shared" : e.result() == Entry.Result.OK) + " " + e.account(), x -> new Quota());
         String program = e.program();
         long p = number("program", program);
         if (!q.seen.contains(p)) {
             if (q.programs < MAX_PROGRAMS) { q.programs++; isNew(q, p); } else { program = OTHER; }
         }
-        long row = number(hour, e.way(), e.ip(), program, e.result());
-        boolean full = !q.seen.contains(row) && q.rows >= MAX_ROWS;
+        long row = number(hour, e.way(), e.ip(), program, e.result(), e.by(), e.folder());
+        boolean full = !q.seen.contains(row) && q.rows >= (shared ? MAX_SHARED : MAX_ROWS);
         if (!full && isNew(q, row)) { q.rows++; }
         for (Iterator<Quota> i = quotas.values().iterator(); (numbers > MAX_NUMBERS || quotas.size() > MAX_QUOTAS) && quotas.size() > 1;) {
             numbers -= i.next().seen.size();
             i.remove();
         }
-        return new Key(hour, e.account(), e.way(), full ? "" : e.ip(), full ? OTHER : program, e.result());
+        return new Key(hour, e.account(), e.way(), full ? "" : e.ip(), full ? OTHER : program, e.result(), full && shared ? OTHER : e.by(), full ? "" : e.folder());
     }
 
     /** time to write: the next rows could be over the limit */
@@ -166,7 +170,9 @@ final class Store {
 
     private static void row(StringBuilder b, Key k, Sum s) {
         b.append(k.hour()).append('\t').append(s.count).append('\t').append(s.first).append('\t').append(s.last).append('\t').append(k.way()).append('\t').append(k.result())
-            .append('\t').append(k.ip()).append('\t').append(k.account()).append('\t').append(k.program()).append('\n');
+            .append('\t').append(k.ip()).append('\t').append(k.account()).append('\t').append(k.program());
+        if (!k.by().isEmpty()) { b.append('\t').append(k.by()).append('\t').append(k.folder()); }   // versions before 0.9 leave such rows out
+        b.append('\n');
     }
 
     /**
@@ -221,11 +227,11 @@ final class Store {
                 .onMalformedInput(CodingErrorAction.REPLACE).onUnmappableCharacter(CodingErrorAction.REPLACE)))) {
             for (String l; (l = r.readLine()) != null;) {
                 String[] a = l.split("\t", -1);
-                if (a.length != 9) { continue; }
+                if (a.length != 9 && a.length != 11) { continue; }
                 try {
                     Sum s = new Sum();
                     s.add(Long.parseLong(a[1]), Long.parseLong(a[2]), Long.parseLong(a[3]));
-                    take.accept(new Object[] {new Key(Long.parseLong(a[0]), a[7], Entry.Way.valueOf(a[4]), a[6], a[8], Entry.Result.valueOf(a[5])), s});
+                    take.accept(new Object[] {new Key(Long.parseLong(a[0]), a[7], Entry.Way.valueOf(a[4]), a[6], a[8], Entry.Result.valueOf(a[5]), a.length == 11 ? a[9] : "", a.length == 11 ? a[10] : ""), s});
                 } catch (IllegalArgumentException e) {
                     continue;
                 }

@@ -1,4 +1,4 @@
-# jt-zbr-who v0.2.0
+# jt-zbr-who v0.9.0
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -16,6 +16,8 @@ Zimbra はすべてのログインをログファイルに記録しますが、�
 - **ログイン一覧**：デバイスまたはプログラム、方法、ログイン元、最終日時、回数、結果。ActiveSync で同期するスマートフォンは、Apple の
   モデル番号が分かる場合に機種名（iPhone 16、iPad Air など）を、購読されたカレンダーは読み取ったプログラムを表示します。
 - **ログイン元の集計**：よく使われる IP アドレスと、その名前、場所、成功と失敗の回数。
+- **共有フォルダー**：共有したフォルダー（購読されたカレンダーなど）を、どのアカウントがログインして読み取ったか。相手が自分のメールボックス内で
+  開いた場合と外部ゲストによる読み取りは、Zimbra に誰かの記録がないため表示されません。
 - **新しいログイン元**：ご本人かどうかをグラフの上で確認します。「自分ではない」を選ぶと、パスワードの変更とほかのすべてのデバイスのログアウトに
   進めます。アカウントが自動的にロックされることはありません。
 - **管理者**：サーバー全体のログイン、成功と失敗の多いアカウントとログイン元、ある IP アドレスから試されたアカウント、アカウントごとの履歴。
@@ -42,6 +44,10 @@ Zimbra はすべてのログインをログファイルに記録しますが、�
 **ログイン元の集計**
 
 ![ログイン元の集計](docs/screenshots/sources-ja.png)
+
+**共有フォルダー：どのアカウントがログインして読み取ったか**
+
+![共有フォルダー：どのアカウントがログインして読み取ったか](docs/screenshots/shared-ja.png)
 
 **Modern Web クライアント：設定**
 
@@ -77,7 +83,7 @@ Zimbra 10.1、Open Source Edition または Network Edition。メールボック
 すべてのメールボックスサーバーで root として実行します。
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.2.0/jt-zbr-who-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.9.0/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh --accounts user@example.com   # まずいくつかのアカウントで試す
 bash jt-zbr-who-install.sh                               # すべてのサービスクラスで有効にする
 bash jt-zbr-who-install.sh --all-users                   # 試用の後、すべてのユーザーで有効にする
