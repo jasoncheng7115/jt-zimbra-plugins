@@ -1,0 +1,131 @@
+# jt-zbr-dlp v0.1.0
+
+**English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
+
+Part of [jt-zimbra-plugins](../../README.md).
+
+**Mail to recipients outside that fits one of your rules waits in Zimbra until another person approves it.**
+For example mail with many ID numbers, card numbers or drawings attached. The mail stays in Zimbra's own mail queue from beginning to
+end: no relay host and no other mail gateway is needed. No file of Zimbra is changed.
+
+## Features
+
+- **Rules** look at attachment types (also inside ZIP files), the content of files, ID numbers of Taiwan, card numbers, words, the size and
+  the number of recipients outside. They can be for some senders only, or leave out the domains of partners.
+- **Three actions**: only record, hold for approval, refuse.
+- **Three modes**: off, observe (only recorded, all mail is sent as usual), hold mail.
+- **Approvers** by address, distribution list or domain of the sender, with CSV import. The final approvers are asked when no line fits.
+  Nobody can approve their own mail.
+- **Every way of sending**: web client, Outlook, Thunderbird, phones. People who do not use the web client open a page of its own from
+  the link in the notice.
+- **Senders** see their own held mail and can withdraw it.
+- **Notices** tell approvers that mail is waiting and senders what was decided. They contain neither subject nor content of the mail.
+- **Administration Console**: status, waiting mail, rules, approvers and settings.
+- Classic and Modern web client; English, Traditional Chinese, Japanese; light and dark.
+
+## Screens
+
+Names and contents in the pictures are invented.
+
+**Mail waiting for approval**
+
+![Mail waiting for approval](docs/screenshots/list-en.png)
+
+**One mail: sender, recipients, rules, attachments and text**
+
+![One mail](docs/screenshots/mail-en.png)
+
+**The page of its own (phone, dark)**
+
+![The page of its own (phone, dark)](docs/screenshots/phone-en.png)
+
+**Administration Console: rules**
+
+![Administration Console: rules](docs/screenshots/admin-rules-en.png)
+
+**Administration Console: settings**
+
+![Administration Console: settings](docs/screenshots/admin-settings-en.png)
+
+## Requirements
+
+Zimbra 10.1, Open Source Edition or Network Edition. Install it on every mailbox server; hosts with only the mail transfer service (MTA) do
+not need it.
+
+Tested on Open Source Edition 10.1.21, including holding and approving mail. On Network Edition 10.1.23 the installation and the pages are
+tested; holding mail is not tested there yet, so begin with the mode "Observe".
+
+## Installation
+
+On every mailbox server, as root:
+
+```bash
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.1.0/jt-zbr-dlp-install.sh
+bash jt-zbr-dlp-install.sh
+```
+
+mailboxd must restart once; the installer asks first (with `--no-restart` you do it yourself). **After the installation the mode is "Off":
+no mail is checked.**
+
+Then set it up in the Administration Console, **Home > Configure > jt-zbr-dlp**:
+
+1. Add rules under "Rules", say who approves whose mail under "Approvers", and fill in the final approvers under "Settings".
+2. Begin with the mode "Observe". After a few days look at "Mail > Only recorded" to see what would have been held, and adjust the rules.
+3. When it fits, change to "Hold mail".
+
+Users find the page in **Preferences > Outgoing mail approval** (Modern: **Settings**). People without the web client open
+`https://your-mail-server/service/extension/jt-zbr-dlp`.
+
+To remove it, set the mode to "Off", decide about the waiting mail, then run `bash jt-zbr-dlp-install.sh --uninstall`; `--purge` deletes the
+records, too.
+
+## How it works
+
+Zimbra's Postfix asks the plugin about each message (milter interface). Mail that fits is put on Postfix's hold queue. Approving releases it;
+rejecting, withdrawing or running out of time deletes it. Released mail goes on as usual, with virus check, DKIM signature and your relay settings.
+
+- **When it is on**, Zimbra needs its own milter service to be on as well. That service uses about 150 MB of memory and enforces who may send to
+  a distribution list. Changing between off and the other modes makes the mail service reload: it takes one to two minutes, and for up to
+  about a minute it answers "try again later". Senders repeat automatically; mail of these minutes may arrive a few minutes late. Off puts
+  the earlier settings back.
+- **While mailboxd is stopped** (for example during a restart): in observe mode mail goes on as usual. In hold mode the mail server answers
+  all mail, incoming mail too, with "try again later" until mailboxd is back, so that nothing leaves unchecked.
+- **Time limit**: mail that nobody approves is deleted after the time you set (1 to 96 hours, 72 by default), and the sender is told.
+- **Mail that cannot be taken apart** (damaged, for example): a mail program may show more than was checked. As soon as any rule is on, such
+  mail is held in hold mode.
+- **Mail with recipients inside and outside** waits as a whole.
+
+## Several servers
+
+The settings are in LDAP and shared by all servers. Every MTA asks the plugin on its own host; a host with only an MTA asks a mailbox server.
+The pages gather the mail of all mailbox servers and name the ones that did not answer.
+Mailbox servers without this plugin are not connected, and the status page names them. Install it there, then save the settings again.
+
+## Data and privacy
+
+- Records are in `/opt/zimbra/data/jt-zbr-dlp`, readable only by the `zimbra` user, and are deleted after the days you set (180 by default).
+  A copy of the message is kept only while it waits, to show its content, and is deleted once it is decided.
+- Whether approvers may see the content is set for each line of the approvers. Administrators do not see it in the console.
+- Holding, opening the content and every decision are written to Zimbra's audit log.
+- The plugin does not connect to any outside service.
+- In many places the law limits the checking of employees' mail. Find out what applies and inform your staff before you switch it on, the
+  observe mode included.
+
+## Limits
+
+- The content of PDF files, pictures, encrypted files and ZIP files inside ZIP files is not checked. The rule "Files that cannot be checked"
+  can hold such mail.
+- Not checked: mail from outside that a filter or forwarding sends on, external accounts with their own SMTP server, shared folders and
+  public links.
+- Mail that reaches the server without a sign-in and is addressed to your own people or lists counts as incoming, even when a list also has
+  members outside. Devices that send without a sign-in are checked when they write to somebody outside directly.
+- File types are taken from the file name, so renaming a file avoids a rule about types. Office and ZIP files are read under any name.
+- This is a tool against mistakes that also keeps a record. It cannot stop everybody who wants to leak data on purpose.
+
+## Building from source
+
+Run `bash release.sh` (needs JDK 17 and Python 3; Zimbra's libraries go into `extension/lib-compile/`, see `extension/build.sh`).
+
+## License
+
+AGPL-3.0, see [LICENSE](../../LICENSE). An independent project, not connected with Synacor. Zimbra is a trademark of Synacor, Inc.

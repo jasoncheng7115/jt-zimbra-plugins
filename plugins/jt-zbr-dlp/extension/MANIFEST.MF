@@ -1,0 +1,4 @@
+Manifest-Version: 1.0
+Zimbra-Extension-Class: io.github.jasoncheng7115.zbrdlp.JtZbrDlpExtension
+Implementation-Title: jt-zbr-dlp
+Implementation-Version: 0.1.0

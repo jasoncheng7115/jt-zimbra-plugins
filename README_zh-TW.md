@@ -16,7 +16,8 @@
 | [jt-zbr-cal](plugins/jt-zbr-cal/README_zh-TW.md) | 把約會和工作放在一頁，適合一天有很多短約會的人：日檢視和清單檢視顯示完整主旨、空檔與時間重疊，工作就在旁邊，可以直接勾選完成；只有 zimlet，沒有伺服器擴充程式 | Classic、Modern | 1.0.1 |
 | [jt-zbr-doc](plugins/jt-zbr-doc/README_zh-TW.md) | 線上文件：在自己的 WOPI 文件伺服器 (OxOffice Online、Collabora Online 或 NCODS) 上，檢視、編輯公事包與郵件附件中的 Word、Excel、PowerPoint 與 OpenDocument 檔案；每次存檔都是公事包的新版本 | Classic、Modern | 1.0.3 |
 | [jt-zbr-dir](plugins/jt-zbr-dir/README_zh-TW.md) | LDAPS 通訊錄閘道：在公司網路外，Outlook 與 Thunderbird 也能經由 Zimbra 推送資料的唯讀閘道查詢公司通訊錄，使用另外的 LDAP 通訊錄連接密碼，並有防止整份抓取的限制；可選用 Active Directory、Samba AD 與 UCS 匯出 | Classic、Modern | 0.8.4 |
-| [jt-zbr-who](plugins/jt-zbr-who/README_zh-TW.md) | 登入記錄：每位使用者都能看到自己的帳號在哪裡、什麼時候、用什麼程式登入過，以時間軸、世界地圖和清單呈現，並提示新的來源；管理者可以查看整台伺服器 | Classic、Modern | 0.2.0 |
+| [jt-zbr-who](plugins/jt-zbr-who/README_zh-TW.md) | 登入記錄：每位使用者都能看到自己的帳號在哪裡、什麼時候、用什麼程式登入過，以時間軸、世界地圖和清單呈現，並提示新的來源；管理者可以查看整台伺服器 | Classic、Modern | 0.9.0 |
+| [jt-zbr-dlp](plugins/jt-zbr-dlp/README_zh-TW.md) | 外寄審核：寄到外部且符合規則的郵件，先留在 Zimbra 自己的郵件佇列，由另一個人核准後才寄出；網頁版、Outlook 和手機寄信都適用，不需要中繼主機 | Classic、Modern | 0.1.0 |
 | [jt-zbr-2fa](plugins/jt-zbr-2fa/README_zh-TW.md) | Zimbra 開源版的雙重認證：輸入密碼後，再輸入驗證器 App 的驗證碼；IMAP、POP3、SMTP、CalDAV、CardDAV 與 ActiveSync 使用應用程式代碼 | Classic | 0.9.2 |
 | [jt-zbr-sso](plugins/jt-zbr-sso/README_zh-TW.md) | Zimbra 開源版的單一登入，支援 OpenID Connect 與 SAML 2.0；郵件程式與手機使用應用程式代碼 | Classic | 0.1.0 |
 
@@ -31,6 +32,7 @@
 | jt-zbr-doc | 10.1 (已測試：OSE 10.1.21；NE 10.1.22、10.1.23，Modern UI 5.0.0) | WOPI 文件伺服器 (已測試 OxOffice Online Community 5.0.1、Collabora CODE 26.04、以 Euro-Office DocumentServer 9.3.8 執行的 NCODS) |
 | jt-zbr-dir | 10.1 (已測試：OSE 10.1.21；NE 10.1.23，Modern UI 5.0.0) | LDAPS 郵件軟體 (已測試 Thunderbird 153 ESR；Outlook 尚未測試)；選用 Windows Server AD、Samba AD DC、UCS (已測試 Windows Server 2016、Samba 4、UCS 5.2) |
 | jt-zbr-who | 10.1 (已測試：OSE 10.1.21、NE 10.1.23) | 選用：名稱查詢可用 jt-ipam 或 DNS，地點查詢可用 jt-ipam 或 MaxMind GeoLite2 |
+| jt-zbr-dlp | 10.1 (已測試：OSE 10.1.21；NE 10.1.23 的安裝與頁面，尚未測試實際攔下郵件) | 無 |
 | jt-zbr-2fa | 10.1 (已測試：OSE 10.1.21；不提供 NE 版：NE 已內建雙重認證，兩者會互相衝突) | 驗證器 App (TOTP)；選用 Z-Push (已用與 Z-Push 相同的請求測試，尚未用真正的手機測試) |
 | jt-zbr-sso | 10.1 (已測試：OSE 10.1.21；不提供 NE 版：NE 已隨附 SAML 單一登入，兩者可能互相衝突) | 支援 OpenID Connect 或 SAML 2.0 的身分識別提供者 (已測試 Keycloak 26；Microsoft Entra ID 尚未測試)；選用 Z-Push |
 

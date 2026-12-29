@@ -1,0 +1,6 @@
+.JtDlp-modern{padding:0 2px 14px}
+.JtDlp-modern .JtDlp-btn{line-height:1.5;height:auto;min-width:0;box-shadow:none;text-transform:none}
+.JtDlp-phone .JtDlp-item{flex-wrap:wrap}.JtDlp-phone .JtDlp-main{flex-basis:100%}.JtDlp-phone .JtDlp-side{flex-direction:row;align-items:center;gap:10px}
+.JtDlp-phone dl{grid-template-columns:1fr;gap:0}.JtDlp-phone dd{margin-bottom:8px}
+/* the Settings window is made for short forms: wider while this page is shown, on screens that have the room */
+@media (min-width:1000px){.JtDlp-wide{width:min(1040px,94vw)!important;max-width:none!important}.JtDlp-wide>div{width:100%!important;max-width:none!important}}

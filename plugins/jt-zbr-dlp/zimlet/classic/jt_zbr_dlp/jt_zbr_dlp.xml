@@ -1,0 +1,6 @@
+<zimlet name="jt_zbr_dlp" version="__VERSION__" label="${msg.label}" description="${msg.description}">
+    <include>dlp_ui.js</include>
+    <include>jt_zbr_dlp.js</include>
+    <includeCSS>jt_zbr_dlp.css</includeCSS>
+    <handlerObject>jt_zbr_dlp_HandlerObject</handlerObject>
+</zimlet>

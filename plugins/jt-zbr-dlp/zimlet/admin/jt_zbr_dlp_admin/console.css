@@ -1,0 +1,16 @@
+.JtDlp-console{padding:16px 24px 40px;font-size:13.5px;max-width:1100px}
+.JtDlp-console h1 span{font-size:13px;font-weight:400;color:var(--mut)}
+.JtDlp .JtDlp-good{background:var(--greenbg);color:var(--green);border-radius:6px;padding:8px 12px;margin:0 0 12px}
+.JtDlp-console input[type=text],.JtDlp-console input[type=number],.JtDlp-console select{height:auto;min-height:32px;font-size:13.5px}
+.JtDlp-scroll{overflow-x:auto;margin-bottom:12px}
+.JtDlp table{border-collapse:collapse;width:100%}
+.JtDlp th{text-align:left;font-weight:600;color:var(--mut)}.JtDlp th,.JtDlp td{padding:7px 12px 7px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.JtDlp td input[type=text]{width:100%;min-width:200px}
+.JtDlp .JtDlp-modeline{font-size:16px;font-weight:600;color:var(--ink);margin:0}
+.JtDlp-grow{flex:1;min-width:120px;overflow-wrap:anywhere}
+.JtDlp-rule{margin-bottom:10px;padding:10px 14px}.JtDlp-rule .JtDlp-row{margin:0}
+.JtDlp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px 24px;margin:12px 0;align-items:start}
+.JtDlp-f label{display:block;font-weight:600}.JtDlp-f input[type=text],.JtDlp-f select{width:100%}.JtDlp-f input[type=number]{width:120px}
+.JtDlp-check{display:inline-flex;gap:8px;align-items:center}
+.JtDlp fieldset{border:0;margin:0 0 12px;padding:0}.JtDlp legend{font-weight:600;padding:0;margin-bottom:4px}
+.JtDlp-mode{display:flex;gap:10px;align-items:baseline;padding:7px 0}.JtDlp-mode span{display:block}
