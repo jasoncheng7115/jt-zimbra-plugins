@@ -59,7 +59,7 @@ var JtWhoUi = (function () {
     for (i = 0; i < all.length; i++) { if (C.indexOf(ways, all[i]) >= 0) { out.push(this.t('way' + all[i])); } }
     return out.join(this.t('listComma'));
   };
-  /** the databases have no Traditional Chinese names; those of Taiwan are in the texts: "Taipei=...|Hsinchu=..." */
+  /** the databases have no Traditional Chinese names; some are in the texts: "Taipei=...|Hsinchu=..." */
   P.city = function (i) {
     var all, k, n = String(i.city || '').replace(/ (City|County)$/, '');
     if (i.country !== 'TW' || !n) { return i.city; }
@@ -330,7 +330,7 @@ var JtWhoUi = (function () {
       h('small', '', row, p.ips.length === 1 ? p.names[0] || p.ips[0] || this.t('unknownSource') : this.t(p.names.length ? 'ipsAndName' : 'ips', { n: this.num(p.ips.length), name: p.names[0] || '' }));
     }
     if (all.length > 6) { h('p', '', side, this.t('andMore', { n: this.num(all.length - 6) })); }
-    if (zoom) { h('p', 'JtWho-note', side, this.t('zoomed', { country: this.country(zoom) })); }
+    if (zoom) { h('p', 'JtWho-note', side, this.t('zoomed')); }
     else if (!on.length) { h('p', 'JtWho-note', side, this.t('noPlaces')); }
   };
   P.lines = function (p) {

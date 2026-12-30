@@ -2,6 +2,10 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.1
+
+- Changed: texts about the map.
+
 ## 0.9.0
 
 - New: the tab "Shared folders" shows which accounts signed in to read a folder shared by the account, for example a subscribed
