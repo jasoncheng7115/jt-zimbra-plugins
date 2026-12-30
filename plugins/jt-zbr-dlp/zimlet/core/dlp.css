@@ -11,6 +11,8 @@
 .JtDlp button:focus-visible,.JtDlp input:focus-visible,.JtDlp select:focus-visible,.JtDlp textarea:focus-visible{outline:2px solid var(--act);outline-offset:1px}
 .JtDlp .JtDlp-pri,.JtDlp .JtDlp-pri:hover{background:var(--act);border-color:var(--act);color:var(--acti)}
 .JtDlp .JtDlp-danger{border-color:var(--red);color:var(--red)}
+.JtDlp .JtDlp-danger:hover{background:var(--redbg)}
+.JtDlp .JtDlp-sure,.JtDlp .JtDlp-sure:hover{background:#b3261e;border-color:#b3261e;color:#fff}
 .JtDlp .JtDlp-small{padding:1px 10px;min-height:28px;font-size:13px}
 .JtDlp .JtDlp-on,.JtDlp .JtDlp-on:hover{background:var(--sel);color:var(--selink);font-weight:600}
 .JtDlp-sign{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;flex:none}

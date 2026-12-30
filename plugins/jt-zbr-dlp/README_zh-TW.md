@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.1.0
+# jt-zbr-dlp v0.1.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -56,7 +56,7 @@ Zimbra 10.1，Open Source Edition 或 Network Edition。安裝在每一台信箱
 在每一台信箱伺服器上以 root 執行：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.1.0/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.1.1/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -68,7 +68,7 @@ mailboxd 需要重啟一次，安裝程式會先詢問 (加上 `--no-restart` �
 2. 模式先選「觀察」，過幾天再到「郵件 > 只有記錄」看哪些郵件會被攔下，調整規則。
 3. 確認合適後，再改為「攔截」。
 
-使用者在**喜好設定 > 外寄審核** (Modern 為**設定**) 看到這一頁，沒有使用網頁版的人開啟
+使用者在自己的**外寄審核**分頁看到這一頁 (Classic 在主選單，Modern 在**郵件**下方)，沒有使用網頁版的人開啟
 `https://您的郵件伺服器/service/extension/jt-zbr-dlp`。
 
 移除：先把模式改為「關閉」並處理完等候中的郵件，再執行 `bash jt-zbr-dlp-install.sh --uninstall`；加上 `--purge` 會一併刪除記錄。

@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.1.0
+# jt-zbr-dlp v0.1.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -60,7 +60,7 @@ tested; holding mail is not tested there yet, so begin with the mode "Observe".
 On every mailbox server, as root:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.1.0/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.1.1/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -73,7 +73,7 @@ Then set it up in the Administration Console, **Home > Configure > jt-zbr-dlp**:
 2. Begin with the mode "Observe". After a few days look at "Mail > Only recorded" to see what would have been held, and adjust the rules.
 3. When it fits, change to "Hold mail".
 
-Users find the page in **Preferences > Outgoing mail approval** (Modern: **Settings**). People without the web client open
+Users find the page in the tab **Outgoing mail approval** (Classic: main menu, Modern: below **Mail**). People without the web client open
 `https://your-mail-server/service/extension/jt-zbr-dlp`.
 
 To remove it, set the mode to "Off", decide about the waiting mail, then run `bash jt-zbr-dlp-install.sh --uninstall`; `--purge` deletes the

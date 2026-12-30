@@ -1,5 +1,5 @@
 /*
- * jt-zbr-dlp - Classic web client: the page "Outgoing mail approval" in Preferences. ES3, ASCII only.
+ * jt-zbr-dlp - Classic web client: the tab "Outgoing mail approval". ES3, ASCII only.
  * Server: POST /service/extension/jt-zbr-dlp with the session, its CSRF token and a marker header.
  * Source: https://github.com/jasoncheng7115/jt-zimbra-plugins (AGPL-3.0).
  */
@@ -11,59 +11,55 @@ jt_zbr_dlp_HandlerObject.prototype.constructor = jt_zbr_dlp_HandlerObject;
 var JtZbrDlp = jt_zbr_dlp_HandlerObject;
 JtZbrDlp.VERSION = "__VERSION__";
 JtZbrDlp.URL = "/service/extension/jt-zbr-dlp";
-JtZbrDlp.SECTION = "JT_ZBR_DLP";
 JtZbrDlp.instance = null;
 
 JtZbrDlp.prototype.init = function() {
 	JtZbrDlp.instance = this;
-	if (appCtxt.isChildWindow || !window.ZmPref || !ZmPref.registerPrefSection) {
+	if (appCtxt.isChildWindow || typeof this.createApp !== "function") {
 		return;
 	}
-	ZmPref.registerPrefSection(JtZbrDlp.SECTION, {title: this._text("label"), icon: "JtZbrDlp-icon", priority: 25, manageChanges: true, prefs: [], createView: JtZbrDlp.view});
+	this._appName = this.createApp(this._text("label"), "JtZbrDlp-icon", this._text("tabTip"));
+	this._wide();
 };
 
-/* called by Preferences when it opens: its classes are loaded only then */
-JtZbrDlp.view = function(parent, section, controller) {
-	var page = new ZmPreferencesPage(parent, section, controller);
-	page.showMe = JtZbrDlp.showMe;
-	page.hideMe = JtZbrDlp.hideMe;
-	page.hasResetButton = JtZbrDlp.no;
-	return page;
-};
-
-JtZbrDlp.no = function() {
-	return false;
-};
-
-/* these two take the place of the methods of the page; "this" is the page */
-JtZbrDlp.showMe = function() {
-	DwtTabViewPage.prototype.showMe.call(this);
-	Dwt.setTitle(this._title);
-	this._controller._resetOperations(this._controller._toolbar, this._section.id);
-	this.hasRendered = true;
-	JtZbrDlp.instance._host = this.getHtmlElement();
-	JtZbrDlp.instance._open = true;
-	JtZbrDlp.instance._mount();
-};
-
-JtZbrDlp.hideMe = function() {
-	DwtTabViewPage.prototype.hideMe.call(this);
-	JtZbrDlp.instance._open = false;
-	JtZbrDlp.instance._leave();
-};
-
-/* another part of the web client is shown or Preferences again: Preferences does not tell its pages */
-JtZbrDlp.prototype.onShowView = function(viewId) {
-	if (!this._open) {
+/* this tab needs the full width: hides Zimbra's left column for it only */
+JtZbrDlp.prototype._wide = function() {
+	var app = appCtxt.getApp(this._appName), ctlr = app && app.getController(), orig;
+	if (!ctlr || ctlr._jtDlpHooked) {
 		return;
 	}
-	if (/^PREF/.test(String(viewId))) {
-		if (!this._page) {
-			this._mount();
+	ctlr._jtDlpHooked = true;
+	orig = ctlr.getView;
+	ctlr.getView = function() {
+		var isNew = !this._view, view = orig.apply(this, arguments);
+		if (isNew) {
+			appCtxt.getAppViewMgr().setHiddenComponents(this.getDefaultViewType(), ZmAppViewMgr.LEFT_NAV, true);
 		}
-	} else {
-		this._leave();
+		return view;
+	};
+};
+
+JtZbrDlp.prototype.appLaunch = function(appName) {
+	var id;
+	if (appName !== this._appName) {
+		return;
 	}
+	if (!this._host) {
+		id = Dwt.getNextId("JtDlp_");
+		appCtxt.getApp(appName).setContent("<div id='" + id + "' class='JtDlp-host'></div>");
+		this._host = document.getElementById(id);
+	}
+	if (!this._page) {
+		this._mount();
+	}
+};
+
+/* back in this tab: what waits now; a mail that is open stays open */
+JtZbrDlp.prototype.appActive = function(appName, active) {
+	if (appName !== this._appName || !active || !this._page) {
+		return;
+	}
+	this._page.again();
 };
 
 JtZbrDlp.prototype._leave = function() {
@@ -90,18 +86,18 @@ JtZbrDlp.prototype._text = function(key, values) {
 };
 
 JtZbrDlp.prototype._mount = function() {
-	var el = this._host, box = document.createElement("div"), root;
+	var el = this._host, box = document.createElement("div"), root, dark;
 	this._leave();
 	while (el.firstChild) {
 		el.removeChild(el.firstChild);
 	}
-	el.style.overflow = "auto";
-	box.className = "JtDlp JtDlp-classic" + (JtZbrDlp.isDark(el) ? " JtDlp-dark" : "");
+	dark = JtZbrDlp.isDark(el.parentNode);
+	el.className = "JtDlp-host" + (dark ? " JtDlp-hostDark" : "");
+	box.className = "JtDlp JtDlp-classic" + (dark ? " JtDlp-dark" : "");
 	box.id = "JtZbrDlpPage";
 	box.onkeydown = JtZbrDlp.keys;
 	el.appendChild(box);
-	JtZbrDlp.add(box, "h1", this._text("label"));
-	JtZbrDlp.add(box, "p", this._text("intro"));
+	this._head(box, dark);
 	root = JtZbrDlp.add(box, "div", "");
 	this._page = new JtDlpUi.Page(root, {
 		text: AjxCallback.simpleClosure(this._text, this),
@@ -109,6 +105,20 @@ JtZbrDlp.prototype._mount = function() {
 		post: AjxCallback.simpleClosure(this._post, this),
 		file: AjxCallback.simpleClosure(this._file, this)
 	});
+};
+
+/* name and explanation: in Zimbra's own toolbar row of this tab, which is empty otherwise; else above the page */
+JtZbrDlp.prototype._head = function(box, dark) {
+	var head = document.createElement("div"), row = null;
+	head.className = "JtDlp JtDlp-top" + (dark ? " JtDlp-dark" : "");
+	JtZbrDlp.add(head, "h1", this._text("label"));
+	JtZbrDlp.add(head, "p", this._text("intro"));
+	try {
+		row = appCtxt.getApp(this._appName).getController().getToolbar().getHtmlElement();
+	} catch (e) {
+		row = null;
+	}
+	(row || box).appendChild(head);
 };
 
 JtZbrDlp.add = function(parent, name, text) {
@@ -173,7 +183,7 @@ JtZbrDlp.prototype._file = function(body, name, done) {
 	x.send(JSON.stringify(body));
 };
 
-/* Classic skins draw Preferences light; a dark custom skin gets the dark colours: measures what is behind the page */
+/* Classic skins draw their pages light; a dark custom skin gets the dark colours: measures what is behind the page */
 JtZbrDlp.isDark = function(el) {
 	var e, bg, m;
 	for (e = el; e && e.nodeType === 1; e = e.parentNode) {

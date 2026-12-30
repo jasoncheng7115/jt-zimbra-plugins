@@ -1,5 +1,5 @@
 /*
- * jt-zbr-dlp - Modern web client (Network Edition): the page "Outgoing mail approval" in Settings. It is the same page as in the
+ * jt-zbr-dlp - Modern web client (Network Edition): the tab "Outgoing mail approval" below Mail (slot email-tab-item + route). It is the same page as in the
  * Classic client (core/), put in below unchanged by build.py, on the same server side:
  * POST /service/extension/jt-zbr-dlp with the session, its CSRF token and a marker header.
  * Written by hand against the objects the client hands to every zimlet: no build tool, no eval, no innerHTML from outside.
@@ -21,10 +21,10 @@ zimlet(function (context) {
 	})();
 	var document = window.document, navigator = window.navigator;
 	context = context || {};
-	var shims = context.shims || {}, preact = shims['preact'] || {}, hooks = shims['preact/hooks'] || {};
+	var shims = context.shims || {}, preact = shims['preact'] || {}, hooks = shims['preact/hooks'] || {}, zc = shims['@zimbra-client/components'] || {}, zh = shims['@zimbra-client/hooks'] || {};
 	/* version __VERSION__ */
 	var h = preact.createElement || preact.h, useEffect = hooks.useEffect, useRef = hooks.useRef, Component = preact.Component;
-	var URL_BASE = '/service/extension/jt-zbr-dlp';
+	var URL_BASE = '/service/extension/jt-zbr-dlp', ROUTE = 'jt-zbr-dlp';
 
 	/* ---- the page itself (core/) ---- */
 	__CORE__
@@ -96,8 +96,6 @@ zimlet(function (context) {
 		JtDlpUi.h('h1', '', box, t('label'));
 		JtDlpUi.h('p', '', box, t('intro'));
 		this.root = JtDlpUi.h('div', '', box);
-		this.frame = host.closest ? host.closest('[role="dialog"]') : null;
-		if (this.frame) { this.frame.classList.add('JtDlp-wide'); }
 		this.fit();
 		this.theme();
 		if (window.ResizeObserver) { this.size = new window.ResizeObserver(function () { me.fit(); }); this.size.observe(box); }
@@ -137,14 +135,13 @@ zimlet(function (context) {
 		this.gone = true;
 		if (this.size) { this.size.disconnect(); }
 		this.colours.disconnect();
-		if (this.frame) { this.frame.classList.remove('JtDlp-wide'); }
 		if (this.page) { this.page.close(); }
 		if (this.box.parentNode) { this.box.parentNode.removeChild(this.box); }
 	};
 
 	function warn(what, e) { try { window.console.warn('jt-zbr-dlp: ' + what, e); } catch (x) { /* no console */ } }
 
-	/* an error in here shows nothing instead of breaking Settings */
+	/* an error in here shows nothing instead of breaking the client */
 	function Host() {
 		var ref = useRef(null);
 		useEffect(function () {
@@ -152,17 +149,35 @@ zimlet(function (context) {
 			try { page = new Page(ref.current); } catch (e) { warn('page failed', e); }
 			return function () { try { if (page) { page.close(); } } catch (e) { warn('page not closed', e); } };
 		}, []);
-		return h('div', { ref: ref });
+		return h('div', { class: 'JtDlp-page', ref: ref });
 	}
-	function Title() { return h('span', null, t('label')); }
 	function Safe(props) { Component.call(this, props); this.state = { failed: false }; }
 	if (typeof Component === 'function') {
 		Safe.prototype = Object.create(Component.prototype);
 		Safe.prototype.constructor = Safe;
 		Safe.getDerivedStateFromError = function () { return { failed: true }; };
 		Safe.prototype.componentDidCatch = function (e) { warn('page failed', e); };
-		Safe.prototype.render = function () { return this.state.failed ? null : h(Host, null); };
+		Safe.prototype.render = function () { return this.state.failed ? null : h(this.props.tab ? Tab : Host, null); };
 	}
+
+	function useSlugs() {
+		try { return (zh.useClientConfig && zh.useClientConfig({ slugs: 'routes.slugs' }).slugs) || {}; } catch (e) { return {}; }
+	}
+	/* where the client is served from: a plain path only, it goes into a link */
+	function basePath() {
+		var p = String(window.location.pathname || ''), i = p.indexOf('/' + ROUTE), base = i > 0 ? p.substring(0, p.lastIndexOf('/', i - 1)) : '';
+		return /^(\/[A-Za-z0-9._-]+)*$/.test(base) ? base : '';
+	}
+	function Tab() {
+		var s = useSlugs(), href = basePath() + '/' + (s.email || 'email') + '/' + ROUTE;
+		var label = [h('span', { key: 'i', class: 'JtDlp-tabIcon', 'aria-hidden': 'true' }), t('label')];
+		if (!zc.MenuItem) { return h('a', { href: href, title: t('tabTip'), class: 'JtDlp-tabLink' }, label); }
+		return h(zc.MenuItem, { responsive: true, href: href, title: t('tabTip') }, label);
+	}
+	/* the client calls slot functions inside its own drawing, all zimlets share that place: each part is a component of its own */
+	function guarded(fn) { return function () { try { return fn(); } catch (e) { warn('not shown', e); return null; } }; }
+	var TabSlot = guarded(function () { return h(Safe, { tab: true }); });
+	var Routes = guarded(function () { var s = useSlugs(); return [h(Safe, { key: ROUTE, path: '/' + (s.email || 'email') + '/' + ROUTE })]; });
 
 	/* ---- styles: the text of context.styles is shared by all zimlets and can be replaced, so there is one of our own;
 	   when the Content Security Policy refuses it, a style sheet object takes its place ---- */
@@ -183,15 +198,21 @@ zimlet(function (context) {
 
 	return {
 		init: function () {
-			var plugins = context.plugins;
+			var plugins = context.plugins, tab = false;
 			if (typeof h !== 'function' || !useEffect || !useRef || typeof Component !== 'function' || !plugins || typeof plugins.register !== 'function') {
 				warn('this web client is not known, the page is not added');
 				return;
 			}
 			try {
 				styles();
-				plugins.register('settings', { id: 'jtZbrDlp', title: h(Title, null), component: Safe });
-			} catch (e) { warn('the page could not be added', e); }
+				plugins.register('slot::email-tab-item', TabSlot);
+				tab = true;
+				plugins.register('slot::routes', Routes);
+			} catch (e) {
+				warn('the page could not be added', e);
+				// a tab without its page would lead nowhere: take it back
+				if (tab && typeof plugins.unregister === 'function') { try { plugins.unregister('slot::email-tab-item', TabSlot); } catch (x) { /* nothing more to do */ } }
+			}
 		}
 	};
 });

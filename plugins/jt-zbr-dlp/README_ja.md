@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.1.0
+# jt-zbr-dlp v0.1.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -59,7 +59,7 @@ Open Source Edition 10.1.21 では、メールの保留と承認を含めてテ�
 すべてのメールボックスサーバーで、root として実行します。
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.1.0/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.1.1/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -72,7 +72,7 @@ mailboxd の再起動が 1 回必要です。インストーラーは事前に�
 2. まずモードを「監視」にします。数日後に「メール > 記録のみ」で、保留の対象になるメールを確認し、ルールを調整します。
 3. 問題がなければ「保留」に変更します。
 
-ユーザーは**環境設定 > 送信の承認**（Modern では**設定**）でこのページを使います。Web クライアントを使わない人は
+ユーザーは**送信の承認**タブ（Classic ではメインメニュー、Modern では**メール**の下）でこのページを使います。Web クライアントを使わない人は
 `https://メールサーバー/service/extension/jt-zbr-dlp` を開きます。
 
 削除するには、モードを「オフ」にして待機中のメールを処理してから `bash jt-zbr-dlp-install.sh --uninstall` を実行します。

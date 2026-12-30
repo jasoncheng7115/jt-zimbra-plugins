@@ -42,7 +42,7 @@ var JtDlpAdmin = (function () {
     var i, b, me = this;
     empty(this.head);
     for (i = 0; i < TABS.length; i++) {
-      b = U.button(this.head, this.t('page_' + TABS[i]), null, (function (x) { return function () { me.show(x); }; }(TABS[i])), 'JtDlp-tab' + (TABS[i] === this.tab ? ' JtDlp-on' : ''));
+      b = U.button(this.head, this.t('page_' + TABS[i]), TABS[i], (function (x) { return function () { me.show(x); }; }(TABS[i])), 'JtDlp-tab' + (TABS[i] === this.tab ? ' JtDlp-on' : ''));
       b.setAttribute('aria-pressed', TABS[i] === this.tab ? 'true' : 'false');
     }
     empty(this.box);
@@ -67,7 +67,7 @@ var JtDlpAdmin = (function () {
         me.say(me.t('saved'), true);
       });
     }, 'JtDlp-pri');
-    U.button(this.end, this.t('discard'), 'withdraw', function () { me.say(''); me.load(); });
+    U.button(this.end, this.t('discard'), 'undo', function () { me.say(''); me.load(); });
     h('span', 'JtDlp-mut', this.end, this.t('unsaved'));
   };
 
@@ -112,7 +112,7 @@ var JtDlpAdmin = (function () {
   /* ---------------------------------------------------------------- mail */
   A.draw_cases = function (box) {
     var me = this, t = this.t, bar = h('div', 'JtDlp-row', box), list = h('div', '', box), w = ['live', 'done', 'recorded'], i;
-    function one(k) { U.button(bar, t('which_' + k), null, function () { me.which = k; me.draw(); }, me.which === k ? 'JtDlp-on' : ''); }
+    function one(k) { U.button(bar, t('which_' + k), k, function () { me.which = k; me.draw(); }, me.which === k ? 'JtDlp-on' : ''); }
     for (i = 0; i < w.length; i++) { one(w[i]); }
     h('p', 'JtDlp-mut', list, t('loading'));
     this.o.post({ action: 'all', which: this.which, days: 90 }, function (status, a) {
@@ -163,27 +163,28 @@ var JtDlpAdmin = (function () {
         }, function () { me.decide(foot, c, box); });
       }, cls);
     }
-    if (c.canDecide) { act('approve', 'sureApprove', false, 'JtDlp-pri'); act('reject', 'sureReject', true); }
+    if (c.canDecide) { act('approve', 'sureApprove', false, 'JtDlp-pri'); act('reject', 'sureReject', true, 'JtDlp-danger'); }
   };
 
   /* ---------------------------------------------------------------- fields */
   var serial = 0;
-  function label(parent, text, hint) {
-    var d = h('div', 'JtDlp-f', parent), l = h('label', '', d, text);
+  /** cols: how many of the four columns; the hint stands below the field, so the fields of a row are in one line */
+  function label(parent, text, cols) {
+    var d = h('div', 'JtDlp-f JtDlp-w' + cols, parent), l = h('label', '', d, text);
     l.htmlFor = 'JtDlpF' + (++serial);
-    if (hint) { h('div', 'JtDlp-mut', d, hint); }
     return d;
   }
-  A.input = function (parent, text, value, set, hint, kind) {
-    var me = this, d = label(parent, text, hint), e = h(kind === 'area' ? 'textarea' : 'input', '', d);
+  A.input = function (parent, text, value, set, hint, kind, cols) {
+    var me = this, d = label(parent, text, cols || (kind === 'number' ? 1 : 2)), e = h(kind === 'area' ? 'textarea' : 'input', '', d), m;
     if (kind === 'area') { e.rows = 4; } else { e.type = kind === 'number' ? 'number' : 'text'; if (kind === 'number') { e.min = 0; } }
     e.id = 'JtDlpF' + serial;
+    if (hint) { m = h('div', 'JtDlp-mut JtDlp-hint', d, hint); m.id = e.id + 'H'; e.setAttribute('aria-describedby', m.id); }
     e.value = value;
     e.oninput = function () { set(kind === 'number' ? (/^\d{1,6}$/.test(e.value) ? parseInt(e.value, 10) : e.value === '' ? 0 : -1) : e.value); me.change(); };
     return e;
   };
-  A.check = function (parent, text, value, set) {
-    var me = this, l = h('label', 'JtDlp-check', parent), e = h('input', '', l);
+  A.check = function (parent, text, value, set, cols) {
+    var me = this, l = h('label', 'JtDlp-check' + (cols ? ' JtDlp-w' + cols : ''), parent), e = h('input', '', l);
     e.type = 'checkbox';
     e.checked = !!value;
     h('span', '', l, text);
@@ -191,7 +192,7 @@ var JtDlpAdmin = (function () {
     return e;
   };
   A.select = function (parent, text, value, list, set) {
-    var me = this, d = label(parent, text), e = h('select', '', d), i, o;
+    var me = this, d = label(parent, text, 2), e = h('select', '', d), i, o;
     e.id = 'JtDlpF' + serial;
     for (i = 0; i < list.length; i++) { o = h('option', '', e, list[i][1]); o.value = list[i][0]; }
     e.value = value;
@@ -221,8 +222,8 @@ var JtDlpAdmin = (function () {
       me.check(top, t('ruleOn'), r.on, function (v) { r.on = v; });
       h('b', 'JtDlp-grow', top, r.name);
       h('span', 'JtDlp-state', top, t('action_' + r.action));
-      U.button(top, t(me.editing === r.id ? 'done' : 'edit'), null, function () { me.editing = me.editing === r.id ? '' : r.id; me.draw(); }, 'JtDlp-small');
-      U.button(top, t('remove'), 'reject', function () { rules.splice(i, 1); me.change(); me.draw(); }, 'JtDlp-small');
+      U.button(top, t(me.editing === r.id ? 'done' : 'edit'), me.editing === r.id ? 'approve' : 'edit', function () { me.editing = me.editing === r.id ? '' : r.id; me.draw(); }, 'JtDlp-small');
+      U.button(top, t('remove'), 'remove', function () { rules.splice(i, 1); me.change(); me.draw(); }, 'JtDlp-small JtDlp-danger');
       if (me.editing === r.id) { me.rule(c, r); return; }
       if (r.attachment) { why.push(t('c_attachment')); }
       if (r.unread) { why.push(t('c_unread')); }
@@ -234,7 +235,7 @@ var JtDlpAdmin = (function () {
     for (i = 0; i < rules.length; i++) { one(i); }
     bar = h('div', 'JtDlp-row', box);
     if (rules.length) { h('span', 'JtDlp-mut', bar, t('addRule')); }
-    function preset(p) { U.button(bar, t('preset_' + p[0]), null, function () { var r = fresh(t('preset_' + p[0]), JSON.parse(JSON.stringify(p[1]))); rules.push(r); me.editing = r.id; me.change(); me.draw(); }, 'JtDlp-small'); }
+    function preset(p) { U.button(bar, t('preset_' + p[0]), p[0] === 'empty' ? 'add' : p[0], function () { var r = fresh(t('preset_' + p[0]), JSON.parse(JSON.stringify(p[1]))); rules.push(r); me.editing = r.id; me.change(); me.draw(); }, 'JtDlp-small'); }
     for (i = 0; i < PRESETS.length; i++) { preset(PRESETS[i]); }
   };
   A.rule = function (box, r) {
@@ -242,17 +243,17 @@ var JtDlpAdmin = (function () {
     this.input(g, t('ruleName'), r.name, function (v) { r.name = v; });
     this.select(g, t('action'), r.action, [['record', t('action_record')], ['approve', t('action_approve')], ['refuse', t('action_refuse')]], function (v) { r.action = v; });
     this.input(g, t('ruleFrom'), r.from.join(', '), function (v) { r.from = split(v); }, t('peopleHint'));
-    this.input(g, t('ruleNotFrom'), r.notFrom.join(', '), function (v) { r.notFrom = split(v); });
-    this.input(g, t('ruleNotTo'), r.notTo.join(', '), function (v) { r.notTo = split(v); }, t('notToHint'));
+    this.input(g, t('ruleNotFrom'), r.notFrom.join(', '), function (v) { r.notFrom = split(v); }, t('notFromHint'));
+    this.input(g, t('ruleNotTo'), r.notTo.join(', '), function (v) { r.notTo = split(v); }, t('notToHint'), '', 4);
     h('h3', '', box, t('conditions'));
     g = h('div', 'JtDlp-grid', box);
-    this.check(g, t('c_attachment'), r.attachment, function (v) { r.attachment = v; });
-    this.check(g, t('c_unread'), r.unread, function (v) { r.unread = v; });
+    this.check(g, t('c_attachment'), r.attachment, function (v) { r.attachment = v; }, 2);
+    this.check(g, t('c_unread'), r.unread, function (v) { r.unread = v; }, 2);
     function num(k) { me.input(g, t('c_' + k), r[k], function (v) { r[k] = v; }, null, 'number'); }
     for (i = 0; i < n.length; i++) { num(n[i]); }
-    this.input(g, t('c_types'), r.types.join(', '), function (v) { r.types = split(v); });
+    this.input(g, t('c_types'), r.types.join(', '), function (v) { r.types = split(v); }, t('typesHint'), '', 4);
+    this.input(g, t('c_words'), r.words.join('\n'), function (v) { r.words = split(v, /\n/); }, null, 'area', 3);
     this.input(g, t('c_wordsMin'), r.wordsMin, function (v) { r.wordsMin = v; }, null, 'number');
-    this.input(g, t('c_words'), r.words.join('\n'), function (v) { r.words = split(v, /\n/); }, null, 'area');
   };
 
   /* ---------------------------------------------------------------- approvers */
@@ -269,12 +270,12 @@ var JtDlpAdmin = (function () {
       who.oninput = function () { r.who = split(who.value); me.change(); };
       by.oninput = function () { r.by = split(by.value); me.change(); };
       may.onchange = function () { r.may = may.checked; me.change(); };
-      U.button(h('td', '', tr), t('remove'), 'reject', function () { l.splice(i, 1); me.change(); me.draw(); }, 'JtDlp-small');
+      U.button(h('td', '', tr), t('remove'), 'remove', function () { l.splice(i, 1); me.change(); me.draw(); }, 'JtDlp-small JtDlp-danger');
     }
     for (i = 0; i < shown; i++) { one(l[i], i); }
     if (l.length > shown) { h('p', 'JtDlp-mut', box, t('andMore', { n: l.length - shown })); }
     bar = h('div', 'JtDlp-row', box);
-    U.button(bar, t('addRoute'), null, function () { l.push({ who: [], by: [], may: true }); me.change(); me.draw(); });
+    U.button(bar, t('addRoute'), 'add', function () { l.push({ who: [], by: [], may: true }); me.change(); me.draw(); });
     U.button(bar, t('importCsv'), 'up', function () {
       var a, r;
       empty(im);
@@ -317,11 +318,11 @@ var JtDlpAdmin = (function () {
     h('p', 'JtDlp-notes', box, t('modeChange'));
     h('p', 'JtDlp-notes', box, t('modeMilter'));
     g = h('div', 'JtDlp-grid', box);
-    this.input(g, t('fallback'), s.fallback.join(', '), function (v) { s.fallback = split(v); }, t('fallbackHint'));
-    this.check(g, t('fallback') + t('colon') + t('mayOpen'), s.fallbackMay, function (v) { s.fallbackMay = v; });
-    this.input(g, t('expireHours'), s.expireHours, function (v) { s.expireHours = v; }, t('expireHint'), 'number');
-    this.input(g, t('keepDays'), s.keepDays, function (v) { s.keepDays = v; }, null, 'number');
-    this.check(g, t('notify'), s.notify, function (v) { s.notify = v; });
+    this.input(g, t('fallback'), s.fallback.join(', '), function (v) { s.fallback = split(v); }, t('fallbackHint'), '', 4);
+    this.check(g, t('fallback') + t('colon') + t('mayOpen'), s.fallbackMay, function (v) { s.fallbackMay = v; }, 4);
+    this.input(g, t('expireHours'), s.expireHours, function (v) { s.expireHours = v; }, t('expireHint'), 'number', 2);
+    this.input(g, t('keepDays'), s.keepDays, function (v) { s.keepDays = v; }, t('keepHint'), 'number', 2);
+    this.check(g, t('notify'), s.notify, function (v) { s.notify = v; }, 4);
   };
 
   return { Pages: Pages, csv: csv };

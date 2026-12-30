@@ -4,7 +4,7 @@
 # Outgoing mail that fits a rule waits in Zimbra's own mail queue until another person approves it.
 # After the installation nothing is checked yet: choose the mode in the Administration Console.
 # Downloads the release package, verifies its SHA-256, then installs on THIS mailbox server: the server extension, the
-# page in Preferences (Classic) and Settings (Modern web client, Network Edition only) and the Administration Console page
+# tab of its own (Classic, and below Mail in the Modern web client, Network Edition only) and the Administration Console page
 # (Home > Configure > jt-zbr-dlp). No file of Zimbra is changed. Works on the Open Source Edition and the Network Edition. With several mailbox servers, run it on each.
 #
 #   Install / upgrade:  bash jt-zbr-dlp-install.sh [--yes] [--no-restart]
@@ -278,7 +278,7 @@ modern_page() {
         [[ "$a" =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$ ]] || continue
         own_list "$a" </dev/null | grep -E '^[+!]?jt_zbr_dlp_modern$' >/dev/null || zm "zmprov ma $a +zimbraZimletAvailableZimlets +jt_zbr_dlp_modern" </dev/null || warn "Modern page not enabled for $a"
     done <<< "$(zm "zmprov -l sa '(&(objectClass=zimbraAccount)(|(zimbraZimletAvailableZimlets=+jt_zbr_dlp)(zimbraZimletAvailableZimlets=!jt_zbr_dlp)(zimbraZimletAvailableZimlets=jt_zbr_dlp)))'" 2>/dev/null)"
-    say "Page for the Modern web client installed (Settings), for the same accounts"
+    say "Tab for the Modern web client installed (below Mail), for the same accounts"
 }
 if [ -d "$ZB/jetty_base/webapps/zimbra/modern" ]; then modern_page; else say "No Modern web client on this server - Classic web client only"; fi
 zm "zmprov fc zimlet" >/dev/null 2>&1 || true
@@ -294,4 +294,4 @@ if [ "$RESTARTED" = 1 ]; then
     if [ -n "$loaded" ]; then say "The extension is running"; else warn "the extension did not report itself - see $ZB/log/mailbox.log"; fi
 fi
 if [ -z "$ACCOUNTS" ] && [ -f "$TRIAL" ]; then say "Done. The page is on for the accounts of the trial only; for everybody run it again with --all-users."
-else say "Done. Users who have the page find it in Preferences after reloading the web client."; fi
+else say "Done. Users who have the page find its tab after reloading the web client."; fi

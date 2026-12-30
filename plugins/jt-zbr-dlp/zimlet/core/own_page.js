@@ -53,7 +53,7 @@ function signIn(message) {
   const say = h("p", "JtDlp-warn", f), user = field(f, "account", "text", "username"), pass = field(f, "password", "password", "current-password"), more = h("div", "", f);
   const tell = t => { say.textContent = t || ""; say.hidden = !t; };
   tell(message);
-  const go = ui.button(h("div", "JtDlp-row", f), text("signIn"), null, null, "JtDlp-pri");
+  const go = ui.button(h("div", "JtDlp-row", f), text("signIn"), "signIn", null, "JtDlp-pri");
   go.type = "submit";
   user.focus();
   f.onsubmit = async e => {
@@ -86,7 +86,7 @@ function main() {
   const [b, top] = frame(), q = new URLSearchParams(location.search), id = q.get("case") || "";
   h("span", "JtDlp-gap", top);
   h("span", "JtDlp-mut", top, D.name);
-  ui.button(top, text("signOut"), null, async () => { await soap("EndSessionRequest", { logoff: "1" }, D.csrf); location.reload(); });
+  ui.button(top, text("signOut"), "signOut", async () => { await soap("EndSessionRequest", { logoff: "1" }, D.csrf); location.reload(); });
   h("p", "", b, text("intro"));
   new ui.Page(h("div", "", b), { text, locale: D.lang, post, file, onSession: () => signIn(text("error_session")), open: /^[a-z0-9]{20}$/.test(id) ? { id, server: q.get("server") || "" } : null });
 }
