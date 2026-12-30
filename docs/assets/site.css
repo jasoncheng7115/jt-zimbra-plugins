@@ -112,7 +112,7 @@ ol.flow li b { display: block; color: var(--ink); } ol.flow li span { color: var
 .shots > figure:last-child:nth-child(odd) { grid-column: 1 / -1; width: calc(50% - 11px); justify-self: start; }
 .shots figure { margin: 0; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); transition: .15s; }
 .shots figure:hover { box-shadow: 0 8px 26px rgba(15, 23, 42, .10); transform: translateY(-2px); }
-.shots img { width: 100%; display: block; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-bottom: 1px solid var(--border); }
+.shots img { width: 100%; display: block; aspect-ratio: 16 / 10; object-fit: contain; background: #edf1f5; border-bottom: 1px solid var(--border); }
 .shots figcaption { padding: 10px 14px; font-size: 14px; color: var(--text); font-weight: 500; }
 pre { background: #0f172a; color: #dce6f2; border-radius: 12px; padding: 16px 18px; overflow-x: auto; font-size: 14px; line-height: 1.55; }
 pre .c { color: #8193ab; }

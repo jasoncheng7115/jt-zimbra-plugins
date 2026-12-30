@@ -2,6 +2,10 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.2
+
+- Fixed: in the Modern web client, the three tabs (Sign-ins, Sources, Shared folders) stood below each other; they are now side by side.
+
 ## 0.9.1
 
 - Changed: texts about the map.

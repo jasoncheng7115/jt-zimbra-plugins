@@ -1,4 +1,4 @@
-# jt-zbr-who v0.9.1
+# jt-zbr-who v0.9.2
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -84,7 +84,7 @@ the Network Edition, in the **Modern** web client too. The installer adds what t
 Run as root on every mailbox server:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.9.1/jt-zbr-who-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.9.2/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh --accounts user@example.com   # try it with some accounts first
 bash jt-zbr-who-install.sh                               # every class of service
 bash jt-zbr-who-install.sh --all-users                   # after a trial: now for everybody

@@ -1,5 +1,7 @@
 .JtWho-modern{padding:0 2px 14px;max-width:none}
 .JtWho-modern .JtWho-btn{line-height:1.5;height:auto;min-width:0;box-shadow:none;text-transform:none}
+/* the client makes every button with the role of a tab as wide as its place */
+.JtWho-modern .JtWho-tab{width:auto;flex:0 0 auto}
 .JtWho-narrow .JtWho-mapbox{flex-direction:column}
 .JtWho-narrow .JtWho-side{width:auto}
 .JtWho-narrow .JtWho-table{min-width:0;font-size:13px}

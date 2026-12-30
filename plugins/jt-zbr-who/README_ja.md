@@ -1,4 +1,4 @@
-# jt-zbr-who v0.9.1
+# jt-zbr-who v0.9.2
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -83,7 +83,7 @@ Zimbra 10.1、Open Source Edition または Network Edition。メールボック
 すべてのメールボックスサーバーで root として実行します。
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.9.1/jt-zbr-who-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.9.2/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh --accounts user@example.com   # まずいくつかのアカウントで試す
 bash jt-zbr-who-install.sh                               # すべてのサービスクラスで有効にする
 bash jt-zbr-who-install.sh --all-users                   # 試用の後、すべてのユーザーで有効にする
