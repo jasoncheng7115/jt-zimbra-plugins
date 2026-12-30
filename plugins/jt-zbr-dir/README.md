@@ -74,7 +74,7 @@ mail program may also download the whole list for offline use (Thunderbird's "Do
   (`protocol=jt-zbr-dir`), so existing log tools and rules can use them.
 - Two ways to run the gateway: on a separate host, for example in a DMZ (**mode A**, recommended), or on the Zimbra
   host (**mode B**).
-- Three languages: English, Traditional Chinese (Taiwan), Japanese.
+- Three languages: English, Traditional Chinese, Japanese.
 
 ## Screenshots
 
@@ -753,7 +753,7 @@ or with `!`), repeat for every COS, and have users reload the web client.
   copy ("Download Now", when the administrator allows downloads); online it searches.
 - Outlook and Thunderbird do not show the OU tree; the OU path is part of each entry's DN.
 - Outlook's own autocomplete uses its local cache, not LDAP; LDAP is used in the address book and "Check Names".
-- No country (GeoIP) checks.
+- No checks by location (GeoIP).
 - A user's own password cannot be compared with the mailbox password when Zimbra authenticates against an external
   directory (AD); the zimlet warns the user instead. Re-entering the Zimbra password for such accounts goes through a
   normal Zimbra sign-in.

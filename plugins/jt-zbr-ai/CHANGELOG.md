@@ -404,7 +404,7 @@ The server extension changed: the installer restarts mailboxd.
 - The user zimlet is called "AI Mail Assistant" (zh-TW「AI 郵件助理」, ja「AI メールアシスタント」); the descriptions of
   both zimlets start with "jt-zbr-ai:".
 - The AI bars keep 8 px from the pane edges in every layout (reading pane right or bottom, separate window).
-- AI answers in Traditional Chinese follow the Taiwan wording list (for example 記錄, 快取, 介面).
+- AI answers in Traditional Chinese follow a fixed wording list (for example 記錄, 快取, 介面).
 - zh-TW: "Collapse" is now 「收合」.
 
 **Security** (upgrade recommended):

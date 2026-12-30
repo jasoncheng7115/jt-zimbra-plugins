@@ -34,7 +34,7 @@ extension and two zimlets that use the hooks Zimbra has for this.
   writes problems to the system log and sends the administrator a mail.
 - **One command to go back**: `jt-zbr-sso-undo --all` restores the login every domain had before, also when the
   Administration Console cannot be used.
-- English, Traditional Chinese (Taiwan), Japanese.
+- English, Traditional Chinese, Japanese.
 
 ## Ways to connect
 

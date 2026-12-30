@@ -12,7 +12,7 @@ as a list. Zimbra writes every sign-in to its log files, but only the administra
 
 - **Time axis**: successful and failed sign-ins of the last 24 hours, 7 days or 30 days, one row each for webmail, IMAP and POP3, SMTP,
   phone sync, CalDAV and others. A source seen for the first time is marked.
-- **World map**: where the sign-ins came from. When all external sources are in the home country, the map shows that country only.
+- **World map**: where the sign-ins came from. When all external sources are close together, the map zooms in by itself.
 - **Sign-ins**: device or program, method, source, last time, number and result. Phones that synchronize with ActiveSync appear with
   their model when Apple's model number is known (iPhone 16, iPad Air), subscribed calendars with the program that reads them.
 - **Sources**: which addresses were used most often, with name, place, successful and failed sign-ins.
@@ -38,9 +38,9 @@ All names, addresses and numbers in the pictures are invented.
 
 ![World map](docs/screenshots/map-en.png)
 
-**All external sources in the home country: the map shows that country only**
+**External sources close together: the map zooms in by itself**
 
-![All external sources in the home country: the map shows that country only](docs/screenshots/home-en.png)
+![External sources close together: the map zooms in by itself](docs/screenshots/home-en.png)
 
 **Statistics by source**
 

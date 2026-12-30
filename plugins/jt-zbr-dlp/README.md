@@ -10,7 +10,7 @@ end: no relay host and no other mail gateway is needed. No file of Zimbra is cha
 
 ## Features
 
-- **Rules** look at attachment types (also inside ZIP files), the content of files, ID numbers of Taiwan, card numbers, words, the size and
+- **Rules** look at attachment types (also inside ZIP files), the content of files, ID card numbers (one letter and nine digits), card numbers, words, the size and
   the number of recipients outside. They can be for some senders only, or leave out the domains of partners.
 - **Three actions**: only record, hold for approval, refuse.
 - **Three modes**: off, observe (only recorded, all mail is sent as usual), hold mail.

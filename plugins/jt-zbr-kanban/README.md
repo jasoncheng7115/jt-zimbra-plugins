@@ -99,7 +99,7 @@ made in the native Tasks view, on a phone or by other tools show up on the board
   **Kanban** tab below **Calendar**. The settings are shared with the Classic web client. On phones one column is
   shown at a time: column tabs or swipe to switch, touch and hold a card to drag it, the side panel full width (swipe
   right to close it).
-- Three languages: English, Traditional Chinese (Taiwan), Japanese.
+- Three languages: English, Traditional Chinese, Japanese.
 
 ## Screenshots
 

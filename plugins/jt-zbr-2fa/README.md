@@ -36,7 +36,7 @@ run there.
   made, unless one was given in the same session within the last 10 minutes.
 - **A check from outside**: every 10 minutes the server is asked whether the plugin is active. If not, the system log and
   a mail tell the administrator.
-- English, Traditional Chinese (Taiwan) and Japanese.
+- English, Traditional Chinese and Japanese.
 
 ## What works with what
 

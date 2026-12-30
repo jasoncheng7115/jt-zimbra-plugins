@@ -58,7 +58,7 @@ Outlook、Thunderbird 能收發信，卻查不到同事的地址。jt-zbr-dir �
 - **記錄寫進 Zimbra**：閘道的登入事件寫入 `audit.log`，格式和 Zimbra 其他登入記錄相同 (`protocol=jt-zbr-dir`)，
   既有的記錄分析工具與規則可以直接使用。
 - 閘道有兩種部署方式：裝在另一台主機，例如放在 DMZ (**A 模式**，建議)，或和 Zimbra 裝在同一台 (**B 模式**)。
-- 三種語言：English、繁體中文 (台灣)、日本語。
+- 三種語言：English、繁體中文、日本語。
 
 ## 畫面
 
@@ -663,7 +663,7 @@ su - zimbra -c "zmprov fc zimlet"
   連線時是搜尋。
 - Outlook 與 Thunderbird 不會顯示 OU 樹；OU 路徑是每個項目 DN 的一部分。
 - Outlook 打字時的自動完成使用它自己的快取，不查 LDAP；LDAP 用在通訊錄搜尋與「檢查名稱」。
-- 沒有國家 (GeoIP) 判斷。
+- 不依連線的所在地區 (GeoIP) 判斷。
 - Zimbra 以外部目錄 (AD) 驗證時，無法比對自設密碼是否和信箱密碼相同，zimlet 會改為提醒使用者。這類帳號建立密碼前的再驗證，
   會經過 Zimbra 的一般登入。
 
