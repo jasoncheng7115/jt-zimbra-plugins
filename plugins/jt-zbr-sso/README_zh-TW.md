@@ -5,7 +5,7 @@
 屬於 [jt-zimbra-plugins](../../README_zh-TW.md)。
 
 **Zimbra 開源版 (OSE) 的單一登入。** 使用者在公司的身分識別提供者登入 (OpenID Connect 或 SAML 2.0，例如 Keycloak 或 Microsoft
-Entra ID)，就能開啟網頁信箱；密碼規則、雙重認證與停用帳號都在那裡統一管理。郵件程式與手機沒辦法使用登入頁，改用「應用程式
+Entra ID)，就能開啟網頁信箱；密碼規則、雙因素認證與停用帳號都在那裡統一管理。郵件程式與手機沒辦法使用登入頁，改用「應用程式
 代碼」：IMAP、POP3、SMTP、CalDAV、CardDAV，以及透過 Z-Push 的 ActiveSync。不修改 Zimbra 的任何檔案：外掛只有一個擴充
 元件與兩個 zimlet，使用 Zimbra 本來就提供的介面。
 
@@ -117,7 +117,7 @@ zimbra、權限 700)，並在那些伺服器上重新啟動 mailboxd。
 2. 把這一行放進 Z-Push 的 Zimbra backend 設定 (`backend/zimbra/config.php`)。裡面有一個秘密名稱，請當成密碼保管。
 3. 使用者在手機上輸入應用程式代碼。
 
-其他網域的帳號照常使用原本的密碼。同時安裝 jt-zbr-2fa 時，Z-Push 請填 jt-zbr-sso 的名稱：啟用雙重認證的帳號會自動轉由
+其他網域的帳號照常使用原本的密碼。同時安裝 jt-zbr-2fa 時，Z-Push 請填 jt-zbr-sso 的名稱：啟用雙因素認證的帳號會自動轉由
 jt-zbr-2fa 處理。
 
 ## 給使用者
