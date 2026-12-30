@@ -16,6 +16,7 @@ R=build/classes/io/github/jasoncheng7115/zbrdlp   # style, script and texts of t
 cat ../zimlet/core/dlp_ui.js ../zimlet/core/own_page.js > $R/page.js
 cat ../zimlet/core/dlp.css ../zimlet/core/own_page.css > $R/page.css
 for l in en zh_TW ja; do cp ../zimlet/i18n/$l.properties $R/texts_$l.properties; done
+cp sample.png $R/
 # Reproducible: when the classes and the manifest lines are the same as in the jar already built, that jar is kept
 # byte for byte (a jar made again differs only in its time stamps; a server then needs no mailboxd restart).
 same=0

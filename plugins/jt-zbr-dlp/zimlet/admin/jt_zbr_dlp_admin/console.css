@@ -23,3 +23,4 @@
 @media(max-width:900px){.JtDlp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.JtDlp-w3,.JtDlp-w4{grid-column:span 2}}
 .JtDlp fieldset{border:0;margin:0 0 12px;padding:0}.JtDlp legend{font-weight:600;padding:0;margin-bottom:4px}
 .JtDlp-mode{display:flex;gap:10px;align-items:baseline;padding:7px 0}.JtDlp-mode span{display:block}
+.JtDlp-langs{margin:10px 0 14px}.JtDlp-group{font-weight:600;margin-bottom:4px}.JtDlp-langs .JtDlp-row{gap:6px 22px;margin:0}

@@ -94,7 +94,7 @@ final class Desk {
         Cases.Case c = mine(w, id);
         Path mail = content(c, w) ? service.cases.mail(c) : null;
         if (mail == null || number < 0) { throw new Http.Reject(404, "no_content"); }
-        Path t = java.nio.file.Files.createTempFile("jt-zbr-dlp", ".part");
+        Path t = Run.file(".part");
         try {
             boolean ok;
             try (java.io.OutputStream out = java.nio.file.Files.newOutputStream(t)) { ok = Letter.copy(mail, number, out); }

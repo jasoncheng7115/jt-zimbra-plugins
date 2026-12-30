@@ -42,6 +42,7 @@ final class Service implements Milter.Judge {
     private volatile String milterProblem = "";
     private boolean forOthers;
     private volatile int unknownHeld;
+    final Ocr ocr = new Ocr();
     final Check check = new Check(this);
 
     Service(Path dir) throws IOException { this(dir, new Queue()); }
@@ -51,6 +52,7 @@ final class Service implements Milter.Judge {
         shared = new Shared(dir.resolve("settings.json"));
         temp = Cases.make(dir.resolve("temp"));
         try (var d = Files.newDirectoryStream(temp)) { for (Path p : d) { Files.deleteIfExists(p); } }
+        Run.open(temp);
         cases = new Cases(dir);
         this.queue = queue;
         milter = new Milter(this, temp);
@@ -66,6 +68,7 @@ final class Service implements Milter.Judge {
         milter.stop();
         timer.shutdownNow();
         check.stop();
+        Run.stop();
         notify.stop();
     }
 
@@ -161,12 +164,17 @@ final class Service implements Milter.Judge {
         if (e.outside.isEmpty() || user == null && e.fromMailbox && (e.from.isEmpty() || !People.ours(e.from))) { return Milter.Verdict.GO; }
         Account who = user != null ? user : from;
         Detect d = new Detect(Rules.words(s));
-        Letter l = Letter.read(mail, d::look, s.pdf);
-        List<Rules.Hit> asked = new ArrayList<>();
+        // pictures are read later, while the mail waits
+        Letter l = Letter.read(mail, d, s.pdf, s.ocr.on() ? ocr.look(s.ocr, Ocr.How.CACHED, 0) : null);
+        List<Rules.Hit> asked = new ArrayList<>(), maybe = new ArrayList<>();
         List<Rules.Hit> hits = Rules.match(s, l, d, e.size, e.outside, p -> People.fits(who, e.from, p) || from != null && from != who && People.fits(from, e.from, p),
-            p -> People.fits(who, user != null ? user.getName() : e.from, p), asked);
-        // where a person decides anyway the AI server is not asked
-        if (s.ai.on() && !asked.isEmpty() && Rules.strictest(hits) == Settings.Action.RECORD) { return later(s, e, mail, l, hits, asked, user, from); }
+            p -> People.fits(who, user != null ? user.getName() : e.from, p), asked, maybe);
+        if (!s.ai.on()) {   // these rules do nothing
+            asked.clear();
+            maybe.removeIf(h -> h.rule().ai());
+        }
+        // where a person decides anyway no picture is read and the AI server is not asked
+        if (!(asked.isEmpty() && maybe.isEmpty()) && Rules.strictest(hits) == Settings.Action.RECORD) { return later(s, e, mail, l, hits, asked, maybe, user, from); }
         if (hits.isEmpty()) { return Milter.Verdict.GO; }
         Settings.Action would = Rules.strictest(hits), act = s.mode == Settings.Mode.ENFORCE ? would : Settings.Action.RECORD;
         JSONObject o = describe(e, l, hits, user, from).put("would", Settings.low(would)).put("observed", act != would);
@@ -197,15 +205,16 @@ final class Service implements Milter.Judge {
         return new Milter.Verdict(Milter.Act.HOLD, "");
     }
 
-    /** The answer of the AI server takes seconds to minutes: mail that may have to wait for a person is put on hold until then, other mail goes on and only a copy is checked. */
-    private Milter.Verdict later(Settings s, Milter.Envelope e, Path mail, Letter l, List<Rules.Hit> hits, List<Rules.Hit> asked, Account user, Account from) throws ServiceException, IOException, JSONException {
-        Settings.Action would = Rules.strictest(asked);
+    /** Reading pictures and the answer of the AI server take seconds to minutes: mail that may have to wait for a person is put on hold until then, other mail goes on and only a copy is checked. */
+    private Milter.Verdict later(Settings s, Milter.Envelope e, Path mail, Letter l, List<Rules.Hit> hits, List<Rules.Hit> asked, List<Rules.Hit> maybe, Account user, Account from) throws ServiceException, IOException, JSONException {
+        Settings.Action would = Rules.strictest(asked), most = Rules.strictest(maybe);
+        would = would == Settings.Action.RECORD && most != Settings.Action.RECORD ? Settings.Action.APPROVE : would;
         boolean hold = s.mode == Settings.Mode.ENFORCE && would == Settings.Action.APPROVE;
         if (hold && (cases.live() >= Cases.MAX_LIVE || !e.queueId.matches(Queue.ID))) {
             JtZbrDlpExtension.log("a message cannot be held now: " + (e.queueId.isEmpty() ? "no queue number" : "too many waiting cases"), null);
             return Milter.Verdict.LATER;
         }
-        JSONObject o = describe(e, l, hits, user, from).put("ask", describe(asked)).put("would", Settings.low(would)).put("observed", would == Settings.Action.APPROVE && !hold);
+        JSONObject o = describe(e, l, hits, user, from).put("ask", describe(asked)).put("scan", scan(maybe)).put("would", Settings.low(would)).put("observed", would == Settings.Action.APPROVE && !hold);
         if (hold) {
             People.Approvers a = People.approvers(s, user, from, e.from);
             o.put("state", "checking").put("next", new JSONObject().put("by", new JSONArray(a.ids())).put("may", a.may()));
@@ -213,11 +222,15 @@ final class Service implements Milter.Judge {
             o.put("state", "watching");
         }
         try {
-            if (!hold && cases.count("watching") >= Check.MAX_WATCHING) {   // the AI server is too slow for this much mail
-                cases.put(Check.add(o, "aiNone").put("state", "recorded"), null);
+            if (!hold && cases.count("watching") >= Check.MAX_WATCHING) {   // this server or the AI server is too slow for this much mail
+                o.remove("scan");
+                JSONArray h = o.getJSONArray("hits"), more = describe(maybe.stream().map(x -> Rules.unsure(x.rule(), x.why(), false)).toList());
+                for (int i = 0; i < more.length(); i++) { h.put(more.get(i)); }
+                if (!asked.isEmpty()) { Check.add(o, "aiNone"); }
+                if (o.getJSONArray("hits").length() > 0) { cases.put(o.put("state", "recorded"), null); }
                 return Milter.Verdict.GO;
             }
-            check.add(cases.put(o, mail).id());
+            check.add(cases.put(maybe.isEmpty() ? drop(o) : o, mail));
         } catch (IOException x) {
             if (hold) { throw x; }
             JtZbrDlpExtension.log("record not written", x);
@@ -227,8 +240,91 @@ final class Service implements Milter.Judge {
 
     private static JSONArray describe(List<Rules.Hit> hits) throws JSONException {
         JSONArray h = new JSONArray();
-        for (Rules.Hit x : hits) { h.put(new JSONObject().put("name", x.rule().name()).put("action", Settings.low(x.rule().action())).put("why", new JSONArray(x.why()))); }
+        for (Rules.Hit x : hits) { h.put(new JSONObject().put("name", x.rule().name()).put("action", Settings.low(x.action())).put("why", new JSONArray(x.why()))); }
         return h;
+    }
+
+    /** the rules that are looked at again when the pictures are read */
+    private static JSONArray scan(List<Rules.Hit> maybe) throws JSONException {
+        JSONArray a = new JSONArray();
+        for (Rules.Hit x : maybe) { a.put(new JSONObject().put("rule", x.rule().id()).put("why", new JSONArray(x.why()))); }
+        return a;
+    }
+
+    private static JSONObject drop(JSONObject o) {
+        o.remove("scan");
+        return o;
+    }
+
+    private static JSONArray items(Letter l) throws JSONException {
+        JSONArray a = new JSONArray();
+        for (Letter.Item i : l.items.subList(0, Math.min(50, l.items.size()))) {
+            JSONObject o = new JSONObject().put("name", i.name()).put("size", i.size()).put("read", i.read() && !i.later());
+            a.put(i.seen() < 0 ? o : o.put("seen", i.seen()));
+        }
+        return a;
+    }
+
+    private static Settings.Action strictest(JSONArray hits) {
+        Settings.Action a = Settings.Action.RECORD;
+        for (int i = 0; i < hits.length(); i++) { a = hits.optJSONObject(i).optString("action").equals("record") ? a : Settings.Action.APPROVE; }
+        return a;
+    }
+
+    /**
+     * The pictures of this case are read, or will not be.
+     * @param l      null: the mail cannot be read any more, a person has to look at it
+     * @param missed how many pictures were not read for want of time or because there are too many
+     * @return whether the AI server has to be asked now
+     */
+    boolean scanned(String id, Settings s, Letter l, Detect d, int missed) throws IOException, JSONException {
+        synchronized (locks[Math.floorMod(id.hashCode(), LOCKS)]) {
+            Cases.Case c = cases.get(id);
+            if (c == null || !c.state().equals("checking") && !c.state().equals("watching") || !c.json().has("scan")) { return false; }
+            JSONObject o = c.json();
+            JSONArray scan = o.getJSONArray("scan"), h = o.getJSONArray("hits");
+            List<Rules.Hit> hits = new ArrayList<>(), ask = new ArrayList<>();
+            for (int i = 0; i < scan.length(); i++) {
+                JSONObject x = scan.getJSONObject(i);
+                List<String> why = new ArrayList<>();
+                for (int k = 0; k < x.getJSONArray("why").length(); k++) { why.add(x.getJSONArray("why").getString(k)); }
+                Settings.Rule r = s.rules.stream().filter(y -> y.on() && y.id().equals(x.optString("rule"))).findFirst().orElse(null);
+                if (r == null) { continue; }   // taken away meanwhile
+                int before = hits.size() + ask.size();
+                boolean sure = l != null && (missed == 0 || s.ocr.send() || !r.ai());   // where a person decides anyway the AI server is not asked
+                if (sure) { Rules.judge(r, why, l, d, hits, ask); }
+                if ((l == null || missed > 0) && hits.size() + ask.size() == before) { hits.add(Rules.unsure(r, why, l != null && s.ocr.send())); }
+            }
+            if (l != null && l.damaged && strictest(h) == Settings.Action.RECORD && Rules.strictest(hits) == Settings.Action.RECORD) { hits.add(Rules.damaged()); }
+            JSONArray more = describe(hits);
+            for (int i = 0; i < more.length(); i++) { h.put(more.get(i)); }
+            if (l != null) { o.put("items", items(l)); }
+            o.remove("scan");
+            boolean next = s.ai.on() && !ask.isEmpty() && strictest(h) == Settings.Action.RECORD;
+            if (next) { cases.put(o.put("ask", describe(ask)).put("asked", System.currentTimeMillis()), null); } else { settle(c, o, strictest(h) == Settings.Action.RECORD, s); }
+            return next;
+        }
+    }
+
+    /** what becomes of a checked mail. @param go nothing in it needs a person */
+    private void settle(Cases.Case c, JSONObject o, boolean go, Settings s) throws IOException, JSONException {
+        Settings.Action would = strictest(o.getJSONArray("hits"));
+        boolean hold = c.state().equals("checking");
+        o.remove("ask");
+        o.remove("scan");
+        o.put("would", Settings.low(would)).put("observed", !hold && would != Settings.Action.RECORD);
+        if (!hold) {
+            if (o.getJSONArray("hits").length() == 0) { cases.remove(c); } else { cases.put(o.put("state", "recorded"), null); }
+        } else if (go) {
+            cases.put(o.put("state", "clearing"), null);
+        } else {
+            JSONObject n = o.getJSONObject("next");
+            o.remove("next");
+            Cases.Case x = cases.put(o.put("state", "open").put("by", n.getJSONArray("by")).put("may", n.getBoolean("may")).put("until", System.currentTimeMillis() + s.expireHours * HOUR), null);
+            trace(x, "held", "");
+            tell(s, x, "held", "");
+            ask(s, x, false);
+        }
     }
 
     /**
@@ -239,22 +335,10 @@ final class Service implements Milter.Judge {
         synchronized (locks[Math.floorMod(id.hashCode(), LOCKS)]) {
             Cases.Case c = cases.get(id);
             if (c == null || !c.state().equals("checking") && !c.state().equals("watching")) { return; }
-            boolean hold = c.state().equals("checking"), go = code.isEmpty() || !code.equals("ai") && s.ai.send();
             JSONObject o = c.json();
             if (!code.isEmpty()) { Check.add(o, code); }
             if (!reason.isEmpty()) { o.put("ai", new JSONObject().put("reason", reason).put("model", s.ai.model())); }
-            if (!hold) {
-                if (o.getJSONArray("hits").length() == 0) { cases.remove(c); } else { cases.put(o.put("state", "recorded"), null); }
-            } else if (go) {
-                cases.put(o.put("state", "clearing"), null);
-            } else {
-                JSONObject n = o.getJSONObject("next");
-                o.remove("next");
-                c = cases.put(o.put("state", "open").put("by", n.getJSONArray("by")).put("may", n.getBoolean("may")).put("until", System.currentTimeMillis() + s.expireHours * HOUR), null);
-                trace(c, "held", "");
-                tell(s, c, "held", "");
-                ask(s, c, false);
-            }
+            settle(c, o, code.isEmpty() || !code.equals("ai") && s.ai.send() || strictest(o.getJSONArray("hits")) == Settings.Action.RECORD, s);
         }
     }
 
@@ -281,8 +365,7 @@ final class Service implements Milter.Judge {
     }
 
     private static JSONObject describe(Milter.Envelope e, Letter l, List<Rules.Hit> hits, Account user, Account from) throws JSONException, ServiceException, IOException {
-        JSONArray items = new JSONArray(), h = describe(hits), to = new JSONArray();
-        for (Letter.Item i : l.items.subList(0, Math.min(50, l.items.size()))) { items.put(new JSONObject().put("name", i.name()).put("size", i.size()).put("read", i.read())); }
+        JSONArray items = items(l), h = describe(hits), to = new JSONArray();
         for (String t : e.outside.subList(0, Math.min(100, e.outside.size()))) { to.put(Letter.clean(t, 256)); }
         String here = Provisioning.getInstance().getLocalServer().getName(), mta = e.peer == null || e.peer.isLoopbackAddress() ? here : People.at(e.peer);
         if (mta.isEmpty()) {   // another address of that server: the name it gives itself
@@ -424,7 +507,7 @@ final class Service implements Milter.Judge {
         Settings s = shared.get();
         for (Cases.Case x : live) {
             if (x.state().equals("watching")) {   // left from before a restart, or without an answer so far
-                check.add(x.id());
+                check.add(x);
                 continue;
             }
             String h = x.json().optString("mta");
@@ -437,7 +520,7 @@ final class Service implements Milter.Judge {
                 if (c.state().equals("clearing")) {
                     pass(c.id());
                 } else if (c.state().equals("checking") && entry(c, q) != null) {
-                    check.add(c.id());
+                    check.add(c);
                 } else if (!c.state().equals("open") && !c.state().equals("checking")) {
                     finish(c);
                 } else if (entry(c, q) == null) {

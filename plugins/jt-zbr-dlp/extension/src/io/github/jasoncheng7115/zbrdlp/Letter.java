@@ -8,6 +8,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,7 +16,6 @@ import java.util.Locale;
 import java.util.Properties;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -36,8 +36,19 @@ import javax.mail.util.SharedFileInputStream;
  */
 final class Letter {
 
-    /** @param read the text in it was looked at */
-    record Item(String name, String type, long size, boolean read) { }
+    /** Takes the texts of a mail one after the other. */
+    interface Sink {
+        void text(String s);
+        /** recognised in a picture, so characters may be wrong */
+        default void seen(String s) { text(s); }
+    }
+
+    /**
+     * @param read  the text in it was looked at
+     * @param later pictures in it were not read yet, the rest was looked at
+     * @param seen  how many letters were recognised in pictures; -1: none was read
+     */
+    record Item(String name, String type, long size, boolean read, boolean later, int seen) { }
 
     private static final int MAX_ITEMS = 500, MAX_DEPTH = 20, MAX_ENTRIES = 2000, PREVIEW = 20_000;
     private static final long MAX_TEXT = 10L << 20, MAX_SKIP = 2L << 30, MAX_NANOS = 20_000_000_000L;
@@ -59,36 +70,46 @@ final class Letter {
     /** parts called text that are something else */
     int strange;
     private long budget = MAX_TEXT, skipped;
-    private final long end = System.nanoTime() + MAX_NANOS;
+    private long end = System.nanoTime() + MAX_NANOS;
     private int parts;
-    private final Consumer<String> text;
-
+    /** pictures and pages that were not read yet; how many letters were recognised in the attachment at hand */
+    int later;
+    private int seen = -1;
+    private final Sink text;
     private final boolean pdf;
+    private final Ocr.Look look;
 
-    private Letter(Consumer<String> text, boolean pdf) {
+    private Letter(Sink text, boolean pdf, Ocr.Look look) {
         this.text = text;
         this.pdf = pdf;
+        this.look = look;
     }
 
-    static Letter read(Path file, Consumer<String> text) throws IOException { return read(file, text, false); }
+    static Letter read(Path file, Sink text) throws IOException { return read(file, text, false); }
 
     /** @param pdf read the text of PDF files as well */
-    static Letter read(Path file, Consumer<String> text, boolean pdf) throws IOException {
+    static Letter read(Path file, Sink text, boolean pdf) throws IOException { return read(file, text, pdf, null); }
+
+    /** With text recognition, which takes minutes: not in the way of mail that is being sent. */
+    static Letter slowly(Path file, Sink text, boolean pdf, Ocr.Look look) throws IOException { return take(file, text, pdf, look); }
+
+    /** @param look null, or what reads the text in pictures */
+    static Letter read(Path file, Sink text, boolean pdf, Ocr.Look look) throws IOException {
         try {
             if (!TURN.tryAcquire(60, TimeUnit.SECONDS)) { throw new IOException("too many messages at the same time"); }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException(e);
         }
-        try { return take(file, text, pdf); } finally { TURN.release(); }
+        try { return take(file, text, pdf, look); } finally { TURN.release(); }
     }
 
-    private static Letter take(Path file, Consumer<String> text, boolean pdf) throws IOException {
-        Letter l = new Letter(text, pdf);
+    private static Letter take(Path file, Sink text, boolean pdf, Ocr.Look look) throws IOException {
+        Letter l = new Letter(text, pdf, look);
         try (SharedFileInputStream in = new SharedFileInputStream(file.toFile())) {
             MimeMessage m = new MimeMessage(Session.getInstance(new Properties()), in);
             l.subject = decode(m.getHeader("Subject", null), 500);
-            text.accept(l.subject);
+            text.text(l.subject);
             l.part(m, 0);
         } catch (MessagingException | RuntimeException e) {
             l.damaged = true;
@@ -147,7 +168,7 @@ final class Letter {
     }
 
     private static final Pattern OFFICE = Pattern.compile("docx|docm|xlsx|xlsm|pptx|pptm|dotx|xltx|potx|odt|ods|odp"), TEXTS = Pattern.compile("(word|xl|ppt)/.*\\.xml|content\\.xml"),
-        NO_TEXTS = Pattern.compile("theme|styles|settings|fontTable|slideLayouts|slideMasters|numbering"), PLAIN = Pattern.compile("txt|csv|tsv|log|md|json|xml|ics|vcf|sql|ini|conf|yaml|yml|rtf|eml"),
+        MEDIA = Pattern.compile("(?i)((word|xl|ppt)/media|Pictures|media)/[^/]+"), THUMBNAIL = Pattern.compile("docProps/thumbnail\\.(jpe?g|png)|Thumbnails/thumbnail\\.png"), EMBEDDED = Pattern.compile("(?i)^(word|xl|ppt)/embeddings/[^/]+$"), NO_TEXTS = Pattern.compile("theme|styles|settings|fontTable|slideLayouts|slideMasters|numbering"), PLAIN = Pattern.compile("txt|csv|tsv|log|md|json|xml|ics|vcf|sql|ini|conf|yaml|yml|rtf|eml"),
         BREAKS = Pattern.compile("(?s)/(w:p|a:p|text:p|text:h|si|c|row|v|p|div|td|th|tr|li|h\\d|title)\\b.*|(br|w:br|w:tab|text:tab|text:line-break|hr)\\b.*"), PLAIN_ENCODING = Pattern.compile("(?i)7bit|8bit|binary"), HIDDEN = Pattern.compile("[\\p{Cntrl}\\p{Cf}\\u2028\\u2029]+");
 
     private static boolean attached(Part p) throws MessagingException {
@@ -199,12 +220,14 @@ final class Letter {
             if (odd(t)) { strange++; }
             if (type.equals("text/html")) { t = strip(t, true); }
             if (!nested) { show(t); }
-            text.accept(t);
+            text.text(t);
             return;
         }
         String name = name(p);
         long size;
         boolean read = false;
+        int before = later;
+        if (!nested) { seen = -1; }
         try (Counter in = new Counter(content(p))) {
             try {
                 read = type.equals("message/rfc822") || type.equals("message/global") || ext(name).equals("eml") ? message(in, depth) : file(name, type, in, charset(p), 0);
@@ -216,13 +239,13 @@ final class Letter {
             try { in.skipAll(); } catch (IOException e) { read = false; }
             size = in.count;
         }
-        text.accept(name);
+        text.text(name);
         if (nested) {   // the page shows the attached mail as one file
             inside.add(name);
             if (!read) { strange++; }
             return;
         }
-        items.add(new Item(name.isEmpty() ? "(" + type + ")" : name, type, size, read));
+        items.add(new Item(name.isEmpty() ? "(" + type + ")" : name, type, size, read, later > before, seen));
     }
 
     private boolean nested;
@@ -237,7 +260,7 @@ final class Letter {
         damaged = false;
         try {
             MimeMessage m = new MimeMessage(Session.getInstance(new Properties()), new java.io.ByteArrayInputStream(b));
-            text.accept(decode(m.getHeader("Subject", null), 500));
+            text.text(decode(m.getHeader("Subject", null), 500));
             part(m, depth + 1);
             return !damaged && strange == before;
         } finally {
@@ -284,35 +307,54 @@ final class Letter {
 
     /** @return whether everything in it was looked at */
     private boolean file(String name, String type, InputStream from, Charset cs, int depth) throws IOException {
-        java.io.PushbackInputStream in = new java.io.PushbackInputStream(from, 4);
-        byte[] m = in.readNBytes(4);
+        java.io.PushbackInputStream in = new java.io.PushbackInputStream(from, 12);
+        byte[] m = in.readNBytes(12);
         in.unread(m);
-        boolean zip = m.length == 4 && m[0] == 'P' && m[1] == 'K' && m[2] == 3 && m[3] == 4;   // whatever it is called
+        if (look != null && Ocr.picture(m)) { return picture(name, type, in, cs, depth); }
+        return file(name, type, in, m, cs, depth);
+    }
+
+    private boolean file(String name, String type, InputStream in, byte[] m, Charset cs, int depth) throws IOException {
+        boolean zip = m.length > 3 && m[0] == 'P' && m[1] == 'K' && m[2] == 3 && m[3] == 4;   // whatever it is called
         String x = zip ? ext(name) : ext(name).replaceFirst("^(zip|jar)$", "");
         if (zip && !OFFICE.matcher(x).matches()) { x = "zip"; }
-        if (!zip && (x.equals("pdf") || m.length == 4 && m[0] == '%' && m[1] == 'P' && m[2] == 'D' && m[3] == 'F')) {
+        if (!zip && (x.equals("pdf") || m.length > 3 && m[0] == '%' && m[1] == 'P' && m[2] == 'D' && m[3] == 'F')) {
             long left = (end - System.nanoTime()) / 1_000_000;
             if (!pdf || left < 2000) { return false; }
-            Pdf.Text t = Pdf.read(in, Math.min(left - 1000, 10_000), budget);
+            Pdf.Text t;
+            try { t = Pdf.read(in, Math.min(left - 1000, 10_000), budget, look); } finally { end += look == null ? 0 : look.took(); }
             budget -= t.text().length();
-            text.accept(t.text());
+            text.text(t.text());
+            for (String s : t.seen()) { recognised(s); }
+            later += t.later();
             return t.all();
         }
         if (OFFICE.matcher(x).matches()) {
             try (ZipInputStream z = new ZipInputStream(keep(in))) {
                 int n = 0;
-                boolean any = false;
+                boolean any = false, all = true;
                 for (ZipEntry e = z.getNextEntry(); e != null; e = next(z)) {
                     if (++n > MAX_ENTRIES) { return false; }
                     String f = e.getName();
                     if (TEXTS.matcher(f).matches() && !NO_TEXTS.matcher(f).find()) {
                         any = true;
                         String t = decodeText(bytes(z), StandardCharsets.UTF_8);
-                        text.accept(strip(t, false));
+                        text.text(strip(t, false));
+                    } else if (EMBEDDED.matcher(f).find()) {   // another file in this one
+                        all &= depth < 3 && file(f, "", z, StandardCharsets.UTF_8, depth + 1);
+                    } else if (look != null && !e.isDirectory()) {   // a picture can have any name here
+                        java.io.PushbackInputStream b = new java.io.PushbackInputStream(z, 12);
+                        byte[] k = b.readNBytes(12);
+                        b.unread(k);
+                        if (Ocr.picture(k)) {
+                            all &= picture(THUMBNAIL.matcher(f).matches() ? f : "", "", b, null, depth);
+                        } else if (MEDIA.matcher(f).matches() && !ext(f).equals("wdp")) {   // drawings, sound: only those made of text can be read; WDP comes with the same picture as PNG or JPEG
+                            if (ext(f).equals("svg")) { text.text(strip(decodeText(bytes(b), StandardCharsets.UTF_8), false)); } else { all = false; }
+                        }
                     }
                     if (budget <= 0) { return false; }
                 }
-                return any;
+                return any && all;
             }
         }
         if (x.equals("zip") && depth == 0) {
@@ -325,23 +367,56 @@ final class Letter {
                     String f = e.getName();
                     f = clean(f.chars().allMatch(c -> c < 256) ? decodeText(f.getBytes(StandardCharsets.ISO_8859_1), null) : f, 255);
                     inside.add(f);
-                    text.accept(f);
-                    if (TEXTS.matcher(f).matches()) { text.accept(strip(decodeText(bytes(z), StandardCharsets.UTF_8), false)); } else { all &= file(f, "", z, StandardCharsets.UTF_8, 1); }
+                    text.text(f);
+                    if (TEXTS.matcher(f).matches()) { text.text(strip(decodeText(bytes(z), StandardCharsets.UTF_8), false)); } else { all &= file(f, "", z, StandardCharsets.UTF_8, 1); }
                 }
             }
             return all && n > 0;
         }
         if (x.equals("html") || x.equals("htm") || type.equals("text/html")) {
             String t = decodeText(bytes(in), cs);
-            text.accept(strip(t, true));
+            text.text(strip(t, true));
             return budget > 0 && !odd(t);
         }
         if (type.startsWith("text/") || PLAIN.matcher(x).matches()) {
             String t = decodeText(bytes(in), cs);
-            text.accept(t);
+            text.text(t);
             return budget > 0 && !odd(t) && !x.matches("rtf|eml");   // coded text in these is not decoded
         }
         return false;
+    }
+
+    /** @return whether it was read, or will be */
+    private boolean picture(String name, String type, InputStream in, Charset cs, int depth) throws IOException {
+        Path f = Run.file(".img");
+        try {
+            String key = Ocr.save(in, f);
+            if (key == null) {
+                if (look.miss().later()) { later++; }
+                return false;
+            }
+            if (THUMBNAIL.matcher(name).matches()) {   // the small preview of a document shows its first page, which is read as text
+                Ocr.Size z = Ocr.size(f);
+                if (z != null && !z.odd() && z.width() <= 256 && z.height() <= 256) { return true; }
+            }
+            Ocr.Seen s;
+            try { s = look.picture(f, key); } finally { end += look.took(); }
+            if (s.later()) { later++; }
+            if (s.text() != null) { recognised(s.text()); }
+            String x = ext(name);
+            if (!x.matches("pdf|zip|jar|html?") && !OFFICE.matcher(x).matches() && !PLAIN.matcher(x).matches() && !type.startsWith("text/")) { return s.whole(); }
+            try (InputStream again = new java.io.BufferedInputStream(Files.newInputStream(f))) {   // begins like a picture, but is opened as something else
+                return file(name, type, again, new byte[0], cs, depth) && s.whole();
+            }
+        } finally {
+            Files.deleteIfExists(f);
+        }
+    }
+
+    private void recognised(String s) {
+        seen = Math.max(0, seen) + (int) s.codePoints().filter(Character::isLetterOrDigit).count();
+        budget -= s.length();
+        text.seen(s);
     }
 
     /** an archive in an archive must not close the outer one */

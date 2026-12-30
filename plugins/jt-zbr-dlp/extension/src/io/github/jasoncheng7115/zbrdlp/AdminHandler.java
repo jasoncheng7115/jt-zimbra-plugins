@@ -64,6 +64,9 @@ public final class AdminHandler extends ExtensionHttpHandler {
                 case "aiModels":
                     Http.send(resp, 200, tryAi(in));
                     return;
+                case "ocrTest":
+                    Http.send(resp, 200, tryOcr(in));
+                    return;
                 case "all":
                     Http.send(resp, 200, Peers.gather(desk.all(in), w, in));
                     return;
@@ -109,7 +112,7 @@ public final class AdminHandler extends ExtensionHttpHandler {
         int held = v.cases.list(c -> c.time() > day && !c.state().equals("recorded"), Integer.MAX_VALUE).size(), recorded = v.cases.list(c -> c.time() > day && c.state().equals("recorded"), Integer.MAX_VALUE).size();
         JSONArray a = new JSONArray().put(new JSONObject().put("name", me.getName()).put("version", JtZbrDlpExtension.version()).put("listening", v.milter.running())
             .put("mode", Settings.low(v.shared.get().mode)).put("waiting", v.cases.count("open") + v.cases.count("releasing") + v.cases.count("deleting"))
-            .put("checking", v.cases.count("checking") + v.cases.count("clearing") + v.cases.count("watching")).put("aiProblem", v.shared.get().ai.on() ? v.check.problem() : "").put("pdfTool", Pdf.there()).put("day", held).put("recorded", recorded).put("unknownHeld", v.unknownHeld())
+            .put("checking", v.cases.count("checking") + v.cases.count("clearing") + v.cases.count("watching")).put("aiProblem", v.shared.get().ai.on() ? v.check.problem() : "").put("pdfTool", Pdf.there()).put("ocrTool", Ocr.there()).put("ocrLangs", new JSONArray(Ocr.langs())).put("day", held).put("recorded", recorded).put("unknownHeld", v.unknownHeld())
             .put("mta", me.hasMailboxService() && Arrays.asList(me.getMultiAttr(ZAttrProvisioning.A_zimbraServiceEnabled)).contains("mta")).put("connected", connected(me)));
         if (a.getJSONObject(0).getBoolean("mta")) { a.getJSONObject(0).put("active", v.active()); }
         for (String m : Service.mailOnly()) {
@@ -198,6 +201,20 @@ public final class AdminHandler extends ExtensionHttpHandler {
             Thread.currentThread().interrupt();
             return new JSONObject().put("problem", "timeout");
         }
+    }
+
+    /** a page that comes with the plugin, read on this server with the languages on the page */
+    private JSONObject tryOcr(JSONObject in) throws JSONException, Settings.Bad, IOException {
+        Settings.Ocr s = Settings.ocr((in.optJSONObject("ocr") == null ? new JSONObject() : in.getJSONObject("ocr")).put("on", true));
+        if (!Ocr.there() || !Ocr.langs().containsAll(s.langs())) { return new JSONObject().put("problem", "missing"); }
+        long t = System.nanoTime();
+        String x = service.ocr.sample(s.langs(), t + 85_000_000_000L);
+        if (x == null) { return new JSONObject().put("problem", "busy"); }
+        return new JSONObject().put("seconds", Math.round((System.nanoTime() - t) / 1e8) / 10.0).put("text", Letter.clean(x, 400)).put("server", serverName());
+    }
+
+    private static String serverName() {
+        try { return Provisioning.getInstance().getLocalServer().getName(); } catch (ServiceException e) { return ""; }
     }
 
     private void save(JSONObject in, int seen, Service.Who w) throws ServiceException, JSONException, Settings.Bad, Http.Reject {

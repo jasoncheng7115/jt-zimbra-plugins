@@ -63,7 +63,7 @@ var JtDlpUi = (function () {
         li = h('li', '', ul);
         sign('file', li);
         n = h('span', 'JtDlp-name', li, items[i].name);
-        h('span', 'JtDlp-mut', li, size(items[i].size) + (items[i].read ? '' : ' - ' + t('notRead')));
+        h('span', 'JtDlp-mut', li, size(items[i].size) + (!items[i].read ? ' - ' + t('notRead') : items[i].seen >= 0 ? ' - ' + t(items[i].seen ? 'recognised' : 'recognisedNone') : ''));
         if (c.content) { loader(li, i, items[i].name); }
       }
       if (c.itemCount > items.length) { h('li', 'JtDlp-mut', ul, t('moreItems', { n: c.itemCount - items.length })); }

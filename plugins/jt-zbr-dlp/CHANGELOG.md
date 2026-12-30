@@ -2,6 +2,17 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.3.0
+
+- New, off by default: text recognition (OCR) for pictures and scanned pages, also in PDF, Office and ZIP files. It runs on the mail server itself
+  and needs the packages `tesseract-ocr` with the languages you choose and `poppler-utils` on every mailbox server.
+- Mail waits for it only when a rule about the content may depend on a picture. What is found this way, and what could not be read in time, is
+  decided by a person.
+- The page "Content check" shows missing packages and measures how long your server takes for one page.
+- Improved: scanned pages that are stored in several strips are noticed as well.
+- Improved: files embedded in Office files are checked; what cannot be read in them counts as not checked.
+- With text recognition on, Office files with drawings that cannot be read (EMF, WMF) count as not checked. The rule "Files that cannot be checked" then fits them.
+
 ## 0.2.0
 
 - New, off by default: the text of PDF files is checked like other files. Needs the package `poppler-utils` of the operating system on every

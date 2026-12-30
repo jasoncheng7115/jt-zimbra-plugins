@@ -35,6 +35,9 @@ final class Settings {
      */
     record Ai(boolean on, String url, boolean outside, String model, String key, String policy, boolean send, int minutes, int chars) { }
 
+    /** Text in pictures. langs: names of Tesseract; pages: of one mail at most; minutes: after that the rest stays unread */
+    record Ocr(boolean on, List<String> langs, int pages, int minutes, boolean send) { }
+
     static final class Bad extends Exception {
         private static final long serialVersionUID = 1L;
         Bad(String field) { super(field, null, false, false); }
@@ -50,6 +53,7 @@ final class Settings {
     /** read the text of PDF files, with the programs of the operating system */
     final boolean pdf;
     final Ai ai;
+    final Ocr ocr;
     /** what Zimbra's own settings were before this plugin changed them: {server, or * for all: {name: value}} */
     final JSONObject undo;
     private final JSONObject json;
@@ -60,7 +64,8 @@ final class Settings {
         keepDays = number(in, "keepDays", 180, 1, 3650);
         notify = in.optBoolean("notify", true);
         strip = in.optBoolean("strip", false);
-        pdf = in.optBoolean("pdf", false);
+        ocr = ocr(in.optJSONObject("ocr") == null ? new JSONObject() : in.optJSONObject("ocr"));
+        pdf = in.optBoolean("pdf", false) || ocr.on;   // a scan is known by its missing text
         ai = ai(in.optJSONObject("ai") == null ? new JSONObject() : in.optJSONObject("ai"));
         undo = in.optJSONObject("undo") == null ? new JSONObject() : in.optJSONObject("undo");
         List<Rule> r = new ArrayList<>();
@@ -123,11 +128,12 @@ final class Settings {
         for (Route x : routes) { w.put(new JSONObject().put("who", new JSONArray(x.who)).put("by", new JSONArray(x.by)).put("may", x.may)); }
         return new JSONObject().put("mode", low(mode)).put("expireHours", expireHours).put("keepDays", keepDays).put("notify", notify).put("strip", strip).put("undo", undo).put("pdf", pdf)
             .put("ai", new JSONObject().put("on", ai.on).put("url", ai.url).put("outside", ai.outside).put("model", ai.model).put("key", ai.key).put("policy", ai.policy).put("send", ai.send).put("minutes", ai.minutes).put("chars", ai.chars))
+            .put("ocr", new JSONObject().put("on", ocr.on).put("langs", new JSONArray(ocr.langs)).put("pages", ocr.pages).put("minutes", ocr.minutes).put("send", ocr.send))
             .put("rules", r).put("routes", w).put("fallback", new JSONArray(fallback.by)).put("fallbackMay", fallback.may);
     }
 
     static Ai ai(JSONObject o) throws Bad {
-        String url = Letter.clean(o.optString("url", ""), 500).replaceFirst("/+$", ""), model = Letter.clean(o.optString("model", ""), 200), key = o.optString("key", ""), policy = o.optString("policy", "").trim();
+        String url = noSlash(Letter.clean(o.optString("url", ""), 500)), model = Letter.clean(o.optString("model", ""), 200), key = o.optString("key", ""), policy = o.optString("policy", "").trim();
         if (!url.isEmpty()) { try { io.github.jasoncheng7115.zbrdlp.Ai.address(url); } catch (io.github.jasoncheng7115.zbrdlp.Ai.Failed e) { throw new Bad("aiUrl"); } }
         if (policy.length() > 8000) { throw new Bad("aiPolicy"); }
         if (key.length() > 4000 || !key.isEmpty() && !key.startsWith("v1:")) { throw new Bad("aiKey"); }
@@ -136,6 +142,26 @@ final class Settings {
         if (on && model.isEmpty()) { throw new Bad("aiModel"); }
         if (on && policy.isEmpty()) { throw new Bad("aiPolicy"); }
         return new Ai(on, url, o.optBoolean("outside"), model, key, policy, o.optBoolean("send"), number(o, "minutes", 10, 1, 240), number(o, "chars", 12_000, 2_000, 60_000));
+    }
+
+    /** without the slashes at its end */
+    private static String noSlash(String s) {
+        int n = s.length();
+        while (n > 0 && s.charAt(n - 1) == '/') { n--; }
+        return s.substring(0, n);
+    }
+
+    static Ocr ocr(JSONObject o) throws Bad {
+        List<String> l = new ArrayList<>();
+        JSONArray a = o.optJSONArray("langs");
+        for (int i = 0; a != null && i < a.length(); i++) {   // not strings(): these names have capitals
+            String s = a.optString(i, "");
+            if (i >= 5 || !io.github.jasoncheng7115.zbrdlp.Ocr.lang(s) || s.equals("osd")) { throw new Bad("ocrLangs"); }
+            if (!l.contains(s)) { l.add(s); }
+        }
+        boolean on = o.optBoolean("on");
+        if (on && l.isEmpty()) { throw new Bad("ocrLangs"); }
+        return new Ocr(on, Collections.unmodifiableList(l), number(o, "pages", 30, 1, 200), number(o, "minutes", 10, 1, 240), o.optBoolean("send"));
     }
 
     static String low(Enum<?> e) { return e.name().toLowerCase(Locale.ROOT); }

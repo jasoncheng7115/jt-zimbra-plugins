@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.2.0
+# jt-zbr-dlp v0.3.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -27,13 +27,17 @@ end: no relay host and no other mail gateway is needed. No file of Zimbra is cha
 
 Names and contents in the pictures are invented.
 
-**Mail waiting for approval**
+**Modern web client: mail waiting for approval**
 
-![Mail waiting for approval](docs/screenshots/list-en.png)
+![Modern web client: mail waiting for approval](docs/screenshots/list-en.png)
 
-**One mail: sender, recipients, rules, attachments and text**
+**Modern web client: one mail with sender, recipients, rules, attachments and text**
 
-![One mail](docs/screenshots/mail-en.png)
+![Modern web client: one mail](docs/screenshots/mail-en.png)
+
+**Classic web client: a scanned form, its numbers were found by text recognition**
+
+![Classic web client: a scanned form, its numbers were found by text recognition](docs/screenshots/scan-en.png)
 
 **The page of its own (phone, dark)**
 
@@ -64,7 +68,7 @@ tested; holding mail is not tested there yet, so begin with the mode "Observe".
 On every mailbox server, as root:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.2.0/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.3.0/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -99,12 +103,24 @@ rejecting, withdrawing or running out of time deletes it. Released mail goes on 
   mail is held in hold mode.
 - **Mail with recipients inside and outside** waits as a whole.
 
-## PDF files and the check by AI (optional)
+## PDF files, pictures and the check by AI (optional)
 
-Both are off by default and set in the Administration Console on the page **Content check**.
+All three are off by default and set in the Administration Console on the page **Content check**.
 
 - **PDF files**: install the package on every mailbox server (`apt install poppler-utils`, on Red Hat and Rocky `dnf install poppler-utils`), then
-  switch it on. The files are read in a separate process with limits for time and memory. Scanned pages have no text and stay "not checked".
+  switch it on. The files are read in a separate process with limits for time and memory. Scanned pages have no text and stay "not checked" without text recognition.
+- **Pictures and scans (OCR)**: install Tesseract and its languages on every mailbox server, for example
+  `apt install poppler-utils tesseract-ocr tesseract-ocr-chi-tra tesseract-ocr-jpn` (Red Hat and Rocky, from EPEL:
+  `dnf install poppler-utils tesseract tesseract-langpack-chi_tra tesseract-langpack-jpn`), choose the languages and switch it on.
+  - Read are PNG, JPEG, GIF, BMP, TIFF and WebP files, scanned pages in PDF files, and such pictures in Office and ZIP files, also when they lie on
+    their side. Everything happens on the mail server; nothing is sent elsewhere.
+  - It takes about 5 to 30 seconds a page, one page at a time, at low priority. The page **Content check** measures your server with a sample page.
+  - Sending does not wait: in hold mode a mail is put on hold only when a rule about its content may depend on a picture, and goes on by itself when
+    nothing is found. A picture that was read before, such as the logo in a signature, is known and holds nothing up.
+  - What is found this way is always decided by a person, even when the action of the rule is "Refuse", since single characters can be wrong.
+  - When not every picture could be read, because there are too many, the time is over or a language is missing on the server, a person decides. You can
+    change that to "send the mail on and record it". Damaged pictures, animations and files that are more than a picture count as "not checked".
+  - Senders take turns, so one mail with many pictures does not keep the mail of others waiting.
 - **AI**: enter the address, the model and the company rules in plain words, try them out with an invented text, then add a rule with the
   condition "AI". Its other conditions decide which mail is sent to the AI server; without any, that is all mail to recipients outside.
   - In hold mode such mail waits until the AI has answered, usually seconds to minutes; the sender sees "Being checked". If nothing is found it
@@ -137,9 +153,10 @@ Mailbox servers without this plugin are not connected, and the status page names
 
 ## Limits
 
-- The content of pictures, scanned pages, encrypted files and ZIP files inside ZIP files is not checked, nor that of PDF files unless you
-  switch it on. The rule "Files that cannot be checked"
-  can hold such mail.
+- The content of encrypted files and ZIP files inside ZIP files is not checked, nor that of PDF files, pictures and scanned pages unless you switch
+  it on. The rule "Files that cannot be checked" can hold such mail.
+- Text recognition helps to find text and proves nothing: handwriting, small, blurred or unusual print is often missed. Drawings and
+  other picture formats (such as EMF) are not read; files with them count as "not checked".
 - Not checked: mail from outside that a filter or forwarding sends on, external accounts with their own SMTP server, shared folders and
   public links.
 - Mail that reaches the server without a sign-in and is addressed to your own people or lists counts as incoming, even when a list also has

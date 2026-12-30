@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.2.0
+# jt-zbr-dlp v0.3.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -25,13 +25,17 @@
 
 圖片中的名稱與內容都是虛構的。
 
-**等候審核的郵件**
+**Modern 網頁版：等候審核的郵件**
 
-![等候審核的郵件](docs/screenshots/list-zh_TW.png)
+![Modern 網頁版：等候審核的郵件](docs/screenshots/list-zh_TW.png)
 
-**一封郵件：寄件者、收件者、符合的規則、附件與內文**
+**Modern 網頁版：一封郵件的寄件者、收件者、符合的規則、附件與內文**
 
-![一封郵件](docs/screenshots/mail-zh_TW.png)
+![Modern 網頁版：一封郵件](docs/screenshots/mail-zh_TW.png)
+
+**Classic 網頁版：掃描的申請表，由文字辨識找到號碼**
+
+![Classic 網頁版：掃描的申請表，由文字辨識找到號碼](docs/screenshots/scan-zh_TW.png)
 
 **獨立頁面 (手機，深色)**
 
@@ -60,7 +64,7 @@ Zimbra 10.1，Open Source Edition 或 Network Edition。安裝在每一台信箱
 在每一台信箱伺服器上以 root 執行：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.2.0/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.3.0/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -91,12 +95,21 @@ Zimbra 的 Postfix 收到郵件後，先詢問本外掛 (milter 介面)。符合
 - **無法完整解析的郵件** (例如格式錯誤)：郵件程式顯示的內容可能多於已檢查的部分，因此只要有任何規則啟用，攔截模式就會攔下這封郵件。
 - **同一封郵件有內部與外部收件者時**，整封郵件一起等候。
 
-## PDF 檔案與 AI 檢查 (選用)
+## PDF 檔案、圖片與 AI 檢查 (選用)
 
-兩項預設都不啟用，在管理主控台的**內容檢查**頁設定。
+三項預設都不啟用，在管理主控台的**內容檢查**頁設定。
 
 - **PDF 檔案**：先在每一台信箱伺服器安裝套件 (`apt install poppler-utils`，Red Hat 與 Rocky 為 `dnf install poppler-utils`)，再啟用。
-  檔案在獨立的程序中讀取，並限制時間與記憶體。掃描的頁面沒有文字，仍標示為「內容未檢查」。
+  檔案在獨立的程序中讀取，並限制時間與記憶體。掃描的頁面沒有文字，未啟用文字辨識時標示為「內容未檢查」。
+- **圖片與掃描檔 (OCR)**：先在每一台信箱伺服器安裝 Tesseract 與需要的語言，例如
+  `apt install poppler-utils tesseract-ocr tesseract-ocr-chi-tra tesseract-ocr-jpn` (Red Hat 與 Rocky 來自 EPEL：
+  `dnf install poppler-utils tesseract tesseract-langpack-chi_tra tesseract-langpack-jpn`)，再選擇語言並啟用。
+  - 會辨識 PNG、JPEG、GIF、BMP、TIFF、WebP，PDF 裡的掃描頁面，以及 Office 與 ZIP 檔案裡的這些圖片，橫放的也可以。全部在郵件伺服器上處理，不會傳到其他地方。
+  - 每頁大約 5 到 30 秒，一次一頁，並以低優先權執行。「內容檢查」頁可以用範例頁面量測您的伺服器。
+  - 寄信時不必等待：在攔截模式下，只有當內容規則的結果可能取決於圖片時，郵件才會先保留；沒有找到就自動寄出。辨識過的圖片 (例如簽名檔的標誌) 不會再次造成等待。
+  - 單一字元可能認錯，因此這樣找到的內容一律由人決定，即使規則的動作是「拒絕寄出」也一樣。
+  - 圖片沒有全部辨識完時 (圖片太多、時間到了，或伺服器缺少語言)，由人決定；也可以改為「照常寄出並記錄」。損壞的圖片、動畫，以及藏有其他內容的圖片檔，標示為「內容未檢查」。
+  - 依寄件者輪流處理，一封含有大量圖片的郵件不會讓其他人的郵件一直等候。
 - **AI**：填寫伺服器網址、模型，並用一般文字寫下公司規定，先以虛構的內容試用，再新增含有「AI」條件的規則。
   規則的其他條件決定哪些郵件會傳給 AI 伺服器；沒有其他條件時，就是所有寄到外部的郵件。
   - 攔截模式下，這些郵件要等 AI 回答，通常是幾秒到幾分鐘，寄件者會看到「檢查中」。沒有發現問題就自動寄出；發現違反規定時由人決定，並能看到理由。
@@ -125,7 +138,9 @@ AI 模型可能漏判或誤判。它用來補充固定的規則，不能取代�
 
 ## 限制
 
-- 不檢查圖片、掃描的頁面、加密檔案以及 ZIP 內的 ZIP 內容；沒有啟用時也不檢查 PDF。可以用「無法檢查內容的檔案」規則攔下這類郵件。
+- 不檢查加密檔案以及 ZIP 內的 ZIP 內容；沒有啟用時也不檢查 PDF、圖片與掃描的頁面。可以用「無法檢查內容的檔案」規則攔下這類郵件。
+- 文字辨識只是輔助偵測，不能當作證明：手寫、太小、模糊或特殊的字體常會遺漏。不辨識繪圖與其他圖片格式 (例如 EMF)，
+  含有這些內容的檔案標示為「內容未檢查」。
 - 不檢查：篩選規則或轉寄功能轉出的外來郵件、使用自有 SMTP 伺服器的外部帳號、共用資料夾與公開連結。
 - 沒有登入就送到伺服器、收件者是內部帳號或通訊群組的郵件視為外來郵件，即使群組內有外部成員也一樣。不需登入的設備直接寄給外部收件者時會檢查。
 - 檔案類型以檔名判斷，把檔案改名可以避開類型規則。Office 與 ZIP 檔改名後仍會檢查內容。

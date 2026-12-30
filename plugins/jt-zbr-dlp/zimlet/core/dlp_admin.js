@@ -95,7 +95,8 @@ var JtDlpAdmin = (function () {
       s = a.servers[i];
       if (s.version && !seen[s.version]) { seen[s.version] = 1; n++; }
       if (s.aiProblem) { warn(box, t('aiProblem', { name: s.name, text: this.problem(s.aiProblem) })); }
-      if (a.settings.pdf && !s.mailOnly && s.pdfTool === false) { warn(box, t('pdfMissing', { name: s.name })); }
+      if (a.settings.pdf && !a.settings.ocr.on && !s.mailOnly && s.pdfTool === false) { warn(box, t('pdfMissing', { name: s.name })); }
+      if (a.settings.ocr.on) { this.eyes(box, s, a.settings.ocr.langs); }
       if (s.unknownHeld) { warn(box, t('unknownHeld', { n: s.unknownHeld, name: s.name })); }
     }
     if (n > 1) { warn(box, t('versionsDiffer')); }
@@ -116,6 +117,16 @@ var JtDlpAdmin = (function () {
     }
     h('p', 'JtDlp-notes', box, t('notCovered'));
     U.button(h('div', 'JtDlp-row', box), t('reload'), 'reload', function () { me.load(); });
+  };
+
+  /** what a server lacks for text recognition */
+  A.eyes = function (box, s, langs) {
+    var i, miss = [], have = '+' + (s.ocrLangs || []).join('+') + '+';
+    if (s.mailOnly || s.ocrTool === undefined) { return; }
+    if (!s.ocrTool) { warn(box, this.t('ocrMissing', { name: s.name })); return; }
+    for (i = 0; i < langs.length; i++) { if (have.indexOf('+' + langs[i] + '+') < 0) { miss.push(langs[i]); } }
+    if (miss.length) { warn(box, this.t('ocrNoLang', { name: s.name, langs: miss.join(', ') })); }
+    if (have.indexOf('+osd+') < 0) { warn(box, this.t('ocrNoOsd', { name: s.name })); }
   };
 
   /* ---------------------------------------------------------------- mail */
@@ -319,11 +330,13 @@ var JtDlpAdmin = (function () {
 
   /* ---------------------------------------------------------------- what is looked at: PDF files, the AI server */
   A.draw_check = function (box) {
-    var me = this, t = this.t, s = this.s, ai = s.ai, g, i, x, saved = this.a.settings.ai, model, list, key, test, out, row;
+    var me = this, t = this.t, s = this.s, ai = s.ai, g, i, x, saved = this.a.settings.ai, model, list, key, test, out, row, pdf;
     h('h2', 'JtDlp-part', box, t('pdfTitle'));
-    this.check(box, t('pdfOn'), s.pdf, function (v) { s.pdf = v; });
+    pdf = this.check(box, t('pdfOn'), s.pdf || s.ocr.on, function (v) { s.pdf = v; });
+    pdf.disabled = s.ocr.on;
     h('p', 'JtDlp-notes', box, t('pdfText'));
     for (i = 0; i < this.a.servers.length; i++) { if (!this.a.servers[i].mailOnly && this.a.servers[i].pdfTool === false) { warn(box, t('pdfMissing', { name: this.a.servers[i].name })); } }
+    this.draw_ocr(box, function (on) { pdf.disabled = on; pdf.checked = s.pdf = on || s.pdf; });
     h('h2', 'JtDlp-part', box, t('aiTitle'));
     this.check(box, t('aiOn'), ai.on, function (v) { ai.on = v; });
     h('p', 'JtDlp-notes', box, t('aiText'));
@@ -374,6 +387,57 @@ var JtDlpAdmin = (function () {
       h('p', 'JtDlp-good', out, t('aiModelsAre', { names: a.models.slice(0, 30).join(', ') || '-' }));
     });
     function b(text, icon, action, then) { var e = U.button(row, text, icon, function () { ask(action, e, then); }); }
+  };
+
+  A.draw_ocr = function (box, turned) {
+    var me = this, t = this.t, o = this.s.ocr, i, k, l, g, row, out, names = [], seen = {}, some = false;
+    h('h2', 'JtDlp-part', box, t('ocrTitle'));
+    this.check(box, t('ocrOn'), o.on, function (v) { o.on = v; turned(v); });
+    h('p', 'JtDlp-notes', box, t('ocrText'));
+    for (i = 0; i < this.a.servers.length; i++) { if (!this.a.servers[i].mailOnly) { this.eyes(box, this.a.servers[i], o.langs); some = some || this.a.servers[i].ocrTool; } }
+    function add(n) { if (n !== 'osd' && !seen['k' + n]) { seen['k' + n] = 1; names.push(n); } }
+    for (i = 0; i < o.langs.length; i++) { add(o.langs[i]); }
+    for (i = 0; i < this.a.servers.length; i++) { l = this.a.servers[i].ocrLangs || []; for (k = 0; k < l.length; k++) { add(l[k]); } }
+    names.sort();
+    function one(n) {
+      var s = t('lang_' + n);
+      me.check(row, s === 'lang_' + n ? n : s, o.langs.join('+').split('+').indexOf(n) >= 0, function (v) {
+        var a = [], j;
+        for (j = 0; j < o.langs.length; j++) { if (o.langs[j] !== n) { a.push(o.langs[j]); } }
+        if (v) { a.push(n); }
+        o.langs = a;
+      });
+    }
+    if (names.length) {
+      l = h('div', 'JtDlp-langs', box);
+      l.setAttribute('role', 'group');
+      l.setAttribute('aria-label', t('ocrLangs'));
+      h('div', 'JtDlp-group', l, t('ocrLangs'));
+      row = h('div', 'JtDlp-row', l);
+      for (i = 0; i < names.length; i++) { one(names[i]); }
+      h('div', 'JtDlp-mut JtDlp-hint', l, t('ocrLangsHint'));
+    }
+    g = h('div', 'JtDlp-grid', box);
+    this.input(g, t('ocrPages'), o.pages, function (v) { o.pages = v; }, t('ocrPagesHint'), 'number', 2);
+    this.input(g, t('ocrMinutes'), o.minutes, function (v) { o.minutes = v; }, t('ocrMinutesHint'), 'number', 2);
+    this.select(g, t('ocrSend'), o.send ? 'send' : 'ask', [['ask', t('aiSend_ask')], ['send', t('aiSend_send')]], function (v) { o.send = v === 'send'; }, t('ocrSendHint'));
+    if (!some) { return; }
+    row = h('div', 'JtDlp-row', box);
+    out = h('div', '', box);
+    out.setAttribute('role', 'status');
+    k = U.button(row, t('ocrTry'), 'check', function () {
+      k.disabled = true;
+      empty(out);
+      h('p', 'JtDlp-mut', out, t('ocrTrying'));
+      me.o.post({ action: 'ocrTest', ocr: o }, function (status, a) {
+        k.disabled = false;
+        empty(out);
+        if (status || !a) { me.fail(status, a); return; }
+        if (a.problem) { warn(out, t('ocr_' + a.problem)); return; }
+        h('p', 'JtDlp-good', out, t('ocrTook', { name: a.server, n: a.seconds }));
+        h('p', 'JtDlp-mut', out, t('ocrRead', { text: a.text }));
+      });
+    });
   };
 
   /* ---------------------------------------------------------------- settings */
