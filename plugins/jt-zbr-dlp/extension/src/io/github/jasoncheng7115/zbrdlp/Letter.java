@@ -63,20 +63,28 @@ final class Letter {
     private int parts;
     private final Consumer<String> text;
 
-    private Letter(Consumer<String> text) { this.text = text; }
+    private final boolean pdf;
 
-    static Letter read(Path file, Consumer<String> text) throws IOException {
+    private Letter(Consumer<String> text, boolean pdf) {
+        this.text = text;
+        this.pdf = pdf;
+    }
+
+    static Letter read(Path file, Consumer<String> text) throws IOException { return read(file, text, false); }
+
+    /** @param pdf read the text of PDF files as well */
+    static Letter read(Path file, Consumer<String> text, boolean pdf) throws IOException {
         try {
             if (!TURN.tryAcquire(60, TimeUnit.SECONDS)) { throw new IOException("too many messages at the same time"); }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException(e);
         }
-        try { return take(file, text); } finally { TURN.release(); }
+        try { return take(file, text, pdf); } finally { TURN.release(); }
     }
 
-    private static Letter take(Path file, Consumer<String> text) throws IOException {
-        Letter l = new Letter(text);
+    private static Letter take(Path file, Consumer<String> text, boolean pdf) throws IOException {
+        Letter l = new Letter(text, pdf);
         try (SharedFileInputStream in = new SharedFileInputStream(file.toFile())) {
             MimeMessage m = new MimeMessage(Session.getInstance(new Properties()), in);
             l.subject = decode(m.getHeader("Subject", null), 500);
@@ -246,7 +254,7 @@ final class Letter {
         preview = a.isEmpty() || b.contains(a) && preview.length() < PREVIEW ? s : preview.length() > 5 * PREVIEW ? preview : preview + "\n\n----------\n\n" + s;
     }
 
-    private static String letters(String s) {
+    static String letters(String s) {
         StringBuilder b = new StringBuilder(s.length());
         s.codePoints().filter(Character::isLetterOrDigit).forEach(b::appendCodePoint);
         return b.toString();
@@ -282,6 +290,14 @@ final class Letter {
         boolean zip = m.length == 4 && m[0] == 'P' && m[1] == 'K' && m[2] == 3 && m[3] == 4;   // whatever it is called
         String x = zip ? ext(name) : ext(name).replaceFirst("^(zip|jar)$", "");
         if (zip && !OFFICE.matcher(x).matches()) { x = "zip"; }
+        if (!zip && (x.equals("pdf") || m.length == 4 && m[0] == '%' && m[1] == 'P' && m[2] == 'D' && m[3] == 'F')) {
+            long left = (end - System.nanoTime()) / 1_000_000;
+            if (!pdf || left < 2000) { return false; }
+            Pdf.Text t = Pdf.read(in, Math.min(left - 1000, 10_000), budget);
+            budget -= t.text().length();
+            text.accept(t.text());
+            return t.all();
+        }
         if (OFFICE.matcher(x).matches()) {
             try (ZipInputStream z = new ZipInputStream(keep(in))) {
                 int n = 0;

@@ -28,8 +28,11 @@ import org.json.JSONObject;
  */
 final class Cases {
 
-    /** open: waits; releasing, deleting: decided, Postfix not yet done; the others are final */
-    static final Set<String> LIVE = Set.of("open", "releasing", "deleting");
+    /**
+     * open: waits; releasing, deleting: decided, Postfix not yet done; checking: on hold until the AI server has answered; clearing: nothing found, to be
+     * sent on; watching: the mail is gone, only a record may come of the check. The others are final.
+     */
+    static final Set<String> LIVE = Set.of("open", "releasing", "deleting", "checking", "clearing", "watching");
     static final int MAX = 25_000, MAX_LIVE = 5_000, MAX_HISTORY = 50;
     private static final String CHARS = "abcdefghijkmnpqrstuvwxyz23456789";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -136,6 +139,15 @@ final class Cases {
             throw new IOException(e);
         }
     }
+
+    /** nothing was found: no trace of it stays */
+    void remove(Case c) throws IOException {
+        Files.deleteIfExists(dir.resolve(c.id + ".json"));
+        all.remove(c.id);
+        Files.deleteIfExists(mails.resolve(c.id + ".eml"));
+    }
+
+    int count(String state) { return (int) all.values().stream().filter(c -> c.state.equals(state)).count(); }
 
     Path mail(Case c) {
         Path p = mails.resolve(c.id + ".eml");

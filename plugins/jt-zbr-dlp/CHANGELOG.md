@@ -2,6 +2,14 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.2.0
+
+- New, off by default: the text of PDF files is checked like other files. Needs the package `poppler-utils` of the operating system on every
+  mailbox server. Scanned pages and pictures stay marked as not checked.
+- New, off by default: an AI server of your choice (OpenAI-compatible) checks the whole mail against company rules in plain words. Used by rules
+  with the condition "AI", asked only when their other conditions fit. The AI never refuses mail: a person decides.
+- Both are set on the new page "Content check" of the Administration Console, with a field to try out the AI.
+
 ## 0.1.1
 
 - Changed: the page for approvals has a tab of its own instead of a place in Preferences: "Outgoing mail approval" in the main menu of the

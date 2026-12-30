@@ -45,7 +45,7 @@ final class Desk {
 
     JSONObject list(Service.Who w) throws JSONException {
         JSONArray mine = new JSONArray(), ask = new JSONArray(), done = new JSONArray();
-        for (Cases.Case c : service.cases.list(x -> !x.state().equals("recorded") && Service.sender(x, w), MAX_ROWS)) { mine.put(brief(c, w)); }
+        for (Cases.Case c : service.cases.list(x -> !x.state().equals("recorded") && !x.state().equals("watching") && Service.sender(x, w), MAX_ROWS)) { mine.put(brief(c, w)); }
         List<Cases.Case> l = service.cases.list(x -> !x.by().isEmpty() && Service.approver(x, w), MAX_ROWS);
         for (Cases.Case c : l) { (c.state().equals("open") ? ask : done).put(brief(c, w)); }
         return new JSONObject().put("mine", mine).put("ask", ask).put("done", done);
@@ -79,7 +79,7 @@ final class Desk {
     private JSONObject view(Service.Who w, String id) throws Http.Reject, JSONException, IOException {
         Cases.Case c = mine(w, id);
         JSONObject j = c.json(), o = brief(c, w);
-        for (String k : new String[] {"to", "items", "history", "allCount"}) { if (j.has(k)) { o.put(k, j.get(k)); } }
+        for (String k : new String[] {"to", "items", "history", "allCount", "ai"}) { if (j.has(k)) { o.put(k, j.get(k)); } }
         JSONArray by = new JSONArray();
         for (String a : c.by()) { by.put(People.name(a)); }
         Path mail = content(c, w) ? service.cases.mail(c) : null;

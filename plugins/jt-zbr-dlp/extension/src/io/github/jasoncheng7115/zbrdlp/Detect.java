@@ -68,7 +68,7 @@ final class Detect {
         return b.length() < 13 || k < t.length() && alnum(wide(t.charAt(k))) ? null : b.toString();
     }
 
-    /** national ID and resident certificate numbers of Taiwan, old and new form */
+    /** national ID and resident certificate numbers (one letter, nine digits), old and new form */
     static boolean id(String s) {
         int first = LETTERS.indexOf(s.charAt(0)) + 10, sum = first / 10 + first % 10 * 9;
         char k = s.charAt(1);

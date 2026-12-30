@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.1.1
+# jt-zbr-dlp v0.2.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -43,6 +43,10 @@ Names and contents in the pictures are invented.
 
 ![Administration Console: rules](docs/screenshots/admin-rules-en.png)
 
+**Administration Console: content check**
+
+![Administration Console: content check](docs/screenshots/admin-check-en.png)
+
 **Administration Console: settings**
 
 ![Administration Console: settings](docs/screenshots/admin-settings-en.png)
@@ -60,7 +64,7 @@ tested; holding mail is not tested there yet, so begin with the mode "Observe".
 On every mailbox server, as root:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.1.1/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.2.0/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -95,6 +99,22 @@ rejecting, withdrawing or running out of time deletes it. Released mail goes on 
   mail is held in hold mode.
 - **Mail with recipients inside and outside** waits as a whole.
 
+## PDF files and the check by AI (optional)
+
+Both are off by default and set in the Administration Console on the page **Content check**.
+
+- **PDF files**: install the package on every mailbox server (`apt install poppler-utils`, on Red Hat and Rocky `dnf install poppler-utils`), then
+  switch it on. The files are read in a separate process with limits for time and memory. Scanned pages have no text and stay "not checked".
+- **AI**: enter the address, the model and the company rules in plain words, try them out with an invented text, then add a rule with the
+  condition "AI". Its other conditions decide which mail is sent to the AI server; without any, that is all mail to recipients outside.
+  - In hold mode such mail waits until the AI has answered, usually seconds to minutes; the sender sees "Being checked". If nothing is found it
+    is sent on by itself. If a violation is found, a person decides and sees the reason.
+  - Without an answer within the time you set, a person decides. You can change that to "send the mail on and record it".
+  - Mail that another rule already holds or refuses is not sent to the AI server.
+  - In observe mode mail goes out at once, and a copy is checked afterwards.
+
+An AI model can overlook things and can be wrong. It adds to the fixed rules and does not replace them.
+
 ## Several servers
 
 The settings are in LDAP and shared by all servers. Every MTA asks the plugin on its own host; a host with only an MTA asks a mailbox server.
@@ -107,13 +127,18 @@ Mailbox servers without this plugin are not connected, and the status page names
   A copy of the message is kept only while it waits, to show its content, and is deleted once it is decided.
 - Whether approvers may see the content is set for each line of the approvers. Administrators do not see it in the console.
 - Holding, opening the content and every decision are written to Zimbra's audit log.
-- The plugin does not connect to any outside service.
+- The plugin does not connect to any outside service, unless you switch on the check by AI. Then the AI server receives sender, recipients,
+  subject, text and the readable text of the attachments of the mail it checks. A server outside your own network has to be allowed first and
+  needs https. What the server keeps depends on that server. Its key is stored encrypted.
+- The reason written by the AI is stored in the record, and administrators see it, too. The AI is told not to repeat content of the mail in it, but
+  this cannot be guaranteed.
 - In many places the law limits the checking of employees' mail. Find out what applies and inform your staff before you switch it on, the
   observe mode included.
 
 ## Limits
 
-- The content of PDF files, pictures, encrypted files and ZIP files inside ZIP files is not checked. The rule "Files that cannot be checked"
+- The content of pictures, scanned pages, encrypted files and ZIP files inside ZIP files is not checked, nor that of PDF files unless you
+  switch it on. The rule "Files that cannot be checked"
   can hold such mail.
 - Not checked: mail from outside that a filter or forwarding sends on, external accounts with their own SMTP server, shared folders and
   public links.

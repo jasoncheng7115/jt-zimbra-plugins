@@ -14,6 +14,7 @@ var JtDlpUi = (function () {
     file: 'M7 3h7l4 4v14H7zM14 3v4h4', up: 'M12 16V5M7 10l5-5 5 5M5 20h14', load: 'M12 4v11M7 11l5 5 5-5M5 20h14', reload: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6', back: 'M15 5l-7 7 7 7', warn: 'M12 4l9 16H3zM12 10v4M12 17v.5',
     status: 'M3 12h4l3-8 4 16 3-8h4', cases: 'M3 6h18v12H3zM3 7l9 6 9-6', rules: 'M4 5h16l-6 7v6l-4 2v-8z', routes: 'M9 11a3.5 3.5 0 1 0-.01 0M3 20c0-4 2.500-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6',
     settings: 'M4 7h8M18 7h2M4 17h2M12 17h8M15 4a3 3 0 1 0 .01 0M9 14a3 3 0 1 0 .01 0', live: 'M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9', recorded: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7',
+    check: 'M10 4a6 6 0 1 0 .01 0M14.500 14.500L20 20M7.500 10l2 2 3.500-4', ai: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16v4M17 18h4', key: 'M8 8a4 4 0 1 0 .01 0M12 12h9M18 12v4M15 12v3',
     edit: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', add: 'M12 5v14M5 12h14', remove: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', undo: 'M9 6L4 11l5 5M4 11h10a6 6 0 0 1 6 6v1',
     ids: 'M3 5h18v14H3zM8.500 9a1.500 1.500 0 1 0 .01 0M5.500 16c.5-2.500 5.500-2.500 6 0M14 10h4M14 14h4', cards: 'M3 6h18v12H3zM3 10h18M6 15h4', files: 'M8 8l-4 4 4 4M16 8l4 4-4 4M13 5l-2 14', unread: 'M7 3h7l4 4v14H7zM14 3v4h4M12.500 11v4M12.500 18v.5',
     many: 'M9 11a3.500 3.500 0 1 0-.01 0M3 20c0-4 2.500-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6', signIn: 'M13 4h6v16h-6M9 8l4 4-4 4M4 12h9', signOut: 'M11 4H5v16h6M15 8l4 4-4 4M9 12h10' };
@@ -53,6 +54,7 @@ var JtDlpUi = (function () {
     row('size', size(c.size));
     x = row('rules');
     for (i = 0; i < c.hits.length; i++) { h('div', '', x, (c.hits[i].name || t('rule_damaged')) + (c.hits[i].why.length ? ' (' + why(c.hits[i], t) + ')' : '')); }
+    if (c.ai && c.ai.reason) { x = row('aiSays', c.ai.reason); h('div', 'JtDlp-mut', x, t('aiNote', { name: c.ai.model })); }
     if (c.by && c.state === 'open') { row('approvers', c.by.length ? c.by.join(', ') : t('nobody')); }
     if (items.length) {
       h('h3', '', box, t('attachments'));

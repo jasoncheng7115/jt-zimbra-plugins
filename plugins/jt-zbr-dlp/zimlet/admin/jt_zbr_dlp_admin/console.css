@@ -14,6 +14,10 @@
 .JtDlp-w1{grid-column:span 1}.JtDlp-w2{grid-column:span 2}.JtDlp-w3{grid-column:span 3}.JtDlp-w4{grid-column:span 4}
 .JtDlp-f label{display:block;font-weight:600;margin-bottom:4px}
 .JtDlp-f input[type=text],.JtDlp-f input[type=number],.JtDlp-f select{display:block;width:100%;height:34px;margin:0}
+.JtDlp-f input[type=password]{display:block;width:100%;height:34px;margin:0;font-size:13.5px}
+.JtDlp h2.JtDlp-part{margin:26px 0 4px}.JtDlp h2.JtDlp-part:first-child{margin-top:4px}
+.JtDlp code{font-family:monospace;background:var(--soft);color:var(--ink);border-radius:4px;padding:1px 6px}
+.JtDlp-beside{padding-top:26px}
 .JtDlp-hint{font-size:12.5px;margin-top:4px}
 .JtDlp-check{display:inline-flex;gap:8px;align-items:center}.JtDlp-check input{margin:0;flex:none}
 @media(max-width:900px){.JtDlp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.JtDlp-w3,.JtDlp-w4{grid-column:span 2}}

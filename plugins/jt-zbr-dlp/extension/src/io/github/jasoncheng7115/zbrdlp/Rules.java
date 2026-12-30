@@ -12,7 +12,7 @@ final class Rules {
     /** @param why short codes with a number, for the page: no found text in them */
     record Hit(Settings.Rule rule, List<String> why) { }
 
-    private static final Settings.Rule DAMAGED = new Settings.Rule("damaged", "", true, Settings.Action.APPROVE, List.of(), List.of(), List.of(), false, false, List.of(), 0, 0, 0, 0, List.of(), 1);
+    private static final Settings.Rule DAMAGED = new Settings.Rule("damaged", "", true, Settings.Action.APPROVE, List.of(), List.of(), List.of(), false, false, false, List.of(), 0, 0, 0, 0, List.of(), 1);
 
     private Rules() { }
 
@@ -26,8 +26,9 @@ final class Rules {
      * @param outside recipients that are not in this Zimbra
      * @param sender  whether the sender is somebody of such a list entry: by the sign-in or by the address the program gave
      * @param sure    the same, but by the sign-in only: everybody can write any address, so it is no way around a rule
+     * @param ask     takes the rules that fit but for the answer of the AI server, which is not known yet
      */
-    static List<Hit> match(Settings s, Letter l, Detect d, long size, List<String> outside, Predicate<String> sender, Predicate<String> sure) {
+    static List<Hit> match(Settings s, Letter l, Detect d, long size, List<String> outside, Predicate<String> sender, Predicate<String> sure, List<Hit> ask) {
         List<Hit> hits = new ArrayList<>();
         for (Settings.Rule r : s.rules) {
             if (!r.on()) { continue; }
@@ -47,7 +48,7 @@ final class Rules {
             if (r.ids() > 0) { ok &= add(why, "ids", d.ids(), r.ids()); }
             if (r.cards() > 0) { ok &= add(why, "cards", d.cards(), r.cards()); }
             if (!r.words().isEmpty()) { ok &= add(why, "words", (int) r.words().stream().filter(d.words()::contains).count(), r.wordsMin()); }
-            if (ok) { hits.add(new Hit(r, why)); }
+            if (ok) { (r.ai() ? ask : hits).add(new Hit(r, why)); }
         }
         // what cannot be taken apart may show something else to its reader: a person has to look at it, whatever the rules are about
         if (l.damaged && s.rules.stream().anyMatch(Settings.Rule::on) && strictest(hits) == Settings.Action.RECORD) { hits.add(new Hit(DAMAGED, List.of("damaged:1"))); }

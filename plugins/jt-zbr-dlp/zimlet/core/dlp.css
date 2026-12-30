@@ -34,6 +34,7 @@
 .JtDlp-side{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:13px;white-space:nowrap}
 .JtDlp-state{display:inline-block;border-radius:4px;padding:1px 9px;font-size:13px;background:var(--soft);color:var(--ink)}
 .JtDlp-state.JtDlp-open,.JtDlp-state.JtDlp-releasing,.JtDlp-state.JtDlp-deleting{background:var(--amberbg);color:var(--amber)}
+.JtDlp-state.JtDlp-checking,.JtDlp-state.JtDlp-clearing,.JtDlp-state.JtDlp-watching{background:var(--sel);color:var(--selink)}
 .JtDlp-state.JtDlp-sent{background:var(--greenbg);color:var(--green)}
 .JtDlp-state.JtDlp-rejected,.JtDlp-state.JtDlp-refused,.JtDlp-state.JtDlp-expired{background:var(--redbg);color:var(--red)}
 .JtDlp-case{border:1px solid var(--line);border-radius:8px;padding:16px 18px;background:var(--face)}

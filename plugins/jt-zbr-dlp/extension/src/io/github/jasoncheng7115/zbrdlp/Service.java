@@ -42,6 +42,7 @@ final class Service implements Milter.Judge {
     private volatile String milterProblem = "";
     private boolean forOthers;
     private volatile int unknownHeld;
+    final Check check = new Check(this);
 
     Service(Path dir) throws IOException { this(dir, new Queue()); }
 
@@ -64,6 +65,7 @@ final class Service implements Milter.Judge {
     void stop() {
         milter.stop();
         timer.shutdownNow();
+        check.stop();
         notify.stop();
     }
 
@@ -159,9 +161,12 @@ final class Service implements Milter.Judge {
         if (e.outside.isEmpty() || user == null && e.fromMailbox && (e.from.isEmpty() || !People.ours(e.from))) { return Milter.Verdict.GO; }
         Account who = user != null ? user : from;
         Detect d = new Detect(Rules.words(s));
-        Letter l = Letter.read(mail, d::look);
+        Letter l = Letter.read(mail, d::look, s.pdf);
+        List<Rules.Hit> asked = new ArrayList<>();
         List<Rules.Hit> hits = Rules.match(s, l, d, e.size, e.outside, p -> People.fits(who, e.from, p) || from != null && from != who && People.fits(from, e.from, p),
-            p -> People.fits(who, user != null ? user.getName() : e.from, p));
+            p -> People.fits(who, user != null ? user.getName() : e.from, p), asked);
+        // where a person decides anyway the AI server is not asked
+        if (s.ai.on() && !asked.isEmpty() && Rules.strictest(hits) == Settings.Action.RECORD) { return later(s, e, mail, l, hits, asked, user, from); }
         if (hits.isEmpty()) { return Milter.Verdict.GO; }
         Settings.Action would = Rules.strictest(hits), act = s.mode == Settings.Mode.ENFORCE ? would : Settings.Action.RECORD;
         JSONObject o = describe(e, l, hits, user, from).put("would", Settings.low(would)).put("observed", act != would);
@@ -192,10 +197,92 @@ final class Service implements Milter.Judge {
         return new Milter.Verdict(Milter.Act.HOLD, "");
     }
 
-    private static JSONObject describe(Milter.Envelope e, Letter l, List<Rules.Hit> hits, Account user, Account from) throws JSONException, ServiceException, IOException {
-        JSONArray items = new JSONArray(), h = new JSONArray(), to = new JSONArray();
-        for (Letter.Item i : l.items.subList(0, Math.min(50, l.items.size()))) { items.put(new JSONObject().put("name", i.name()).put("size", i.size()).put("read", i.read())); }
+    /** The answer of the AI server takes seconds to minutes: mail that may have to wait for a person is put on hold until then, other mail goes on and only a copy is checked. */
+    private Milter.Verdict later(Settings s, Milter.Envelope e, Path mail, Letter l, List<Rules.Hit> hits, List<Rules.Hit> asked, Account user, Account from) throws ServiceException, IOException, JSONException {
+        Settings.Action would = Rules.strictest(asked);
+        boolean hold = s.mode == Settings.Mode.ENFORCE && would == Settings.Action.APPROVE;
+        if (hold && (cases.live() >= Cases.MAX_LIVE || !e.queueId.matches(Queue.ID))) {
+            JtZbrDlpExtension.log("a message cannot be held now: " + (e.queueId.isEmpty() ? "no queue number" : "too many waiting cases"), null);
+            return Milter.Verdict.LATER;
+        }
+        JSONObject o = describe(e, l, hits, user, from).put("ask", describe(asked)).put("would", Settings.low(would)).put("observed", would == Settings.Action.APPROVE && !hold);
+        if (hold) {
+            People.Approvers a = People.approvers(s, user, from, e.from);
+            o.put("state", "checking").put("next", new JSONObject().put("by", new JSONArray(a.ids())).put("may", a.may()));
+        } else {
+            o.put("state", "watching");
+        }
+        try {
+            if (!hold && cases.count("watching") >= Check.MAX_WATCHING) {   // the AI server is too slow for this much mail
+                cases.put(Check.add(o, "aiNone").put("state", "recorded"), null);
+                return Milter.Verdict.GO;
+            }
+            check.add(cases.put(o, mail).id());
+        } catch (IOException x) {
+            if (hold) { throw x; }
+            JtZbrDlpExtension.log("record not written", x);
+        }
+        return hold ? new Milter.Verdict(Milter.Act.HOLD, "") : Milter.Verdict.GO;
+    }
+
+    private static JSONArray describe(List<Rules.Hit> hits) throws JSONException {
+        JSONArray h = new JSONArray();
         for (Rules.Hit x : hits) { h.put(new JSONObject().put("name", x.rule().name()).put("action", Settings.low(x.rule().action())).put("why", new JSONArray(x.why()))); }
+        return h;
+    }
+
+    /**
+     * The check of this case is over.
+     * @param code ai: something was found; aiNone, aiPart: no answer, or not about everything; empty: nothing found
+     */
+    void checked(String id, String code, String reason, Settings s) throws IOException, JSONException {
+        synchronized (locks[Math.floorMod(id.hashCode(), LOCKS)]) {
+            Cases.Case c = cases.get(id);
+            if (c == null || !c.state().equals("checking") && !c.state().equals("watching")) { return; }
+            boolean hold = c.state().equals("checking"), go = code.isEmpty() || !code.equals("ai") && s.ai.send();
+            JSONObject o = c.json();
+            if (!code.isEmpty()) { Check.add(o, code); }
+            if (!reason.isEmpty()) { o.put("ai", new JSONObject().put("reason", reason).put("model", s.ai.model())); }
+            if (!hold) {
+                if (o.getJSONArray("hits").length() == 0) { cases.remove(c); } else { cases.put(o.put("state", "recorded"), null); }
+            } else if (go) {
+                cases.put(o.put("state", "clearing"), null);
+            } else {
+                JSONObject n = o.getJSONObject("next");
+                o.remove("next");
+                c = cases.put(o.put("state", "open").put("by", n.getJSONArray("by")).put("may", n.getBoolean("may")).put("until", System.currentTimeMillis() + s.expireHours * HOUR), null);
+                trace(c, "held", "");
+                tell(s, c, "held", "");
+                ask(s, c, false);
+            }
+        }
+    }
+
+    /** Sends a mail on in which nothing was found. @return false: Postfix does not have it on hold yet, or did not do it */
+    boolean pass(String id) throws IOException {
+        synchronized (locks[Math.floorMod(id.hashCode(), LOCKS)]) {
+            Cases.Case c = cases.get(id);
+            if (c == null || !c.state().equals("clearing")) { return true; }
+            String mta = c.json().optString("mta"), number = c.json().optString("queue");
+            Map<String, Queue.Entry> held = queue.held(mta);
+            if (entry(c, held) == null) {
+                if (System.currentTimeMillis() - c.time() < SETTLE + 60_000) { return false; }   // still being taken
+            } else {
+                queue.release(mta, number);
+                if (entry(c, queue.held(mta)) != null) { return false; }
+            }
+            try {
+                if (c.json().getJSONArray("hits").length() == 0) { cases.remove(c); } else { cases.put(c.json().put("state", "recorded"), null); }
+            } catch (JSONException e) {
+                throw new IOException(e);
+            }
+            return true;
+        }
+    }
+
+    private static JSONObject describe(Milter.Envelope e, Letter l, List<Rules.Hit> hits, Account user, Account from) throws JSONException, ServiceException, IOException {
+        JSONArray items = new JSONArray(), h = describe(hits), to = new JSONArray();
+        for (Letter.Item i : l.items.subList(0, Math.min(50, l.items.size()))) { items.put(new JSONObject().put("name", i.name()).put("size", i.size()).put("read", i.read())); }
         for (String t : e.outside.subList(0, Math.min(100, e.outside.size()))) { to.put(Letter.clean(t, 256)); }
         String here = Provisioning.getInstance().getLocalServer().getName(), mta = e.peer == null || e.peer.isLoopbackAddress() ? here : People.at(e.peer);
         if (mta.isEmpty()) {   // another address of that server: the name it gives itself
@@ -336,6 +423,10 @@ final class Service implements Milter.Judge {
         }
         Settings s = shared.get();
         for (Cases.Case x : live) {
+            if (x.state().equals("watching")) {   // left from before a restart, or without an answer so far
+                check.add(x.id());
+                continue;
+            }
             String h = x.json().optString("mta");
             Map<String, Queue.Entry> q = held.get(h.equalsIgnoreCase(here) ? "" : h);
             if (q == null) { continue; }
@@ -343,7 +434,11 @@ final class Service implements Milter.Judge {
                 Cases.Case c = cases.get(x.id());
                 if (c == null || !c.live()) { continue; }
                 known.add(c.json().optString("queue"));
-                if (!c.state().equals("open")) {
+                if (c.state().equals("clearing")) {
+                    pass(c.id());
+                } else if (c.state().equals("checking") && entry(c, q) != null) {
+                    check.add(c.id());
+                } else if (!c.state().equals("open") && !c.state().equals("checking")) {
                     finish(c);
                 } else if (entry(c, q) == null) {
                     if (now - c.time() > SETTLE + 60_000 && !q.containsKey(c.json().optString("queue"))) { trace(cases.change(c, "gone", "", "gone", ""), "no longer on hold", ""); }

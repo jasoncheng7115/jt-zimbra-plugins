@@ -53,7 +53,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-dlp <span class="ver">v0.1.1</span></h1>
+    <h1>jt-zbr-dlp <span class="ver">v0.2.0</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -95,6 +95,9 @@
     <div class="card"><h3><span class="ic">≡</span><span data-t="f7_h"></span></h3><p data-t="f7"></p></div>
     <div class="card"><h3><span class="ic">⌂</span><span data-t="f8_h"></span></h3><p data-t="f8"></p></div>
     <div class="card"><h3><span class="ic">文</span><span data-t="f9_h"></span></h3><p data-t="f9"></p></div>
+    <div class="card"><h3><span class="ic">▦</span><span data-t="f10_h"></span></h3><p data-t="f10"></p></div>
+    <div class="card"><h3><span class="ic">◇</span><span data-t="f11_h"></span></h3><p data-t="f11"></p></div>
+    <div class="card"><h3><span class="ic">☑</span><span data-t="f12_h"></span></h3><p data-t="f12"></p></div>
   </div>
 </div></section>
 <section id="screens" class="alt"><div class="wrap">
@@ -105,6 +108,7 @@
     <figure><a class="shotlink" href="shots/en/classic.webp" data-shot="classic" data-cap="s_classic"><img src="shots/en/classic.webp" alt="" loading="lazy"></a><figcaption data-t="s_classic"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/phone.webp" data-shot="phone" data-cap="s_phone"><img src="shots/en/phone.webp" alt="" loading="lazy"></a><figcaption data-t="s_phone"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/admin-rules.webp" data-shot="admin-rules" data-cap="s_admin_rules"><img src="shots/en/admin-rules.webp" alt="" loading="lazy"></a><figcaption data-t="s_admin_rules"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/admin-check.webp" data-shot="admin-check" data-cap="s_admin_check"><img src="shots/en/admin-check.webp" alt="" loading="lazy"></a><figcaption data-t="s_admin_check"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/admin-settings.webp" data-shot="admin-settings" data-cap="s_admin_settings"><img src="shots/en/admin-settings.webp" alt="" loading="lazy"></a><figcaption data-t="s_admin_settings"></figcaption></figure>
   </div>
 </div></section>
@@ -142,7 +146,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-th="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v<span class="v-cur">0.1.1</span>/jt-zbr-dlp-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v<span class="v-cur">0.2.0</span>/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh</pre></div>
       <ul class="ticks"><li data-th="i1a"></li><li data-th="i1b"></li><li data-th="i1c"></li></ul>
     </div>
@@ -152,7 +156,7 @@ bash jt-zbr-dlp-install.sh</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-th="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v<span class="v-cur">0.1.1</span>/jt-zbr-dlp-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v<span class="v-cur">0.2.0</span>/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh</pre></div>
       <ul class="ticks"><li data-th="u1"></li></ul>
     </div>
@@ -206,6 +210,12 @@ const T = {
   copy: 'Copy',
   disc: 'Disclaimer: provided "as is", without warranty of any kind (AGPL-3.0, sections 15 and 16). Zimbra is a trademark of its owner. Test in a non-production environment first.',
   f1: 'File types, also inside ZIP files, content of text and Office files, ID card numbers (one letter and nine digits), card numbers, words, size and number of recipients outside.',
+  f10: 'When switched on, the text in PDF files is checked like other files. It needs the package poppler-utils of the operating system.',
+  f10_h: 'PDF files (optional)',
+  f11: 'An AI server of your choice checks the whole mail against company rules written in plain words. Off by default.',
+  f11_h: 'Check by AI (optional)',
+  f12: 'The AI never refuses mail. It holds it and gives the reason, and the approver decides.',
+  f12_h: 'A person decides',
   f1_h: 'Rules',
   f2: 'Each rule says what happens. When several fit, the strictest one counts.',
   f2_h: 'Record, hold or refuse',
@@ -264,13 +274,14 @@ const T = {
   q1b: 'root on every mailbox server and one restart of mailboxd (webmail, IMAP and ActiveSync are down for one or two minutes).',
   q1c: 'About 150 MB of memory: Zimbra needs its own milter service for this, which the plugin switches on with the mode and off again.',
   q2_h: 'Limitations',
-  q2a: 'The content of PDF files, pictures and encrypted files is not checked. A rule can hold mail with such files.',
+  q2a: 'The text of PDF files is checked when you switch it on (package poppler-utils). The content of pictures, scanned pages and encrypted files is not checked. A rule can hold mail with such files.',
   q2b: 'Renaming a file avoids a rule about file types.',
   q2c: 'It helps against mistakes and keeps a record. It cannot stop everybody who wants to leak data on purpose.',
   q2d: 'Checking employees\' mail is limited by law in many places: find out what applies and inform your staff first.',
   q_h: 'Requirements',
   q_sub: 'For the Open Source Edition and the Network Edition.',
   releases: 'Releases',
+  s_admin_check: 'Administration Console: content check',
   s_admin_rules: 'Administration Console: rules',
   s_admin_settings: 'Administration Console: settings',
   s_classic: 'Classic web client: a tab of its own',
@@ -287,7 +298,7 @@ const T = {
   sec3_h: 'Recorded',
   sec4: 'The copy of a mail is deleted once it is decided, records after the days you set.',
   sec4_h: 'Deleted after the decision',
-  sec5: 'The plugin connects to no outside service. Notices contain neither subject nor content.',
+  sec5: 'The plugin connects to no outside service unless you switch on the check by AI. Notices contain neither subject nor content.',
   sec5_h: 'Nothing leaves',
   sec6: 'The plugin adds its own files only, so an upgrade of Zimbra does not overwrite it.',
   sec6_h: 'No file of Zimbra changed',
@@ -297,7 +308,7 @@ const T = {
   u1: 'mailboxd is restarted only when the installer asks and you agree.',
   u_d: 'Run the installer of the new version. Settings, records and waiting mail stay as they are.',
   u_h: 'Upgrade',
-  ver1: 'Unit tests of the rules, the reading of files and the milter protocol, also with hostile input (102 checks).',
+  ver1: 'Unit tests of the rules, the reading of files and the milter protocol, also with hostile input (156 checks).',
   ver2: 'Real mail through the web client and SMTP on test servers: held, approved, rejected, withdrawn, expired, with mailboxd stopped, and with two servers.',
   ver3: 'Browser tests of all pages in three languages, light and dark, also at the width of a phone.',
   ver4: 'Independent security review; scans with Semgrep, SpotBugs with FindSecBugs and ShellCheck, and CodeQL on GitHub for every change.',
@@ -344,6 +355,12 @@ const T = {
   copy: '複製',
   disc: '免責聲明：依「現狀」提供，不提供任何形式的保證 (AGPL-3.0 第 15、16 條)。Zimbra 是其所有者的商標。請先在非正式環境測試。',
   f1: '檔案類型 (包括 ZIP 內的檔案)、文字檔與 Office 檔的內容、身分證字號、信用卡號、詞語、郵件大小與外部收件者人數。',
+  f10: '啟用後，PDF 裡的文字會和其他檔案一樣檢查。需要作業系統的 poppler-utils 套件。',
+  f10_h: 'PDF 檔案 (選用)',
+  f11: '由您指定的 AI 伺服器，依您用一般文字寫的公司規定檢查整封郵件。預設不啟用。',
+  f11_h: 'AI 檢查 (選用)',
+  f12: 'AI 不會拒絕寄出郵件，只會攔下並附上理由，由審核人決定。',
+  f12_h: '由人決定',
   f1_h: '規則',
   f2: '每條規則各自決定處理方式，同時符合多條時採用最嚴格的一條。',
   f2_h: '記錄、攔下或拒絕',
@@ -402,13 +419,14 @@ const T = {
   q1b: '每台信箱伺服器的 root 權限，以及重啟一次 mailboxd (網頁信箱、IMAP 與 ActiveSync 會中斷一到兩分鐘)。',
   q1c: '約 150 MB 記憶體：Zimbra 規定必須開啟內建的 milter 服務，外掛會隨模式一併開啟或恢復原狀。',
   q2_h: '限制',
-  q2a: '不檢查 PDF、圖片與加密檔案的內容，但可以用規則攔下含有這類檔案的郵件。',
+  q2a: '啟用後會檢查 PDF 裡的文字 (需要 poppler-utils 套件)。圖片、掃描的頁面與加密檔案的內容不檢查，但可以用規則攔下含有這類檔案的郵件。',
   q2b: '把檔案改名可以避開檔案類型的規則。',
   q2c: '可以防止誤寄並留下記錄，不能完全阻止刻意洩漏資料的人。',
   q2d: '許多地方對檢查員工郵件有法律規定，啟用前請先確認並告知員工。',
   q_h: '需求',
   q_sub: '適用於 Open Source Edition 與 Network Edition。',
   releases: '發行版本',
+  s_admin_check: '管理主控台：內容檢查',
   s_admin_rules: '管理主控台：規則',
   s_admin_settings: '管理主控台：設定',
   s_classic: 'Classic 網頁版：獨立分頁',
@@ -425,7 +443,7 @@ const T = {
   sec3_h: '留下記錄',
   sec4: '郵件副本在決定後立即刪除，記錄在您設定的天數後刪除。',
   sec4_h: '決定後刪除',
-  sec5: '外掛不會連線到外部服務。通知信不包含原信的主旨與內容。',
+  sec5: '除非啟用 AI 檢查，外掛不會連線到外部服務。通知信不包含原信的主旨與內容。',
   sec5_h: '不連線到外部',
   sec6: '外掛只新增自己的檔案，升級 Zimbra 時不會被覆蓋。',
   sec6_h: '不修改 Zimbra 的檔案',
@@ -435,7 +453,7 @@ const T = {
   u1: '只有在安裝程式詢問且您同意時，才會重啟 mailboxd。',
   u_d: '執行新版本的安裝程式，設定、記錄與等候中的郵件都會保留。',
   u_h: '升級',
-  ver1: '規則、檔案讀取與 milter 通訊協定的單元測試，包括惡意輸入 (102 項)。',
+  ver1: '規則、檔案讀取與 milter 通訊協定的單元測試，包括惡意輸入 (156 項)。',
   ver2: '在測試伺服器上以網頁版與 SMTP 實際寄信：攔下、核准、拒絕、撤回、逾期、mailboxd 停止，以及兩台伺服器的情況。',
   ver3: '所有頁面以三種語言、淺色與深色進行瀏覽器測試，也包括手機寬度。',
   ver4: '獨立的安全審查；使用 Semgrep、SpotBugs 搭配 FindSecBugs 與 ShellCheck 掃描，GitHub 上的每次變更也會執行 CodeQL。',
@@ -482,6 +500,12 @@ const T = {
   copy: 'コピー',
   disc: '免責事項：「現状のまま」提供され、いかなる保証もありません（AGPL-3.0 第 15 条・第 16 条）。Zimbra はその所有者の商標です。まず本番以外の環境でテストしてください。',
   f1: 'ファイルの種類（ZIP 内も含む）、テキストと Office ファイルの内容、身分証番号（英字 1 文字と数字 9 桁）、カード番号、語句、サイズ、外部の宛先の件数。',
+  f10: '有効にすると、PDF 内の文字をほかのファイルと同じように確認します。OS の poppler-utils パッケージが必要です。',
+  f10_h: 'PDF ファイル（任意）',
+  f11: '指定した AI サーバーが、普通の文章で書いた社内規則に照らしてメール全体を確認します。既定では無効です。',
+  f11_h: 'AI による確認（任意）',
+  f12: 'AI が送信を拒否することはありません。保留して理由を示し、承認者が決めます。',
+  f12_h: '決めるのは人',
   f1_h: 'ルール',
   f2: 'ルールごとに処理を決めます。複数のルールに当てはまる場合は、最も厳しいものを使います。',
   f2_h: '記録、保留、拒否',
@@ -540,13 +564,14 @@ const T = {
   q1b: 'すべてのメールボックスサーバーの root 権限と、mailboxd の再起動 1 回（Web メール、IMAP、ActiveSync が 1 から 2 分停止します）。',
   q1c: '約 150 MB のメモリ。Zimbra の仕様で内蔵の milter サービスが必要になり、プラグインがモードに合わせて有効にし、オフにすると元に戻します。',
   q2_h: '制限',
-  q2a: 'PDF、画像、暗号化されたファイルの内容は確認しません。このようなファイルを含むメールは、ルールで保留できます。',
+  q2a: '有効にすると PDF 内の文字を確認します（poppler-utils パッケージが必要）。画像、スキャンしたページ、暗号化されたファイルの内容は確認しません。このようなファイルを含むメールは、ルールで保留できます。',
   q2b: 'ファイル名を変えると、種類のルールを避けられます。',
   q2c: '誤送信を防ぎ、記録を残します。意図的な情報の持ち出しを完全に防ぐことはできません。',
   q2d: '従業員のメールの確認は、多くの地域で法律による制限があります。先に規定を確認し、従業員に知らせてください。',
   q_h: '動作環境',
   q_sub: 'Open Source Edition と Network Edition に対応します。',
   releases: 'リリース',
+  s_admin_check: '管理コンソール：内容の確認',
   s_admin_rules: '管理コンソール：ルール',
   s_admin_settings: '管理コンソール：設定',
   s_classic: 'Classic Web クライアント：独立したタブ',
@@ -563,7 +588,7 @@ const T = {
   sec3_h: '記録',
   sec4: 'メールのコピーは処理が決まると削除し、記録は設定した日数の後に削除します。',
   sec4_h: '処理後に削除',
-  sec5: '外部のサービスには接続しません。通知メールに元のメールの件名と内容は含みません。',
+  sec5: 'AI による確認を有効にしない限り、外部のサービスには接続しません。通知メールに元のメールの件名と内容は含みません。',
   sec5_h: '外部に接続しない',
   sec6: 'プラグインは自分のファイルを追加するだけなので、Zimbra のアップグレードで上書きされません。',
   sec6_h: 'Zimbra のファイルは変更なし',
@@ -573,7 +598,7 @@ const T = {
   u1: 'インストーラーの確認に同意した場合だけ、mailboxd を再起動します。',
   u_d: '新しいバージョンのインストーラーを実行します。設定、記録、待機中のメールはそのまま残ります。',
   u_h: 'アップグレード',
-  ver1: 'ルール、ファイルの読み取り、milter プロトコルの単体テスト。悪意のある入力も含みます（102 項目）。',
+  ver1: 'ルール、ファイルの読み取り、milter プロトコルの単体テスト。悪意のある入力も含みます（156 項目）。',
   ver2: 'テストサーバーで、Web クライアントと SMTP から実際に送信して確認：保留、承認、拒否、取り消し、期限切れ、mailboxd の停止中、2 台のサーバー。',
   ver3: 'すべてのページを 3 言語、ライトとダーク、スマートフォンの幅でもブラウザーテスト。',
   ver4: '独立したセキュリティレビュー。Semgrep、FindSecBugs を加えた SpotBugs、ShellCheck によるスキャンと、GitHub での変更ごとの CodeQL。',

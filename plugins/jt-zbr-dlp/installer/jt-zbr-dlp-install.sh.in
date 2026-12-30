@@ -101,7 +101,7 @@ if [ "$UNINSTALL" = 1 ]; then
     if grep -qE "^zimbraMtaSmtpdMilters: .*:$PORT" <<< "$SERVERS"; then
         die "the mail server still asks this plugin. First set the mode to Off in the Administration Console (Home > Configure > jt-zbr-dlp), then uninstall"
     fi
-    if [ -d "$DATA/cases" ] && [ -n "$(grep -lE '"state":"(open|releasing|deleting)"' -r "$DATA/cases" 2>/dev/null | head -1)" ]; then
+    if [ -d "$DATA/cases" ] && [ -n "$(grep -lE '"state":"(open|releasing|deleting|checking|clearing)"' -r "$DATA/cases" 2>/dev/null | head -1)" ]; then
         die "there is mail that still waits for a decision. Approve or reject it first (Administration Console, Mail)"
     fi
     end_trial remove

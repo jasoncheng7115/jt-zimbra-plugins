@@ -60,6 +60,10 @@ public final class AdminHandler extends ExtensionHttpHandler {
                     Http.send(resp, 200, state(w));
                     return;
                 }
+                case "aiTest":
+                case "aiModels":
+                    Http.send(resp, 200, tryAi(in));
+                    return;
                 case "all":
                     Http.send(resp, 200, Peers.gather(desk.all(in), w, in));
                     return;
@@ -94,6 +98,7 @@ public final class AdminHandler extends ExtensionHttpHandler {
         JSONObject shown = s.json();
         shown.remove("undo");
         shown.remove("strip");
+        shown.getJSONObject("ai").put("hasKey", !s.ai.key().isEmpty()).remove("key");   // never leaves the server again
         return o.put("settings", shown).put("revision", service.shared.revision()).put("problem", service.shared.problem()).put("unknown", wrong).put("unchecked", open);
     }
 
@@ -103,7 +108,8 @@ public final class AdminHandler extends ExtensionHttpHandler {
         long day = System.currentTimeMillis() - 86_400_000L;
         int held = v.cases.list(c -> c.time() > day && !c.state().equals("recorded"), Integer.MAX_VALUE).size(), recorded = v.cases.list(c -> c.time() > day && c.state().equals("recorded"), Integer.MAX_VALUE).size();
         JSONArray a = new JSONArray().put(new JSONObject().put("name", me.getName()).put("version", JtZbrDlpExtension.version()).put("listening", v.milter.running())
-            .put("mode", Settings.low(v.shared.get().mode)).put("waiting", v.cases.live()).put("day", held).put("recorded", recorded).put("unknownHeld", v.unknownHeld())
+            .put("mode", Settings.low(v.shared.get().mode)).put("waiting", v.cases.count("open") + v.cases.count("releasing") + v.cases.count("deleting"))
+            .put("checking", v.cases.count("checking") + v.cases.count("clearing") + v.cases.count("watching")).put("aiProblem", v.shared.get().ai.on() ? v.check.problem() : "").put("pdfTool", Pdf.there()).put("day", held).put("recorded", recorded).put("unknownHeld", v.unknownHeld())
             .put("mta", me.hasMailboxService() && Arrays.asList(me.getMultiAttr(ZAttrProvisioning.A_zimbraServiceEnabled)).contains("mta")).put("connected", connected(me)));
         if (a.getJSONObject(0).getBoolean("mta")) { a.getJSONObject(0).put("active", v.active()); }
         for (String m : Service.mailOnly()) {
@@ -158,8 +164,45 @@ public final class AdminHandler extends ExtensionHttpHandler {
     /** Zimbra passes our address on to Postfix only when its own milter service is on, too */
     private static boolean connected(Server s) { return values(s).stream().anyMatch(AdminHandler::ours) && s.getBooleanAttr(ENABLED, false); }
 
+    /** The page does not know the key: a new one is encrypted here, the stored one stays as long as the address is the same. */
+    private void key(JSONObject ai) throws JSONException, Settings.Bad {
+        Settings.Ai old = service.shared.get().ai;
+        String fresh = ai.optString("newKey", "").trim(), url = Settings.ai(new JSONObject().put("url", ai.optString("url", ""))).url();
+        ai.remove("newKey");
+        if (!fresh.isEmpty() && (url.isEmpty() || fresh.length() > 2000 || !fresh.chars().allMatch(c -> c > 32 && c < 127))) { throw new Settings.Bad("aiKey"); }
+        try {
+            ai.put("key", !fresh.isEmpty() ? Secret.seal(fresh, url) : ai.optBoolean("hasKey") && url.equals(old.url()) ? old.key() : "");
+        } catch (java.security.GeneralSecurityException | ServiceException e) {
+            throw new Settings.Bad("aiKey");
+        }
+    }
+
+    /** the settings on the page, before they are saved, with a text the administrator wrote for it; or only the list of models */
+    private JSONObject tryAi(JSONObject in) throws JSONException, Settings.Bad {
+        JSONObject o = in.optJSONObject("ai") == null ? new JSONObject() : in.getJSONObject("ai");
+        key(o);
+        boolean list = in.optString("action").equals("aiModels");
+        Settings.Ai s = Settings.ai(o.put("on", !list));
+        if (s.url().isEmpty()) { throw new Settings.Bad("aiUrl"); }
+        long t = System.nanoTime();
+        try {
+            String key = s.key().isEmpty() ? "" : Secret.open(s.key(), s.url());
+            if (key == null) { throw new Ai.Failed("key"); }
+            if (list) { return new JSONObject().put("models", Ai.models(s, key, t + 15_000_000_000L)); }
+            String text = in.optString("text", "");
+            Ai.Answer a = Ai.ask(s, key, "From: a@example.com\nTo (outside the company): b@example.net\nSubject: test", text.substring(0, Math.min(text.length(), 20_000)), t + 80_000_000_000L);
+            return new JSONObject().put("violation", a.violation()).put("reason", a.reason()).put("seconds", Math.round((System.nanoTime() - t) / 1e8) / 10.0);
+        } catch (Ai.Failed e) {
+            return new JSONObject().put("problem", e.code);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new JSONObject().put("problem", "timeout");
+        }
+    }
+
     private void save(JSONObject in, int seen, Service.Who w) throws ServiceException, JSONException, Settings.Bad, Http.Reject {
         Provisioning prov = Provisioning.getInstance();
+        if (in.optJSONObject("ai") != null) { key(in.getJSONObject("ai")); }
         Settings before = service.shared.get(), s = new Settings(in.put("strip", before.strip).put("undo", before.json().getJSONObject("undo")));
         boolean on = s.mode != Settings.Mode.OFF;
         JSONObject undo = s.json().getJSONObject("undo");

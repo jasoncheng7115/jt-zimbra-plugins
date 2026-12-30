@@ -1,7 +1,7 @@
 /* jt-zbr-dlp - the pages of the administrator, without anything of the Administration Console, so they can be tested alone.
  * Everything from outside is written as text. ES3, ASCII. */
 var JtDlpAdmin = (function () {
-  var U = JtDlpUi, h = U.h, empty = U.empty, TABS = ['status', 'cases', 'rules', 'routes', 'settings'];
+  var U = JtDlpUi, h = U.h, empty = U.empty, TABS = ['status', 'cases', 'rules', 'routes', 'check', 'settings'];
 
   function Pages(root, o) {
     this.o = o;
@@ -22,6 +22,12 @@ var JtDlpAdmin = (function () {
   A.fail = function (status, a) {
     var m = /^field_(\w+)$/.exec((a && a.error) || ''), k = m ? 'bad_' + m[1] : 'error_' + (a && a.error), s = this.t(k);
     if (m) { this.say(this.t('badField', { field: s === k ? this.t(m[1]) : s })); } else { this.say(a && a.error && s !== k ? s : this.t(status === 401 ? 'error_session' : 'failed')); }
+  };
+
+  /** why the AI server gave no answer */
+  A.problem = function (code) {
+    var m = /^status_(\d+)$/.exec(code), s = this.t('ai_' + code);
+    return m ? this.t('ai_status', { n: m[1] }) : s === 'ai_' + code ? code : s;
   };
 
   A.load = function (then) {
@@ -88,12 +94,14 @@ var JtDlpAdmin = (function () {
     for (i = 0; i < a.servers.length; i++) {
       s = a.servers[i];
       if (s.version && !seen[s.version]) { seen[s.version] = 1; n++; }
+      if (s.aiProblem) { warn(box, t('aiProblem', { name: s.name, text: this.problem(s.aiProblem) })); }
+      if (a.settings.pdf && !s.mailOnly && s.pdfTool === false) { warn(box, t('pdfMissing', { name: s.name })); }
       if (s.unknownHeld) { warn(box, t('unknownHeld', { n: s.unknownHeld, name: s.name })); }
     }
     if (n > 1) { warn(box, t('versionsDiffer')); }
     h('p', 'JtDlp-modeline', box, t('mode') + t('colon') + t('mode_' + a.settings.mode));
     h('p', '', box, t('modeText_' + a.settings.mode));
-    tb = table(box, [t('server'), t('version'), t('milter'), t('connected'), t('waiting'), t('today'), t('recorded')]);
+    tb = table(box, [t('server'), t('version'), t('milter'), t('connected'), t('waiting'), t('checking'), t('today'), t('recorded')]);
     for (i = 0; i < a.servers.length; i++) {
       s = a.servers[i];
       tr = h('tr', '', tb);
@@ -102,6 +110,7 @@ var JtDlpAdmin = (function () {
       h('td', '', tr, s.mailOnly ? t('asks', { name: s.asks }) : t(s.listening ? 'milter_on' : 'milter_off'));
       h('td', '', tr, t(!s.mta ? 'connected_none' : s.active === false && s.connected && on ? 'connected_wait' : s.connected ? 'connected_yes' : 'connected_no'));
       h('td', '', tr, s.mailOnly ? '' : s.waiting);
+      h('td', '', tr, s.mailOnly ? '' : s.checking || 0);
       h('td', '', tr, s.mailOnly ? '' : s.day);
       h('td', '', tr, s.mailOnly ? '' : s.recorded);
     }
@@ -176,7 +185,7 @@ var JtDlpAdmin = (function () {
   }
   A.input = function (parent, text, value, set, hint, kind, cols) {
     var me = this, d = label(parent, text, cols || (kind === 'number' ? 1 : 2)), e = h(kind === 'area' ? 'textarea' : 'input', '', d), m;
-    if (kind === 'area') { e.rows = 4; } else { e.type = kind === 'number' ? 'number' : 'text'; if (kind === 'number') { e.min = 0; } }
+    if (kind === 'area') { e.rows = 4; } else { e.type = kind === 'number' || kind === 'password' ? kind : 'text'; if (kind === 'password') { e.autocomplete = 'new-password'; } if (kind === 'number') { e.min = 0; } }
     e.id = 'JtDlpF' + serial;
     if (hint) { m = h('div', 'JtDlp-mut JtDlp-hint', d, hint); m.id = e.id + 'H'; e.setAttribute('aria-describedby', m.id); }
     e.value = value;
@@ -191,11 +200,12 @@ var JtDlpAdmin = (function () {
     e.onchange = function () { set(e.checked); me.change(); };
     return e;
   };
-  A.select = function (parent, text, value, list, set) {
+  A.select = function (parent, text, value, list, set, hint) {
     var me = this, d = label(parent, text, 2), e = h('select', '', d), i, o;
     e.id = 'JtDlpF' + serial;
     for (i = 0; i < list.length; i++) { o = h('option', '', e, list[i][1]); o.value = list[i][0]; }
     e.value = value;
+    if (hint) { h('div', 'JtDlp-mut JtDlp-hint', d, hint); }
     e.onchange = function () { set(e.value); me.change(); };
     return e;
   };
@@ -206,11 +216,11 @@ var JtDlpAdmin = (function () {
   }
 
   /* ---------------------------------------------------------------- rules */
-  var PRESETS = [['ids', { ids: 10 }], ['cards', { cards: 1 }], ['files', { types: ['dwg', 'dxf', 'step', 'stp', 'sldprt', 'sldasm', 'c', 'cpp', 'cs', 'java', 'py', 'sql'] }], ['unread', { unread: true, action: 'record' }], ['many', { recipients: 50 }], ['empty', {}]];
+  var PRESETS = [['ids', { ids: 10 }], ['cards', { cards: 1 }], ['files', { types: ['dwg', 'dxf', 'step', 'stp', 'sldprt', 'sldasm', 'c', 'cpp', 'cs', 'java', 'py', 'sql'] }], ['unread', { unread: true, action: 'record' }], ['many', { recipients: 50 }], ['ai', { ai: true }], ['empty', {}]];
   function fresh(name, part) {
     var id = '', r, k;
     while (id.length < 10) { id += 'abcdefghijkmnpqrstuvwxyz23456789'.charAt(Math.floor(Math.random() * 32)); }
-    r = { id: id, name: name, on: true, action: 'approve', from: [], notFrom: [], notTo: [], attachment: false, unread: false, types: [], mb: 0, recipients: 0, ids: 0, cards: 0, words: [], wordsMin: 1 };
+    r = { id: id, name: name, on: true, action: 'approve', from: [], notFrom: [], notTo: [], attachment: false, unread: false, ai: false, types: [], mb: 0, recipients: 0, ids: 0, cards: 0, words: [], wordsMin: 1 };
     for (k in part) { if (part.hasOwnProperty(k)) { r[k] = part[k]; } }
     return r;
   }
@@ -227,10 +237,12 @@ var JtDlpAdmin = (function () {
       if (me.editing === r.id) { me.rule(c, r); return; }
       if (r.attachment) { why.push(t('c_attachment')); }
       if (r.unread) { why.push(t('c_unread')); }
+      if (r.ai) { why.push(t('c_ai')); }
       if (r.types.length) { why.push(t('c_types') + ' ' + r.types.join(', ')); }
       for (k = 0; k < n.length; k++) { if (r[n[k]]) { why.push(t('c_' + n[k]) + ' ' + r[n[k]]); } }
       if (r.words.length) { why.push(t('c_words') + ' ' + r.words.slice(0, 5).join(', ')); }
       if (why.length) { h('div', 'JtDlp-mut', c, why.join(' / ')); }
+      if (r.ai && r.on && !me.s.ai.on) { warn(c, t('aiOff')); }
     }
     for (i = 0; i < rules.length; i++) { one(i); }
     bar = h('div', 'JtDlp-row', box);
@@ -249,6 +261,8 @@ var JtDlpAdmin = (function () {
     g = h('div', 'JtDlp-grid', box);
     this.check(g, t('c_attachment'), r.attachment, function (v) { r.attachment = v; }, 2);
     this.check(g, t('c_unread'), r.unread, function (v) { r.unread = v; }, 2);
+    this.check(g, t('c_ai'), r.ai, function (v) { r.ai = v; }, 4);
+    if (!this.s.ai.on) { h('div', 'JtDlp-mut JtDlp-w4', g, t('aiOff')); }
     function num(k) { me.input(g, t('c_' + k), r[k], function (v) { r[k] = v; }, null, 'number'); }
     for (i = 0; i < n.length; i++) { num(n[i]); }
     this.input(g, t('c_types'), r.types.join(', '), function (v) { r.types = split(v); }, t('typesHint'), '', 4);
@@ -302,6 +316,65 @@ var JtDlpAdmin = (function () {
     }
     return { rows: rows, bad: bad };
   }
+
+  /* ---------------------------------------------------------------- what is looked at: PDF files, the AI server */
+  A.draw_check = function (box) {
+    var me = this, t = this.t, s = this.s, ai = s.ai, g, i, x, saved = this.a.settings.ai, model, list, key, test, out, row;
+    h('h2', 'JtDlp-part', box, t('pdfTitle'));
+    this.check(box, t('pdfOn'), s.pdf, function (v) { s.pdf = v; });
+    h('p', 'JtDlp-notes', box, t('pdfText'));
+    for (i = 0; i < this.a.servers.length; i++) { if (!this.a.servers[i].mailOnly && this.a.servers[i].pdfTool === false) { warn(box, t('pdfMissing', { name: this.a.servers[i].name })); } }
+    h('h2', 'JtDlp-part', box, t('aiTitle'));
+    this.check(box, t('aiOn'), ai.on, function (v) { ai.on = v; });
+    h('p', 'JtDlp-notes', box, t('aiText'));
+    g = h('div', 'JtDlp-grid', box);
+    this.input(g, t('aiUrl'), ai.url, function (v) { ai.url = v; hint(); }, t('aiUrlHint'));
+    key = this.input(g, t('aiKey'), ai.newKey || '', function (v) { ai.newKey = v; }, ' ', 'password');
+    x = key.nextSibling;
+    function hint() { x.textContent = !saved.hasKey ? t('aiKeyNone') : ai.url.replace(/\/+$/, '') === saved.url ? t('aiKeyKept') : t('aiKeyAgain'); }
+    hint();
+    model = this.input(g, t('aiModel'), ai.model, function (v) { ai.model = v; });
+    list = h('datalist', '', g);
+    list.id = model.id + 'L';
+    model.setAttribute('list', list.id);
+    row = h('div', 'JtDlp-w2 JtDlp-beside', g);
+    this.check(h('div', '', row), t('aiOutside'), ai.outside, function (v) { ai.outside = v; });
+    h('div', 'JtDlp-mut JtDlp-hint', row, t('aiOutsideHint'));
+    this.input(g, t('aiPolicy'), ai.policy, function (v) { ai.policy = v; }, t('aiPolicyHint'), 'area', 4).rows = 7;
+    this.select(g, t('aiSend'), ai.send ? 'send' : 'ask', [['ask', t('aiSend_ask')], ['send', t('aiSend_send')]], function (v) { ai.send = v === 'send'; }, t('aiSendHint'));
+    this.input(g, t('aiMinutes'), ai.minutes, function (v) { ai.minutes = v; }, t('aiMinutesHint'), 'number');
+    this.input(g, t('aiChars'), ai.chars, function (v) { ai.chars = v; }, t('aiCharsHint'), 'number');
+    h('h3', '', box, t('aiTry'));
+    g = h('div', 'JtDlp-grid', box);
+    test = h('textarea', '', label(g, t('aiTryText'), 4));
+    test.id = 'JtDlpF' + serial;
+    test.rows = 4;
+    test.maxLength = 20000;
+    row = h('div', 'JtDlp-row', box);
+    out = h('div', '', box);
+    out.setAttribute('role', 'status');
+    function ask(action, b, then) {
+      b.disabled = true;
+      empty(out);
+      h('p', 'JtDlp-mut', out, t('aiAsking'));
+      me.o.post({ action: action, ai: ai, text: test.value }, function (status, a) {
+        b.disabled = false;
+        empty(out);
+        if (status || !a) { me.fail(status, a); return; }
+        if (a.problem) { warn(out, me.problem(a.problem)); } else { then(a); }
+      });
+    }
+    b(t('aiTryDo'), 'check', 'aiTest', function (a) {
+      h('p', a.violation ? 'JtDlp-warn' : 'JtDlp-good', out, t(a.violation ? 'aiFound' : 'aiClean', { n: a.seconds }) + (a.reason ? ' ' + a.reason : ''));
+    });
+    b(t('aiModels'), 'cases', 'aiModels', function (a) {
+      var i;
+      empty(list);
+      for (i = 0; i < a.models.length; i++) { h('option', '', list).value = a.models[i]; }
+      h('p', 'JtDlp-good', out, t('aiModelsAre', { names: a.models.slice(0, 30).join(', ') || '-' }));
+    });
+    function b(text, icon, action, then) { var e = U.button(row, text, icon, function () { ask(action, e, then); }); }
+  };
 
   /* ---------------------------------------------------------------- settings */
   A.draw_settings = function (box) {
