@@ -146,6 +146,7 @@ final class Peers {
             try {
                 if (f.get(i) == null) { throw new java.util.concurrent.TimeoutException(); }
                 JSONObject o = f.get(i).get(Math.max(1, end - System.nanoTime()), TimeUnit.NANOSECONDS);
+                if (own.has("count")) { own.put("count", own.getInt("count") + Math.max(0, o.optInt("count"))); }
                 for (String k : LISTS) {
                     JSONArray to = own.optJSONArray(k), from = o.optJSONArray(k);
                     for (int x = 0; to != null && from != null && x < from.length(); x++) { to.put(from.get(x)); }

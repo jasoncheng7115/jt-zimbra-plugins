@@ -393,6 +393,8 @@ JtZbrPmg.prototype._setBadge = function(n) {
 	btn.setToolTipContent(n > 0
 		? AjxMessageFormat.format(this.getMessage("badgeTooltip"), [n])
 		: this.getMessage("tabTooltip"), true);
+	// the colour Zimbra gives the tab "Mail" for new mail; opening this tab sets the count to 0
+	btn.showAlert(n > 0 && appCtxt.getCurrentAppName() !== this._appName);
 };
 
 /* ---- left "Zimlets" panel item --------------------------------------------- */

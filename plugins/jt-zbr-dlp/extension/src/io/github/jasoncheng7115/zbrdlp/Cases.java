@@ -96,6 +96,8 @@ final class Cases {
 
     int live() { return (int) all.values().stream().filter(Case::live).count(); }
 
+    int count(Predicate<Case> which) { return (int) all.values().stream().filter(which).count(); }
+
     int size() { return all.size(); }
 
     Case get(String id) { return id == null ? null : all.get(id); }

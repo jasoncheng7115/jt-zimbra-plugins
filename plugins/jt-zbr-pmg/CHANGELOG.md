@@ -2,6 +2,12 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.8
+
+- Classic web client: when there is new quarantined mail, the tab also changes its colour, as Zimbra does it on the tab Mail for new mail. So far it
+  only showed the number. When the tab is in the menu **More**, the menu gets the colour.
+- Only the zimlets changed: no change on PMG, and mailboxd is not restarted.
+
 ## 1.1.7
 
 - Classic web client: when the window is too narrow for all tabs, the ones without room now go into a menu **More** at the end

@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.3.1
+# jt-zbr-dlp v0.4.0
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -67,7 +67,7 @@ Open Source Edition 10.1.21 では、メールの保留と承認を含めてテ�
 すべてのメールボックスサーバーで、root として実行します。
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.3.1/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.4.0/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 

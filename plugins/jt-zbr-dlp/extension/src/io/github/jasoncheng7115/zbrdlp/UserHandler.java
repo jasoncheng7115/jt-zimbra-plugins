@@ -68,6 +68,10 @@ Page.show(req, resp, a, a == null ? "" : token(req, at));
                 Http.send(resp, 200, Peers.gather(desk.list(w), w, in));
                 return;
             }
+            if (in.optString("action").equals("count")) {
+                Http.send(resp, 200, Peers.gather(desk.count(w), w, in));
+                return;
+            }
             Server s = Peers.other(in.optString("server", ""));
             if (s != null) { Peers.relay(s, w, in, resp); } else { desk.serve(w, in, resp); }
         } catch (Http.Reject r) {

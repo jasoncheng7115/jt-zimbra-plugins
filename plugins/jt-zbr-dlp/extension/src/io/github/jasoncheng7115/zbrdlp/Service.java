@@ -108,6 +108,9 @@ final class Service implements Milter.Judge {
 
     // ---------------------------------------------------------------- the milter asks
 
+    /** mail can be held now, so that somebody may have to decide */
+    boolean holds() { return shared.get().mode == Settings.Mode.ENFORCE; }
+
     @Override
     public boolean on() { return shared.get().mode != Settings.Mode.OFF || !shared.known(); }
 

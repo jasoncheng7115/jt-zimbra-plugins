@@ -164,6 +164,7 @@ var JtDlpUi = (function () {
     var l = this.a[this.tab].slice(0), i, me = this, ul;
     l.sort(function (x, y) { return y.time - x.time; });
     this.tabs(this.a);
+    if (this.o.count) { this.o.count(this.a.ask.length); }
     empty(this.body);
     if (!l.length) { h('p', 'JtDlp-mut JtDlp-none', this.body, this.t(this.tab === 'ask' ? 'emptyAsk' : this.tab === 'mine' ? 'emptyMine' : 'emptyDone')); return; }
     ul = h('ul', 'JtDlp-list', this.body);

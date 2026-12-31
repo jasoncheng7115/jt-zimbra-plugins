@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.3.1
+# jt-zbr-dlp v0.4.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -64,7 +64,7 @@ Zimbra 10.1，Open Source Edition 或 Network Edition。安裝在每一台信箱
 在每一台信箱伺服器上以 root 執行：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.3.1/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.4.0/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 

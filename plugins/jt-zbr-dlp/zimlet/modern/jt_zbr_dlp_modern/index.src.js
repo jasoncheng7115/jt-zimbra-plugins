@@ -23,7 +23,7 @@ zimlet(function (context) {
 	context = context || {};
 	var shims = context.shims || {}, preact = shims['preact'] || {}, hooks = shims['preact/hooks'] || {}, zc = shims['@zimbra-client/components'] || {}, zh = shims['@zimbra-client/hooks'] || {};
 	/* version __VERSION__ */
-	var h = preact.createElement || preact.h, useEffect = hooks.useEffect, useRef = hooks.useRef, Component = preact.Component;
+	var h = preact.createElement || preact.h, useEffect = hooks.useEffect, useRef = hooks.useRef, useState = hooks.useState, Component = preact.Component;
 	var URL_BASE = '/service/extension/jt-zbr-dlp', ROUTE = 'jt-zbr-dlp';
 
 	/* ---- the page itself (core/) ---- */
@@ -88,6 +88,18 @@ zimlet(function (context) {
 			});
 		}).then(null, function () { end(500, null); });
 	}
+	/* ---- how many mails wait for this person: on the tab ---- */
+	var waits = { n: 0, on: [] };
+	function setWaits(n) { waits.n = n; waits.on.forEach(function (f) { f(n); }); }
+	function askLater(seconds) {
+		window.setTimeout(function () {
+			call(URL_BASE, { action: 'count' }, { 'X-JtZbrDlp': '1' }, function (status, a) {
+				if (status === 401 || status === 403) { return; }   // signed out: nothing more to ask
+				if (!status && typeof a.count === 'number') { setWaits(a.count); }
+				askLater(Math.max(60, Math.min(3600, !status && Number(a.next) || 600)));
+			});
+		}, seconds * 1000);
+	}
 	/* ---- one page while it is shown ---- */
 	function Page(host) {
 		var me = this, box;
@@ -105,6 +117,7 @@ zimlet(function (context) {
 			text: t,
 			locale: locale(),
 			post: function (body, done) { call(URL_BASE, body, { 'X-JtZbrDlp': '1' }, done); },
+			count: setWaits,
 			file: file
 		});
 	}
@@ -170,7 +183,14 @@ zimlet(function (context) {
 	}
 	function Tab() {
 		var s = useSlugs(), href = basePath() + '/' + (s.email || 'email') + '/' + ROUTE;
+		var st = useState(waits.n), n = st[0], setN = st[1];
 		var label = [h('span', { key: 'i', class: 'JtDlp-tabIcon', 'aria-hidden': 'true' }), t('label')];
+		useEffect(function () {
+			waits.on.push(setN);
+			setN(waits.n);
+			return function () { waits.on = waits.on.filter(function (f) { return f !== setN; }); };
+		}, []);
+		if (n > 0) { label.push(h('span', { key: 'n', class: 'JtDlp-badge', title: t('tabWaits', { n: n }) }, n > 99 ? '99+' : String(n))); }
 		if (!zc.MenuItem) { return h('a', { href: href, title: t('tabTip'), class: 'JtDlp-tabLink' }, label); }
 		return h(zc.MenuItem, { responsive: true, href: href, title: t('tabTip') }, label);
 	}
@@ -199,7 +219,7 @@ zimlet(function (context) {
 	return {
 		init: function () {
 			var plugins = context.plugins, tab = false;
-			if (typeof h !== 'function' || !useEffect || !useRef || typeof Component !== 'function' || !plugins || typeof plugins.register !== 'function') {
+			if (typeof h !== 'function' || !useEffect || !useRef || !useState || typeof Component !== 'function' || !plugins || typeof plugins.register !== 'function') {
 				warn('this web client is not known, the page is not added');
 				return;
 			}
@@ -208,6 +228,7 @@ zimlet(function (context) {
 				plugins.register('slot::email-tab-item', TabSlot);
 				tab = true;
 				plugins.register('slot::routes', Routes);
+				askLater(5 + Math.random() * 15);   // not everybody at once after a restart
 			} catch (e) {
 				warn('the page could not be added', e);
 				// a tab without its page would lead nowhere: take it back

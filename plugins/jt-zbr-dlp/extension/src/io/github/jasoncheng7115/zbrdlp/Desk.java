@@ -23,6 +23,9 @@ final class Desk {
             case "list":
                 Http.send(resp, 200, list(w));
                 return;
+            case "count":
+                Http.send(resp, 200, count(w));
+                return;
             case "all":
                 if (!w.admin()) { throw new Http.Reject(403, "not_yours"); }
                 Http.send(resp, 200, all(in));
@@ -49,6 +52,12 @@ final class Desk {
         List<Cases.Case> l = service.cases.list(x -> !x.by().isEmpty() && Service.approver(x, w), MAX_ROWS);
         for (Cases.Case c : l) { (c.state().equals("open") ? ask : done).put(brief(c, w)); }
         return new JSONObject().put("mine", mine).put("ask", ask).put("done", done);
+    }
+
+    /** how many mails wait for this person, and after how many seconds it is worth asking again */
+    JSONObject count(Service.Who w) throws JSONException {
+        int n = service.cases.count(x -> x.state().equals("open") && !x.by().isEmpty() && Service.approver(x, w));
+        return new JSONObject().put("count", n).put("next", n > 0 || service.holds() ? 180 : 1800);
     }
 
     JSONObject all(JSONObject in) throws JSONException {

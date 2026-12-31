@@ -1,7 +1,7 @@
 /* the tab of its own: the page has the whole width and scrolls by itself */
 .JtDlp-host{position:relative;height:100%;overflow:auto;background:#fff}
 .JtDlp-host.JtDlp-hostDark{background:#161d23}
-.JtDlp-classic{max-width:1100px;padding:14px 24px 32px}
+.JtDlp-classic{padding:14px 24px 32px}
 /* fills Zimbra's toolbar row, over its own empty table */
 .JtDlp-top{display:flex;gap:14px;align-items:center;position:absolute;top:0;right:0;bottom:0;left:0;padding:0 24px 0 17px;overflow:hidden;white-space:nowrap}   /* the row itself begins 7px further right */
 .JtDlp-host .JtDlp-top{position:static;padding:0 0 12px}

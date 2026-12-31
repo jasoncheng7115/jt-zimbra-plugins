@@ -5,8 +5,8 @@
  * hide a tab for a reason of its own, and that must stay as it is.
  * Source: https://github.com/jasoncheng7115/jt-zimbra-plugins (AGPL-3.0). ES3, ASCII only.
  */
-if (!window.JtZbrTabs || window.JtZbrTabs.V < 1) {
-	window.JtZbrTabs = { V: 1, on: false, away: [] };
+if (!window.JtZbrTabs || window.JtZbrTabs.V < 2) {
+	window.JtZbrTabs = { V: 2, on: false, away: [], hover: false };
 
 	/* called by each plugin after its tab was made; the first call counts */
 	window.JtZbrTabs.start = function() {
@@ -24,7 +24,7 @@ if (!window.JtZbrTabs || window.JtZbrTabs.V < 1) {
 			T.box = box;
 			T.make(row, last);
 			T.quiet();
-			T.watch = new MutationObserver(T.soon);
+			T.watch = new MutationObserver(T.seen);
 			T.look();
 			window.addEventListener("resize", T.soon, false);
 			T.selected = ch.setSelected;
@@ -37,7 +37,7 @@ if (!window.JtZbrTabs || window.JtZbrTabs.V < 1) {
 
 	window.JtZbrTabs.look = function() {
 		var T = window.JtZbrTabs;
-		T.watch.observe(T.box, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style"] });
+		T.watch.observe(T.box, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class"] });
 	};
 
 	/* the button at the end of the row; it looks like a tab */
@@ -63,8 +63,29 @@ if (!window.JtZbrTabs || window.JtZbrTabs.V < 1) {
 		b.onmousedown = T.down;
 		b.onclick = T.click;
 		b.onkeydown = T.key;
-		b.onmouseover = function() { b.className = "ZAppTab ZHover"; };
-		b.onmouseout = function() { b.className = "ZAppTab"; };
+		b.onmouseover = function() { T.hover = true; T.mark(); };
+		b.onmouseout = function() { T.hover = false; T.mark(); };
+	};
+
+	/* a tab only changes its class when the mouse is over it, or for a notice: that needs no measuring */
+	window.JtZbrTabs.seen = function(list) {
+		var T = window.JtZbrTabs, i;
+		for (i = 0; i < list.length; i++) {
+			if (list[i].attributeName !== "class") { T.soon(); return; }
+		}
+		T.mark();
+	};
+
+	/* a tab in the menu that has a notice (Zimbra gives such a tab another colour): the button shows it */
+	window.JtZbrTabs.told = function(tab) { return !!(tab.isAlertShown && tab.isAlertShown()); };
+	window.JtZbrTabs.mark = function() {
+		var T = window.JtZbrTabs, i, c = "ZAppTab" + (T.hover ? " ZHover" : ""), told = false;
+		for (i = 0; i < T.away.length; i++) { told = told || T.told(T.away[i]); }
+		if (told) { c += " ZAlert"; }
+		if (T.button.className !== c) {
+			T.button.className = c;
+			T.button.firstChild.style.background = told ? "" : "none";
+		}
 	};
 
 	/* Zimbra's own arrows look only when a tab is added, not when the window changes: switched off, they would hide tabs too */
@@ -130,6 +151,7 @@ if (!window.JtZbrTabs || window.JtZbrTabs.V < 1) {
 				if (away.length) { T.text(away.length); } else { T.cell.style.display = "none"; }
 			}
 			T.away = away;
+			T.mark();
 			T.ch.adjustSize();
 		} catch (e) {
 			// the row stays as it is
@@ -196,6 +218,7 @@ if (!window.JtZbrTabs || window.JtZbrTabs.V < 1) {
 	window.JtZbrTabs.item = function(tab) {
 		var T = window.JtZbrTabs, m = new DwtMenuItem({ parent: T.menu, style: DwtMenuItem.IMAGE_LEFT }), id = tab.getData(Dwt.KEY_ID);
 		m.setText(AjxStringUtil.htmlEncode(T.words(tab)));
+		if (T.told(tab)) { m.getHtmlElement().style.fontWeight = "bold"; }
 		if (tab.getImage && tab.getImage()) { m.setImage(tab.getImage()); }
 		m.addSelectionListener(new AjxListener(null, T.go, [id]));
 	};

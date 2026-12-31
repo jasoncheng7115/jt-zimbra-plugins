@@ -21,6 +21,46 @@ JtZbrDlp.prototype.init = function() {
 	this._appName = this.createApp(this._text("label"), "JtZbrDlp-icon", this._text("tabTip"));
 	this._wide();
 	if (window.JtZbrTabs) { window.JtZbrTabs.start(); }   // tabs without room go into a menu (jt_tabs.js)
+	this._count = 0;
+	this._again(5 + Math.random() * 15);   // not everybody at once after a restart
+};
+
+/* ---- how many mails wait for this person: on the tab, which gets the colour Zimbra gives "Mail" for new mail ---- */
+JtZbrDlp.prototype._again = function(seconds) {
+	window.setTimeout(AjxCallback.simpleClosure(this._ask, this), seconds * 1000);
+};
+
+JtZbrDlp.prototype._ask = function() {
+	this._post({ action: "count" }, AjxCallback.simpleClosure(this._counted, this));
+};
+
+JtZbrDlp.prototype._counted = function(status, a) {
+	if (status === 401 || status === 403) {
+		return;   // signed out: nothing more to ask
+	}
+	if (!status && typeof a.count === "number") {
+		this._show(a.count);
+	}
+	this._again(Math.max(60, Math.min(3600, !status && Number(a.next) || 600)));
+};
+
+JtZbrDlp.prototype._show = function(n) {
+	var tab = appCtxt.getAppChooser().getButton(this._appName), label = this._text("label");
+	this._count = n;
+	if (!tab) {
+		return;
+	}
+	tab.setText(n > 0 ? label + " (" + (n > 99 ? "99+" : n) + ")" : label);
+	tab.setToolTipContent(n > 0 ? this._text("tabWaits", { n: n }) : this._text("tabTip"), true);
+	this._colour(appCtxt.getCurrentAppName() !== this._appName);
+};
+
+/* while the tab is open it has the look of the open tab */
+JtZbrDlp.prototype._colour = function(away) {
+	var tab = appCtxt.getAppChooser().getButton(this._appName);
+	if (tab) {
+		tab.showAlert(away && this._count > 0);
+	}
 };
 
 /* this tab needs the full width: hides Zimbra's left column for it only */
@@ -57,10 +97,13 @@ JtZbrDlp.prototype.appLaunch = function(appName) {
 
 /* back in this tab: what waits now; a mail that is open stays open */
 JtZbrDlp.prototype.appActive = function(appName, active) {
-	if (appName !== this._appName || !active || !this._page) {
+	if (appName !== this._appName) {
 		return;
 	}
-	this._page.again();
+	this._colour(!active);
+	if (active && this._page) {
+		this._page.again();
+	}
 };
 
 JtZbrDlp.prototype._leave = function() {
@@ -104,6 +147,7 @@ JtZbrDlp.prototype._mount = function() {
 		text: AjxCallback.simpleClosure(this._text, this),
 		locale: String(appCtxt.get(ZmSetting.LOCALE_NAME) || window.appRequestLocaleId || "en"),
 		post: AjxCallback.simpleClosure(this._post, this),
+		count: AjxCallback.simpleClosure(this._show, this),
 		file: AjxCallback.simpleClosure(this._file, this)
 	});
 };

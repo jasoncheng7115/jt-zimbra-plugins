@@ -2,6 +2,13 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.4.0
+
+- New: the tab shows how many mails wait for your approval, for example **Outgoing mail approval (3)**. In the Classic web client the tab also changes
+  its colour, as Zimbra does it on the tab Mail for new mail; in the Modern web client the number has a coloured badge.
+- Classic web client: a tab with such a notice in the menu **More** gives the colour to the menu.
+- Fixed: the page uses the whole width of the window; the button "Refresh" is at the right end.
+
 ## 0.3.1
 
 - Classic web client: when the window is too narrow for all tabs, the ones without room now go into a menu **More** at the end
