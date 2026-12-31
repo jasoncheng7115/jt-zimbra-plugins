@@ -109,6 +109,7 @@ def main():
     out = os.path.join(DIST, NAME + '.zip')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr(NAME + '.xml', open(os.path.join(src, NAME + '.xml')).read().replace('__VERSION__', version))
+        z.write(os.path.join(src, 'jt_tabs.js'), 'jt_tabs.js')   # Classic only
         for f in CORE:
             z.writestr(f, script(os.path.join(HERE, 'core', f), version))
         z.writestr(NAME + '.js', script(os.path.join(src, NAME + '.js'), version))

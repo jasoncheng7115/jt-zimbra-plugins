@@ -2,6 +2,12 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.7
+
+- Classic web client: when the window is too narrow for all tabs, the ones without room now go into a menu **More** at the end
+  of the row. Until now they were cut off and could not be reached. The open tab always stays visible.
+- Only the zimlets changed: no change on PMG, and mailboxd is not restarted.
+
 ## 1.1.6
 
 - Modern web client: with the quarantine page open, the **Settings** window of Zimbra was hidden behind it. The page now stays behind the windows and menus of the web client.

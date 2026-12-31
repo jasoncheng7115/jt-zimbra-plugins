@@ -2,6 +2,12 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.6
+
+- Classic web client: when the window is too narrow for all tabs, the ones without room now go into a menu **More** at the end
+  of the row. Until now they were cut off and could not be reached. The open tab always stays visible.
+- Zimlets only: mailboxd is not restarted.
+
 ## 1.2.5
 
 - Modern web client: the **Kanban** tab is now below **Calendar**, next to Zimbra's own tab, where the tasks belong;

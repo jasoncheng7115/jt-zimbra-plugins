@@ -33,6 +33,7 @@ JtZbrAi.prototype._initSearch = function() {
 	}
 	this._searchTabVisible(false);   // shown once the server says the feature is on for this user
 	this._searchHideLeftNav();
+	if (window.JtZbrTabs) { window.JtZbrTabs.start(); }   // tabs without room go into a menu (jt_tabs.js)
 };
 
 JtZbrAi.prototype._searchTabVisible = function(on) {

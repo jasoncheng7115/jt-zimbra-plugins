@@ -2,6 +2,12 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.3.1
+
+- Classic web client: when the window is too narrow for all tabs, the ones without room now go into a menu **More** at the end
+  of the row. Until now they were cut off and could not be reached. The open tab always stays visible.
+- Documentation: what users may notice while the mail service reloads after a change of the mode.
+
 ## 0.3.0
 
 - New, off by default: text recognition (OCR) for pictures and scanned pages, also in PDF, Office and ZIP files. It runs on the mail server itself

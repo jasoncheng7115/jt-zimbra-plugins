@@ -165,6 +165,7 @@ JtCalUi.prototype.init = function() {
 	this._sel = null;        // key of the appointment shown on the right
 	this._appName = this.createApp(this._m("tabLabel"), "JtCal-tabIcon", this._m("tabTooltip"));
 	this._hideLeftNav();
+	if (window.JtZbrTabs) { window.JtZbrTabs.start(); }   // tabs without room go into a menu (jt_tabs.js)
 	try {
 		this._hookNotify();
 	} catch (e) {

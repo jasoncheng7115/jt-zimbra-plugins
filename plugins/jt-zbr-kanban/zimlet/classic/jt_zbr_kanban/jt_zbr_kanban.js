@@ -283,6 +283,7 @@ JtKb.prototype.init = function() {
 	this._tagFilter = "";
 	this._appName = this.createApp(this._m("tabLabel"), "JtKb-tabIcon", this._m("tabTooltip"));
 	this._hideLeftNav();
+	if (window.JtZbrTabs) { window.JtZbrTabs.start(); }   // tabs without room go into a menu (jt_tabs.js)
 	try {
 		this._hookNotify();
 	} catch (e) {

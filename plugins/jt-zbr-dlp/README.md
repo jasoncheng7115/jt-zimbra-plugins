@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.3.0
+# jt-zbr-dlp v0.3.1
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -68,7 +68,7 @@ tested; holding mail is not tested there yet, so begin with the mode "Observe".
 On every mailbox server, as root:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.3.0/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.3.1/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -94,8 +94,8 @@ rejecting, withdrawing or running out of time deletes it. Released mail goes on 
 
 - **When it is on**, Zimbra needs its own milter service to be on as well. That service uses about 150 MB of memory and enforces who may send to
   a distribution list. Changing between off and the other modes makes the mail service reload: it takes one to two minutes, and for up to
-  about a minute it answers "try again later". Senders repeat automatically; mail of these minutes may arrive a few minutes late. Off puts
-  the earlier settings back.
+  about a minute it answers "try again later". Senders repeat automatically; mail of these minutes may arrive a few minutes late. If sending from the web
+  client fails in that moment, send again shortly after. Off puts the earlier settings back.
 - **While mailboxd is stopped** (for example during a restart): in observe mode mail goes on as usual. In hold mode the mail server answers
   all mail, incoming mail too, with "try again later" until mailboxd is back, so that nothing leaves unchecked.
 - **Time limit**: mail that nobody approves is deleted after the time you set (1 to 96 hours, 72 by default), and the sender is told.

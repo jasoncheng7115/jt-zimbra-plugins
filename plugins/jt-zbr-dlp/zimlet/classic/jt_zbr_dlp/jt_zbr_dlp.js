@@ -20,6 +20,7 @@ JtZbrDlp.prototype.init = function() {
 	}
 	this._appName = this.createApp(this._text("label"), "JtZbrDlp-icon", this._text("tabTip"));
 	this._wide();
+	if (window.JtZbrTabs) { window.JtZbrTabs.start(); }   // tabs without room go into a menu (jt_tabs.js)
 };
 
 /* this tab needs the full width: hides Zimbra's left column for it only */

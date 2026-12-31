@@ -14,7 +14,7 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.normpath(os.path.join(HERE, '..', 'dist'))
 LANGS = (('en', ''), ('zh_TW', '_zh_TW'), ('ja', '_ja'))
-CLASSIC_SCRIPTS = ('jt_zbr_ai.js', 'jt_zbr_ai_search.js')
+CLASSIC_SCRIPTS = ('jt_tabs.js', 'jt_zbr_ai.js', 'jt_zbr_ai_search.js')
 CORE_EXPORT = 'if (typeof module !== "undefined" && module.exports) { module.exports = JtAiSearchCore; }'
 JS_RESERVED = set('''break case catch continue default delete do else finally for function if in instanceof new return switch
 this throw try typeof var void while with abstract boolean byte char class const debugger double enum export extends final

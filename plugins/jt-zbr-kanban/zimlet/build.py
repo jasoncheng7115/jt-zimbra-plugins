@@ -75,6 +75,7 @@ def main():
     out = os.path.join(DIST, NAME + '.zip')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr(NAME + '.xml', open(os.path.join(src, NAME + '.xml')).read().replace('__VERSION__', num))
+        z.write(os.path.join(src, 'jt_tabs.js'), 'jt_tabs.js')   # Classic only
         z.writestr('kanban_core.js', core)
         for f in SCRIPTS:
             js = open(os.path.join(src, f), encoding='utf-8').read()

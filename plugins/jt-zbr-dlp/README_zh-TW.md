@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.3.0
+# jt-zbr-dlp v0.3.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -64,7 +64,7 @@ Zimbra 10.1，Open Source Edition 或 Network Edition。安裝在每一台信箱
 在每一台信箱伺服器上以 root 執行：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.3.0/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.3.1/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -88,7 +88,7 @@ Zimbra 的 Postfix 收到郵件後，先詢問本外掛 (milter 介面)。符合
 
 - **開啟時**，Zimbra 規定必須同時開啟內建的 milter 服務，它約使用 150 MB 記憶體，並會執行通訊群組的寄件權限。
   在關閉與其他模式之間切換時，郵件服務會重新載入，約需一到兩分鐘，其中最多約一分鐘會回覆「稍後再試」，
-  寄件端會自動重送；這段時間的郵件可能晚幾分鐘送達。改回關閉時，會恢復原本的設定。
+  寄件端會自動重送；這段時間的郵件可能晚幾分鐘送達；從網頁信箱寄信時若出現寄送失敗，稍後再按一次傳送即可。改回關閉時，會恢復原本的設定。
 - **mailboxd 停止時** (例如重新啟動)：觀察模式下郵件照常收發；攔截模式下，郵件伺服器對所有郵件 (包括外來郵件)
   回覆「稍後再試」，直到 mailboxd 恢復，以免有郵件未經檢查就寄出。
 - **逾期**：沒有人核准的郵件會在設定的時間 (1 到 96 小時，預設 72 小時) 後刪除，並通知寄件者。

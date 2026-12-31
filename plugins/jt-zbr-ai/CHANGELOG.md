@@ -2,6 +2,11 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.2.6
+
+- Classic web client: when the window is too narrow for all tabs, the ones without room now go into a menu **More** at the end
+  of the row. Until now they were cut off and could not be reached. The open tab always stays visible.
+
 ## 1.2.5
 
 - Modern web client: the **AI Search** tab is now below **Mail**, next to Zimbra's own tab; until now it was under

@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.3.0
+# jt-zbr-dlp v0.3.1
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -67,7 +67,7 @@ Open Source Edition 10.1.21 では、メールの保留と承認を含めてテ�
 すべてのメールボックスサーバーで、root として実行します。
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.3.0/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.3.1/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -93,7 +93,7 @@ Zimbra の Postfix は、メールごとにこのプラグインへ問い合わ�
 
 - **有効にすると**、Zimbra の仕様により、内蔵の milter サービスも有効になります。約 150 MB のメモリを使い、配布リストへの送信権限も適用されます。
   オフとほかのモードを切り替えると、メールサービスが設定を読み込み直します。1 から 2 分かかり、そのうち最大約 1 分間は「後で再試行」と応答します。
-  送信側は自動で再送しますが、この間のメールは数分遅れることがあります。オフにすると、以前の設定に戻ります。
+  送信側は自動で再送しますが、この間のメールは数分遅れることがあります。Web クライアントで送信に失敗した場合は、少し待ってからもう一度送信してください。オフにすると、以前の設定に戻ります。
 - **mailboxd の停止中**（再起動中など）：監視モードでは通常どおり送受信します。保留モードでは、確認していないメールが送信されないように、
   mailboxd が戻るまで、受信も含むすべてのメールに「後で再試行」と応答します。
 - **期限**：承認されないメールは、設定した時間（1 から 96 時間、既定は 72 時間）が過ぎると削除され、送信者に通知されます。
