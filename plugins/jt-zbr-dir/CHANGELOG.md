@@ -2,6 +2,11 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.5
+
+- Security: after the password of an account is changed, sessions from before are refused here at once, as in the rest of Zimbra.
+- The extension changed, so mailboxd needs a restart (the installer handles it).
+
 ## 0.8.4
 
 - Classic web client: less empty space around the page in Preferences; the tables use the whole width.

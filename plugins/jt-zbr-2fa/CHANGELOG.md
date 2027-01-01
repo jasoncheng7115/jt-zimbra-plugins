@@ -2,6 +2,10 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.3
+
+- Chinese texts: one name for two-factor authentication everywhere. Nothing else changed.
+
 ## 0.9.2
 
 - Classic web client: less empty space around the page in Preferences.

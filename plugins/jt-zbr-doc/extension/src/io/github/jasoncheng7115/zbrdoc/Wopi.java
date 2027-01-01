@@ -44,6 +44,14 @@ final class Wopi {
         return strictIp != null && Cidr.anyMatch(allow, strictIp);
     }
 
+    /**
+     * The terminator is there exactly when WopiConnector.launch puts it there. Without this check a user could open an own
+     * document at NCODS under a key that is the beginning of other documents' keys.
+     */
+    static boolean keyForm(String kind, boolean ended) {
+        return "ncods".equals(kind) == ended;
+    }
+
     static void handle(HttpServletRequest req, HttpServletResponse resp, String method, String rest, boolean forwarded)
         throws IOException {
         long now = System.currentTimeMillis();
@@ -54,7 +62,8 @@ final class Wopi {
         String ip = forwarded ? Anomalies.clean(req.getHeader(Forward.IP_HEADER), 64) : strictIp != null ? strictIp : Anomalies.ip(req);
         boolean contents = rest.endsWith("/contents");
         String fileId = contents ? rest.substring(0, rest.length() - "/contents".length()) : rest;
-        if (fileId.endsWith(TERMINATOR)) {   // NCODS form (see WopiConnector.launch): the same file, prefix-free key
+        boolean ended = fileId.endsWith(TERMINATOR);
+        if (ended) {   // NCODS form (see WopiConnector.launch): the same file, prefix-free key
             fileId = fileId.substring(0, fileId.length() - TERMINATOR.length());
         }
         Store.Ref ref = Tokens.FILE_ID.matcher(fileId).matches() ? Store.parseFileId(fileId) : null;
@@ -96,6 +105,13 @@ final class Wopi {
         if (!usable(s)) {
             // removed or disabled: its sessions stop (a disabled server takes no part in anything)
             Events.log("deny", "reason", s == null ? "server" : "server_disabled", "ip", ip);
+            Http.sendStatus(resp, 401);
+            return;
+        }
+        if (!keyForm(s.kind, ended)) {   // not the address we gave out: another document key at the doc server
+            String who = Anomalies.clean(c.user, 120);
+            Events.log("token_bad", "reason", "key_form", "user", who, "server", s.id, "ip", ip);
+            Anomalies.record("wopi_bad_request", Anomalies.WARN, who, ip, "document address not made by this plugin", 5);
             Http.sendStatus(resp, 401);
             return;
         }

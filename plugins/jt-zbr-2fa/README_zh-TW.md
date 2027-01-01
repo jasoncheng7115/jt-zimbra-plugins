@@ -1,4 +1,4 @@
-# jt-zbr-2fa v0.9.2
+# jt-zbr-2fa v0.9.3
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -83,7 +83,7 @@ Zimbra 的任何檔案：外掛只有一個擴充元件與兩個 zimlet，使用
 在信箱伺服器上以 **root** 執行：
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.2/jt-zbr-2fa-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.3/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh
 ```
 

@@ -2,6 +2,14 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.9
+
+- Security: the extension now accepts a finished login only. While a login is still waiting for the code of the second step, or for a
+  new password, its token is refused.
+- Security: after the password of an account is changed, sessions from before are refused here at once, as in the rest of Zimbra.
+- Security: when an administrator account is closed or locked, a console that is still open can no longer use this page.
+- The extension changed, so mailboxd needs a restart (the installer handles it).
+
 ## 1.1.8
 
 - Classic web client: when there is new quarantined mail, the tab also changes its colour, as Zimbra does it on the tab Mail for new mail. So far it

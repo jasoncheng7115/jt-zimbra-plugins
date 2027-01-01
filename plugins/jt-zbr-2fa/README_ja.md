@@ -1,4 +1,4 @@
-# jt-zbr-2fa v0.9.2
+# jt-zbr-2fa v0.9.3
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -85,7 +85,7 @@ Zimbra Network Edition 版はありません。NE には2要素認証が内蔵�
 メールボックスサーバーで **root** として実行します。
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.2/jt-zbr-2fa-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.3/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh
 ```
 

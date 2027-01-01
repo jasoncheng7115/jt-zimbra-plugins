@@ -89,7 +89,7 @@ public class SsoHandler extends ExtensionHttpHandler {
         } catch (Exception e) {
             at = null;
         }
-        if (at == null || at.isExpired() || !at.isRegistered()) {
+        if (!Session.good(at)) {
             sendJson(resp, 401, "{\"error\":\"session\"}");
             return;
         }

@@ -112,7 +112,7 @@ public class AdminHandler extends ExtensionHttpHandler {
             } catch (Exception e) {
                 at = null;
             }
-            if (at == null || at.isExpired() || !at.isRegistered() || at.getUsage() != AuthToken.Usage.AUTH) {
+            if (!Session.good(at)) {
                 Util.send(resp, 401, Util.err("session"));
                 return;
             }

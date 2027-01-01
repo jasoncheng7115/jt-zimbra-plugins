@@ -82,7 +82,7 @@ public class AdminHandler extends ExtensionHttpHandler {
             } catch (Exception e) {
                 at = null;
             }
-            if (at == null || at.isExpired() || !at.isRegistered()) {
+            if (!Session.good(at)) {
                 send(resp, 401, new JSONObject().put("error", "session"));
                 return;
             }
@@ -99,7 +99,8 @@ public class AdminHandler extends ExtensionHttpHandler {
                 return;
             }
             Account admin = prov.getAccountById(at.getAccountId());
-            if (!at.isAdmin() || admin == null || !admin.getBooleanAttr(Provisioning.A_zimbraIsAdminAccount, false)) {
+            if (!at.isAdmin() || admin == null || !admin.getBooleanAttr(Provisioning.A_zimbraIsAdminAccount, false)
+                || !Provisioning.ACCOUNT_STATUS_ACTIVE.equals(admin.getAccountStatus(prov))) {
                 Anomalies.record("admin_denied", Anomalies.HIGH, who, ip, "");
                 send(resp, 403, new JSONObject().put("error", "global_admin_only"));
                 return;

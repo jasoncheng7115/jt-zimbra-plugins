@@ -2,6 +2,16 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.4
+
+- Security: the extension now accepts a finished login only. While a login is still waiting for the code of the second step, or for a
+  new password, its token is refused.
+- Security: after the password of an account is changed, sessions from before are refused here at once, as in the rest of Zimbra.
+  A document that is already open in the editor stays open until its access ends (default 10 hours), so that no work is lost.
+- Security, only with NCODS as document server: the address of a document is accepted only in the form this plugin gives out.
+- Security: when an administrator account is closed or locked, a console that is still open can no longer use this page.
+- The extension changed, so mailboxd needs a restart (the installer handles it).
+
 ## 1.0.3
 
 - Modern web client: the Briefcase preview on the right shows Word, Excel, PowerPoint and OpenDocument files in the online

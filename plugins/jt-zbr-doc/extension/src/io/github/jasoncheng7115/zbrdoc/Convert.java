@@ -711,7 +711,7 @@ final class Convert {
                 String newId = "d." + owner.getId().toLowerCase(Locale.ROOT) + "." + copy.id;
                 String host = base + "/service/extension/" + JtZbrDocExtension.NAME + CONVERTED_PATH + "?f=" + newId;
                 String json = new JSONObject().put("Name", copy.name)
-                    .put("Url", base + "/service/extension/" + JtZbrDocExtension.NAME + WopiConnector.CALLBACK + newId)
+                    .put("Url", base + "/service/extension/" + JtZbrDocExtension.NAME + WopiConnector.CALLBACK + newId + Wopi.TERMINATOR)
                     .put("HostViewUrl", host).put("HostEditUrl", host).toString();
                 synchronized (RELATIVE) {
                     while (RELATIVE.size() >= 5000) {

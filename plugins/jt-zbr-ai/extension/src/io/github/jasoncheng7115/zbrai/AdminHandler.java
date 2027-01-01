@@ -61,7 +61,8 @@ public class AdminHandler extends ExtensionHttpHandler {
             }
             AuthToken at = Http.authenticate(req, true);
             Account admin = prov.getAccountById(at.getAccountId());
-            if (!at.isAdmin() || admin == null || !admin.getBooleanAttr(Provisioning.A_zimbraIsAdminAccount, false)) {
+            if (!at.isAdmin() || admin == null || !admin.getBooleanAttr(Provisioning.A_zimbraIsAdminAccount, false)
+                || !Provisioning.ACCOUNT_STATUS_ACTIVE.equals(admin.getAccountStatus(prov))) {
                 Anomalies.record("admin_denied", Anomalies.HIGH, Http.name(at), Anomalies.ip(req),
                     "");
                 throw new Http.Reject(403, "global_admin_only");

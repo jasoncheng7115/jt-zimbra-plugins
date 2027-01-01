@@ -47,7 +47,7 @@ final class Http {
         } catch (Exception e) {
             at = null;
         }
-        if (at == null || at.isExpired() || !at.isRegistered()) {
+        if (!Session.good(at)) {
             throw new Reject(401, "session");
         }
         if (at.isDelegatedAuth()) {
@@ -64,7 +64,7 @@ final class Http {
     static AuthToken sessionQuiet(HttpServletRequest req) {
         try {
             AuthToken at = AuthProvider.getAuthToken(req, false);
-            return at == null || at.isExpired() || !at.isRegistered() || at.isDelegatedAuth() ? null : at;
+            return !Session.good(at) || at.isDelegatedAuth() ? null : at;
         } catch (Exception e) {
             return null;
         }

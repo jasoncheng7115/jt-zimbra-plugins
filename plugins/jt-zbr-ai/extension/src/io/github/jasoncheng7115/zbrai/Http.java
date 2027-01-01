@@ -47,7 +47,7 @@ final class Http {
         } catch (Exception e) {
             at = null;
         }
-        if (at == null || at.isExpired() || !at.isRegistered()) {
+        if (!Session.good(at)) {
             throw new Reject(401, "session");
         }
         if (at.isDelegatedAuth()) {
