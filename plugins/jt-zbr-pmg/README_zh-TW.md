@@ -10,18 +10,18 @@
 
 ## 功能
 
-- **「Proxmox MG」頁籤**：在 Zimbra 內嵌 PMG 原生的隔離區頁面，單一登入。
+- **「Proxmox MG」分頁**：在 Zimbra 內嵌 PMG 原生的隔離區頁面，單一登入。
   - 不必再登入一次。PMG 隔離區的認證方式可以維持 `ldap`，垃圾郵件報告信中不含任何登入憑證。
-  - 登入 Zimbra 後即在背景載入，切換到頁籤時立即可用；認證期間會顯示進度畫面。
+  - 登入 Zimbra 後即在背景載入，切換到分頁時立即可用；認證期間會顯示進度畫面。
   - **PMG 自動帶入使用者的語言與主題**：Zimbra 的介面語言 (英文、繁體中文、日文) 與淺色/深色外觀會傳給 PMG；在 Modern 網頁版切換淺色/深色時，PMG 也會跟著切換。
-  - 頁籤上會顯示自上次開啟後，隔離區新增的郵件數量。
+  - 分頁上會顯示自上次開啟後，隔離區新增的郵件數量。
   - 登出 Zimbra 時也會一併登出 PMG (關閉或重新整理瀏覽器分頁時也是)。
 - **讀信時顯示判定資訊列**：經過 PMG 的郵件會顯示垃圾郵件等級 (可疑以上一併顯示分數；正常、可疑、垃圾郵件的分界依 PMG 實際啟用的規則)、SPF 結果、寄件伺服器 (只顯示名稱，點一下顯示完整寄件路徑：每一站的寄件主機、反解名稱、IP、收件主機、協定、時間與延遲)、PMG 加上的主旨標記，並可展開查看所有命中的規則。在新視窗開啟的郵件也會顯示。
   只有真的經過 PMG 的郵件才會顯示 (Zimbra 之外第一台交信過來的伺服器必須是 PMG)，而且每個 PMG 標頭在郵件中只能出現一次；寄件者自行寫進郵件的標頭不會產生資訊列。
 - **信任/封鎖寄件者**：可將寄件者或整個網域加入使用者自己在 PMG 的允許名單或封鎖清單。操作方式有三種：判定資訊列上的按鈕、郵件清單右鍵選單 (**Proxmox MG**)，或把郵件拖曳到 Zimlet 面板的「Proxmox MG」。
   - 每個動作都會先確認，預設停在「取消」，誤按也不會變更。
   - 判定資訊列會顯示寄件者或其網域是否已信任或已封鎖，按鈕也會變成「**取消信任**」、「**解除封鎖**」。地址要從一份清單移到另一份時，確認視窗會說明。
-- **Classic 與 Modern 網頁版**：同一支安裝程式。在 Modern 網頁版，「Proxmox MG」頁籤在「郵件」旁邊，判定資訊列在信件內文上方，信件「更多」選單裡有 **Proxmox MG**。Modern 的部分只會安裝在有 Modern 網頁版的伺服器 (Network Edition)；Open Source Edition 只裝 Classic 的部分。
+- **Classic 與 Modern 網頁版**：同一支安裝程式。在 Modern 網頁版，「Proxmox MG」分頁在「郵件」旁邊，判定資訊列在信件內文上方，信件「更多」選單裡有 **Proxmox MG**。Modern 的部分只會安裝在有 Modern 網頁版的伺服器 (Network Edition)；Open Source Edition 只裝 Classic 的部分。
 - **管理主控台頁面** (首頁 > 設定 > jt-zbr-pmg，全域管理員)：狀態檢查清單 (每個問題都附修正方式)、Zimbra 端設定 (儲存前測試連線)、
   最近活動 (誰開啟了隔離區、誰信任或封鎖了哪個寄件者) 與異常使用。PMG 本身的安全設定只以唯讀顯示。
 - **介面支援三種語言**：English、繁體中文、日本語。
@@ -30,9 +30,9 @@
 
 ### Classic 網頁版
 
-**「Proxmox MG」頁籤：已登入狀態的個人 PMG 隔離區**
+**「Proxmox MG」分頁：已登入狀態的個人 PMG 隔離區**
 
-![「Proxmox MG」頁籤：已登入狀態的個人 PMG 隔離區](docs/screenshots/quarantine-tab-zh_TW.png)
+![「Proxmox MG」分頁：已登入狀態的個人 PMG 隔離區](docs/screenshots/quarantine-tab-zh_TW.png)
 
 **正常郵件的判定資訊列，右側為信任/封鎖/封鎖網域**
 
@@ -48,9 +48,9 @@
 
 ### Modern 網頁版
 
-**Modern 網頁版：「郵件」旁的「Proxmox MG」頁籤，已登入**
+**Modern 網頁版：「郵件」旁的「Proxmox MG」分頁，已登入**
 
-![Modern 網頁版：「郵件」旁的「Proxmox MG」頁籤，已登入](docs/screenshots/modern-quarantine-tab-zh_TW.png)
+![Modern 網頁版：「郵件」旁的「Proxmox MG」分頁，已登入](docs/screenshots/modern-quarantine-tab-zh_TW.png)
 
 **Modern 網頁版：信件內文上方的判定資訊列**
 
@@ -106,17 +106,22 @@ iframe ─▶ PMG :8007 /sso?c=<一次性代碼> → PMG 設定登入 cookie →
 
 #### Zimbra 10.1.23 的 Modern 網頁版：Content Security Policy
 
-Zimbra 10.1.23 的 Modern 網頁版會送出 Content Security Policy (全域設定 `zimbraReverseProxyModernCSP` = `enforce`，政策內容在 `zimbraReverseProxyModernCSPPolicy`)。預設的 `frame-src 'self'` 會封鎖 **Proxmox MG** 頁籤內的 PMG 隔離區頁面；頁籤本身與閱讀窗格的判定資訊列仍可正常使用。Classic 網頁版不受影響。從 1.1.4 起，頁籤會偵測到這種情況，改為提供「在新分頁開啟隔離區」按鈕 (在 Modern 網頁版之外的 `/service/extension/jt-zbr-pmg/tab` 登入 PMG)；依下列方式設定後，隔離區會再次直接顯示在頁籤內。
+Zimbra 10.1.23 的 Modern 網頁版會送出 Content Security Policy (全域設定 `zimbraReverseProxyModernCSP` = `enforce`，政策內容在 `zimbraReverseProxyModernCSPPolicy`)。預設的 `frame-src 'self'` 會封鎖 **Proxmox MG** 分頁內的 PMG 隔離區頁面；分頁本身與閱讀窗格的判定資訊列仍可正常使用。Classic 網頁版不受影響。從 1.1.4 起，分頁會偵測到這種情況，改為提供「在新分頁開啟隔離區」按鈕 (在 Modern 網頁版之外的 `/service/extension/jt-zbr-pmg/tab` 登入 PMG)；依下列方式設定後，隔離區會再次直接顯示在分頁內。
 
-請把頁籤用到的**兩個** PMG 位址都加到 `frame-src`：連接埠 8007 的一次性登入轉址 (`sso.baseUrl`) 與連接埠 8006 的隔離區頁面 (PMG 的 `redirect_url`)，政策的其他部分維持不變。以 zimbra 使用者 (`su - zimbra`) 執行：
+請把分頁用到的**兩個** PMG 位址都加到 `frame-src`：連接埠 8007 的一次性登入轉址 (`sso.baseUrl`) 與連接埠 8006 的隔離區頁面 (PMG 的 `redirect_url`)。另外把連接埠 8007 的位址也加到 `connect-src`，離開 Zimbra 時才會在該瀏覽器一併登出 PMG。政策的其他部分維持不變。以 zimbra 使用者 (`su - zimbra`) 執行：
 
 ```
 zmprov gcf zimbraReverseProxyModernCSPPolicy               # 讀取目前的政策
-zmprov mcf zimbraReverseProxyModernCSPPolicy "<政策>"      # 設定修改 frame-src 後的完整政策
+zmprov mcf zimbraReverseProxyModernCSPPolicy "<政策>"      # 設定修改後的完整政策
 zmproxyctl restart                                         # 每台 proxy 伺服器都要執行
 ```
 
-政策中只改 `frame-src` 的部分，例如 `frame-src 'self'` 改成 `frame-src 'self' https://pmg.example.com:8007 https://pmg.example.com:8006`，其他部分原樣保留。這個政策也可以依網域設定 (讀取：`zmprov gd example.com zimbraReverseProxyModernCSPPolicy`，設定：`zmprov md example.com zimbraReverseProxyModernCSPPolicy "<政策>"`)；有自己政策的網域也要做同樣的修改。之後請使用者重新載入網頁版。
+政策中只改這兩個部分，其他部分原樣保留：
+
+- `frame-src 'self'` 改成 `frame-src 'self' https://pmg.example.com:8007 https://pmg.example.com:8006`
+- `connect-src 'self'` 改成 `connect-src 'self' https://pmg.example.com:8007`
+
+這個政策也可以依網域設定 (讀取：`zmprov gd example.com zimbraReverseProxyModernCSPPolicy`，設定：`zmprov md example.com zimbraReverseProxyModernCSPPolicy "<政策>"`)；有自己政策的網域也要做同樣的修改。之後請使用者重新載入網頁版。
 
 ## 安裝
 
@@ -137,7 +142,7 @@ printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記 (連同這台伺服器的郵件網域)、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。
 
-**3. 使用者**以 **F5/Ctrl+R/Cmd+R** 重新整理網頁版 (或登出再登入) 後，就會看到「**Proxmox MG**」頁籤。強制重新載入 (Ctrl+Shift+R) 可能仍顯示舊頁面。某些帳號看不到頁籤時，見[使用者看不到外掛](#使用者看不到外掛)。
+**3. 使用者**以 **F5/Ctrl+R/Cmd+R** 重新整理網頁版 (或登出再登入) 後，就會看到「**Proxmox MG**」分頁。強制重新載入 (Ctrl+Shift+R) 可能仍顯示舊頁面。某些帳號看不到分頁時，見[使用者看不到外掛](#使用者看不到外掛)。
 
 選項：`--clients <網段,...>` (PMG：允許使用瀏覽器登入的網段，預設為私有網段)、`--url <隔離區網址>` (PMG)、`--pmg-fp <sha256>` (Zimbra：PMG 憑證指紋)、`--cos <名稱>` (可重複)、`--yes` (不詢問直接重新啟動)、`--no-restart`、`--package <檔案>` (使用已下載的安裝包，例如無法連上網際網路時)、`--no-modern` (Zimbra：只裝 Classic 網頁版)、`--domains <網域,...>` (Zimbra：要向 PMG 登記的網域，見下方說明)。
 一次性 token 只從標準輸入讀取 (`--token -`，與印出的指令相同)，因此不會出現在程序清單或 shell 歷史記錄中。
@@ -154,7 +159,7 @@ PMG 不會直接相信這份清單。只有 PMG 自己會把該網域的郵件�
   ```
   bash jt-zbr-pmg-install.sh --sync-domains
   ```
-  在這之前，該網域的使用者在 Proxmox MG 頁籤會看到「此 Zimbra 伺服器尚未在 Proxmox Mail Gateway 登記您的郵件網域」，`mailbox.log` 也會寫出要執行的指令。
+  在這之前，該網域的使用者在 Proxmox MG 分頁會看到「此 Zimbra 伺服器尚未在 Proxmox Mail Gateway 登記您的郵件網域」，`mailbox.log` 也會寫出要執行的指令。
 - **其他伺服器已擁有，或 PMG 不會送到這台伺服器的網域** (例如多台信箱伺服器共用一台 Zimbra MTA，或 Transport 設定的主機名稱解析到其他位址)，要有管理員同意才會加入：在 PMG 執行 `jt-zbr-pmg token`，再於 Zimbra 執行 `printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --sync-domains --token -`。安裝程式會列出 PMG 沒有接受的網域。需要共用網域的信箱伺服器：在 PMG 執行 `jt-zbr-pmg domains <伺服器> add <網域>` (管理指令不會從其他伺服器移除網域)。
 - 在 PMG 上，`jt-zbr-pmg domains` 列出所有清單；`jt-zbr-pmg domains <伺服器> set|add|remove <網域,...>` 修改其中一份。在 `/etc/jt-zbr-pmg/jt-zbr-pmg.conf` 設定 `domain_sync = token` 時，清單的任何變更都需要 token。
 - 這份清單只限制登入 (隔離區 ticket)。哪些 Zimbra 伺服器可以連線，仍由 `api_allow` 與已登記的金鑰決定。
@@ -179,7 +184,7 @@ Zimbra 的判定資訊列顯示的是 PMG 對這封信的判定結果。PMG 可�
 | 轉送網域 | 只有 PMG 轉送網域的帳號可以登入 |
 | 有啟用中、會加上 `X-PMG-Spam-Info` 標頭的收信規則：安裝程式會把它加到 PMG 預設規則 **Modify Header** (`jt-zbr-pmg add-header`；不要的話加 `--no-header`) | 判定資訊列只會出現在帶有 PMG 垃圾郵件資訊的郵件上。如果 Zimbra 伺服器本身也啟用了 antispam (amavis)，只靠 PMG 預設的 `X-SPAM-LEVEL` 不夠：amavis 會刪除所有 `X-Spam-*` 標頭 |
 | 已啟用 SPF 檢查 | 判定資訊列會顯示 `Received-SPF` 的結果 |
-| 使用者瀏覽器信任的憑證 (PMG 管理介面 → Certificates：ACME/Let's Encrypt，或公司內部 CA) | 瀏覽器會在 Proxmox MG 頁籤中開啟 PMG 的隔離區頁面與登入轉址；若是自簽憑證，該處會出現憑證錯誤 |
+| 使用者瀏覽器信任的憑證 (PMG 管理介面 → Certificates：ACME/Let's Encrypt，或公司內部 CA) | 瀏覽器會在 Proxmox MG 分頁中開啟 PMG 的隔離區頁面與登入轉址；若是自簽憑證，該處會出現憑證錯誤 |
 
 判定資訊列只會出現在加上標頭之後、**經過 PMG** 的郵件：外部寄來的信，以及從隔離區放行的信。內部信與寄件備份沒有 PMG 標頭，不會顯示。
 
@@ -237,7 +242,7 @@ su - zimbra -c "zmprov fc zimlet"
 | 公司的 AD/LDAP | **建議：** LDAP 設定檔指向同一台 AD/LDAP ([設定值](#pmg-ldap-設定檔)) | 在本人的隔離區 (別名要登記在 AD) | 用 AD 密碼，到處同一組密碼 |
 | 都可以 | **最簡單：** 不設定 | 每個地址各有自己的隔離區 | 不行，隔離區只能從 Zimbra 開啟 |
 
-不論哪一種，Proxmox MG 頁籤、新郵件數量、信任/封鎖都照常使用。
+不論哪一種，Proxmox MG 分頁、新郵件數量、信任/封鎖都照常使用。
 
 - *別名*：送到同一個信箱的其他地址，例如業務人員的 `sales@example.com`。
 - *直接開啟 PMG*：不經過 Zimbra，例如點 PMG 每天寄出的垃圾郵件報告信裡的連結。
@@ -253,7 +258,7 @@ jt-zbr-pmg 對應登入中 Zimbra 帳號的方式：PMG 的 LDAP 設定檔有這
 
 實測過的組合 (Zimbra 10.1.21、PMG 9.1，以 Samba 擔任 Active Directory 與外部 LDAP 伺服器)：
 
-| Zimbra 認證 | PMG LDAP 設定檔 | Proxmox MG 頁籤、數字、信任/封鎖 | 合併別名 | 直接登入 PMG (不經 Zimbra) |
+| Zimbra 認證 | PMG LDAP 設定檔 | Proxmox MG 分頁、數字、信任/封鎖 | 合併別名 | 直接登入 PMG (不經 Zimbra) |
 |---|---|---|---|---|
 | 內建 | 無 | 可用 (看自己地址的隔離區) | 否 | 無法登入 |
 | 內建 | Zimbra LDAP | 可用 | 是 | Zimbra 密碼 |
@@ -311,9 +316,9 @@ bash jt-zbr-pmg-install.sh --uninstall           # 加上 --purge 會一併刪�
 
 ### 管理主控台
 
-首頁 > 設定 > **jt-zbr-pmg** (只限全域管理員；安裝後重新載入主控台)。四個頁籤：
+首頁 > 設定 > **jt-zbr-pmg** (只限全域管理員；安裝後重新載入主控台)。四個分頁：
 
-| 頁籤 | 內容 |
+| 分頁 | 內容 |
 |---|---|
 | 狀態 | 這台信箱伺服器看到的情況，每一行都附修正方式：PMG 整合 API (8008) 與 REST API (8006) 是否連得到、登入連接埠、PMG 端版本、用戶端憑證 (剩幾天、下次自動更換、PMG 是否接受它的有效期)、PMG 為這台伺服器登入的網域與那裡缺少的 Zimbra 網域、判定資訊列需要的 PMG 標頭規則、SPF、PMG 的憑證、啟用 zimlet 的服務類別 (COS)、設定同步。下方：PMG 本身的設定 (唯讀) |
 | 設定 | `config.properties` 中 Zimbra 端的設定 (見下表)，嚴格檢查，儲存前先對 PMG 測試連線 |
@@ -435,7 +440,7 @@ systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
 ## 限制
 
 - Modern 網頁版是 Zimbra Network Edition 的功能；Open Source Edition 只使用 Classic 網頁版。
-- Zimbra NE 10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0。Modern 部分已在 NE 10.1.23 (Modern UI 5.0.0) 測試，10.1.22 的 Modern UI 4.x 也照常可用；Classic 網頁版不受影響。在 10.1.23 上有兩件事需要管理員處理：Zimbra 的 Content Security Policy 會封鎖 Proxmox MG 頁籤內的 PMG 隔離區頁面，要把兩個 PMG 位址都加進去才會顯示 (見[Zimbra 10.1.23 的 Modern 網頁版：Content Security Policy](#zimbra-10123-的-modern-網頁版content-security-policy))；Zimbra 自己的一些舊版 Modern zimlet 會讓所有 Modern zimlet 都無法啟動 (見[Modern 網頁版：Zimbra 10.1.23 上所有 Modern zimlet 都無法啟動](#modern-網頁版zimbra-10123-上所有-modern-zimlet-都無法啟動))。
+- Zimbra NE 10.1.23 將 Modern 網頁版改為 Modern UI 5.0.0。Modern 部分已在 NE 10.1.23 (Modern UI 5.0.0) 測試，10.1.22 的 Modern UI 4.x 也照常可用；Classic 網頁版不受影響。在 10.1.23 上有兩件事需要管理員處理：Zimbra 的 Content Security Policy 會封鎖 Proxmox MG 分頁內的 PMG 隔離區頁面，要把兩個 PMG 位址都加進去才會顯示 (見[Zimbra 10.1.23 的 Modern 網頁版：Content Security Policy](#zimbra-10123-的-modern-網頁版content-security-policy))；Zimbra 自己的一些舊版 Modern zimlet 會讓所有 Modern zimlet 都無法啟動 (見[Modern 網頁版：Zimbra 10.1.23 上所有 Modern zimlet 都無法啟動](#modern-網頁版zimbra-10123-上所有-modern-zimlet-都無法啟動))。
 - Modern 網頁版沒有 Zimlet 面板，所以「把郵件拖曳到 Proxmox MG」只有 Classic 網頁版有。
 
 ## 從原始碼建置
@@ -448,7 +453,7 @@ systemctl restart jt-zbr-pmg-sso.socket jt-zbr-pmg-api.socket
 ## 授權
 
 [GNU Affero General Public License v3.0](../../LICENSE)(AGPL-3.0-only)。
-依 AGPL-3.0 第 13 條的要求，「Proxmox MG」頁籤與 Zimlet 面板項目都附有連到本原始碼的連結。若您修改後提供給其他使用者使用，請讓這個連結指向您修改後的原始碼。
+依 AGPL-3.0 第 13 條的要求，「Proxmox MG」分頁與 Zimlet 面板項目都附有連到本原始碼的連結。若您修改後提供給其他使用者使用，請讓這個連結指向您修改後的原始碼。
 
 ## 免責聲明
 

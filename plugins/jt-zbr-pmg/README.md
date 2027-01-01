@@ -137,18 +137,22 @@ instead (it signs in to PMG on `/service/extension/jt-zbr-pmg/tab`, outside the 
 setting below the quarantine shows inside the tab again.
 
 Add **both** PMG addresses the tab uses to `frame-src`: the one-time sign-in redirect on port 8007 (`sso.baseUrl`) and
-the quarantine page on port 8006 (PMG's `redirect_url`). Keep the rest of the policy unchanged. As the zimbra user
+the quarantine page on port 8006 (PMG's `redirect_url`). Add the port 8007 address to `connect-src` too, so that leaving
+Zimbra also signs out of PMG in that browser. Keep the rest of the policy unchanged. As the zimbra user
 (`su - zimbra`):
 
 ```
 zmprov gcf zimbraReverseProxyModernCSPPolicy               # read the current policy
-zmprov mcf zimbraReverseProxyModernCSPPolicy "<policy>"    # set the whole policy with the edited frame-src
+zmprov mcf zimbraReverseProxyModernCSPPolicy "<policy>"    # set the whole policy with the edited parts
 zmproxyctl restart                                         # on every proxy server
 ```
 
-In the policy only the `frame-src` part changes, for example `frame-src 'self'` becomes
-`frame-src 'self' https://pmg.example.com:8007 https://pmg.example.com:8006`; copy every other part as it is. The
-policy can also be set per domain (read it with `zmprov gd example.com zimbraReverseProxyModernCSPPolicy`, set it with
+In the policy only these two parts change; copy every other part as it is:
+
+- `frame-src 'self'` becomes `frame-src 'self' https://pmg.example.com:8007 https://pmg.example.com:8006`
+- `connect-src 'self'` becomes `connect-src 'self' https://pmg.example.com:8007`
+
+The policy can also be set per domain (read it with `zmprov gd example.com zimbraReverseProxyModernCSPPolicy`, set it with
 `zmprov md example.com zimbraReverseProxyModernCSPPolicy "<policy>"`); a domain that has its own policy needs the same
 change. Users reload the web client afterwards.
 

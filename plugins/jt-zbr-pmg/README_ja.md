@@ -109,15 +109,20 @@ iframe ─▶ PMG :8007 /sso?c=<ワンタイムコード> → PMG がログイ�
 
 Zimbra 10.1.23 は Modern Web クライアントに Content Security Policy を付けて送ります（グローバル設定 `zimbraReverseProxyModernCSP` = `enforce`、ポリシー本体は `zimbraReverseProxyModernCSPPolicy`）。既定の `frame-src 'self'` は **Proxmox MG** タブ内の PMG 隔離エリア画面をブロックします。タブ自体と閲覧ウィンドウの判定バーは引き続き動作します。Classic Web クライアントには影響ありません。1.1.4 以降、タブはこの状態を検出し、代わりに「新しいタブで隔離を開く」ボタンを表示します（Modern Web クライアントの外にある `/service/extension/jt-zbr-pmg/tab` で PMG にサインインします）。以下の設定を行うと、隔離エリアは再びタブ内に直接表示されます。
 
-タブが使う PMG のアドレスを**両方とも** `frame-src` に追加します：ポート 8007 のワンタイムのサインインリダイレクト（`sso.baseUrl`）と、ポート 8006 の隔離エリア画面（PMG の `redirect_url`）です。ポリシーのほかの部分は変更しません。zimbra ユーザー（`su - zimbra`）で実行します：
+タブが使う PMG のアドレスを**両方とも** `frame-src` に追加します：ポート 8007 のワンタイムのサインインリダイレクト（`sso.baseUrl`）と、ポート 8006 の隔離エリア画面（PMG の `redirect_url`）です。さらにポート 8007 のアドレスを `connect-src` にも追加します。これにより、Zimbra を離れるとそのブラウザの PMG からもサインアウトします。ポリシーのほかの部分は変更しません。zimbra ユーザー（`su - zimbra`）で実行します：
 
 ```
 zmprov gcf zimbraReverseProxyModernCSPPolicy               # 現在のポリシーを確認
-zmprov mcf zimbraReverseProxyModernCSPPolicy "<ポリシー>"  # frame-src を編集したポリシー全体を設定
+zmprov mcf zimbraReverseProxyModernCSPPolicy "<ポリシー>"  # 編集したポリシー全体を設定
 zmproxyctl restart                                         # すべてのプロキシサーバーで実行
 ```
 
-ポリシーで変えるのは `frame-src` の部分だけです。例：`frame-src 'self'` を `frame-src 'self' https://pmg.example.com:8007 https://pmg.example.com:8006` にし、ほかの部分はそのまま写します。ポリシーはドメインごとにも設定できます（確認：`zmprov gd example.com zimbraReverseProxyModernCSPPolicy`、設定：`zmprov md example.com zimbraReverseProxyModernCSPPolicy "<ポリシー>"`）。独自のポリシーを持つドメインにも同じ変更が必要です。その後、ユーザーに Web クライアントを再読み込みしてもらいます。
+ポリシーで変えるのは次の 2 か所だけです。ほかの部分はそのまま写します：
+
+- `frame-src 'self'` → `frame-src 'self' https://pmg.example.com:8007 https://pmg.example.com:8006`
+- `connect-src 'self'` → `connect-src 'self' https://pmg.example.com:8007`
+
+ポリシーはドメインごとにも設定できます（確認：`zmprov gd example.com zimbraReverseProxyModernCSPPolicy`、設定：`zmprov md example.com zimbraReverseProxyModernCSPPolicy "<ポリシー>"`）。独自のポリシーを持つドメインにも同じ変更が必要です。その後、ユーザーに Web クライアントを再読み込みしてもらいます。
 
 ## インストール
 
