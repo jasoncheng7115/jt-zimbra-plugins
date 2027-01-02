@@ -215,6 +215,17 @@ final class Status {
             // not essential
         }
 
+        // the Modern web client's Content Security Policy
+        try {
+            JSONObject conf = pmg == null ? null : pmg.optJSONObject("conf");
+            JSONObject it = ModernCsp.check(cfg, conf == null ? "" : conf.optString("redirect_url", ""));
+            if (it != null) {
+                items.put(it);
+            }
+        } catch (Exception e) {
+            // not essential
+        }
+
         // console settings: applied on this server?
         try {
             JSONObject st;

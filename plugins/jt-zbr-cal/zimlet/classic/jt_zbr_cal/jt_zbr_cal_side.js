@@ -148,7 +148,8 @@ JtCalUi.prototype._focusIn = function(el, key) {
 	for (i = 0; i < a.length; i++) {
 		if (a[i].getAttribute("data-key") === key) {
 			a[i].focus({ preventScroll: true });
-			return;
+			return document.activeElement === a[i];   // a disabled button takes no focus
 		}
 	}
+	return false;
 };

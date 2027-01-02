@@ -41,6 +41,7 @@ public final class AdminHandler extends ExtensionHttpHandler {
             if (admin == null || !admin.isIsAdminAccount()) { throw new Http.Reject(403, "global_admin_only"); }
             JSONObject in = Http.readJson(req, 65536);
             int days = Math.max(1, in.optInt("days", 7));
+            String server = in.optString("server", "");   // only the records of this one; "" for all
             switch (in.optString("action", "")) {
                 case "state":
                     Http.send(resp, 200, service.state());
@@ -58,7 +59,7 @@ public final class AdminHandler extends ExtensionHttpHandler {
                     Http.send(resp, 200, service.state());
                     return;
                 case "overview":
-                    Http.send(resp, 200, service.reading(() -> service.overview(days)));
+                    Http.send(resp, 200, service.overview(days, server));
                     return;
                 case "account": {
                     String name = in.optString("name", "").trim().toLowerCase(Locale.ROOT);
@@ -72,14 +73,14 @@ public final class AdminHandler extends ExtensionHttpHandler {
                         names.add(a.getName().toLowerCase(Locale.ROOT));
                         for (String n : a.getMailAlias()) { names.add(n.toLowerCase(Locale.ROOT)); }
                     }
-                    Http.send(resp, 200, service.reading(() -> service.account(names, days, service.settings().keepDays, "", 0)).put("account", a == null ? name : a.getName()).put("exists", a != null));
+                    Http.send(resp, 200, service.account(names, days, service.settings().keepDays, "", 0, server, true).put("account", a == null ? name : a.getName()).put("exists", a != null));
                     return;
                 }
                 case "source": {
                     String ip = Address.clean(in.optString("ip", ""));
                     if (ip.isEmpty() && !in.optString("ip", "").isEmpty()) { throw new Http.Reject(400, "ip"); }
                     ZimbraLog.security.info("%s: accounts of an address shown, ip=%s, admin=%s", JtZbrWhoExtension.PRODUCT, ip, admin.getName());
-                    Http.send(resp, 200, service.reading(() -> service.source(ip, days)));
+                    Http.send(resp, 200, service.source(ip, days, server));
                     return;
                 }
                 case "sources": {
@@ -99,7 +100,7 @@ public final class AdminHandler extends ExtensionHttpHandler {
             Http.error(resp, r.status, r.code);
         } catch (Settings.Bad e) {
             Http.error(resp, 400, "field_" + e.getMessage());
-        } catch (ServiceException | JSONException e) {
+        } catch (ServiceException | JSONException | IllegalStateException e) {
             ZimbraLog.extensions.warn("%s: admin request failed", JtZbrWhoExtension.PRODUCT, e);
             Http.error(resp, 500, "internal");
         }

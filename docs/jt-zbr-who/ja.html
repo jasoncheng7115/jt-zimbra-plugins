@@ -53,7 +53,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-who <span class="ver">v0.9.2</span></h1>
+    <h1>jt-zbr-who <span class="ver">v0.10.0</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -154,7 +154,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-th="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v<span class="v-cur">0.9.2</span>/jt-zbr-who-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v<span class="v-cur">0.10.0</span>/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh --accounts user@example.com   <span class="c" data-t="c_some"></span>
 bash jt-zbr-who-install.sh                               <span class="c" data-t="c_all"></span></pre></div>
       <ul class="ticks"><li data-th="i1a"></li><li data-th="i1b"></li><li data-th="i1c"></li></ul>
@@ -165,7 +165,7 @@ bash jt-zbr-who-install.sh                               <span class="c" data-t=
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-th="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v<span class="v-cur">0.9.2</span>/jt-zbr-who-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v<span class="v-cur">0.10.0</span>/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh</pre></div>
       <ul class="ticks"><li data-th="u1"></li></ul>
     </div>
@@ -229,7 +229,7 @@ const T = {
   f4_h: 'Statistics by source',
   f5: 'A source seen for the first time is announced above the chart. "Not me" leads to changing the password and signing out all other devices. Nothing is locked automatically.',
   f5_h: 'New source: was it you?',
-  f6: 'In the Administration Console: accounts and sources with the most successful and failed sign-ins, which accounts were tried from an address, and the history of one account.',
+  f6: 'In the Administration Console: accounts and sources with the most successful and failed sign-ins, which accounts were tried from an address, and the history of one account. For one or several mailbox servers.',
   f6_h: 'The whole server',
   f7: 'From DNS (PTR) or from your own jt-ipam server, which also knows the devices in the internal network.',
   f7_h: 'Names of addresses',
@@ -279,7 +279,7 @@ const T = {
   q1c: '<code>zimbraMailTrustedIP</code> with the addresses of Zimbra\'s own proxy and mail servers. For the map: jt-ipam or a free MaxMind account.',
   q2_h: 'Limitations',
   q2a: 'The page is in the Classic web client and, on the Network Edition, in the Modern web client. The Open Source Edition has no Modern web client.',
-  q2b: 'Every server shows its own records. With several mailbox servers, sign-ins on another one are not included.',
+  q2b: 'With several mailbox servers, each needs version 0.10 or later. A server that does not answer is reported as missing.',
   q2c: 'A place is estimated from the address and can be wrong.',
   q2d: 'Not yet: e-mail about new sources, and single sign-on with a pre-authentication key.',
   q_h: 'Requirements',
@@ -319,7 +319,7 @@ const T = {
   u1: 'mailboxd is restarted only when the installer asks and you agree.',
   u_d: 'Run the installer of the new version. Settings, records and who has the page stay as they are.',
   u_h: 'Upgrade',
-  ver1: 'Unit tests of the log parser, also with forged and very long entries (224 checks).',
+  ver1: 'Unit tests of the log parser, also with forged and very long entries (302 checks).',
   ver2: 'Real sign-ins in every way on a test server, compared with what the user and the administrator see.',
   ver3: 'Browser tests of the user\'s and the administrator\'s pages in three languages; installing for some accounts only, upgrading and removing.',
   ver4: 'Independent security reviews; scans with Semgrep, SpotBugs with FindSecBugs and ShellCheck, and CodeQL on GitHub for every change.',
@@ -376,7 +376,7 @@ const T = {
   f4_h: '來源統計',
   f5: '第一次出現的來源會在圖表上方提示。選「不是我」會引導您變更密碼，並登出其他所有裝置。不會自動鎖定帳號。',
   f5_h: '新的來源：是您嗎？',
-  f6: '在管理主控台：成功與失敗登入最多的帳號與來源、某個 IP 嘗試過哪些帳號，以及單一帳號的記錄。',
+  f6: '在管理主控台：成功與失敗登入最多的帳號與來源、某個 IP 嘗試過哪些帳號，以及單一帳號的記錄。支援一台或多台信箱伺服器。',
   f6_h: '整台伺服器',
   f7: '從 DNS (PTR) 查詢，或從您自己的 jt-ipam 伺服器查詢，內部網路的裝置也查得到名稱。',
   f7_h: 'IP 的名稱',
@@ -426,7 +426,7 @@ const T = {
   q1c: '<code>zimbraMailTrustedIP</code> 要包含 Zimbra 自己的 Proxy 與郵件伺服器的 IP。地圖需要 jt-ipam 或免費的 MaxMind 帳號。',
   q2_h: '限制',
   q2a: 'Classic 網頁版可以使用；Network Edition 的 Modern 網頁版也可以使用。Open Source Edition 沒有 Modern 網頁版。',
-  q2b: '每台伺服器只顯示自己的記錄。有多台信箱伺服器時，不包含在其他伺服器上的登入。',
+  q2b: '有多台信箱伺服器時，每一台都需要 0.10 以上的版本。沒有回應的伺服器會列為缺少。',
   q2c: '地點由 IP 推估，不一定準確。',
   q2d: '目前還沒有：新來源的郵件通知，以及使用預先驗證金鑰的單一登入記錄。',
   q_h: '需求',
@@ -466,7 +466,7 @@ const T = {
   u1: '需要重新啟動 mailboxd 時，安裝程式會先詢問。',
   u_d: '執行新版的安裝程式。設定、記錄和啟用範圍都會保留。',
   u_h: '升級',
-  ver1: '記錄解析的單元測試，包含偽造與超長的內容 (224 項)。',
+  ver1: '記錄解析的單元測試，包含偽造與超長的內容 (302 項)。',
   ver2: '在測試伺服器上以各種方式實際登入，再比對使用者與管理者看到的內容。',
   ver3: '在瀏覽器測試使用者與管理者的頁面，三種語言各一次；另外測試只為部分帳號安裝、升級與移除。',
   ver4: '獨立的安全審查；以 Semgrep、SpotBugs 加 FindSecBugs、ShellCheck 掃描，GitHub 上每次變更由 CodeQL 掃描。',
@@ -523,7 +523,7 @@ const T = {
   f4_h: 'ログイン元の集計',
   f5: '初めてのログイン元はグラフの上でお知らせします。「自分ではない」を選ぶと、パスワードの変更とほかのすべてのデバイスのログアウトに進めます。自動的なロックは行いません。',
   f5_h: '新しいログイン元：ご本人ですか？',
-  f6: '管理コンソールで、成功と失敗の多いアカウントとログイン元、ある IP アドレスから試されたアカウント、アカウントごとの履歴を確認できます。',
+  f6: '管理コンソールで、成功と失敗の多いアカウントとログイン元、ある IP アドレスから試されたアカウント、アカウントごとの履歴を確認できます。メールボックスサーバーが複数でも使えます。',
   f6_h: 'サーバー全体',
   f7: 'DNS（PTR）、または社内ネットワークのデバイスも分かるご自身の jt-ipam サーバーから取得します。',
   f7_h: 'IP アドレスの名前',
@@ -573,7 +573,7 @@ const T = {
   q1c: '<code>zimbraMailTrustedIP</code> に Zimbra 自身のプロキシとメールサーバーの IP アドレスを設定。地図には jt-ipam または無料の MaxMind アカウントが必要です。',
   q2_h: '制限',
   q2a: 'Classic Web クライアントで使えます。Network Edition では Modern Web クライアントでも使えます。Open Source Edition に Modern Web クライアントはありません。',
-  q2b: '各サーバーは自分の記録だけを表示します。複数のメールボックスサーバーがある場合、他のサーバーでのログインは含まれません。',
+  q2b: 'メールボックスサーバーが複数ある場合は、すべてにバージョン 0.10 以降が必要です。応答しないサーバーは不足として表示されます。',
   q2c: '場所は IP アドレスからの推定で、正確とは限りません。',
   q2d: '未対応：新しいログイン元のメール通知、事前認証キーを使うシングルサインオンの表示。',
   q_h: '動作環境',
@@ -613,7 +613,7 @@ const T = {
   u1: 'mailboxd の再起動が必要なときは、インストーラーが先に確認します。',
   u_d: '新しいバージョンのインストーラーを実行します。設定、記録、有効範囲はそのまま残ります。',
   u_h: 'アップグレード',
-  ver1: 'ログ解析の単体テスト。偽装された内容や非常に長い行も含みます（224 項目）。',
+  ver1: 'ログ解析の単体テスト。偽装された内容や非常に長い行も含みます（302 項目）。',
   ver2: 'テストサーバーで各方法により実際にログインし、ユーザーと管理者に表示される内容と比較しました。',
   ver3: 'ユーザーと管理者のページを 3 言語でブラウザテスト。一部のアカウントだけへのインストール、アップグレード、削除もテストしました。',
   ver4: '独立したセキュリティレビュー。Semgrep、FindSecBugs 付き SpotBugs、ShellCheck によるスキャンと、GitHub 上での変更ごとの CodeQL スキャン。',

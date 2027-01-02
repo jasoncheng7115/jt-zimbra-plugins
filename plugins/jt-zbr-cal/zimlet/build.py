@@ -20,7 +20,7 @@ DIST = os.path.normpath(os.path.join(HERE, '..', 'dist'))
 TASKS = os.path.normpath(os.path.join(HERE, '..', '..', 'jt-zbr-kanban', 'zimlet', 'core', 'kanban_core.js'))
 NAME = 'jt_zbr_cal'
 LANGS = (('en', ''), ('zh_TW', '_zh_TW'), ('ja', '_ja'))
-SCRIPTS = ('jt_zbr_cal.js', 'jt_zbr_cal_data.js', 'jt_zbr_cal_side.js', 'jt_zbr_cal_views.js', 'jt_zbr_cal_pane.js')
+SCRIPTS = ('jt_zbr_cal.js', 'jt_zbr_cal_data.js', 'jt_zbr_cal_side.js', 'jt_zbr_cal_views.js', 'jt_zbr_cal_grid.js', 'jt_zbr_cal_pane.js')
 # Zimbra turns every key into "<zimlet>.<key> = ..." JavaScript for an ES3 parser: a reserved word as a key breaks the
 # zimlet bundle of the whole COS
 JS_RESERVED = set('''break case catch continue default delete do else finally for function if in instanceof new return switch

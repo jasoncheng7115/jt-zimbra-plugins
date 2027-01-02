@@ -94,7 +94,7 @@ JtKb.prototype._renderTagColumn = function(board, tag, cards) {
 		return me._renderCard(card, me._cardColumn(card), false, true);
 	});
 	if (!cards.length) {
-		JtKb.add(body, JtKb.el("div", "JtKb-empty", this._query || this._quick !== "all" || this._tagFilter ? this._m("noMatch") : this._m("noTasks")));
+		JtKb.add(body, JtKb.el("div", "JtKb-empty", this._filterCount() ? this._m("noMatch") : this._m("noTasks")));
 	}
 };
 

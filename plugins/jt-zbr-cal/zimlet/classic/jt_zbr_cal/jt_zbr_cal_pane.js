@@ -1,8 +1,9 @@
 /* jt-zbr-cal: right side - the details of the appointment that was clicked, and the tasks below them */
 
 JtCalUi.prototype._showPane = function() {
-	var el = this._tks, top = el.scrollTop, key, act = document.activeElement, noTasks = this._prefs.view === "list" || !this._prefs.tasks, sel = this._sel && this._byKey ? this._byKey[this._sel] : null;
-	key = act && el.contains(act) ? act.getAttribute("data-key") : null;
+	var el = this._tks, top = el.scrollTop, key, act = document.activeElement, inside, grid = this._isGrid(), noTasks = !grid && (this._prefs.view === "list" || !this._prefs.tasks), sel = this._sel && this._byKey ? this._byKey[this._sel] : null;
+	inside = act && el.contains(act);
+	key = inside ? act.getAttribute("data-key") : null;
 	this._pane.style.display = sel || !noTasks ? "" : "none";
 	this._det.style.display = sel ? "" : "none";
 	JtCalUi.toggle(this._pane, "JtCal-both", !!sel && !noTasks);
@@ -16,9 +17,11 @@ JtCalUi.prototype._showPane = function() {
 	JtCalUi.clear(el);
 	el.style.display = noTasks ? "none" : "";
 	if (noTasks) { return; }
-	if (this._tasksLoaded) { this._showTasks(el); }
-	el.scrollTop = top;
-	if (key) { this._focusIn(el, key); }
+	if (grid) { this._showDayList(el); } else if (this._tasksLoaded) { this._showTasks(el); }
+	el.scrollTop = !grid || this._paneDay === this._day ? top : 0;   // another day starts at its top
+	this._paneDay = this._day;
+	// what had the focus may be gone (a completed task): keep it in this part, or Esc and the arrow keys would stop working
+	if (inside && !(key && this._focusIn(el, key))) { el.focus({ preventScroll: true }); }
 };
 
 /* ---------- tasks ---------- */
@@ -158,11 +161,14 @@ JtCalUi.prototype._editDue = function(m, card) {
 /* ---------- appointment details ---------- */
 
 JtCalUi.prototype._select = function(e) {
-	var a = this._main.querySelectorAll("[role=button][data-key]"), i;
+	var a = this._body.querySelectorAll("[role=button][data-key]"), i;
 	if (this._editing) { this._editing = false; }
 	this._sel = this._sel === e.key ? null : e.key;
-	for (i = 0; i < a.length; i++) { JtCalUi.toggle(a[i], "JtCal-sel", a[i].getAttribute("data-key") === this._sel); }
+	for (i = 0; i < a.length; i++) {
+		if (!a[i].getAttribute("data-day")) { JtCalUi.toggle(a[i], "JtCal-sel", a[i].getAttribute("data-key") === this._sel); }
+	}
 	this._showPane();
+	this._showSel();
 	// narrow page: the details are below the list, so bring them into view
 	if (this._sel && this._root.className.indexOf("JtCal-tiny") >= 0) { this._pane.scrollIntoView(); }
 };
@@ -279,6 +285,7 @@ JtCalUi.prototype._showDetail = function(e) {
 			return;
 		}
 		me._detailMore(more, JtCal.list(resp && resp.m)[0], e, facts);
+		me._showSel();   // the details have grown
 	});
 };
 

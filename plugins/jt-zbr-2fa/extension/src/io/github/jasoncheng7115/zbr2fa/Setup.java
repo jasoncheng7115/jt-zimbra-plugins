@@ -49,14 +49,19 @@ final class Setup {
         String method = text(req, AccountConstants.E_METHOD);
         Account a = prov.get(Key.AccountBy.name, name);
         if (a == null) {
-            throw AuthFailedServiceException.AUTH_FAILED(name, name, "account not found");
+            return Directory.login(null, name, name, password, true, hreq, () -> {
+                throw AuthFailedServiceException.AUTH_FAILED(name, name, "account not found");
+            });
         }
         if (method != null && !AccountConstants.E_TWO_FACTOR_METHOD_APP.equals(method)) {
             throw ServiceException.INVALID_REQUEST("only the authenticator app is supported", null);
         }
         SecondStep second = new SecondStep(a, name);
         if (password != null) {
-            prov.authAccount(a, password, AuthContext.Protocol.soap, origin(a, name, hreq));
+            Directory.login(a, name, name, password, true, hreq, () -> {
+                prov.authAccount(a, password, AuthContext.Protocol.soap, origin(a, name, hreq));
+                return null;
+            });
             if (!a.isFeatureTwoFactorAuthAvailable()) {
                 throw ServiceException.PERM_DENIED("two-factor authentication is not available for this account");
             }

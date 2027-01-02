@@ -14,6 +14,7 @@ import com.zimbra.common.util.ZimbraLog;
 import com.zimbra.cs.account.Account;
 import com.zimbra.cs.account.AccountServiceException.AuthFailedServiceException;
 import com.zimbra.cs.account.AppSpecificPassword;
+import com.zimbra.cs.account.Provisioning;
 import com.zimbra.cs.account.auth.twofactor.AppSpecificPasswordData;
 import com.zimbra.cs.account.auth.twofactor.AppSpecificPasswords;
 
@@ -52,6 +53,7 @@ final class AppPasswords implements AppSpecificPasswords {
 
     @Override
     public void authenticate(String given) throws ServiceException {
+        refuseInactive();
         Entry e = isEnabled() ? find(given) : null;
         if (e == null || e.isExpired()) {
             throw AuthFailedServiceException.AUTH_FAILED(account.getName(), nameGiven,
@@ -60,6 +62,18 @@ final class AppPasswords implements AppSpecificPasswords {
         long now = System.currentTimeMillis();
         if (e.used == null || now - e.used > NOTE_USE_EVERY_MS) {
             noteUse(e.hash, now);
+        }
+    }
+
+    /** At every door the same: no code opens an account that is locked or closed. "lockout" is Zimbra's own, it ends by itself. */
+    private void refuseInactive() throws ServiceException {
+        Provisioning prov = Provisioning.getInstance();
+        if (!Provisioning.onLocalServer(account)) {   // the copy here can be old, as in Zimbra's own check
+            prov.reload(account, false);
+        }
+        String state = account.getAccountStatus(prov);
+        if (!Provisioning.ACCOUNT_STATUS_ACTIVE.equals(state) && !Provisioning.ACCOUNT_STATUS_LOCKOUT.equals(state)) {
+            throw AuthFailedServiceException.AUTH_FAILED(account.getName(), nameGiven, "account is not active");
         }
     }
 

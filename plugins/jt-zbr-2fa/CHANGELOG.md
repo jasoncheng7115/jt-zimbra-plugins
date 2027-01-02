@@ -2,6 +2,13 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.9.4
+
+- Domains whose passwords an external directory checks (Active Directory, LDAP), now tested with a real one:
+  - When the directory does not answer, the login page says so. Before, it said that the password was wrong.
+  - An application code entered on the login page in place of the password is refused without asking the directory, which could lock the account after a few attempts.
+- Stricter check of the account status at every sign-in.
+
 ## 0.9.3
 
 - Chinese texts: one name for two-factor authentication everywhere. Nothing else changed.

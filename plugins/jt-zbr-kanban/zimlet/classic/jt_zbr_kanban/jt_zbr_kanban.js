@@ -16,7 +16,7 @@
  * Used by the Modern build (zimlet/build.py packs these scripts into the Modern zimlet with a small shim that stubs
  * ZmZimletBase, appCtxt, AjxCallback and Dwt basics only): it wraps the methods below, so keep their names and
  * signatures (or leave a compatible alias) and prefer JtKb.* helpers over other Zimbra globals:
- *   _render, _renderBoard, _setView, _isCollapsed, _collapseButton, _pressMove, _beginDrag, _endDragUi, _gLeftW,
+ *   _foldBar, _render, _renderBoard, _setView, _isCollapsed, _collapseButton, _pressMove, _beginDrag, _endDragUi, _gLeftW,
  *   _gOnNameEdge, _renderGantt, _showHover, _applyTheme, _startNoOp, _send, _isDarkSkin
  */
 
@@ -50,6 +50,9 @@ JtKb.DEFAULT_PREFS = {
 	colWidthMode: "fixed",   // board / Tags view column width: fixed (colWidth px) | fit (share the screen width)
 	colWidth: 284,           // px, JtKb.COL_W_MIN..JtKb.COL_W_MAX
 	progressStyle: "barNumber",  // percent complete on cards / Gantt: barNumber | bar | color | none
+	cardTags: true,          // what a card shows (board and Tags view): tags,
+	cardLocation: true,      // location,
+	cardProgress: true,      // progress (percent in the style above, and the newest progress entry); missing = shown
 	ganttTree: true,    // Gantt "group by list": nested lists as a tree (false = flat)
 	ganttCollapsed: [], // collapsed Gantt groups (list ids, "owner:<zid>", "~none" = no dates)
 	ganttRange: { preset: "current" }   // Gantt period: { preset: current|week|nextWeek|month|nextMonth|quarter|nextQuarter|year|all } or { from, to }
@@ -578,10 +581,10 @@ JtKb.prototype._fillFullBtn = function() {
 	var icon = !this._full ? "JtKb-i-newWindow" : this._fullChrome ? "JtKb-i-fullEnter" : "JtKb-i-fullExit";
 	JtKb.clear(b);
 	JtKb.add(b, JtKb.el("span", "JtKb-ico " + icon));
-	if (this._full) {
+	if (this._full || this._folded) {
 		JtKb.add(b, JtKb.el("span", "JtKb-btnText", this._m(key)));
 	}
-	b.className = "JtKb-btn JtKb-fullBtn" + (this._full ? " JtKb-btnIcon" : " JtKb-iconOnly");
+	b.className = "JtKb-btn JtKb-fullBtn" + (this._full || this._folded ? " JtKb-btnIcon" : " JtKb-iconOnly");
 	b.title = this._m(key + "Tip");
 	b.setAttribute("aria-label", this._m(key));
 	b.setAttribute("data-full", !this._full ? "open" : this._fullChrome ? "hide" : "show");
@@ -811,6 +814,10 @@ JtKb.prototype._loadPrefs = function() {
 	if (JtKb.indexOf(["day", "week", "month"], p.ganttScale) < 0) { p.ganttScale = "week"; }
 	if (JtKb.indexOf(["list", "priority", "none"], p.ganttGroup) < 0) { p.ganttGroup = "list"; }
 	p.dragEnabled = p.dragEnabled !== false;
+	// settings stored by a version without these: shown, as before
+	p.cardTags = p.cardTags !== false;
+	p.cardLocation = p.cardLocation !== false;
+	p.cardProgress = p.cardProgress !== false;
 	return p;
 };
 
@@ -963,6 +970,11 @@ JtKb.prototype._render = function() {
 	search.placeholder = this._m("searchPlaceholder");
 	search.setAttribute("aria-label", this._m("searchPlaceholder"));
 	var searchTimer = null;
+	search.onkeydown = function(ev) {
+		if ((ev || window.event).keyCode === 13 && me._folded) {
+			search.blur();   // phones: put the on-screen keyboard away
+		}
+	};
 	search.oninput = function() {
 		window.clearTimeout(searchTimer);
 		searchTimer = window.setTimeout(function() {
@@ -972,7 +984,7 @@ JtKb.prototype._render = function() {
 	};
 	this._searchInput = search;
 
-	var quick = JtKb.add(bar, JtKb.el("div", "JtKb-seg"));
+	var quick = this._quickSeg = JtKb.add(bar, JtKb.el("div", "JtKb-seg"));
 	quick.setAttribute("role", "group");
 	var qs = ["all", "todayOverdue", "week", "high"];
 	this._quickBtns = {};
@@ -1009,28 +1021,30 @@ JtKb.prototype._render = function() {
 	};
 	this._fillTagFilter();
 
-	this._button(bar, this._m("refresh"), "JtKb-btn JtKb-refresh", "JtKb-i-refresh", function() {
+	this._refreshBtn = this._button(bar, this._m("refresh"), "JtKb-btn JtKb-refresh", "JtKb-i-refresh", function() {
 		me.refresh();
 	});
 
-	var views = JtKb.add(bar, JtKb.el("div", "JtKb-seg"));
+	var views = this._viewSeg = JtKb.add(bar, JtKb.el("div", "JtKb-seg"));
 	this._viewBtns = {
-		board: this._button(views, this._m("viewBoard"), "JtKb-segBtn", "JtKb-i-board", function() { me._setView("board"); }),
-		gantt: this._button(views, this._m("viewGantt"), "JtKb-segBtn", "JtKb-i-gantt", function() { me._setView("gantt"); }),
-		tags: this._button(views, this._m("viewTags"), "JtKb-segBtn", "JtKb-i-tag", function() { me._setView("tags"); })
+		board: this._button(views, this._m("viewBoard"), "JtKb-segBtn", "JtKb-i-board", function() { me._pickView("board"); }),
+		gantt: this._button(views, this._m("viewGantt"), "JtKb-segBtn", "JtKb-i-gantt", function() { me._pickView("gantt"); }),
+		tags: this._button(views, this._m("viewTags"), "JtKb-segBtn", "JtKb-i-tag", function() { me._pickView("tags"); })
 	};
 	this._viewBtns.board.setAttribute("data-view", "board");
 	this._viewBtns.gantt.setAttribute("data-view", "gantt");
 	this._viewBtns.tags.setAttribute("data-view", "tags");
 
 	this._newBtn = this._button(bar, this._m("newTask"), "JtKb-btn JtKb-primary JtKb-new", "JtKb-i-plus", function() {
+		me._openFold(false);   // the field for the new task is on the board
 		me._newFromToolbar();
 	});
-	this._exportControl(bar);
-	this._button(bar, this._m("settings"), "JtKb-btn JtKb-settingsBtn", "JtKb-i-gear", function() {
+	this._exportBtn = this._exportControl(bar);
+	this._settingsBtn = this._button(bar, this._m("settings"), "JtKb-btn JtKb-settingsBtn", "JtKb-i-gear", function() {
+		me._openFold(false, true);
 		me._openSettings();
 	});
-	var dl = JtKb.add(bar, JtKb.el("label", "JtKb-dragToggle"));
+	var dl = this._dragLabel = JtKb.add(bar, JtKb.el("label", "JtKb-dragToggle"));
 	dl.title = this._m("allowDragTip");
 	var dc = this._dragCb = JtKb.add(dl, document.createElement("input"));
 	dc.type = "checkbox";
@@ -1044,17 +1058,21 @@ JtKb.prototype._render = function() {
 	};
 	this._status = JtKb.add(bar, JtKb.el("span", "JtKb-loadStatus"));
 	this._status.setAttribute("role", "status");
-	JtKb.add(bar, JtKb.el("span", "JtKb-filler"));
+	this._filler = JtKb.add(bar, JtKb.el("span", "JtKb-filler"));
 	// "Open in new window"; in that window: show / hide Zimbra's header (logo, search, tabs)
 	this._fullBtn = this._button(bar, null, "JtKb-btn JtKb-fullBtn", null, function() {
 		me._fullWindowClick();
 	});
 	this._fillFullBtn();
-	var ver = JtKb.add(bar, JtKb.el("a", "JtKb-version", "v" + JtKb.VERSION));
+	var ver = this._verEl = JtKb.add(bar, JtKb.el("a", "JtKb-version", "v" + JtKb.VERSION));
 	ver.href = JtKb.SOURCE_URL;
 	ver.target = "_blank";
 	ver.rel = "noopener noreferrer";
 	ver.title = this._m("sourceTooltip");
+	this._barItems = [];   // the toolbar's own order, for the way back from the folded toolbar
+	for (i = 0; i < bar.childNodes.length; i++) {
+		this._barItems.push(bar.childNodes[i]);
+	}
 
 	// notice: the load stopped at the core's limit
 	this._noticeEl = JtKb.add(root, JtKb.el("div", "JtKb-notice", this._m("truncatedNotice")));
@@ -1109,15 +1127,198 @@ JtKb.prototype._hostBar = function(bar) {
 	}, false);
 };
 
-/* the toolbar row has a fixed height: drop button texts (icons and tooltips stay) when it is short of room */
+/*
+ * The toolbar row has a fixed height: drop button texts (icons and tooltips stay) when it is short of room. When even
+ * the icons do not fit, fold the toolbar (_foldBar) instead of cutting its right end off.
+ */
 JtKb.prototype._fitBar = function() {
-	var bar = this._bar;
-	if (!bar || !this._barHosted) {
-		return;
+	var bar = this._bar, was = !!this._folded;
+	if (!bar || !this._barHosted || (was && bar.clientWidth < this._barNeeds)) {
+		return;   // (folded: stays so until the width it needs is there again)
 	}
+	this._foldBar(false);
 	JtKb.toggleClass(bar, "JtKb-compact", false);
 	if (bar.clientWidth && bar.scrollWidth > bar.clientWidth + 1) {
 		JtKb.toggleClass(bar, "JtKb-compact", true);
+		if (bar.scrollWidth > bar.clientWidth + 1) {
+			this._barNeeds = bar.scrollWidth;
+			this._foldBar(true);
+		}
+	}
+	if (was !== !!this._folded && this._view === "gantt") {
+		this._renderView();   // the chart's own controls move as well
+	}
+};
+
+/*
+ * ---------- folded toolbar (phones in the Modern client, very narrow windows in Classic) ----------
+ * Only the essentials stay in the toolbar: a button with the current view, a mark with the number of filters in force,
+ * "New" and "Refresh". The button opens and closes a part below the toolbar with everything else (views, search,
+ * filters, the Gantt chart's controls, export, settings ...). The controls are the same elements, only moved, so their
+ * state and handlers stay; unfolding puts them back in the toolbar's own order.
+ */
+JtKb.VIEW_ICONS = { board: "JtKb-i-board", gantt: "JtKb-i-gantt", tags: "JtKb-i-tag" };
+JtKb.VIEW_NAMES = { board: "viewBoard", gantt: "viewGantt", tags: "viewTags" };
+
+/* number of filters in force: search text, quick filter, tag */
+JtKb.prototype._filterCount = function() {
+	return (JtKb.trim(this._query) ? 1 : 0) + (this._quick !== "all" ? 1 : 0) + (this._tagFilter ? 1 : 0);
+};
+
+JtKb.prototype._clearFilters = function() {
+	this._query = this._searchInput.value = "";
+	this._quick = "all";
+	this._tagFilter = "";
+	this._updateQuick();
+	this._fillTagFilter();
+	this._renderView();
+};
+
+/* a view button: with the folded toolbar the choice also closes the open part */
+JtKb.prototype._pickView = function(v) {
+	this._openFold(false, true);
+	this._setView(v);
+};
+
+JtKb.prototype._buildFold = function() {
+	var me = this, id = this._root.id + "_fold";
+	var b = this._foldBtn = this._button(this._bar, null, "JtKb-btn JtKb-foldBtn", null, function() {
+		me._openFold(!me._foldOpen);
+	});
+	this._foldIcon = JtKb.add(b, JtKb.el("span", "JtKb-ico"));
+	this._foldName = JtKb.add(b, JtKb.el("span", "JtKb-foldName"));
+	this._foldArrow = JtKb.add(b, JtKb.el("span", "JtKb-ico JtKb-i-down"));
+	b.setAttribute("aria-controls", id);
+	var mark = this._foldMark = this._button(this._bar, null, "JtKb-btn JtKb-foldMark", "JtKb-i-filter", function() {
+		me._openFold(true);
+		me._foldClear.focus();
+	});
+	mark.setAttribute("aria-controls", id);
+	this._foldNum = JtKb.add(mark, JtKb.el("span", "JtKb-foldNum"));
+	var p = this._foldPanel = JtKb.el("div", "JtKb-foldPanel");
+	p.id = id;
+	p.setAttribute("role", "group");
+	p.setAttribute("aria-label", this._m("foldPanel"));
+	p.onkeydown = function(ev) {
+		if ((ev || window.event).keyCode === 27) {
+			me._openFold(false, true);
+			return false;
+		}
+		return true;
+	};
+	this._root.insertBefore(p, this._root.firstChild);
+	this._foldClear = this._button(p, this._m("filtersClear"), "JtKb-btn JtKb-foldClear", "JtKb-i-close", function() {
+		me._clearFilters();
+		me._foldBtn.focus();   // this button is hidden now
+	});
+	this._foldGanttEl = JtKb.add(p, JtKb.el("div", "JtKb-foldGantt"));
+};
+
+JtKb.prototype._foldBar = function(on) {
+	var bar = this._bar, act = document.activeElement, i, list;
+	on = !!on;
+	if (!bar || on === !!this._folded) {
+		return;
+	}
+	var had = !!act && act !== this._foldBtn && (bar.contains(act) || (!!this._foldPanel && this._foldPanel.contains(act)));
+	this._closeTagMenu();
+	this._folded = on;
+	JtKb.toggleClass(bar, "JtKb-folded", on);
+	JtKb.toggleClass(this._root, "JtKb-folded", on);
+	if (on) {
+		JtKb.toggleClass(bar, "JtKb-compact", false);
+		if (!this._foldPanel) {
+			this._buildFold();
+		} else {
+			this._root.insertBefore(this._foldPanel, bar.parentNode === this._root ? bar.nextSibling : this._root.firstChild);
+		}
+		// "Show Zimbra" (the full window's way back) stays in the toolbar; Refresh makes room for it
+		list = [this._foldBtn, this._foldMark, this._status, this._filler, this._newBtn];
+		list.push(this._full ? this._fullBtn : this._refreshBtn);
+		for (i = 0; i < list.length; i++) {
+			bar.appendChild(list[i]);
+		}
+		list = [this._viewSeg, this._searchInput, this._quickSeg, this._tagSel, this._foldClear, this._foldGanttEl, this._exportBtn,
+			this._settingsBtn, this._full ? this._refreshBtn : this._fullBtn, this._dragLabel, this._verEl];
+		for (i = 0; i < list.length; i++) {
+			this._foldPanel.appendChild(list[i]);
+		}
+		if (bar.parentNode === this._root) {   // no toolbar row of Zimbra's: the open part comes after the toolbar
+			this._root.insertBefore(this._foldPanel, bar.nextSibling);
+		}
+	} else {
+		bar.removeChild(this._foldBtn);
+		bar.removeChild(this._foldMark);
+		for (i = 0; i < this._barItems.length; i++) {
+			bar.appendChild(this._barItems[i]);
+		}
+		JtKb.clear(this._foldGanttEl);
+		this._root.removeChild(this._foldPanel);
+		JtKb.toggleClass(this._root, "JtKb-foldOpen", false);
+	}
+	this._fillFullBtn();
+	this._foldOpen = false;
+	this._openFold(had && !bar.contains(act));   // somebody is typing in the search field: keep it open
+	this._updateFold();
+	if (had) {
+		act.focus();
+	}
+};
+
+/* open or close the rest of the folded toolbar; toButton: the focus goes back to the button (it was in the part closed) */
+JtKb.prototype._openFold = function(open, toButton) {
+	if (!this._folded) {
+		return;
+	}
+	this._foldOpen = !!open;
+	this._foldPanel.style.display = open ? "" : "none";
+	JtKb.toggleClass(this._root, "JtKb-foldOpen", !!open);
+	this._foldBtn.setAttribute("aria-expanded", open ? "true" : "false");
+	this._foldMark.setAttribute("aria-expanded", open ? "true" : "false");
+	this._foldArrow.className = "JtKb-ico " + (open ? "JtKb-i-up" : "JtKb-i-down");
+	if (!open) {
+		this._closeTagMenu();
+		if (toButton) {
+			this._foldBtn.focus();
+		}
+	}
+};
+
+/* the current view on the button, and how many filters hide tasks (also seen while the rest is closed) */
+JtKb.prototype._updateFold = function() {
+	if (!this._folded) {
+		return;
+	}
+	var n = this._filterCount(), name = this._m(JtKb.VIEW_NAMES[this._view]), text = this._fn("filtersOn", n);
+	this._foldIcon.className = "JtKb-ico " + JtKb.VIEW_ICONS[this._view];
+	JtKb.setText(this._foldName, name);
+	this._foldBtn.title = this._m("foldPanel");
+	this._foldBtn.setAttribute("aria-label", name + ": " + this._m("foldPanel"));
+	JtKb.setText(this._foldNum, n);
+	this._foldMark.title = text;
+	this._foldMark.setAttribute("aria-label", text);
+	this._foldMark.style.display = n ? "" : "none";
+	this._foldClear.style.display = n ? "" : "none";
+};
+
+/* folded: the Gantt chart's own controls (drawn again with every change) go into the part below the toolbar */
+JtKb.prototype._foldGantt = function(gbar) {
+	if (!this._folded) {
+		return;
+	}
+	var act = document.activeElement, old = this._foldGanttEl.querySelectorAll("button, select, input"), at = -1, i;
+	for (i = 0; i < old.length; i++) {
+		if (old[i] === act) {
+			at = i;
+		}
+	}
+	JtKb.clear(this._foldGanttEl);
+	if (gbar) {
+		this._foldGanttEl.appendChild(gbar);
+		old = gbar.querySelectorAll("button, select, input");
+		if (at >= 0 && old[at]) {
+			old[at].focus();   // the control just used
+		}
 	}
 };
 
@@ -1178,6 +1379,7 @@ JtKb.prototype._setView = function(v) {
 	}
 	if (v !== "gantt") {
 		this._gScroll = null;
+		this._foldGantt(null);
 	}
 	if (this._prefs.view !== v) {
 		this._prefs.view = v;   // the view is remembered
@@ -1188,6 +1390,7 @@ JtKb.prototype._setView = function(v) {
 };
 
 JtKb.prototype._renderView = function() {
+	this._updateFold();
 	if (!this._loaded) {
 		return;
 	}
@@ -1227,6 +1430,7 @@ JtKb.prototype._setLoadStatus = function(text, isError) {
 	if (this._status) {
 		JtKb.setText(this._status, text || "");
 		JtKb.toggleClass(this._status, "JtKb-err", !!isError);
+		JtKb.toggleClass(this._bar, "JtKb-busy", !!text && !isError);   // folded: the Refresh icon turns instead of the text
 	}
 };
 

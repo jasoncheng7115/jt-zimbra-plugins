@@ -176,7 +176,7 @@ JtKb.prototype._renderGantt = function() {
 		}
 	}
 	if (!any) {
-		JtKb.add(bodyEl, JtKb.el("div", "JtKb-empty JtKb-gEmpty", this._query || this._quick !== "all" ? this._m("noMatch") : this._m("noTasks")));
+		JtKb.add(bodyEl, JtKb.el("div", "JtKb-empty JtKb-gEmpty", this._filterCount() ? this._m("noMatch") : this._m("noTasks")));
 	}
 	bg.style.height = Math.max(bodyEl.scrollHeight, 60) + "px";
 
@@ -198,6 +198,7 @@ JtKb.prototype._renderGantt = function() {
 		this._gScrollToToday();
 	}
 	this._markPanelCard();
+	this._foldGantt(bar);
 };
 
 /* ---------- period filter ---------- */

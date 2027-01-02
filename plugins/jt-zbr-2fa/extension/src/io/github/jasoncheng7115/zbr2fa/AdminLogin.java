@@ -11,6 +11,6 @@ final class AdminLogin extends Auth {
 
     @Override
     public Element handle(Element req, Map<String, Object> context) throws ServiceException {
-        return HalfLogin.login(req, context, r -> super.handle(r, context));
+        return HalfLogin.adminLogin(req, context, r -> super.handle(r, context));
     }
 }

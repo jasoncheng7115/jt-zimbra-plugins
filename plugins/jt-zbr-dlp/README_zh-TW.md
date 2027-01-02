@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.4.0
+# jt-zbr-dlp v0.5.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -64,7 +64,7 @@ Zimbra 10.1，Open Source Edition 或 Network Edition。安裝在每一台信箱
 在每一台信箱伺服器上以 root 執行：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.4.0/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.5.0/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -100,7 +100,7 @@ Zimbra 的 Postfix 收到郵件後，先詢問本外掛 (milter 介面)。符合
 三項預設都不啟用，在管理主控台的**內容檢查**頁設定。
 
 - **PDF 檔案**：先在每一台信箱伺服器安裝套件 (`apt install poppler-utils`，Red Hat 與 Rocky 為 `dnf install poppler-utils`)，再啟用。
-  檔案在獨立的程序中讀取，並限制時間與記憶體。掃描的頁面沒有文字，未啟用文字辨識時標示為「內容未檢查」。
+  檔案在獨立的程序中讀取，並限制時間與記憶體，詳見下方的「隔離執行」。掃描的頁面沒有文字，未啟用文字辨識時標示為「內容未檢查」。
 - **圖片與掃描檔 (OCR)**：先在每一台信箱伺服器安裝 Tesseract 與需要的語言，例如
   `apt install poppler-utils tesseract-ocr tesseract-ocr-chi-tra tesseract-ocr-jpn` (Red Hat 與 Rocky 來自 EPEL：
   `dnf install poppler-utils tesseract tesseract-langpack-chi_tra tesseract-langpack-jpn`)，再選擇語言並啟用。
@@ -118,6 +118,10 @@ Zimbra 的 Postfix 收到郵件後，先詢問本外掛 (milter 介面)。符合
   - 觀察模式下，郵件會立即寄出，之後再檢查副本。
 
 AI 模型可能漏判或誤判。它用來補充固定的規則，不能取代規則。
+
+**隔離執行**：讀取 PDF 與圖片的程式，只看得到系統的程式與正在讀取的那一個檔案，看不到信箱資料、金鑰與其他程序，也沒有網路。
+這樣一來，刻意做壞的附件即使讓讀取它的程式出錯，也很難影響郵件系統。這需要 Linux 的 user namespace，Ubuntu 22.04 預設可用，不必另外安裝套件。
+系統不允許時，仍會以時間與記憶體限制執行，管理主控台會顯示警告。
 
 ## 多台伺服器
 

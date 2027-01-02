@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.4.0
+# jt-zbr-dlp v0.5.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -68,7 +68,7 @@ tested; holding mail is not tested there yet, so begin with the mode "Observe".
 On every mailbox server, as root:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.4.0/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.5.0/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -130,6 +130,11 @@ All three are off by default and set in the Administration Console on the page *
   - In observe mode mail goes out at once, and a copy is checked afterwards.
 
 An AI model can overlook things and can be wrong. It adds to the fixed rules and does not replace them.
+
+**Isolated reading**: the programs that read PDF files and pictures see only the programs of the system and the one file they read. They see no
+mailbox data, no keys and no other processes, and they have no network. An attachment made to break its reader can then hardly affect the mail
+system. This uses the user namespaces of Linux, which are available by default on Ubuntu 22.04; no further package is needed. Where the system
+does not allow them, the programs still run with limits for time and memory, and the administration console shows a warning.
 
 ## Several servers
 

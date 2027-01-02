@@ -61,7 +61,10 @@
 .JtZbrDir-page .JtZbrDir-foot { padding: 0; }
 
 .JtZbrDir-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--jzd-border); margin-bottom: 0; padding: 0 4px; }
-.JtZbrDir-tab {
+/* two classes: Zimbra's Modern client has button[role="tab"] { height: 100%; width: 100%; border } for every page */
+.JtZbrDir-tabs .JtZbrDir-tab {
+	width: auto;
+	height: auto;
 	border: 0;
 	border-bottom: 2px solid transparent;
 	background: none;
@@ -70,9 +73,9 @@
 	padding: 6px 12px;
 	cursor: pointer;
 }
-.JtZbrDir-tab:hover { color: var(--jzd-fg); }
-.JtZbrDir-tab-on { color: var(--jzd-accent); border-bottom-color: var(--jzd-accent); font-weight: bold; }
-.JtZbrDir-tab:disabled { opacity: .45; cursor: default; }
+.JtZbrDir-tabs .JtZbrDir-tab:hover { color: var(--jzd-fg); }
+.JtZbrDir-tabs .JtZbrDir-tab-on { color: var(--jzd-accent); border-bottom-color: var(--jzd-accent); font-weight: bold; }
+.JtZbrDir-tabs .JtZbrDir-tab:disabled { opacity: .45; cursor: default; }
 /* inner space around every tab's content (Classic dialog and Modern page): the text keeps clear of the edges and lines up
    with the tab labels (4 px strip inset + 12 px tab padding) */
 .JtZbrDir-body { padding: 14px 16px 10px; }

@@ -53,7 +53,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-2fa <span class="ver">v0.9.3</span></h1>
+    <h1>jt-zbr-2fa <span class="ver">v0.9.4</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -143,7 +143,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-th="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v<span class="v-cur">0.9.3</span>/jt-zbr-2fa-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v<span class="v-cur">0.9.4</span>/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh</pre></div>
       <ul class="ticks"><li data-th="i1a"></li><li data-th="i1b"></li><li data-th="i1c"></li></ul>
     </div>
@@ -153,7 +153,7 @@ bash jt-zbr-2fa-install.sh</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-th="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v<span class="v-cur">0.9.3</span>/jt-zbr-2fa-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v<span class="v-cur">0.9.4</span>/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh</pre></div>
       <ul class="ticks"><li data-th="u1"></li></ul>
     </div>
@@ -291,7 +291,7 @@ const T = {
   q1c: 'Correct time on the server and on the phones (NTP).',
   q2_h: 'Limitations',
   q2a: 'Only authenticator apps: no codes by mail or SMS, no security keys (FIDO2).',
-  q2b: 'Not tested yet: several mailbox servers, passwords checked by an external directory (Active Directory), a real phone through Z-Push.',
+  q2b: 'Not tested yet: a real phone through Z-Push.',
   q2c: 'The separate IMAP service <code>imapd</code> loads no extensions, so it needs the password only. Use the IMAP server inside mailboxd, which is the default.',
   q2d: 'The README lists every limit, among them how single sign-on and logins without a place for a code are treated.',
   in_h: 'Install',
@@ -433,7 +433,7 @@ const T = {
   q1c: '伺服器與手機的時間要正確 (NTP)。',
   q2_h: '限制',
   q2a: '只支援驗證器 App；沒有電子郵件或簡訊驗證碼，也沒有實體安全金鑰 (FIDO2)。',
-  q2b: '尚未測試：多台信箱伺服器、由外部目錄 (Active Directory) 驗證密碼、真正的手機透過 Z-Push 連線。',
+  q2b: '尚未測試：真正的手機透過 Z-Push 連線。',
   q2c: '獨立的 IMAP 服務 <code>imapd</code> 不會載入擴充元件，只憑密碼就能連線。請使用 mailboxd 內建的 IMAP，也就是預設方式。',
   q2d: 'README 列出全部限制，包含單一登入以及沒有地方輸入驗證碼的登入方式如何處理。',
   in_h: '安裝',
@@ -575,7 +575,7 @@ const T = {
   q1c: 'サーバーと携帯端末の時刻が正しいこと（NTP）。',
   q2_h: '制限',
   q2a: '認証アプリのみに対応します。メールや SMS のコード、セキュリティキー（FIDO2）には対応していません。',
-  q2b: '未検証：複数のメールボックスサーバー、外部ディレクトリ（Active Directory）によるパスワード確認、実機での Z-Push 経由の接続。',
+  q2b: '未検証：実機での Z-Push 経由の接続。',
   q2c: '独立した IMAP サービス <code>imapd</code> は拡張機能を読み込まないため、パスワードだけで接続できます。既定である mailboxd 内蔵の IMAP を使ってください。',
   q2d: 'シングルサインオンや、コードを入力できないログインの扱いを含め、すべての制限を README に記載しています。',
   in_h: 'インストール',

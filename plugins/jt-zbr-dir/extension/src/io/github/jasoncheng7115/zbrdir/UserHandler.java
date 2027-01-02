@@ -203,6 +203,9 @@ public class UserHandler extends ExtensionHttpHandler {
             acct = null;
         }
         if (acct == null || !Provisioning.ACCOUNT_STATUS_ACTIVE.equals(acct.getAccountStatus(prov))) {
+            if (DeniedLog.due(ip, DeniedLog.AUTH)) {
+                Audit.local("user_denied", "warning", "reason", "account", "account", acct == null ? at.getAccountId() : acct.getName(), "ip", ip);
+            }
             Util.send(resp, 403, Util.err("account"));
             return;
         }

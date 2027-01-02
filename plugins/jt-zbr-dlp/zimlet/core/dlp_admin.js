@@ -97,6 +97,7 @@ var JtDlpAdmin = (function () {
       if (s.aiProblem) { warn(box, t('aiProblem', { name: s.name, text: this.problem(s.aiProblem) })); }
       if (a.settings.pdf && !a.settings.ocr.on && !s.mailOnly && s.pdfTool === false) { warn(box, t('pdfMissing', { name: s.name })); }
       if (a.settings.ocr.on) { this.eyes(box, s, a.settings.ocr.langs); }
+      if ((a.settings.pdf || a.settings.ocr.on) && !s.mailOnly && s.boxed === false) { warn(box, t('boxMissing', { name: s.name })); }
       if (s.unknownHeld) { warn(box, t('unknownHeld', { n: s.unknownHeld, name: s.name })); }
     }
     if (n > 1) { warn(box, t('versionsDiffer')); }

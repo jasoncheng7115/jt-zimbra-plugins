@@ -219,6 +219,7 @@ JtKb.prototype._openSettings = function() {
 		renderTagRows();
 	}
 
+	var cardBoxes = this._cardSwitches(dlg, work);
 	var pd = JtKb.add(dlg, JtKb.el("label", "JtKb-setDays"));
 	JtKb.add(pd, JtKb.el("span", null, this._m("progressDisplay")));
 	var psel = JtKb.add(pd, document.createElement("select"));
@@ -277,6 +278,11 @@ JtKb.prototype._openSettings = function() {
 		work.doneHidden = false;
 		days.value = "14";
 		psel.value = "barNumber";
+		for (var k in cardBoxes) {
+			if (cardBoxes.hasOwnProperty(k)) {
+				cardBoxes[k].checked = true;
+			}
+		}
 		cwMode.value = "fixed";
 		cwPx.value = String(JtKb.COL_W_DEFAULT);
 		cwSync();
@@ -303,6 +309,9 @@ JtKb.prototype._openSettings = function() {
 		}
 		work.doneDays = n;
 		work.progressStyle = psel.value;
+		work.cardTags = cardBoxes.cardTags.checked;
+		work.cardLocation = cardBoxes.cardLocation.checked;
+		work.cardProgress = cardBoxes.cardProgress.checked;
 		work.colWidthMode = cwMode.value === "fit" ? "fit" : "fixed";
 		if (w >= JtKb.COL_W_MIN && w <= JtKb.COL_W_MAX) {
 			work.colWidth = w;
@@ -339,6 +348,32 @@ JtKb.prototype._openSettings = function() {
 	}
 	dlg.scrollTop = 0;
 	overlay.scrollTop = 0;
+};
+
+/*
+ * "Cards show": tags, location, progress. Only what a card shows (board, Tags view): the task, search and filters, the
+ * details (hover card, side panel), the Gantt chart and the export stay complete. "Progress" off hides the percent and
+ * the newest progress entry, whatever "Progress display" says; that setting still applies to the Gantt bars.
+ */
+JtKb.CARD_PARTS = [["cardTags", "tags"], ["cardLocation", "location"], ["cardProgress", "setCardProgress"]];
+
+JtKb.prototype._cardSwitches = function(dlg, work) {
+	var row = JtKb.add(dlg, JtKb.el("div", "JtKb-setDays JtKb-setCard")), boxes = {}, hint;
+	row.setAttribute("role", "group");
+	row.setAttribute("aria-label", this._m("setCardShow"));
+	JtKb.add(row, JtKb.el("span", null, this._m("setCardShow")));
+	for (var i = 0; i < JtKb.CARD_PARTS.length; i++) {
+		var l = JtKb.add(row, JtKb.el("label", "JtKb-setCardPart"));
+		var cb = boxes[JtKb.CARD_PARTS[i][0]] = JtKb.add(l, document.createElement("input"));
+		cb.type = "checkbox";
+		cb.checked = work[JtKb.CARD_PARTS[i][0]] !== false;
+		cb.setAttribute("data-part", JtKb.CARD_PARTS[i][0]);
+		JtKb.add(l, JtKb.el("span", null, this._m(JtKb.CARD_PARTS[i][1])));
+	}
+	hint = JtKb.add(row, JtKb.el("span", "JtKb-hint", this._m("setCardHint")));
+	hint.id = this._root.id + "_cardHint";
+	row.setAttribute("aria-describedby", hint.id);
+	return boxes;
 };
 
 JtKb.prototype._closeSettings = function() {

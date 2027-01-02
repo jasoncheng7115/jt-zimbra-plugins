@@ -9,6 +9,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
+import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import com.zimbra.common.account.Key;
@@ -19,6 +20,7 @@ import com.zimbra.common.util.BlobMetaData;
 import com.zimbra.common.util.ZimbraCookie;
 import com.zimbra.common.util.ZimbraLog;
 import com.zimbra.cs.account.Account;
+import com.zimbra.cs.account.AccountServiceException;
 import com.zimbra.cs.account.AccountServiceException.AuthFailedServiceException;
 import com.zimbra.cs.account.AuthToken;
 import com.zimbra.cs.account.AuthTokenException;
@@ -27,6 +29,7 @@ import com.zimbra.cs.account.Provisioning;
 import com.zimbra.cs.extension.ZimbraExtensionNotification;
 import com.zimbra.cs.service.AuthProvider;
 import com.zimbra.cs.service.util.JWTUtil;
+import com.zimbra.cs.util.AccountUtil;
 import com.zimbra.soap.SoapServlet;
 
 /**
@@ -120,12 +123,44 @@ final class HalfLogin {
         }
     }
 
+    /** A login of the Administration Console and its tools. */
+    static Element adminLogin(Element req, Map<String, Object> context, Stock stock) throws ServiceException {
+        Account a;
+        String name = nameGiven(req);
+        try {
+            Element host = req.getOptionalElement(AccountConstants.E_VIRTUAL_HOST);
+            a = name == null ? null : AccountUtil.getAccount(by(req), typed(req), host == null ? null : host.getText().toLowerCase(java.util.Locale.ROOT),
+                    null, Provisioning.getInstance());
+        } catch (ServiceException e) {
+            return login(req, context, stock, false);   // not a name; Zimbra says what it says
+        }
+        boolean admin = a != null && (a.isIsAdminAccount() || a.isIsDomainAdminAccount() || a.isIsDelegatedAdminAccount());
+        return Directory.login(a, name, typed(req), req.getAttribute(AccountConstants.E_PASSWORD, null), admin,
+                (HttpServletRequest) context.get(SoapServlet.SERVLET_REQUEST), () -> login(req, context, stock, false));
+    }
+
+    private static String typed(Element req) {
+        Element e = req.getOptionalElement(AccountConstants.E_ACCOUNT);
+        return e == null ? req.getAttribute(AccountConstants.E_NAME, null) : e.getText();
+    }
+
+    /** A login that a person makes in the web client. */
+    static Element personLogin(Element req, Map<String, Object> context, Stock stock) throws ServiceException {
+        return Directory.login(named(req), nameGiven(req), typed(req), req.getAttribute(AccountConstants.E_PASSWORD, null), true,
+                (HttpServletRequest) context.get(SoapServlet.SERVLET_REQUEST), () -> login(req, context, stock));
+    }
+
     /** A login, for all doors: {@code stock} is Zimbra's own handler. */
     static Element login(Element req, Map<String, Object> context, Stock stock) throws ServiceException {
+        // this login may make the account (zimbraAutoProvMode LAZY); the rules count from the start
+        return login(req, context, stock, has(req, AccountConstants.E_PASSWORD) && named(req) == null);
+    }
+
+    private static Element login(Element req, Map<String, Object> context, Stock stock, boolean unknown) throws ServiceException {
         refuseSideDoors(req, context);
         context.put(DOOR, Boolean.TRUE);
         try {
-            return check(opened(req, AuthToken.Usage.TWO_FACTOR_AUTH, stock), context);
+            return check(opened(req, AuthToken.Usage.TWO_FACTOR_AUTH, stock), context, unknown);
         } finally {
             context.remove(DOOR);
         }
@@ -252,24 +287,29 @@ final class HalfLogin {
 
     /** The account a login names, found as Zimbra does it. */
     private static Account named(Element req) throws ServiceException {
+        String value = nameGiven(req);
+        return value == null ? null : Provisioning.getInstance().get(by(req), value);
+    }
+
+    private static Key.AccountBy by(Element req) throws ServiceException {
+        Element e = req.getOptionalElement(AccountConstants.E_ACCOUNT);
+        return e == null ? Key.AccountBy.name : Key.AccountBy.fromString(e.getAttribute(AccountConstants.A_BY, Key.AccountBy.name.name()));
+    }
+
+    /** @return a short name with the domain of the address in the browser; null when the request names nobody */
+    private static String nameGiven(Element req) throws ServiceException {
         Element e = req.getOptionalElement(AccountConstants.E_ACCOUNT);
         String value = e == null ? req.getAttribute(AccountConstants.E_NAME, null) : e.getText();   // the console sends a name
-        if (value == null) {
-            return null;
-        }
-        Provisioning prov = Provisioning.getInstance();
-        Key.AccountBy by = e == null ? Key.AccountBy.name
-                : Key.AccountBy.fromString(e.getAttribute(AccountConstants.A_BY, Key.AccountBy.name.name()));
         Element host = req.getOptionalElement(AccountConstants.E_VIRTUAL_HOST);
-        if (by == Key.AccountBy.name && host != null && value.indexOf('@') < 0) {
-            Domain d = prov.get(Key.DomainBy.virtualHostname, host.getText().toLowerCase(java.util.Locale.ROOT));
+        if (value != null && by(req) == Key.AccountBy.name && host != null && value.indexOf('@') < 0) {
+            Domain d = Provisioning.getInstance().get(Key.DomainBy.virtualHostname, host.getText().toLowerCase(java.util.Locale.ROOT));
             value = d == null ? value : value + "@" + d.getName();
         }
-        return prov.get(by, value);
+        return value;
     }
 
     /** Looks at the answer of a login: whatever is not a finished login of an account with a second step goes out sealed. */
-    private static Element check(Element res, Map<String, Object> context) throws ServiceException {
+    private static Element check(Element res, Map<String, Object> context, boolean unknown) throws ServiceException {
         Element t = res == null ? null : res.getOptionalElement(AccountConstants.E_AUTH_TOKEN);
         if (t == null) {
             return res;
@@ -278,6 +318,11 @@ final class HalfLogin {
         Account a;
         try {
             at = AuthProvider.getAuthToken(t.getText());
+            if (at != null && at.getUsage() == AuthToken.Usage.AUTH && unknown && needed(at.getAccount())) {
+                at.deRegister();
+                dropCookies((HttpServletResponse) context.get(SoapServlet.SERVLET_RESPONSE));
+                throw AccountServiceException.TWO_FACTOR_SETUP_REQUIRED();
+            }
             if (at == null || at.getUsage() == AuthToken.Usage.AUTH) {
                 return res;
             }

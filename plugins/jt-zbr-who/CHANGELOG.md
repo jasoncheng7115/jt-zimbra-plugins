@@ -2,6 +2,16 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.10.0
+
+- New: several mailbox servers. The page shows the sign-ins of an account on all servers; until now it showed only those on the server
+  of the page. The administrator sees on which server and can choose one. A server that does not answer, or has no plugin or an older
+  one, is reported as missing. Needs version 0.10 on every mailbox server.
+- New: refused sign-ins for sending on a mail server without a mailbox server are recorded.
+- New: the settings page lists the other servers with version, state, days kept and differences of the clock.
+- Fixed: on the server that collects the logs of all Zimbra servers, refused sign-ins for sending on other servers were recorded as well.
+- With one server nothing changes.
+
 ## 0.9.2
 
 - Fixed: in the Modern web client, the three tabs (Sign-ins, Sources, Shared folders) stood below each other; they are now side by side.

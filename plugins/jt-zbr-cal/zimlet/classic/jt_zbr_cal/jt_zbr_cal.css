@@ -4,12 +4,12 @@
 
 .JtCal-root, .JtCal-bar {
 	--jc-bg: #ffffff; --jc-side: #f5f7f9; --jc-ink: #1c2730; --jc-soft: #56636e; --jc-line: #d5dce2; --jc-hair: #e9eef2;
-	--jc-late: #b3261e; --jc-warn: #fdefed; --jc-now: #c62828; --jc-task: #985a00; --jc-key: #0067a8; --jc-on-key: #ffffff; --jc-sel: #e3f0f9;
+	--jc-late: #b3261e; --jc-warn: #fdefed; --jc-now: #c62828; --jc-task: #985a00; --jc-key: #0067a8; --jc-on-key: #ffffff; --jc-on-sel: #005a94; --jc-sel: #e3f0f9;
 	color-scheme: light;   /* the page may allow both: check boxes would turn dark with the system */
 }
 .JtCal-root.JtCal-dark, .JtCal-bar.JtCal-dark {
 	--jc-bg: #182026; --jc-side: #1e282f; --jc-ink: #e4eaee; --jc-soft: #a3b3be; --jc-line: #3a4852; --jc-hair: #2a363f;
-	--jc-late: #ff9c92; --jc-warn: #3a2523; --jc-now: #ff7468; --jc-task: #e6a94e; --jc-key: #6fb8ea; --jc-on-key: #0d1117; --jc-sel: #21394a;
+	--jc-late: #ff9c92; --jc-warn: #3a2523; --jc-now: #ff7468; --jc-task: #e6a94e; --jc-key: #6fb8ea; --jc-on-key: #0d1117; --jc-on-sel: #6fb8ea; --jc-sel: #21394a;
 	color-scheme: dark;
 }
 .JtCal-root {
@@ -45,7 +45,7 @@
 .JtCal-seg button:hover, .JtCal-seg button:focus-visible { z-index: 1; }
 .JtCal-seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
 .JtCal-seg button:last-child { border-radius: 0 4px 4px 0; }
-.JtCal-root .JtCal-seg .JtCal-on, .JtCal-bar .JtCal-seg .JtCal-on { background: var(--jc-sel); color: var(--jc-key); font-weight: 700; }
+.JtCal-root .JtCal-seg .JtCal-on, .JtCal-bar .JtCal-seg .JtCal-on { background: var(--jc-sel); color: var(--jc-on-sel); font-weight: 700; }
 .JtCal-dark .JtCal-seg .JtCal-on { color: var(--jc-ink); }
 .JtCal-tight .JtCal-search { width: 110px; }
 .JtCal-tiny.JtCal-bar .JtCal-search, .JtCal-tiny.JtCal-bar .JtCal-status { display: none; }
@@ -61,6 +61,7 @@
 .JtCal-i-recur { background-image: url("img/recur.svg"); }
 .JtCal-i-lock { background-image: url("img/lock.svg"); }
 .JtCal-i-new { background-image: url("img/new.svg"); }
+.JtCal-i-day { background-image: url("img/day.svg"); }
 .JtCal-i-open { background-image: url("img/open.svg"); }
 .JtCal-i-today { background-image: url("img/today.svg"); }
 .JtCal-i-clock { background-image: url("img/clock.svg"); }
@@ -132,10 +133,10 @@
 .JtCal-r { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; padding: 0 18px 0 10px; }
 .JtCal-ev { cursor: pointer; }
 /* frame of the row in use: inside the row and above its cells, so that the rows next to it cannot cover a part of it */
-.JtCal-ev, .JtCal-li[role=button], .JtCal-pill { position: relative; }
-.JtCal-root .JtCal-main [role=button][data-key]:focus, .JtCal-root .JtCal-main [role=button][data-key]:focus-visible { outline: none; }
-.JtCal-main .JtCal-sel::after, .JtCal-main [role=button][data-key]:focus-visible::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 2; border: 1px solid var(--jc-key); border-radius: 3px; pointer-events: none; }
-.JtCal-main [role=button][data-key]:focus-visible::after { border-width: 2px; }
+.JtCal-ev, .JtCal-li[role=button], .JtCal-pill, .JtCal-pi, .JtCal-wr, .JtCal-mc { position: relative; }
+.JtCal-root .JtCal-body [role=button][data-key]:focus, .JtCal-root .JtCal-body [role=button][data-key]:focus-visible { outline: none; }
+.JtCal-body .JtCal-sel::after, .JtCal-body [role=button][data-key]:focus-visible::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 2; border: 1px solid var(--jc-key); border-radius: 3px; pointer-events: none; }
+.JtCal-body [role=button][data-key]:focus-visible::after { border-width: 2px; }
 .JtCal-t { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .JtCal-r .JtCal-t { padding: 5px 12px 5px 0; text-align: right; font-weight: 600; }
 .JtCal-r .JtCal-t small { color: var(--jc-soft); font-weight: 400; font-size: inherit; }
@@ -176,11 +177,93 @@
 .JtCal-x.JtCal-k { border: 0; padding: 0; display: flex; gap: 9px; align-items: flex-start; }
 .JtCal-moreBox { display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
 
+/* week and month: the middle is as high as the page, and nothing below it */
+.JtCal-main.JtCal-fill { display: flex; flex-direction: column; padding-bottom: 0; }
+.JtCal-fill > * { flex: none; }
+.JtCal-week, .JtCal-mo { -webkit-user-select: none; -moz-user-select: none; user-select: none; }   /* clicks pick a day; texts can be copied on the right */
+.JtCal-note { padding: 7px 18px; border-bottom: 1px solid var(--jc-line); color: var(--jc-soft); }
+.JtCal-taskText { color: var(--jc-task); }
+.JtCal-soft { color: var(--jc-soft); }
+
+.JtCal-od { display: flex; gap: 16px; padding: 8px 18px; background: var(--jc-warn); border-bottom: 1px solid var(--jc-line); max-height: 40%; overflow: auto; }
+.JtCal-od > b { flex: none; }
+.JtCal-odl { display: flex; flex-wrap: wrap; gap: 3px 18px; min-width: 0; }
+.JtCal-odt { display: inline-flex; align-items: flex-start; gap: 7px; min-width: 0; }
+.JtCal-odt .JtCal-m { flex: none; }
+.JtCal-root .JtCal-odl .JtCal-all { padding: 0; }
+
+.JtCal-fill > .JtCal-week { flex: 1 0 auto; display: flex; flex-direction: column; }
+.JtCal-whd, .JtCal-wr { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; padding: 0 18px 0 14px; border-bottom: 1px solid var(--jc-line); }
+.JtCal-whd { position: sticky; top: 0; z-index: 3; background: var(--jc-bg); padding-top: 5px; }
+.JtCal-wr { flex: 1 0 auto; align-content: center; padding-top: 8px; padding-bottom: 8px; cursor: pointer; }
+.JtCal-wr:last-child { border-bottom: 0; }
+.JtCal-wd b { display: block; font-size: 15px; font-weight: 700; }
+.JtCal-wd em { display: block; font-style: normal; font-weight: 700; }
+.JtCal-wd small { display: block; font-size: 13px; color: var(--jc-soft); }
+.JtCal-wr.JtCal-isToday .JtCal-wd b, .JtCal-wd em { color: var(--jc-now); }
+.JtCal-wr .JtCal-tbar i { cursor: pointer; }
+.JtCal-wl { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 5px; font-size: 13px; color: var(--jc-soft); }
+.JtCal-wl .JtCal-strong { color: var(--jc-ink); }
+.JtCal-wl .JtCal-clashText, .JtCal-wl .JtCal-taskText, .JtCal-wl .JtCal-late { font-weight: 600; }
+.JtCal-wl .JtCal-taskText, .JtCal-wl .JtCal-clashText { color: var(--jc-task); }
+.JtCal-lg { display: flex; gap: 16px; margin-top: 3px; overflow: hidden; }
+/* three at most, each at most a third: a short one keeps its words next to long ones */
+.JtCal-lgi { flex: none; max-width: calc((100% - 32px) / 3); border-left: 3px solid var(--c); padding-left: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.JtCal-lgi:hover { text-decoration: underline; }
+
+.JtCal-off { background: var(--jc-side); }
+.JtCal-wr:hover, .JtCal-mc:hover, .JtCal-pi:hover { background: var(--jc-hair); }
+.JtCal-wr.JtCal-sel, .JtCal-mc.JtCal-sel, .JtCal-pi.JtCal-sel { background: var(--jc-sel); }
+
+.JtCal-fill > .JtCal-mo { flex: 1 0 auto; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.JtCal-mw { text-align: center; font-size: 13px; line-height: 18px; padding: 5px 0; color: var(--jc-soft); background: var(--jc-bg); border-bottom: 1px solid var(--jc-line); position: sticky; top: 0; z-index: 3; }
+.JtCal-mc { min-width: 0; overflow: hidden; padding: 3px 6px 4px; cursor: pointer; border-right: 1px solid var(--jc-line); border-bottom: 1px solid var(--jc-line); font-size: 12.5px; }
+.JtCal-mc:nth-child(7n) { border-right: 0; }
+.JtCal-mn { display: flex; align-items: center; gap: 7px; height: 22px; }
+.JtCal-mn b { flex: none; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.JtCal-mn b.JtCal-isToday { background: var(--jc-key); color: var(--jc-on-key); border-radius: 3px; padding: 0 6px; }
+.JtCal-mn .JtCal-ml { flex: 0 1 auto; min-width: 0; margin: 0; }
+.JtCal-ml { height: 18px; line-height: 18px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.JtCal-mi { border-left: 3px solid var(--c); padding-left: 5px; }
+.JtCal-mi:hover, .JtCal-mc:hover .JtCal-mm { text-decoration: underline; }
+/* an all-day one: a tint of its calendar behind it */
+.JtCal-ma { position: relative; z-index: 0; border-radius: 0 2px 2px 0; }
+.JtCal-ma::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; background: var(--c); opacity: .17; }
+.JtCal-mn .JtCal-mt { flex: none; margin-left: auto; font-weight: 600; }
+.JtCal-mm { color: var(--jc-soft); padding-left: 8px; }
+.JtCal-mt { display: flex; align-items: center; gap: 5px; }
+.JtCal-mt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.JtCal-mt i, .JtCal-ring { flex: none; width: 9px; height: 9px; border: 1.5px solid var(--jc-task); border-radius: 50%; }
+.JtCal-mt.JtCal-late i, .JtCal-ring.JtCal-late { border-color: var(--jc-late); }
+.JtCal-big { height: 25px; line-height: 25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--jc-soft); }
+.JtCal-big strong { font-size: 19px; font-weight: 700; color: var(--jc-ink); margin-right: 5px; font-variant-numeric: tabular-nums; }
+.JtCal-mc .JtCal-tbar { height: 12px; margin-bottom: 1px; }
+.JtCal-mc .JtCal-tbar i { border-radius: 0; border-right: 0; }
+.JtCal-mc .JtCal-tnow { border-left-width: 1.5px; }
+.JtCal-other { background: var(--jc-side); }
+.JtCal-other .JtCal-mn > b:not(.JtCal-isToday), .JtCal-other .JtCal-ml, .JtCal-other .JtCal-big strong { color: var(--jc-soft); }
+.JtCal-moSmall .JtCal-mc { padding: 2px 3px; }
+.JtCal-moSmall .JtCal-mn { gap: 3px; }
+.JtCal-moSmall .JtCal-big { height: 20px; line-height: 20px; }
+.JtCal-moSmall .JtCal-big strong { font-size: 15px; margin: 0; }
+.JtCal-moSmall .JtCal-tbar { height: 7px; }
+
+/* the picked day on the right */
+.JtCal-pdh { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 11px 0 3px; }
+.JtCal-pdh h1 { font-size: 15.5px; line-height: 1.35; min-width: 0; }
+.JtCal-pfacts { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.JtCal-pfacts .JtCal-clashText, .JtCal-pfacts .JtCal-taskText { color: var(--jc-task); }
+.JtCal-pi { scroll-margin: 7px 0; display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 8px; padding: 4px 5px 4px 0; margin: 0 -7px 0 -7px; cursor: pointer; }
+.JtCal-pi .JtCal-t { text-align: right; color: var(--jc-soft); white-space: normal; }
+.JtCal-pi .JtCal-x { padding-left: 8px; border-left-width: 3px; }
+
 /* right */
 .JtCal-pane { width: 27%; min-width: 300px; max-width: 420px; flex: none; border-left: 1px solid var(--jc-line); display: flex; flex-direction: column; overflow: hidden; background: var(--jc-bg); }
 .JtCal-det, .JtCal-tks { flex: 1 1 auto; min-height: 0; padding: 0 14px 16px; overflow: auto; }
 /* both: the details take the room they need, at most half; each part scrolls on its own */
 .JtCal-both .JtCal-det { flex: 0 1 auto; max-height: 50%; box-sizing: border-box; border-bottom: 1px solid var(--jc-line); box-shadow: 0 2px 6px rgba(20, 40, 60, .10); position: relative; z-index: 1; }
+.JtCal-tks:focus { outline: none; }
+.JtCal-pi { scroll-margin: 10px; }
 .JtCal-both .JtCal-tks { flex: 1 1 0; }
 .JtCal-pane h2 em { font-style: normal; font-weight: 400; }
 .JtCal-tk { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 9px; padding: 6px 0; border-bottom: 1px solid var(--jc-hair); }
@@ -243,5 +326,22 @@
 .JtCal-tiny .JtCal-body { flex-direction: column; overflow: auto; }
 .JtCal-tiny .JtCal-side { display: none; }
 .JtCal-tiny .JtCal-main { flex: none; overflow: visible; }
+.JtCal-tiny .JtCal-lg { flex-wrap: wrap; gap: 2px 16px; }
+.JtCal-tiny .JtCal-lgi { max-width: 100%; }
+.JtCal-tiny .JtCal-wr, .JtCal-tiny .JtCal-whd { grid-template-columns: 84px minmax(0, 1fr); }
+.JtCal-tiny.JtCal-bar { gap: 5px; }
+.JtCal-tiny.JtCal-bar .JtCal-withIco { padding: 0 8px; }
+.JtCal-tiny.JtCal-bar .JtCal-withIco span:last-child { display: none; }   /* only the icon; the name is its tooltip */
+.JtCal-tiny.JtCal-bar .JtCal-seg button { padding: 0 8px; }
+/* as wide as a phone: date and views first; the toolbar of the page cannot grow, so what has no room is reached by scrolling it sideways */
+.JtCal-phone.JtCal-hosted { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 0 4px; }
+.JtCal-phone.JtCal-bar { gap: 3px; }
+.JtCal-phone.JtCal-bar > * { flex: none; }
+.JtCal-phone.JtCal-bar .JtCal-title { flex: 0 1 auto; min-width: 76px; font-size: 13px; margin: 0 1px; }
+.JtCal-phone.JtCal-bar .JtCal-seg button { padding: 0 4px; font-size: 13px; }
+.JtCal-phone.JtCal-bar .JtCal-withIco { padding: 0 6px; }
+.JtCal-phone.JtCal-bar .JtCal-arrow { padding: 0 3px; }
+.JtCal-phone.JtCal-bar .JtCal-show { order: 1; }
+.JtCal-phone.JtCal-bar .JtCal-reload { order: 2; }
 .JtCal-tiny .JtCal-pane { width: auto; max-width: none; flex: none; border-left: 0; border-top: 1px solid var(--jc-line); display: block; overflow: visible; }
 .JtCal-tiny .JtCal-det, .JtCal-tiny .JtCal-tks { max-height: none; overflow: visible; }

@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.4.0
+# jt-zbr-dlp v0.5.0
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -67,7 +67,7 @@ Open Source Edition 10.1.21 では、メールの保留と承認を含めてテ�
 すべてのメールボックスサーバーで、root として実行します。
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.4.0/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.5.0/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -126,6 +126,10 @@ Zimbra の Postfix は、メールごとにこのプラグインへ問い合わ�
   - 監視モードでは、メールをすぐに送信し、あとでコピーを確認します。
 
 AI モデルは見落としや誤りをすることがあります。固定のルールを補うもので、代わりにはなりません。
+
+**隔離した読み取り**：PDF と画像を読み取るプログラムから見えるのは、システムのプログラムと読み取り中の 1 つのファイルだけです。メールボックスのデータ、鍵、
+ほかのプロセスは見えず、ネットワークにも接続できません。読み取り側を壊すように作られた添付ファイルも、メールシステムに影響しにくくなります。Linux の user namespace を使い、
+Ubuntu 22.04 では初期状態で利用でき、追加のパッケージは不要です。許可されていないシステムでは、時間とメモリの制限付きで動作し、管理コンソールに警告を表示します。
 
 ## 複数のサーバー
 

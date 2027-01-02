@@ -62,6 +62,7 @@ public class UserHandler extends ExtensionHttpHandler {
                 acct = null;
             }
             if (acct == null || !Provisioning.ACCOUNT_STATUS_ACTIVE.equals(acct.getAccountStatus(prov))) {
+                Anomalies.record("account_inactive", Anomalies.WARN, user, Anomalies.ip(req), "", 3);
                 throw new Http.Reject(403, "account");
             }
             if (!Feature.zimletEnabled(acct)) {

@@ -2,6 +2,21 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.3.0
+
+- Phones (Modern web client): the toolbar is folded to one row with the current view, New and Refresh. A tap on the view name
+  opens the rest: search, filters, the other views, the Gantt options, export and settings, with large touch targets. While it
+  is folded, a funnel icon shows how many filters are on; a tap on it leads to **Clear filters**. This also applies to a phone
+  held sideways. The Classic web client folds the toolbar only in windows so narrow that parts of it were cut off before. Wide
+  windows look the same as before.
+- Settings: **Cards show** has separate switches for tags, location and progress. All are on at first, so cards look the same
+  until you change them. Without progress, cards show neither the percentage nor the latest progress note. The side panel, the
+  Gantt chart, search and export stay complete, and the tasks do not change.
+- The settings dialog fits the width of a phone.
+- When only a tag filter is on, empty columns now say that no task matches instead of that there are no tasks.
+- Zimlets only: mailboxd is not restarted.
+- Phones: the tabs for the columns are high enough for a finger again. A rule of the Modern web client had made them too low.
+
 ## 1.2.6
 
 - Classic web client: when the window is too narrow for all tabs, the ones without room now go into a menu **More** at the end

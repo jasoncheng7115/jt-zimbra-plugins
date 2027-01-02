@@ -1,4 +1,4 @@
-# jt-zbr-cal v1.0.2
+# jt-zbr-cal v1.1.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -15,6 +15,12 @@ Zimbra; nothing is copied to another system. Zimlets only, no server extension: 
   current time and the time until the next appointment. Appointments that overlap are framed together, with the time of the
   overlap. Above: number of appointments, booked time, overlaps, longest gap within the working hours set in Zimbra, and the day as a bar to scale: point at
   a time and the appointment or gap at that time is marked below.
+- **Week view**: one row per day with the number of appointments, the booked time, the tasks due, the overlaps and the
+  longest gap, the day as a bar to scale (all seven on the same scale) and the longest appointments by name. Click a day and
+  it is listed completely on the right. Overdue tasks stand above the week and are not counted as today's.
+- **Month view**: a quiet day shows its appointments and tasks and says how many more there are. A day with many
+  appointments shows their number, when it is busy and how many overlap, instead of cut-off subjects. Click a date and the whole day is listed on the right; double-click opens the day view.
+- The week starts on the day chosen in Zimbra's preferences.
 - **List view**: the coming days one below the other, 14 at a time (up to 98), with due and overdue tasks.
 - **Tasks** next to the appointments: overdue, today, next 7 days, later, no due date. Tick a task as completed (with
   Undo) or change its due date in place. Notes, attachments and reminders of the task stay as they are.
@@ -29,33 +35,55 @@ Zimbra; nothing is copied to another system. Zimlets only, no server extension: 
 
 ## Screenshots
 
-**Day view with the details of an appointment**
+All pictures with fictional data.
 
-![Day view with the details of an appointment](docs/screenshots/detail-en.png)
+**Week view: how busy each day is, with the chosen day on the right (Classic)**
 
-**Pointing at a time on the bar marks the appointment below**
+![Week view: how busy each day is, with the chosen day on the right (Classic)](docs/screenshots/week-en.png)
 
-![Pointing at a time on the bar marks the appointment below](docs/screenshots/bar-en.png)
+**Month view: numbers on full days, subjects on quiet ones (Classic)**
 
-**List view: the coming days with due tasks**
+![Month view: numbers on full days, subjects on quiet ones (Classic)](docs/screenshots/month-en.png)
 
-![List view: the coming days with due tasks](docs/screenshots/list-en.png)
+**Month view with the details of an appointment above the list of the day (Classic)**
 
-**List view with the details of an appointment**
+![Month view with the details of an appointment above the list of the day (Classic)](docs/screenshots/month-detail-en.png)
 
-![List view with the details of an appointment](docs/screenshots/list-detail-en.png)
+**Day view with the details of an appointment (Classic)**
 
-**List view filtered by a word: only the matching days remain**
+![Day view with the details of an appointment (Classic)](docs/screenshots/detail-en.png)
 
-![List view filtered by a word: only the matching days remain](docs/screenshots/list-filter-en.png)
+**Pointing at a time on the bar marks the appointment below (Classic)**
 
-**Dark colors**
+![Pointing at a time on the bar marks the appointment below (Classic)](docs/screenshots/bar-en.png)
 
-![Dark colors](docs/screenshots/dark-en.png)
+**List view: the coming days with due tasks (Classic)**
+
+![List view: the coming days with due tasks (Classic)](docs/screenshots/list-en.png)
+
+**List view with the details of an appointment (Classic)**
+
+![List view with the details of an appointment (Classic)](docs/screenshots/list-detail-en.png)
+
+**List view filtered by a word: only the matching days remain (Classic)**
+
+![List view filtered by a word: only the matching days remain (Classic)](docs/screenshots/list-filter-en.png)
+
+**Dark colors (Modern)**
+
+![Dark colors (Modern)](docs/screenshots/dark-en.png)
 
 **Below Calendar in the Modern web client**
 
 ![Below Calendar in the Modern web client](docs/screenshots/modern-day-en.png)
+
+**Week view in the Modern web client**
+
+![Week view in the Modern web client](docs/screenshots/modern-week-en.png)
+
+**Month view in the Modern web client**
+
+![Month view in the Modern web client](docs/screenshots/modern-month-en.png)
 
 **List view in the Modern web client**
 
@@ -82,7 +110,7 @@ Classic part only.
 Run as root on every mailbox server:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.0.2/jt-zbr-cal-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.1.0/jt-zbr-cal-install.sh
 bash jt-zbr-cal-install.sh --account user@example.com   # try it with one account
 bash jt-zbr-cal-install.sh --cos default                # a class of service
 bash jt-zbr-cal-install.sh --uninstall                  # remove
@@ -100,7 +128,7 @@ installer; the selection is kept. Users see the tab after reloading the web clie
 
 ## Limits
 
-- Week and month view, moving appointments by dragging, and printing are not included yet.
+- Moving appointments by dragging and printing are not included yet.
 - Repeating tasks are changed in Zimbra's own editor.
 - Times are shown in the browser's time zone, as in Zimbra's own calendar.
 

@@ -26,7 +26,7 @@ final class Collector implements Runnable {
     private final Store store;
     private final Tail auditTail, mailTail;
     private final Path mail;
-    private final Predicate<String> trusted;
+    private final Predicate<String> trusted, onlyHere, elsewhere;
     private final String domain;
     private final IntSupplier keepDays;
     private final ZoneId zone = ZoneId.systemDefault();
@@ -50,12 +50,18 @@ final class Collector implements Runnable {
     private static final int FORMAT = 2;
     private int tries;
 
-    Collector(Path audit, Path mail, Path state, Store store, Predicate<String> trusted, String domain, IntSupplier keepDays) {
+    /**
+     * @param onlyHere a refused sending in audit.log, by the address of the mail server that asked: whether no zimbra.log has it
+     * @param elsewhere a line of zimbra.log, by its host: whether another server records it
+     */
+    Collector(Path audit, Path mail, Path state, Store store, Predicate<String> trusted, String domain, IntSupplier keepDays, Predicate<String> onlyHere, Predicate<String> elsewhere) {
         this.audit = audit;
         this.mail = mail;
         this.state = state;
         this.store = store;
         this.trusted = trusted;
+        this.onlyHere = onlyHere;
+        this.elsewhere = elsewhere;
         browsers = new Browsers(trusted);
         this.domain = domain;
         this.keepDays = keepDays;
@@ -78,7 +84,7 @@ final class Collector implements Runnable {
         Entry e = AuditLine.parse(line, zone, trusted);
         // the servers' own tools sign in to the administration port all the time, without an address
         if (e == null || e.way() == Entry.Way.ADMIN && e.ip().isEmpty()) { return; }
-        if (e.way() == Entry.Way.SMTP && e.result() != Entry.Result.OK && mailOk) { return; }   // comes from the mail log
+        if (e.way() == Entry.Way.SMTP && e.result() != Entry.Result.OK && mailOk && !onlyHere.test(AuditLine.asker(line, trusted))) { return; }   // comes from the mail log, here or of the mail server that asked
         if (Shared.of(e, domain) != null) { if (past) { share(e); } else if (shares.size() < 2000) { shares.addLast(new Waiting(e, System.currentTimeMillis())); } }
         if (Browsers.unknown(e)) {
             if (!past && waiting.size() < 2000) { waiting.addLast(new Waiting(e, System.currentTimeMillis())); return; }   // its line comes a moment later
@@ -145,7 +151,8 @@ final class Collector implements Runnable {
 
     private void takeMail(String line) {
         Entry e = MailLine.parse(line, zone, System.currentTimeMillis(), domain);
-        if (e != null) { store.add(e); }
+        // the server that collects the logs of all: the others have their own lines themselves
+        if (e != null && !elsewhere.test(MailLine.host(line))) { store.add(e); }
     }
 
     @Override

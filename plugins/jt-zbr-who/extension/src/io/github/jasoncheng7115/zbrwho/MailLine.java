@@ -54,6 +54,13 @@ final class MailLine {
         return new Entry(time, name, Entry.Way.SMTP, Address.clean(m.group(1)), "", Entry.Result.BAD_PASSWORD);
     }
 
+    /** the server that wrote the line, "" when it does not say */
+    static String host(String line) {
+        Matcher m = HOST.matcher(line);
+        return m.find() ? m.group(1) : "";
+    }
+
+    private static final Pattern HOST = Pattern.compile("^(?:[A-Z][a-z]{2} +\\d{1,2} \\d\\d:\\d\\d:\\d\\d|\\d{4}-\\d\\d-\\d\\dT[0-9:.Z+-]{8,30}) (\\S{1,255}) ");
     private static final DateTimeFormatter MONTH = new DateTimeFormatterBuilder().appendPattern("MMM d HH:mm:ss yyyy").parseDefaulting(ChronoField.NANO_OF_SECOND, 0).toFormatter(Locale.ENGLISH);
 
     private static long at(int year, Matcher m, ZoneId zone) {

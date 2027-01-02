@@ -252,6 +252,7 @@ if (window.ZaSettings && ZaSettings.EnabledZimlet && ZaSettings.EnabledZimlet["j
         var key = "ck_" + id + "_" + lv;
         if (id === "cert") { a[0] = day(a[0]); a[1] = day(a[1]); a[3] = a[3] ? stamp(a[3]) : t("never"); }
         if (id === "prev_key") { a[0] = stamp(a[0]); }
+        if (id === "csp" && lv !== "ok") { a[1] = String(a[1]).replace("*", t("csp_global")); }
         if (id === "sync" && lv !== "fail") { a[2] = stamp(a[2]); }
         if (id === "sync" && lv === "fail" && M.hasOwnProperty(key + "_" + String(a[1]))) { key = key + "_" + String(a[1]); }
         if ((id === "api" || id === "rest" || id === "sso") && lv !== "ok") { a[1] = tc("code_", a[1]); }

@@ -1,4 +1,4 @@
-# jt-zbr-cal v1.0.2
+# jt-zbr-cal v1.1.0
 
 [English](README.md) | [繁體中文](README_zh-TW.md) | **日本語**
 
@@ -14,6 +14,12 @@
 - **日表示**：その日の予定を時刻順に表示します。件名の全文、場所、長さ、間の空き時間、現在時刻の線、次の予定までの時間が
   わかります。重なる予定は枠でまとめ、重なっている時間を示します。上部には件数、合計時間、重なり、最長の空き時間（Zimbra で設定した勤務時間内）と、
   1 日を縮尺どおりに描いた帯を表示します。帯の時刻にポインターを合わせると、下のその時刻の予定や空き時間に印が付きます。
+- **週表示**：1 日を 1 行で表示し、件数、合計時間、期限のタスク、重なり、最長の空き時間、縮尺どおりの帯（7 日とも同じ目盛り）と、
+  その日の長い予定の件名を示します。日をクリックすると、右側にその日のすべてを表示します。期限切れのタスクは週の上にまとめ、
+  今日の件数には含めません。
+- **月表示**：予定の少ない日は予定とタスクをそのまま表示し、入りきらない分は「ほか N 件」と示します。予定の多い日は、途中で切れた件名の代わりに
+  件数、忙しい時間帯、重なりを表示します。日付をクリックすると右側にその日のすべてを表示し、ダブルクリックで日表示を開きます。
+- 週の始まりは Zimbra のプリファレンスに従います。
 - **リスト表示**：これからの日を上から順に、14 日ずつ（最大 98 日）表示します。期限のタスクと期限切れのタスクも含みます。
 - **タスク**を予定の横に表示します：期限切れ、今日が期限、今後 7 日間、それ以降、期限なし。その場で完了にでき（元に戻せます）、
   期限も変更できます。タスクの内容、添付ファイル、リマインダーはそのまま残ります。
@@ -26,33 +32,55 @@
 
 ## 画面
 
-**日表示と予定の詳細**
+すべて架空のデータです。
 
-![日表示と予定の詳細](docs/screenshots/detail-ja.png)
+**週表示：各日の忙しさと、右側に選んだ日（Classic）**
 
-**帯の時刻にポインターを合わせると、下の予定に印が付きます**
+![週表示：各日の忙しさと、右側に選んだ日（Classic）](docs/screenshots/week-ja.png)
 
-![帯の時刻にポインターを合わせると、下の予定に印が付きます](docs/screenshots/bar-ja.png)
+**月表示：予定の多い日は件数、少ない日は件名（Classic）**
 
-**リスト表示：これからの日と期限のタスク**
+![月表示：予定の多い日は件数、少ない日は件名（Classic）](docs/screenshots/month-ja.png)
 
-![リスト表示：これからの日と期限のタスク](docs/screenshots/list-ja.png)
+**月表示：予定の詳細をその日の一覧の上に表示（Classic）**
 
-**リスト表示と、右側の予定の詳細**
+![月表示：予定の詳細をその日の一覧の上に表示（Classic）](docs/screenshots/month-detail-ja.png)
 
-![リスト表示と、右側の予定の詳細](docs/screenshots/list-detail-ja.png)
+**日表示と予定の詳細（Classic）**
 
-**リスト表示を語句で絞り込み、一致する日だけを表示**
+![日表示と予定の詳細（Classic）](docs/screenshots/detail-ja.png)
 
-![リスト表示を語句で絞り込み、一致する日だけを表示](docs/screenshots/list-filter-ja.png)
+**帯の時刻にポインターを合わせると、下の予定に印が付きます（Classic）**
 
-**ダーク**
+![帯の時刻にポインターを合わせると、下の予定に印が付きます（Classic）](docs/screenshots/bar-ja.png)
 
-![ダーク](docs/screenshots/dark-ja.png)
+**リスト表示：これからの日と期限のタスク（Classic）**
+
+![リスト表示：これからの日と期限のタスク（Classic）](docs/screenshots/list-ja.png)
+
+**リスト表示と、右側の予定の詳細（Classic）**
+
+![リスト表示と、右側の予定の詳細（Classic）](docs/screenshots/list-detail-ja.png)
+
+**リスト表示を語句で絞り込み、一致する日だけを表示（Classic）**
+
+![リスト表示を語句で絞り込み、一致する日だけを表示（Classic）](docs/screenshots/list-filter-ja.png)
+
+**ダーク（Modern）**
+
+![ダーク（Modern）](docs/screenshots/dark-ja.png)
 
 **Modern Web クライアントではカレンダーの下**
 
 ![Modern Web クライアントではカレンダーの下](docs/screenshots/modern-day-ja.png)
+
+**Modern Web クライアントの週表示**
+
+![Modern Web クライアントの週表示](docs/screenshots/modern-week-ja.png)
+
+**Modern Web クライアントの月表示**
+
+![Modern Web クライアントの月表示](docs/screenshots/modern-month-ja.png)
 
 **Modern Web クライアントのリスト表示**
 
@@ -79,7 +107,7 @@ Zimbra 10.1。Modern Web クライアントは Network Edition のみにあり�
 各メールボックスサーバーで root として実行します：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.0.2/jt-zbr-cal-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.1.0/jt-zbr-cal-install.sh
 bash jt-zbr-cal-install.sh --account user@example.com   # まず 1 つのアカウントで試す
 bash jt-zbr-cal-install.sh --cos default                # サービスクラスで有効にする
 bash jt-zbr-cal-install.sh --uninstall                  # 削除
@@ -97,7 +125,7 @@ bash jt-zbr-cal-install.sh --uninstall                  # 削除
 
 ## 制限
 
-- 週表示、月表示、ドラッグによる予定の移動、印刷にはまだ対応していません。
+- ドラッグによる予定の移動と印刷にはまだ対応していません。
 - 繰り返しタスクは Zimbra の編集画面で変更してください。
 - 時刻は、Zimbra のカレンダーと同じくブラウザーのタイムゾーンで表示します。
 

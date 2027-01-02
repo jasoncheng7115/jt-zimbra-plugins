@@ -135,6 +135,7 @@
 .JtKb-primary .JtKb-i-plus { background-image: url("img/plus-white.svg"); filter: none; }
 .JtKb-dark .JtKb-primary .JtKb-i-plus { filter: invert(1); }
 .JtKb-i-gear { background-image: url("img/gear.svg"); }
+.JtKb-i-filter { background-image: url("img/filter.svg"); }
 .JtKb-i-close { background-image: url("img/close.svg"); }
 .JtKb-i-shared { background-image: url("img/shared.svg"); }
 .JtKb-i-sharedIn { background-image: url("img/shared-in.svg"); }
@@ -587,7 +588,10 @@
 .JtKb-setBroken .JtKb-setName > span:first-child { color: var(--kb-muted); }
 .JtKb-setDays { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .JtKb-setDaysInput, .JtKb-setColWPx { width: 80px; }
-.JtKb-setColW .JtKb-hint { flex: 1 1 100%; }
+.JtKb-setColW .JtKb-hint, .JtKb-setCard .JtKb-hint { flex: 1 1 100%; }
+.JtKb-setCard { gap: 4px 14px; margin-top: 14px; }
+.JtKb-setCardPart { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.JtKb-setCardPart input { margin: 0; position: static; flex: none; }
 .JtKb-dlgFoot { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 
 /* ---------- move to a list of another owner: confirmation ---------- */
@@ -745,6 +749,45 @@
 .JtKb-compact .JtKb-btnIcon .JtKb-btnText, .JtKb-compact .JtKb-version, .JtKb-compact .JtKb-loadStatus { display: none; }
 .JtKb-fullBtn.JtKb-iconOnly { padding: 0 6px; }
 .JtKb-hosted .JtKb-fullBtn.JtKb-iconOnly { padding: 0 5px; }
+
+/* ---------- folded toolbar (phones, very narrow windows): the essentials, the rest in a part below ---------- */
+.JtKb-bar.JtKb-folded { flex-wrap: nowrap; }
+.JtKb-folded .JtKb-foldBtn { flex: 0 1 auto; min-width: 0; font-weight: bold; }
+.JtKb-foldName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.JtKb-folded .JtKb-foldMark { flex: none; border-color: var(--kb-accent); background: var(--kb-accent-bg); color: var(--kb-text); font-weight: bold; }
+.JtKb-bar.JtKb-folded > .JtKb-btnIcon { flex: none; }
+.JtKb-bar.JtKb-folded > .JtKb-btnIcon .JtKb-btnText { display: none; }
+/* loading: the Refresh icon turns; an error message gets the room that is left (phones: a line of its own) */
+.JtKb-folded .JtKb-loadStatus { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.JtKb-folded .JtKb-loadStatus:not(.JtKb-err) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.JtKb-folded.JtKb-busy .JtKb-refresh .JtKb-ico { animation: JtKb-turn 1s linear infinite; }
+@keyframes JtKb-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .JtKb-folded.JtKb-busy .JtKb-refresh .JtKb-ico { animation: none; opacity: .4; } }
+.JtKb-foldPanel {
+	flex: none;
+	max-height: 65%;
+	overflow-y: auto;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 8px;
+	/* a shadow at the lower edge while there is more to scroll to (covered by the first layer at the end) */
+	background: linear-gradient(var(--kb-surface), var(--kb-surface)) center bottom / 100% 14px no-repeat local,
+		linear-gradient(transparent, rgba(0, 0, 0, .28)) center bottom / 100% 10px no-repeat scroll, var(--kb-surface);
+	border-bottom: 1px solid var(--kb-border);
+}
+.JtKb-foldPanel .JtKb-seg { flex: 1 1 auto; min-width: 0; max-width: 100%; flex-wrap: wrap; gap: 6px; }   /* in one line when it fits */
+.JtKb-foldPanel .JtKb-seg .JtKb-segBtn { flex: 1 1 auto; justify-content: center; margin-left: 0; border-radius: 4px; }
+.JtKb-foldPanel .JtKb-search { flex: 1 1 200px; width: auto; min-width: 0; }
+.JtKb-foldPanel .JtKb-tagFilter { max-width: 100%; }
+.JtKb-foldPanel .JtKb-version { margin-left: auto; padding: 4px; }
+.JtKb-foldGantt { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+.JtKb-foldGantt:empty { display: none; }
+.JtKb-foldGantt .JtKb-gBar { padding: 8px 0; border-width: 1px 0; border-style: solid; border-color: var(--kb-border); gap: 8px; }
+.JtKb-foldGantt .JtKb-gRange, .JtKb-foldGantt .JtKb-gLabel { max-width: 100%; min-width: 0; }
+.JtKb-foldGantt .JtKb-gLabel select { flex: 0 1 auto; min-width: 0; text-overflow: ellipsis; }   /* long entries: no wider than the phone */
+.JtKb-foldGantt .JtKb-gHelp { display: none; }
 
 /* "Open in new window": in that window Zimbra's header rows (logo, search, user menu, app tabs) are hidden while the
    board is shown (class on <html>, set by the zimlet); Zimbra then lays out the toolbar row and the board from the top */

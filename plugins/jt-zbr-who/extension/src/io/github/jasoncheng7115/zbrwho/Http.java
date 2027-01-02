@@ -80,7 +80,9 @@ final class Http {
         return at;
     }
 
-    static JSONObject readJson(HttpServletRequest req, int max) throws IOException, Reject {
+    static JSONObject readJson(HttpServletRequest req, int max) throws IOException, Reject { return parse(read(req, max)); }
+
+    static byte[] read(HttpServletRequest req, int max) throws IOException, Reject {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
         InputStream in = req.getInputStream();
@@ -91,7 +93,11 @@ final class Http {
             }
             bos.write(buf, 0, n);
         }
-        String raw = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        return bos.toByteArray();
+    }
+
+    static JSONObject parse(byte[] body) throws Reject {
+        String raw = new String(body, StandardCharsets.UTF_8);
         int open = 0;
         for (int i = 0; i < raw.length(); i++) {   // the parser is recursive: this page never nests deeper
             char c = raw.charAt(i);

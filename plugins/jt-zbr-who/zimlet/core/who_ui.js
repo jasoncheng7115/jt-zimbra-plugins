@@ -12,7 +12,8 @@ var JtWhoUi = (function () {
   }
   function empty(e) { while (e.firstChild) { e.removeChild(e.firstChild); } }
 
-  /** o: {text(key, values), locale, post(body, done(error, answer)), map(file, done(outlines)), known: {}, onKnown(ip, time), onNotMe(), body(days)} */
+  /** o: {text(key, values), locale, post(body, done(error, answer)), map(file, done(outlines)), known: {}, onKnown(ip, time), onNotMe(), body(days),
+   *  several: only for the administrator of several servers, see who_admin.js} */
   function Page(root, o) {
     this.root = root;
     this.o = o;
@@ -86,6 +87,7 @@ var JtWhoUi = (function () {
   P.build = function () {
     var r = this.root, me = this, s;
     empty(r);
+    this.part = h('div', '', r);
     this.alert = h('div', '', r);
     this.card = h('section', 'JtWho-card', r);
     s = h('div', 'JtWho-bar', this.card);
@@ -99,6 +101,7 @@ var JtWhoUi = (function () {
     s = h('div', 'JtWho-bar JtWho-tabs', r);
     this.tabs = h('span', 'JtWho-tabset', s);
     h('span', 'JtWho-gap', s);
+    this.filter = h('span', '', s);
     this.search = h('input', 'JtWho-search', s);
     this.search.type = 'text';
     this.search.placeholder = this.t('search');
@@ -116,7 +119,7 @@ var JtWhoUi = (function () {
       if (error) {
         empty(me.stage); empty(me.body);
         h('div', 'JtWho-wait', me.stage, me.t(error === 401 ? 'noSession' : 'noAnswer'));
-        me.button(me.stage.firstChild, me.t('again'), null, me.load);
+        me.sign(me.button(me.stage.firstChild, me.t('again'), null, me.load), 'again');
         return;
       }
       me.a = a;
@@ -152,6 +155,7 @@ var JtWhoUi = (function () {
     this.title.appendChild(document.createTextNode(this.t(this.view === 'map' ? 'titleMap' : 'titleTime', { range: this.t(a.days <= 1 ? 'lastDay' : 'lastDays', { n: a.days }) })));
     empty(this.views);
     this.viewButtons();
+    this.parts();
     empty(this.ranges);
     r = [1, 7, 30, 90];
     for (i = 0; i < r.length; i++) { if (r[i] <= Math.max(7, a.maxDays)) { this.range(r[i]); } }
@@ -162,6 +166,25 @@ var JtWhoUi = (function () {
     this.foot.innerHTML = '';
     this.foot.appendChild(document.createTextNode(this.t('foot', { n: a.maxDays }) + (a.cut ? ' ' + this.t('cut') : '')));
   };
+  /** not every server of this Zimbra has answered: what is shown is not everything, and that is said */
+  P.parts = function () {
+    var p = this.a.parts, lines, box, d, i;
+    empty(this.part);
+    if (this.o.several) { this.o.several.filter(this); }
+    lines = this.o.several ? this.o.several.missing(this.a) : p && p.missing ? [this.t('partMissing', { missing: this.num(p.missing), all: this.num(p.all) })] : [];
+    if (!lines.length) { return; }
+    box = h('div', 'JtWho-alert', this.part);
+    box.setAttribute('role', 'status');
+    box.appendChild(icon('warn'));
+    d = h('div', 'JtWho-grow', box);
+    for (i = 0; i < lines.length; i++) { h(i ? 'div' : 'b', '', d, lines[i]); }
+    this.sign(this.button(box, this.t('again'), null, this.load), 'again');
+  };
+  /** the column with the servers, when there are several and the page is the administrator's */
+  P.manyServers = function () { return !!(this.o.several && this.a.servers); };
+  P.wide = function (n) { return (this.manyServers() ? Math.round(n * 0.85) : n) + '%'; };
+  P.serverCell = function (tr, list) { if (this.manyServers()) { this.o.several.cell(h('td', '', tr), this.a, list); } };
+
   P.viewButtons = function () {
     var me = this;
     this.sign(this.button(this.views, this.t('viewTime'), this.view === 'time', function () { me.view = 'time'; me.draw(); }), 'time');
@@ -196,6 +219,7 @@ var JtWhoUi = (function () {
 
   var ICONS = {
     warn: ['M12 3 2 21h20z', 'M12 10v5M12 17.5v1'],
+    again: ['M20 11a8 8 0 1 0-2.300 5.700', 'M20 4v7h-7'],
     time: ['M3 5v14h18', 'M7 14h.01M12 9h.01M17 12h.01'],
     map: ['M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z', 'M12 7.2a2.4 2.4 0 1 0 .01 0z'],
     me: ['M9 4a4 4 0 1 0 .01 0z', 'M2 20c0-4 3-6.5 7-6.5 1.6 0 3 .4 4.200 1.100', 'M14.500 18.500l2.500 2.500 5-5.500'],
@@ -352,7 +376,7 @@ var JtWhoUi = (function () {
   };
 
   P.table = function () {
-    var i, all, tb, t, r, o, list = [], more, me = this, others = this.a.shared || [];
+    var i, all, tb, t, r, o, c, list = [], more, me = this, others = this.a.shared || [];
     empty(this.tabs);
     this.tabButton('list', this.t('tabList'));
     this.tabButton('sources', this.t('tabSources'));
@@ -364,12 +388,16 @@ var JtWhoUi = (function () {
     if (!list.length) { h('div', 'JtWho-wait', this.body, this.t(all.length ? 'noMatch' : 'nothing')); return; }
     t = h('table', 'JtWho-table', h('div', 'JtWho-scroll', this.body));
     if (this.tab === 'list') {
-      tb = head(t, [[this.t('colProgram'), '', '25%'], [this.t('colWay'), '', '15%'], [this.t('colSource'), '', '27%'], [this.t('colLast'), '', '14%'], [this.t('colCount'), 'JtWho-num', '9%'], [this.t('colResult'), '', '10%']]);
+      c = [[this.t('colProgram'), '', this.wide(25)], [this.t('colWay'), '', this.wide(15)], [this.t('colSource'), '', this.wide(27)], [this.t('colLast'), '', this.wide(14)], [this.t('colCount'), 'JtWho-num', this.wide(9)], [this.t('colResult'), '', this.wide(10)]];
+      if (this.manyServers()) { c.push([this.o.several.title, '', '15%']); }
+      tb = head(t, c);
       for (i = 0; i < Math.min(this.shown, list.length); i++) { this.row(tb, list[i]); }
     } else {
       r = 1;
       for (i = 0; i < list.length; i++) { r = Math.max(r, list[i].ok, list[i].failed); }
-      tb = head(t, [[this.t('colAddress'), '', '30%'], [this.t('colPlace'), '', '18%'], [this.t('colCounts'), '', '23%'], [this.t('colWay'), '', '15%'], [this.t('colLast'), '', '14%']]);
+      c = [[this.t('colAddress'), '', this.wide(30)], [this.t('colPlace'), '', this.wide(18)], [this.t('colCounts'), '', this.wide(23)], [this.t('colWay'), '', this.wide(15)], [this.t('colLast'), '', this.wide(14)]];
+      if (this.manyServers()) { c.push([this.o.several.title, '', '15%']); }
+      tb = head(t, c);
       for (i = 0; i < Math.min(this.shown, list.length); i++) { this.sourceRow(tb, list[i], r); }
     }
     if (list.length > this.shown) { more = h('div', 'JtWho-more', this.body); this.button(more, this.t('showMore', { n: this.num(list.length - this.shown) }), null, function () { me.shown += 200; me.table(); }); }
@@ -418,6 +446,7 @@ var JtWhoUi = (function () {
     h('td', '', tr, this.when(g.last));
     h('td', 'JtWho-num', tr, this.num(g.count));
     h('span', 'JtWho-tag ' + (g.ok ? 'JtWho-ok' : 'JtWho-no'), h('td', '', tr), this.t('result' + g.result));
+    this.serverCell(tr, g.servers);
   };
   P.sameAgent = function (g) { var p = C.program(navigator.userAgent, 'WEB'); return p.name === g.program && p.system === g.system; };
 
@@ -431,11 +460,12 @@ var JtWhoUi = (function () {
     if (s.failed) { bar = h('div', 'JtWho-hbar JtWho-bad', td); h('i', '', bar).style.width = Math.max(2, 62 * s.failed / big) + '%'; h('span', '', bar, this.t('failedTimes', { n: this.num(s.failed) })); }
     h('td', '', tr, this.wayNames(s.ways));
     h('td', '', tr, this.when(s.last));
+    this.serverCell(tr, s.servers);
   };
 
   /** after the width has changed */
   P.resize = function () { var w = this.stage.clientWidth; if (this.a && w && w !== this.width) { this.width = w; this.out(); if (this.view === 'map') { this.map(); } else { this.time(); } } };
   P.close = function () { this.gone = true; clearTimeout(this.timer); empty(this.root); };
 
-  return { Page: Page, h: h, empty: empty, head: head };
+  return { Page: Page, icon: icon, h: h, empty: empty, head: head };
 }());

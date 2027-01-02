@@ -16,12 +16,23 @@ JtCalUi.prototype._visible = function() {
 
 /* what cannot be read must be said: a missing calendar looks like free time */
 JtCalUi.prototype._warnings = function(el) {
-	var U = JtCalUi, bad = this._prefs.appts ? this._unread() : [], w, me = this;
-	if (!bad.length) { return; }
-	w = U.add(el, U.el("div", "JtCal-warn"));
+	var bad = this._prefs.appts ? this._unread() : [];
+	if (this._loadErr) { this._warning(el, this._loadErr); }
+	if (bad.length) { this._warning(el, this._f("cannotRead", { names: bad.join(this._m("listSep")) })); }
+};
+
+JtCalUi.prototype._warning = function(el, text) {
+	var U = JtCalUi, w = U.add(el, U.el("div", "JtCal-warn")), me = this;
 	w.setAttribute("role", "alert");
-	U.add(w, U.el("span", null, this._f("cannotRead", { names: bad.join(this._m("listSep")) })));
-	U.button(w, this._m("retry"), "JtCal-btn", function() { me.refresh(); });
+	U.add(w, U.el("span", null, text));
+	U.iconButton(w, "refresh", this._m("retry"), "JtCal-btn", function() { me.refresh(); });
+};
+
+/* days that are not loaded yet are not free days. Returns true when that was said */
+JtCalUi.prototype._waiting = function(el) {
+	if (this._covered()) { return false; }
+	if (!this._loadErr) { JtCalUi.add(el, JtCalUi.el("div", "JtCal-empty", this._m("loading"))); }
+	return true;
 };
 
 /* ---------- day ---------- */
@@ -54,7 +65,7 @@ JtCalUi.prototype._showDay = function() {
 		}
 	}
 	for (i = 0; i < rows.length; i++) { this._dayRow(el, rows[i], d, now); }
-	if (!d.timed.length && !d.allDay.length) {
+	if (!d.timed.length && !d.allDay.length && !this._waiting(el)) {
 		U.add(el, U.el("div", "JtCal-empty", this._m(!this._prefs.appts ? "apptsHidden" : (this._words.length ? "nothingFound" : "noAppts"))));
 	}
 	// drawn again (every minute) under a resting pointer: its line stays
@@ -85,31 +96,43 @@ JtCalUi.prototype._dayHead = function(el, d, sum, now) {
 
 /* the day to scale: a picture of what the rows below say in words */
 JtCalUi.prototype._timeBar = function(el, d, now) {
-	var U = JtCalUi, r = JtCal.barRange(d), w = U.add(el, U.el("div", "JtCal-tbox")), b = U.add(w, U.el("div", "JtCal-tbar")), hrs = U.add(w, U.el("div", "JtCal-hrs")), blocks = JtCal.barBlocks(d, r), span = r.to - r.from, m, i, s, x, step = span > 960 ? 120 : 60;
-	b.setAttribute("aria-hidden", "true");
+	var U = JtCalUi, r = JtCal.barRange(d), w = U.add(el, U.el("div", "JtCal-tbox")), b = U.add(w, U.el("div", "JtCal-tbar")), hrs = U.add(w, U.el("div", "JtCal-hrs"));
+	this._barHours(hrs, r);
+	this._blocks = this._barFill(b, d, r, now, true);
+	this._barPointer(w, b, hrs, r);
+};
+
+/* the hours below or above a time bar */
+JtCalUi.prototype._barHours = function(hrs, r) {
+	var span = r.to - r.from, step = span > 960 ? 120 : 60, m;
 	hrs.setAttribute("aria-hidden", "true");
-	for (m = r.from; m <= r.to; m += 60) {
-		if (m > r.from && m < r.to) { U.add(b, U.el("u")).style.left = (m - r.from) / span * 100 + "%"; }
-		if (m > r.from && m < r.to && (m - r.from) % step === 0) {
-			s = U.add(hrs, U.el("span", null, m / 60));
-			s.style.left = (m - r.from) / span * 100 + "%";
-		}
-	}
+	for (m = r.from + step; m < r.to; m += step) { JtCalUi.add(hrs, JtCalUi.el("span", null, m / 60)).style.left = (m - r.from) / span * 100 + "%"; }
+};
+
+/* appointments of a day as blocks, to scale; lines: also the hours and tooltips. Returns [{ el, key }] */
+JtCalUi.prototype._barFill = function(b, d, r, now, lines) {
+	var U = JtCalUi, blocks = JtCal.barBlocks(d, r), span = r.to - r.from, out = [], m, i, s, x;
+	b.setAttribute("aria-hidden", "true");
+	for (m = r.from + 60; lines && m < r.to; m += 60) { U.add(b, U.el("u")).style.left = (m - r.from) / span * 100 + "%"; }
 	for (i = 0; i < blocks.length; i++) {
 		x = blocks[i];
 		s = U.add(b, U.el("i", x.x.e.busy ? "" : "JtCal-free"));
 		s.style.left = x.left + "%";
 		s.style.width = x.width + "%";
-		s.style.top = x.lane / x.lanes * 100 + "%";
-		s.style.height = 100 / x.lanes + "%";
+		s.style.top = lines ? x.lane / x.lanes * 100 + "%" : "0";   // in a cell of the month all have the full height
+		s.style.height = lines ? 100 / x.lanes + "%" : "100%";
 		s.style.setProperty("--c", this._color(x.x.e.cal));
-		this._blocks.push({ el: s, key: x.x.e.key });
+		if (lines && this._isGrid()) {
+			s.setAttribute("data-appt", x.x.e.key);
+			s.title = this._itemTip(x.x.e, x.x, d);
+		}
+		out.push({ el: s, key: x.x.e.key });
 	}
-	this._barPointer(w, b, hrs, r);
 	if (now >= d.from && now < d.to) {
 		m = JtCal.clockMin(now);
 		if (m >= r.from && m <= r.to) { U.add(b, U.el("span", "JtCal-tnow")).style.left = (m - r.from) / span * 100 + "%"; }
 	}
+	return out;
 };
 
 JtCalUi.STEP = 5;   // minutes: how exactly the pointer on the time bar is read
@@ -310,16 +333,21 @@ JtCalUi.selecting = function() {
 	return !!(s && s.type === "Range" && String(s).length > 1);
 };
 
-JtCalUi.prototype._rowKey = function(ev) {
+/* keys on a row in box (the middle or the right side) */
+JtCalUi.prototype._rowKey = function(ev, box) {
 	var t = ev.target, key = t && t.getAttribute ? t.getAttribute("data-key") : null, e, a, i;
 	if (!key || t.getAttribute("role") !== "button") { return; }
+	if (t.getAttribute("data-day")) {
+		this._dayKey(ev, +t.getAttribute("data-day"));
+		return;
+	}
 	if (ev.keyCode === 13 || ev.keyCode === 32) {
 		e = this._byKey[key];
 		ev.preventDefault();
 		ev.stopPropagation();
 		if (e && this._sel === key && ev.keyCode === 13) { this._openAppt(e); } else if (e) { this._select(e); }
 	} else if (ev.keyCode === 38 || ev.keyCode === 40) {
-		a = this._main.querySelectorAll("[role=button][data-key]");
+		a = box.querySelectorAll("[role=button][data-key]");
 		for (i = 0; i < a.length; i++) {
 			if (a[i] === t && a[i + ev.keyCode - 39]) {
 				ev.preventDefault();
@@ -332,12 +360,18 @@ JtCalUi.prototype._rowKey = function(ev) {
 };
 
 JtCalUi.prototype._focusRow = function(key) {
-	this._focusIn(this._main, key);
+	if (!this._focusIn(this._main, key) && this._isGrid()) { this._focusIn(this._tks, key); }
 };
 
 /* today: bring the time line into view; other days: the top */
 JtCalUi.prototype._scrollToNow = function() {
 	var el = this._main, n = el.querySelector(".JtCal-now") || el.querySelector(".JtCal-nx"), y;
+	if (this._isGrid()) {
+		el.scrollTop = 0;
+		n = el.querySelector(".JtCal-sel");
+		if (n && n.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom) { n.scrollIntoView({ block: "nearest" }); }
+		return;
+	}
 	el.scrollTop = 0;
 	if (!n || this._day !== this._today) { return; }
 	y = n.getBoundingClientRect().top - el.getBoundingClientRect().top;
@@ -367,7 +401,7 @@ JtCalUi.prototype._showList = function() {
 		day = this._day + i;
 		if (this._listDay(el, day, evs, tasks, done, now)) { any = true; }
 	}
-	if (!any) { U.add(el, U.el("div", "JtCal-empty", this._m(this._words.length ? "nothingFound" : "nothingInList"))); }
+	if (!this._waiting(el) && !any) { U.add(el, U.el("div", "JtCal-empty", this._m(this._words.length ? "nothingFound" : "nothingInList"))); }
 	box = U.add(el, U.el("div", "JtCal-moreBox"));
 	U.add(box, U.el("span", "JtCal-m", this._f("listTo", { date: this._date("dateLong", this._day + this._listDays - 1) })));
 	if (this._listDays < U.LIST_MAX) {

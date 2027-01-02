@@ -2,6 +2,12 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.0.5
+
+- When a closed or locked account tries to use documents with a session that is still open, this is now recorded, not only refused.
+  It appears in the Administration Console under unusual use and in the system log.
+- The extension changed, so mailboxd needs a restart (the installer handles it).
+
 ## 1.0.4
 
 - Security: the extension now accepts a finished login only. While a login is still waiting for the code of the second step, or for a

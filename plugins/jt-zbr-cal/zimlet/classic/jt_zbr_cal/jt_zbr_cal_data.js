@@ -58,7 +58,7 @@ JtCalUi.prototype.refresh = function() {
 	this._send("GetFolderRequest", { view: "appointment", tr: 1 }, function(err, resp) {
 		if (seq !== me._folderSeq) { return; }
 		if (err) {
-			me._failed(err);
+			me._notLoaded(err);
 			return;
 		}
 		me._cals = JtCal.calendars(resp);
@@ -73,13 +73,24 @@ JtCalUi.prototype._failed = function(err) {
 	this._setStatus(this._f("loadFailed", { why: this._errText(err) }), true);
 };
 
+/* without the appointments the days look free: say it on the page, next to a button to try again */
+JtCalUi.prototype._notLoaded = function(err) {
+	this._setStatus("");
+	this._loadErr = this._f("loadFailed", { why: this._errText(err) });
+	this._show(true);
+};
+
 /* appointments of the days needed (some days around the day view, so going back and forth is quick) */
 JtCalUi.prototype._load = function() {
 	var s = this._span(), me = this, on = [], keys = {}, i, seq, pad;
 	if (!this._calsLoaded) { return; }
 	this._loadMarks();
-	if (this._range && s.from >= this._range.from && s.to <= this._range.to) { return; }
-	pad = this._prefs.view === "list" ? 0 : 7;
+	if (this._range && s.from >= this._range.from && s.to <= this._range.to) {
+		this._seq++;   // the answer for days that were left again must not replace these
+		if (this._errAway) { this._errAway = false; this._loadErr = ""; }
+		return;
+	}
+	pad = this._prefs.view === "list" || this._prefs.view === "month" ? 0 : 7;
 	s = { from: s.from - pad, to: s.to + pad };
 	for (i = 0; i < this._cals.length; i++) {
 		keys[this._cals[i].key] = this._cals[i];
@@ -94,7 +105,8 @@ JtCalUi.prototype._load = function() {
 		calExpandInstStart: JtCal.startMs(s.from) - 86400000, calExpandInstEnd: JtCal.startMs(s.to + 1) + 86400000 }, function(err, resp) {
 		if (seq !== me._seq) { return; }
 		if (err) {
-			me._failed(err);
+			me._errAway = true;   // no longer of interest when the user goes back to days that are loaded
+			me._notLoaded(err);
 			return;
 		}
 		me._loadMore(seq, s, resp, [], keys);
@@ -110,7 +122,8 @@ JtCalUi.prototype._loadMore = function(seq, s, resp, hits, keys) {
 			calExpandInstStart: JtCal.startMs(s.from) - 86400000, calExpandInstEnd: JtCal.startMs(s.to + 1) + 86400000 }, function(err, r2) {
 			if (seq !== me._seq) { return; }
 			if (err) {
-				me._failed(err);
+				me._errAway = true;
+				me._notLoaded(err);
 				return;
 			}
 			me._loadMore(seq, s, r2, hits, keys);
@@ -131,7 +144,9 @@ JtCalUi.prototype._lastQuery = function(keys) {
 JtCalUi.prototype._loaded = function(range, events) {
 	var first = !this._ready;
 	this._events = events;
-	this._range = range;
+	this._range = this._have = range;
+	this._loadErr = "";
+	this._errAway = false;
 	this._ready = true;
 	this._loadedAt = new Date().getTime();
 	this._loads = (this._loads || 0) + 1;

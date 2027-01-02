@@ -1,4 +1,4 @@
-# jt-zbr-who v0.9.2
+# jt-zbr-who v0.10.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -20,8 +20,10 @@ as a list. Zimbra writes every sign-in to its log files, but only the administra
   open inside their own mailbox and what external guests read is not listed, because Zimbra does not write down who it was.
 - **New source**: a notice above the chart asks whether it was you. "Not me" leads to changing the password and signing out
   all other devices. Nothing is locked automatically.
-- **Administrator**: all sign-ins of the server, accounts and sources with the most successful and failed sign-ins, which accounts
+- **Administrator**: all sign-ins of the server, or of all mailbox servers together, accounts and sources with the most successful and failed sign-ins, which accounts
   were tried from an address, and the history of one account.
+- **Several mailbox servers**: the page shows the sign-ins of an account on all of them, whichever one they happened on. The administrator
+  sees on which server, and can choose one. When a server does not answer, the page says that something is missing.
 - **Names and places of addresses**: names from DNS (PTR) or from [jt-ipam](https://github.com/jasoncheng7115/jt-ipam); places from jt-ipam or from
   MaxMind GeoLite2 with your own account. Both are optional.
 - English, Traditional Chinese and Japanese; light and dark colors follow Zimbra.
@@ -84,7 +86,7 @@ the Network Edition, in the **Modern** web client too. The installer adds what t
 Run as root on every mailbox server:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.9.2/jt-zbr-who-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.10.0/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh --accounts user@example.com   # try it with some accounts first
 bash jt-zbr-who-install.sh                               # every class of service
 bash jt-zbr-who-install.sh --all-users                   # after a trial: now for everybody
@@ -100,12 +102,16 @@ Settings: Administration Console, **Home > Configure > jt-zbr-who**.
 - Records are kept for 90 days and users see 30 of them; both can be changed.
 - Set `zimbraMailTrustedIP` to the addresses of Zimbra's own proxy and mail servers. Without it Zimbra writes the proxy's address
   instead of the client's for some sign-ins, and the page can only show that one.
+- With several mailbox servers, install the same version on each and set the same number of days; settings apply to one server. The
+  servers ask each other through Zimbra's administration port (7071), which has to be reachable between them, as Zimbra itself needs it.
 - A reverse proxy in front of Zimbra has to pass the client's address on in `X-Forwarded-For`. The address told by a proxy inside
   the own network is taken as the source.
 
 ## Data and privacy
 
 - Users see only the sign-ins of their own account, and none from before the account was created. The administrator's page needs a global administrator.
+- With several mailbox servers, the records stay on the server where the sign-in happened. Another server gets them only for the page it is
+  showing, with the session of Zimbra's own system account; sessions of users and of administrators are refused there.
 - Kept are: account, time, method, address, program, result and number. Passwords are not in Zimbra's log files and are not stored.
 - The records are in `/opt/zimbra/data/jt-zbr-who`, readable by the `zimbra` user only, and are deleted after the time set.
 - Without jt-ipam and MaxMind, only DNS queries leave the server, and they can be turned off. With MaxMind the database is downloaded and
@@ -114,7 +120,12 @@ Settings: Administration Console, **Home > Configure > jt-zbr-who**.
 
 ## Limits
 
-- Every server shows its own records. With several mailbox servers, sign-ins on another one are not included.
+- With several mailbox servers, each needs this plugin, version 0.10 or later. A server without it, or one that does not answer, is reported as
+  missing. Records of a server that was removed from Zimbra are no longer shown. The clocks have to be synchronized.
+- On servers that only send mail (MTA without a mailbox server) the plugin cannot be installed. Their sign-ins come from the mailbox server that
+  checks the password; attempts to send with an account that does not exist are then not listed.
+- After an upgrade from an earlier version with several servers, refused sign-ins for sending from before the upgrade can count twice in the
+  administrator's overview, until they are deleted.
 - The program is what the client says about itself, and some do not say it. A place is estimated from the address and can be wrong.
 - The records are as good as Zimbra's log files. A device inside the own network is believed when it names another address as the source.
   Leave `zimbra_additional_logging` off, as Zimbra does by default: with it, text sent by clients gets into the log files unchecked.

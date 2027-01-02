@@ -1,4 +1,4 @@
-# jt-zbr-2fa v0.9.3
+# jt-zbr-2fa v0.9.4
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -83,7 +83,7 @@ Zimbra 的任何檔案：外掛只有一個擴充元件與兩個 zimlet，使用
 在信箱伺服器上以 **root** 執行：
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.3/jt-zbr-2fa-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.4/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh
 ```
 
@@ -114,7 +114,7 @@ Zimbra 內建的登入頁仍在 `https://mail.example.com/?ignoreLoginURL=1`，�
 ### 多台信箱伺服器
 
 先安裝第一台，用安全的方式把它的金鑰檔複製到下一台，再以 `--key-file <檔案>` 安裝。請比對每一台管理主控台頁面顯示的金鑰，
-必須相同。
+必須相同。已用兩台伺服器實際測試 (0.9.4)。
 
 ### 透過 Z-Push 的 ActiveSync
 
@@ -169,8 +169,8 @@ bash jt-zbr-2fa-install.sh --uninstall
 ## 限制
 
 - 只支援驗證器 App；沒有電子郵件或簡訊驗證碼，也沒有實體安全金鑰 (FIDO2)。
-- 尚未測試：多台信箱伺服器、由外部目錄 (Active Directory) 驗證密碼、真正的手機透過 Z-Push 連線 (已用與 Z-Push 完全相同的
-  請求測試)。
+- 尚未測試：真正的手機透過 Z-Push 連線 (已用與 Z-Push 完全相同的請求測試)。由 Active Directory 驗證密碼的
+  情況是以 Samba 的網域控制站測試，沒有用 Windows Server 測試。
 - 帳戶尚未設定雙因素認證時 (包含重設之後)，只憑密碼就能進行設定。密碼可能外洩時，請先變更密碼再設定；重設帳戶時也請一併更換
   密碼。
 - JWT 形式的登入只有特殊程式會要求，啟用或重設時不會完全結束，會自行到期 (`zimbraAuthTokenLifetime`，預設兩天)。Zimbra 把登入
@@ -191,7 +191,11 @@ bash jt-zbr-2fa-install.sh --uninstall
 - 單一登入 (preauth 金鑰、SPNEGO、用戶端憑證) 視為已完成登入：背後的系統是受信任的。
 - 供 Z-Push 使用的名稱不會寫入記錄檔，但擴充元件未載入、某台伺服器沒有相同名稱，或開啟 SOAP 除錯記錄時例外。發生這類
   情況後，請用安裝程式產生新的名稱。
-- 在外部目錄變更密碼時，Zimbra 不會知道，應用程式代碼與信任的裝置仍然有效。密碼外洩時請重設該帳戶。
+- 在外部目錄 (Active Directory) 變更密碼，或停用、鎖定帳戶時，Zimbra 不會知道。舊密碼會立即失效，但應用程式代碼仍可使用，
+  已開啟的登入不會中斷，信任的裝置也維持信任 (仍需輸入新密碼)。要完全禁止某人使用時，請在 Zimbra 也鎖定該帳戶；密碼外洩時
+  請重設該帳戶。
+- 外部目錄沒有回應時，無法用目錄中的密碼登入，登入頁會說明原因。應用程式代碼仍可使用。如果目錄沒有關閉連線就中斷，
+  需先搜尋帳戶的登入方式 (`zimbraAuthLdapSearchFilter`) 可能要等到 Zimbra 的 `ldap_read_timeout` (300 秒) 到期，才會顯示訊息。
 - 啟用雙因素認證時，郵件軟體已經建立的連線不會被中斷。同一瞬間正在進行、只憑密碼的登入，也可能保留下來。
 - 開源版沒有 Modern 網頁版，因此沒有對應的 zimlet。
 
@@ -207,6 +211,9 @@ bash jt-zbr-2fa-install.sh --uninstall
 
 - 各種連線方式，包含啟用與未啟用雙因素認證 (91 項)：網頁、IMAP、POP3、SMTP、CalDAV、CardDAV、ActiveSync 請求與管理主控台。
 - 只憑密碼嘗試進入 (32 項與 98 項)：其他登入請求、未完成的登入、設定之前的登入、偽造的連接埠與權杖、由他人進行設定。
+- 由外部目錄驗證密碼 (Samba 的 Active Directory，LDAPS；`zimbraAuthMech` 為 "ad" 與 "ldap"，各含啟用與未啟用
+  `zimbraAuthFallbackToLocal`)，共 1735 項：各種連線方式、強制使用的帳戶、在目錄中變更密碼、停用或鎖定帳戶、目錄無法連線與恢復、
+  第一次登入時建立的帳戶。以應用程式代碼登入時不會詢問目錄，因此不會造成目錄鎖定帳戶。
 - 全部功能 (51 項)；在實際瀏覽器中測試外掛的頁面 (56 項)、Zimbra 內建的登入頁與管理主控台，三種語言各一次；對外掛頁面的攻擊測試 (61 項)；金鑰遺失、移除與重新安裝；與 jt-zbr-sso 並存 (37 項)。
 - 獨立的安全審查，重複進行到沒有必須修正的問題為止；以 Semgrep、SpotBugs 加 FindSecBugs、ShellCheck 掃描，GitHub 上每次變更由 CodeQL 掃描。
 - 安裝程式會核對安裝包的 SHA-256。發布前先安裝在正式郵件伺服器上驗證。

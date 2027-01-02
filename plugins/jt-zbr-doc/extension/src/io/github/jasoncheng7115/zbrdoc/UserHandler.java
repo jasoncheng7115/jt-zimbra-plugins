@@ -113,7 +113,7 @@ public class UserHandler extends ExtensionHttpHandler {
         try {
             AuthToken at = Http.authenticate(req, false);
             user = Http.name(at);
-            Account acct = Http.activeAccount(at.getAccountId());
+            Account acct = Http.activeAccount(at, req);
             if (!Http.zimletEnabled(acct)) {
                 throw new Http.Reject(403, "not_enabled");
             }

@@ -6,6 +6,7 @@
     <include>jt_zbr_cal_data.js</include>
     <include>jt_zbr_cal_side.js</include>
     <include>jt_zbr_cal_views.js</include>
+    <include>jt_zbr_cal_grid.js</include>
     <include>jt_zbr_cal_pane.js</include>
     <includeCSS>jt_zbr_cal.css</includeCSS>
     <handlerObject>jt_zbr_cal_HandlerObject</handlerObject>

@@ -115,7 +115,7 @@ final class LoginDoor extends Auth {
         if (!sync && !smtp) {
             BROWSER.set(Browser.of(http.getHeader("User-Agent")));
             try {
-                return HalfLogin.login(req, context, r -> super.handle(r, context));
+                return HalfLogin.personLogin(req, context, r -> super.handle(r, context));
             } finally {
                 BROWSER.remove();
             }

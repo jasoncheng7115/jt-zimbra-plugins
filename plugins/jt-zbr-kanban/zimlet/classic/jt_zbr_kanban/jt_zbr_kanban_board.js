@@ -282,7 +282,7 @@ JtKb.prototype._renderColumn = function(board, col, cards) {
 		return me._renderCard(card, col);
 	});
 	if (!cards.length) {
-		JtKb.add(body, JtKb.el("div", "JtKb-empty", this._query || this._quick !== "all" ? this._m("noMatch") : this._m("noTasks")));
+		JtKb.add(body, JtKb.el("div", "JtKb-empty", this._filterCount() ? this._m("noMatch") : this._m("noTasks")));
 	}
 };
 
@@ -317,7 +317,7 @@ JtKb.prototype._renderDoneColumn = function(board) {
 		return me._renderCard(card, me._cardColumn(card) || col, true);
 	});
 	if (!cards.length) {
-		JtKb.add(body, JtKb.el("div", "JtKb-empty", this._m("noDone")));
+		JtKb.add(body, JtKb.el("div", "JtKb-empty", this._m(this._filterCount() ? "noMatch" : "noDone")));
 	}
 };
 
@@ -429,7 +429,8 @@ JtKb.prototype._renderCard = function(card, col, inDone, inTags) {
 	JtKb.add(top, JtKb.el("div", "JtKb-subj", card.subject || this._m("noSubject")));
 
 	var tags = JtKb.add(el, JtKb.el("div", "JtKb-tags"));
-	if (card.location) {
+	var prefs = this._prefs, progress = prefs.cardProgress !== false;   // Settings "Cards show"
+	if (card.location && prefs.cardLocation !== false) {
 		var loc = JtKb.add(tags, JtKb.el("span", "JtKb-tag JtKb-loc", card.location));
 		loc.title = this._m("location") + ": " + card.location;
 	}
@@ -444,7 +445,7 @@ JtKb.prototype._renderCard = function(card, col, inDone, inTags) {
 	if (card.status === "WAITING" || card.status === "DEFERRED") {
 		JtKb.add(tags, JtKb.el("span", "JtKb-tag JtKb-statusTag", this._m("status_" + card.status)));
 	}
-	var pct = JtKb.pctOf(card), pstyle = this._prefs.progressStyle || "barNumber";
+	var pct = progress ? JtKb.pctOf(card) : 0, pstyle = prefs.progressStyle || "barNumber";
 	if (pct > 0 && (pstyle === "barNumber" || pstyle === "color")) {
 		var chip = JtKb.add(tags, JtKb.el("span", "JtKb-tag JtKb-statusTag JtKb-pctTag" +
 			(pstyle === "color" ? " JtKb-pct-" + JtKb.pctLevel(pct) : ""), pct + "%"));
@@ -459,14 +460,16 @@ JtKb.prototype._renderCard = function(card, col, inDone, inTags) {
 	if (card.hasAttach) {
 		this._icon(tags, "JtKb-i-clip", this._m("hasAttach"));
 	}
-	this._cardTags(tags, card.tags);
+	if (prefs.cardTags !== false) {
+		this._cardTags(tags, card.tags);
+	}
 	if (card.recur) {
 		this._icon(tags, "JtKb-i-recur", this._m("lockRecur"));
 	}
 	if (lock) {
 		this._icon(tags, "JtKb-i-lock", lock);
 	}
-	if (card.firstProgress && card.firstProgress.text) {
+	if (progress && card.firstProgress && card.firstProgress.text) {
 		var p = JtKb.add(el, JtKb.el("div", "JtKb-prog"));
 		var stamp = String(card.firstProgress.stamp || "").replace(/^\[|\]$/g, "");
 		if (stamp) {

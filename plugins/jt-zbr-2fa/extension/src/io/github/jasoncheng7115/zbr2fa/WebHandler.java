@@ -17,7 +17,6 @@ import com.zimbra.common.service.ServiceException;
 import com.zimbra.common.soap.AccountConstants;
 import com.zimbra.common.soap.Element;
 import com.zimbra.common.soap.HeaderConstants;
-import com.zimbra.common.util.RemoteIP;
 import com.zimbra.common.util.ZimbraLog;
 import com.zimbra.cs.account.Account;
 import com.zimbra.cs.account.AccountServiceException;
@@ -28,9 +27,7 @@ import com.zimbra.cs.account.Provisioning;
 import com.zimbra.cs.account.TrustedDeviceToken;
 import com.zimbra.cs.account.auth.twofactor.AppSpecificPasswordData;
 import com.zimbra.cs.extension.ExtensionHttpHandler;
-import com.zimbra.cs.servlet.ZimbraInvalidLoginFilter;
 import com.zimbra.cs.servlet.ZimbraServlet;
-import com.zimbra.soap.SoapEngine;
 
 /**
  * /service/extension/jt-zbr-2fa/...   our own pages and what they ask
@@ -119,8 +116,7 @@ public final class WebHandler extends ExtensionHttpHandler {
             Http.error(resp, r.status, r.code);
         } catch (ServiceException e) {
             if (e instanceof AuthFailedServiceException) {   // Zimbra counts these for each address and shuts it out for a while
-                req.setAttribute(ZimbraInvalidLoginFilter.AUTH_FAILED, Boolean.TRUE);
-                req.setAttribute(SoapEngine.REQUEST_IP, new RemoteIP(req, ZimbraServlet.getTrustedIPs()).getRequestIP());
+                Directory.count(req);
             }
             Http.error(resp, 403, code(e));
         } catch (JSONException | GeneralSecurityException e) {
@@ -142,6 +138,8 @@ public final class WebHandler extends ExtensionHttpHandler {
                 return "inactive";
             case "service.PERM_DENIED":
                 return "denied";
+            case "service.TEMPORARILY_UNAVAILABLE":   // see Directory
+                return "directory";
             default:
                 ZimbraLog.extensions.warn("%s: request failed", JtZbr2faExtension.PRODUCT, e);
                 return "internal";

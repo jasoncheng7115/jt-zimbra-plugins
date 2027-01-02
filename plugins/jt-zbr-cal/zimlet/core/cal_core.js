@@ -415,6 +415,73 @@ JtCal.workHours = function(pref, weekday) {
 	return weekday > 0 && weekday < 6 ? { from: 480, to: 1080 } : null;
 };
 
+/* ---------- week and month ---------- */
+
+JtCal.MANY = 8;   // a day of the month view with more appointments than this (and than fit) shows its number instead
+
+/* the events of each day from..to: { day: [event] }, every day has its list; one that spans days is in each of them */
+JtCal.byDay = function(events, from, to) {
+	var out = {}, i, k, e, last;
+	for (k = from; k <= to; k++) { out[k] = []; }
+	for (i = 0; i < events.length; i++) {
+		e = events[i];
+		last = Math.min(e.dayEnd, to);
+		for (k = Math.max(e.day, from); k <= last; k++) { out[k].push(e); }
+	}
+	return out;
+};
+
+/* whole weeks that hold a month: { from, to } */
+JtCal.monthSpan = function(mon, firstWeekday) {
+	var next = JtCal.addMonths(mon, 1);
+	return { from: JtCal.weekStart(JtCal.dayOf(mon.y, mon.m, 1), firstWeekday),
+		to: JtCal.weekStart(JtCal.dayOf(next.y, next.m, 1) - 1, firstWeekday) + 6 };
+};
+
+/* a date in a month; a short month ends earlier (31 -> 30) */
+JtCal.dayInMonth = function(mon, d) {
+	var next = JtCal.addMonths(mon, 1);
+	return Math.min(JtCal.dayOf(mon.y, mon.m, d), JtCal.dayOf(next.y, next.m, 1) - 1);
+};
+
+/* one scale for the time bars of several days, so that they can be compared */
+JtCal.commonRange = function(days) {
+	var r = { from: 480, to: 1080 }, i, x;
+	for (i = 0; i < days.length; i++) {
+		x = JtCal.barRange(days[i]);
+		r.from = Math.min(r.from, x.from);
+		r.to = Math.max(r.to, x.to);
+	}
+	return r;
+};
+
+/* the n longest appointments of a day, in order of time */
+JtCal.longest = function(d, n) {
+	var a = d.timed.slice(0);
+	a.sort(JtCal._cmpLength);
+	a = a.slice(0, n);
+	a.sort(JtCal._cmpTimed);
+	return a;
+};
+
+JtCal._cmpLength = function(x, y) {
+	return ((y.t - y.s) - (x.t - x.s)) || JtCal._cmpTimed(x, y);
+};
+
+/*
+ * What a cell of the month view shows in its lines (3 or more): { many, appts, more, names }.
+ * many: number and time bar instead of subjects; appts: subjects shown; more: appointments left out;
+ * names: tasks by name, else as a number (one line).
+ */
+JtCal.cellPlan = function(appts, tasks, lines) {
+	var room;
+	if (appts + tasks <= lines) { return { many: false, appts: appts, more: 0, names: true }; }
+	if (appts > JtCal.MANY && appts > lines) { return { many: true, appts: 0, more: 0, names: false }; }
+	room = lines - (tasks ? 1 : 0);
+	if (appts <= room) { return { many: false, appts: appts, more: 0, names: tasks === 1 }; }
+	return { many: false, appts: room - 1, more: appts - room + 1, names: tasks === 1 };
+};
+
 /* ---------- tasks (cards of the shared task core: due / completed are "YYYY-MM-DD" or null) ---------- */
 
 /* open tasks for the pane next to a day: overdue and coming ones count from today */

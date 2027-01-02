@@ -35,7 +35,7 @@ html.JtKb-fullwin #zimbra-client .zimbra-client_app_main { top: 0 !important; }
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	padding: 6px 8px;
+	padding: 4px 8px;
 	overflow-x: auto;
 	overflow-y: hidden;
 	background: var(--kb-surface);
@@ -43,27 +43,29 @@ html.JtKb-fullwin #zimbra-client .zimbra-client_app_main { top: 0 !important; }
 	scrollbar-width: none;
 }
 .JtKb-narrow .JtKb-colTabs::-webkit-scrollbar { display: none; }
-.JtKb-colTab {
+/* two classes: Zimbra's Modern client has button[role="tab"] { height: 100%; width: 100%; border } for every page */
+.JtKb-colTabs .JtKb-colTab {
 	flex: none;
+	width: auto;
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
-	height: 32px;
+	height: 44px;
 	max-width: 190px;
 	padding: 0 10px;
 	border: 1px solid var(--kb-border);
-	border-radius: 16px;
+	border-radius: 22px;
 	background: var(--kb-surface);
 	cursor: pointer;
 	white-space: nowrap;
 }
 .JtKb-colTabName { overflow: hidden; text-overflow: ellipsis; }
-.JtKb-colTab.JtKb-on { background: var(--kb-accent-bg); border-color: var(--kb-accent); color: var(--kb-accent); font-weight: bold; }
-.JtKb-colTabShared { border-style: dashed; border-color: var(--kb-shared); }
-.JtKb-colTab.JtKb-dropOk { border-color: var(--kb-accent); border-width: 2px; }
-.JtKb-colTab.JtKb-dropNo { opacity: .45; }
-.JtKb-colTab.JtKb-dropOk.JtKb-over { background: var(--kb-accent); color: var(--kb-on-accent); }
-.JtKb-colTab.JtKb-dropOk.JtKb-over .JtKb-count { color: var(--kb-text); }
+.JtKb-colTabs .JtKb-colTab.JtKb-on { background: var(--kb-accent-bg); border-color: var(--kb-accent); color: var(--kb-accent); font-weight: bold; }
+.JtKb-colTabs .JtKb-colTabShared { border-style: dashed; border-color: var(--kb-shared); }
+.JtKb-colTabs .JtKb-colTab.JtKb-dropOk { border-color: var(--kb-accent); border-width: 2px; }
+.JtKb-colTabs .JtKb-colTab.JtKb-dropNo { opacity: .45; }
+.JtKb-colTabs .JtKb-colTab.JtKb-dropOk.JtKb-over { background: var(--kb-accent); color: var(--kb-on-accent); }
+.JtKb-colTabs .JtKb-colTab.JtKb-dropOk.JtKb-over .JtKb-count { color: var(--kb-text); }
 .JtKb-touchHint { flex: none; white-space: nowrap; padding: 0 4px; }
 .JtKb-narrow .JtKb-board {
 	gap: 0;
@@ -82,15 +84,43 @@ html.JtKb-fullwin #zimbra-client .zimbra-client_app_main { top: 0 !important; }
 	scroll-snap-align: start;
 	scroll-snap-stop: always;
 }
-.JtKb-narrow .JtKb-colAdd { width: 34px; height: 30px; }
+.JtKb-narrow .JtKb-colAdd { width: 44px; height: 40px; }
 .JtKb-narrow .JtKb-card { padding-top: 9px; padding-bottom: 9px; }
-.JtKb-narrow .JtKb-bar { padding: 6px 8px; gap: 6px; }
-.JtKb-narrow .JtKb-search { flex: 1 1 100%; width: auto; }
-.JtKb-narrow .JtKb-quickSeg { flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; }
-.JtKb-narrow .JtKb-quickSeg .JtKb-segBtn { flex: 1 0 auto; justify-content: center; }
-.JtKb-narrow .JtKb-refresh .JtKb-btnText, .JtKb-narrow .JtKb-settingsBtn .JtKb-btnText { display: none; }
-.JtKb-narrow .JtKb-version, .JtKb-narrow .JtKb-filler { display: none; }
 .JtKb-narrow .JtKb-btn, .JtKb-narrow .JtKb-segBtn { height: 32px; }
+/* folded toolbar (phones, upright and sideways): one row, everything in it and in the part below at least 44 px high */
+.JtKb-bar.JtKb-folded { padding: 4px 8px; gap: 6px; }
+.JtKb-root.JtKb-folded .JtKb-bar .JtKb-btn, .JtKb-root .JtKb-foldPanel .JtKb-btn, .JtKb-root .JtKb-foldPanel .JtKb-segBtn,
+.JtKb-folded .JtKb-toast .JtKb-toastBtn { height: 44px; min-width: 44px; justify-content: center; font-size: 14px; }
+.JtKb-root.JtKb-folded .JtKb-bar .JtKb-foldBtn { justify-content: flex-start; font-size: 15px; }
+.JtKb-root .JtKb-foldPanel input[type=search], .JtKb-root .JtKb-foldPanel select, .JtKb-root .JtKb-foldPanel input[type=date] {
+	min-height: 44px;
+	font-size: 16px;   /* smaller: iPhones enlarge the page when the field gets the focus */
+}
+.JtKb-root .JtKb-foldPanel label { min-height: 44px; padding: 0 4px; font-size: 14px; }
+.JtKb-root .JtKb-foldPanel input[type=checkbox] { width: 20px; height: 20px; }
+.JtKb-folded .JtKb-foldPanel select { min-width: 0; max-width: 100%; }
+.JtKb-folded .JtKb-foldPanel .JtKb-iconBtn { width: 44px; height: 44px; }
+.JtKb-folded .JtKb-foldPanel .JtKb-version { display: inline-flex; align-items: center; min-height: 44px; }
+.JtKb-folded .JtKb-bar .JtKb-loadStatus.JtKb-err { order: 9; flex: 1 1 100%; white-space: normal; padding: 2px 4px 4px; }
+.JtKb-folded .JtKb-bar { flex-wrap: wrap; }
+/* a small phone on its side: the open part and the board share what is left */
+@media (max-height: 450px) { .JtKb-foldOpen .JtKb-colTabs { display: none !important; } }
+/* settings on a phone: larger controls */
+.JtKb-folded .JtKb-dialog input:not([type=checkbox]), .JtKb-folded .JtKb-dialog select { min-height: 44px; font-size: 16px; }
+.JtKb-folded .JtKb-dialog input[type=checkbox] { width: 24px; height: 24px; margin: 0; }
+.JtKb-folded .JtKb-dialog .JtKb-iconBtn { width: 38px; height: 40px; }
+.JtKb-folded .JtKb-dialog .JtKb-btn, .JtKb-folded .JtKb-dialog .JtKb-linkBtn { height: 44px; }
+.JtKb-folded .JtKb-setCardPart { min-height: 44px; font-size: 14px; }
+/* upright there is no room for five columns: the status goes below the name of the list */
+.JtKb-narrow .JtKb-setTable tr { display: grid; grid-template-columns: 84px 40px minmax(0, 1fr) 60px; column-gap: 4px; align-items: center; border-bottom: 1px solid var(--kb-border); }
+.JtKb-narrow .JtKb-setTable th, .JtKb-narrow .JtKb-setTable td { border: 0; padding: 4px 3px; }
+.JtKb-narrow .JtKb-setName { overflow-wrap: anywhere; }
+.JtKb-narrow .JtKb-setTable td > input[type=checkbox] { display: block; margin: 0 auto; }
+.JtKb-narrow .JtKb-setTable:not(.JtKb-setTagTable) tr > :nth-child(4) { grid-row: 2; grid-column: 3 / 5; }
+.JtKb-narrow .JtKb-setTable:not(.JtKb-setTagTable) tr > td:nth-child(4):empty { display: none; }
+.JtKb-narrow .JtKb-setTable:not(.JtKb-setTagTable) tr > :nth-child(5) { grid-row: 1; grid-column: 4; }
+.JtKb-narrow .JtKb-setEnter { max-width: 100%; }
+.JtKb-folded .JtKb-menuItem { min-height: 44px; font-size: 15px; }
 .JtKb-narrow .JtKb-panel { width: 100%; border-left: 0; }
 .JtKb-narrow .JtKb-pRow { flex-wrap: wrap; }
 .JtKb-narrow .JtKb-pRow .JtKb-pField { flex: 1 1 40%; }
@@ -108,7 +138,6 @@ html.JtKb-fullwin #zimbra-client .zimbra-client_app_main { top: 0 !important; }
 /* the floating copy of a dragged card lives outside the root */
 .JtKb-vars * { box-sizing: border-box; }
 .JtKb-vars { font-size: 13px; line-height: 1.4; color: var(--kb-text); }
-.JtKb-narrow .JtKb-dragToggle span { font-size: 12px; }
 /* only the board view has column tabs */
 .JtKb-narrow:not(.JtKb-view-board) .JtKb-colTabs { display: none; }
 /* phones: short column tabs, so the shown column's neighbours (drop targets) fit beside it */

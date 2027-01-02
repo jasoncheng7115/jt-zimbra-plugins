@@ -59,7 +59,7 @@ var JtWhoCore = (function () {
       if (r[7] < from) { continue; }
       p = program(a.programs[r[3]], r[1]);
       out.push({ hour: r[0] * HOUR, way: r[1], ip: a.ips[r[2]], agent: a.programs[r[3]], program: p.name, system: p.system, ok: r[4] === 'OK', result: r[4], count: r[5], first: r[6], last: r[7],
-        firstSeen: a.firstSeen[r[2]] });
+        firstSeen: a.firstSeen[r[2]], servers: r[8] || [] });
     }
     return out;
   }
@@ -69,6 +69,8 @@ var JtWhoCore = (function () {
     return !!(ip && firstSeen && a.now - firstSeen < NEW_DAYS * DAY && firstSeen - a.oldest > 3 * DAY && !(known && known[ip] >= firstSeen));
   }
 
+  function join(to, from) { for (var i = 0; i < from.length; i++) { if (indexOf(to, from[i]) < 0) { to.push(from[i]); } } }
+
   /** one line of the table: the same program at the same address, all ways together */
   function groups(list) {
     var by = {}, out = [], i, r, k, g;
@@ -76,8 +78,9 @@ var JtWhoCore = (function () {
       r = list[i];
       k = [r.ip, r.program, r.system, r.result, r.way === 'ADMIN' ? 1 : 0].join('\n');
       g = by['k' + k];
-      if (!g) { g = by['k' + k] = { ip: r.ip, program: r.program, system: r.system, agent: r.agent, ok: r.ok, result: r.result, ways: [], count: 0, last: 0, firstSeen: r.firstSeen }; out.push(g); }
+      if (!g) { g = by['k' + k] = { ip: r.ip, program: r.program, system: r.system, agent: r.agent, ok: r.ok, result: r.result, ways: [], servers: [], count: 0, last: 0, firstSeen: r.firstSeen }; out.push(g); }
       if (indexOf(g.ways, r.way) < 0) { g.ways.push(r.way); }
+      join(g.servers, r.servers);
       g.count += r.count;
       g.last = Math.max(g.last, r.last);
     }
@@ -91,9 +94,10 @@ var JtWhoCore = (function () {
     for (i = 0; i < list.length; i++) {
       r = list[i];
       g = by['k' + r.ip];
-      if (!g) { g = by['k' + r.ip] = { ip: r.ip, ok: 0, failed: 0, ways: [], last: 0, firstSeen: r.firstSeen }; out.push(g); }
+      if (!g) { g = by['k' + r.ip] = { ip: r.ip, ok: 0, failed: 0, ways: [], servers: [], last: 0, firstSeen: r.firstSeen }; out.push(g); }
       if (r.ok) { g.ok += r.count; } else { g.failed += r.count; }
       if (indexOf(g.ways, r.way) < 0) { g.ways.push(r.way); }
+      join(g.servers, r.servers);
       g.last = Math.max(g.last, r.last);
     }
     out.sort(function (x, y) { return y.ok - x.ok || y.failed - x.failed || y.last - x.last; });

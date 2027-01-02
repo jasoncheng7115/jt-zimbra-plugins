@@ -306,6 +306,7 @@ __CLASSIC__
 	JtKb.POLL_MS = 60000;              // reload this often while the page is shown and the user is around
 	JtKb.IDLE_MS = 600000;             // no reloads after this long without mouse, keyboard or touch input
 	JtKb.NARROW_PX = 700;              // narrower than this: one column at a time (phones)
+	JtKb.PHONE_PX = 500;               // short side of the screen of a phone (folded toolbar also when it lies on its side)
 	JtKb.LONG_PRESS_MS = 400;          // touch and hold this long to drag a card or a Gantt bar
 	JtKb.TOUCH_SLOP = 10;              // a touch that moves more than this (px) before that is a scroll / swipe
 	JtKb.GANTT_LEFT_NARROW = 140;      // phones: task-name column of the Gantt chart, fixed
@@ -569,17 +570,25 @@ __CLASSIC__
 		}
 	};
 
-	/* ---------- wide or narrow (phones: one column at a time) ---------- */
+	/* ---------- wide or narrow (phones: one column at a time, folded toolbar) ---------- */
+
+	/* a phone also when it lies on its side and is wider than NARROW_PX: a touch screen whose short side is that of a
+	   phone. By the screen, not the window: an on-screen keyboard or a low desktop window does not count. */
+	proto._isPhone = function () {
+		var s = window.screen, mq = window.matchMedia && window.matchMedia('(pointer: coarse)');
+		return !!(mq && mq.matches && s && Math.min(s.width, s.height) <= JtKb.PHONE_PX);
+	};
 
 	proto._layout = function () {
 		if (!this._root) {
 			return;
 		}
 		var w = this._root.clientWidth || (this._host && this._host.clientWidth) || window.innerWidth;
-		var narrow = w > 0 && w < JtKb.NARROW_PX;
-		if (narrow !== !!this._narrow) {
+		var narrow = w > 0 && w < JtKb.NARROW_PX, folded = narrow || (w > 0 && this._isPhone());
+		if (narrow !== !!this._narrow || folded !== !!this._folded) {
 			this._narrow = narrow;
 			JtKb.toggleClass(this._root, 'JtKb-narrow', narrow);
+			this._foldBar(folded);
 			this._renderView();
 		}
 	};

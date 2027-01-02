@@ -2,6 +2,12 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 1.1.10
+
+- Administration Console, Status: a warning when the Content Security Policy of the Modern web client lacks the PMG addresses, with what
+  has to be added and for which domains. Without them the quarantine does not show inside the tab, or leaving Zimbra does not sign out of PMG.
+- The extension changed, so mailboxd needs a restart (the installer handles it).
+
 ## 1.1.9
 
 - Security: the extension now accepts a finished login only. While a login is still waiting for the code of the second step, or for a

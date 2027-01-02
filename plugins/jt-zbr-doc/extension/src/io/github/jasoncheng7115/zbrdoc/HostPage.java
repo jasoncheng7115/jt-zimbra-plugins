@@ -45,7 +45,7 @@ final class HostPage {
         String user = "";
         try {
             AuthToken at = Http.session(req, false);
-            Account acct = Http.activeAccount(at.getAccountId());
+            Account acct = Http.activeAccount(at, req);
             user = acct.getName();
             lang = Core.lang(acct);
             if (!Http.zimletEnabled(acct)) {

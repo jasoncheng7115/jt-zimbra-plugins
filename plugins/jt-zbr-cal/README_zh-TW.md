@@ -1,4 +1,4 @@
-# jt-zbr-cal v1.0.2
+# jt-zbr-cal v1.1.0
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -13,6 +13,11 @@
 - **日檢視**：依時間順序列出當天所有約會，顯示完整主旨、地點、長度、中間的空檔、現在時間的標線，以及距離下個約會還有多久。
   時間重疊的約會會框在一起，並標示重疊的時段。上方顯示約會數、已排時間、重疊處、最長空檔 (依 Zimbra 喜好設定裡的工作時間計算)，以及依比例繪製的當天時間列；
   游標移到時間列上，會顯示該處的時間，並標示下方同一時間的約會或空檔。
+- **週檢視**：每天一列，顯示約會數、已排時間、到期的工作、重疊處和最長空檔，以及依比例繪製的時間列 (七天使用相同的刻度)，
+  並列出當天時間最長的幾個約會。點選某一天，右側就會列出整天的內容。逾期的工作放在最上方，不算在今天裡。
+- **月檢視**：約會不多的日子直接列出約會和工作，放不下時標示「還有 N 項」。約會很多的日子改為顯示數量、忙碌的時段和重疊處，
+  不會擠成一堆看不完整的主旨。點選日期，右側就會列出整天的內容；點兩下開啟日檢視。
+- 每週的第一天依照 Zimbra 喜好設定。
 - **清單檢視**：接下來的日子由上往下排列，一次 14 天 (最多 98 天)，包含到期與逾期的工作。
 - **工作**顯示在約會旁邊：已逾期、今天到期、接下來 7 天、之後、沒有到期日。可以直接勾選完成 (可復原)，
   也可以直接更改到期日。工作的內容、附件和提醒維持不變。
@@ -25,33 +30,55 @@
 
 ## 畫面
 
-**日檢視與約會的詳細內容**
+畫面中全部是虛構資料。
 
-![日檢視與約會的詳細內容](docs/screenshots/detail-zh_TW.png)
+**週檢視：每天有多忙，右側是選取的那一天 (Classic)**
 
-**游標移到時間軸上，標示下方同一時間的約會**
+![週檢視：每天有多忙，右側是選取的那一天 (Classic)](docs/screenshots/week-zh_TW.png)
 
-![游標移到時間軸上，標示下方同一時間的約會](docs/screenshots/bar-zh_TW.png)
+**月檢視：約會多的日子顯示數量，約會少的日子顯示主旨 (Classic)**
 
-**清單檢視：接下來的日子與到期的工作**
+![月檢視：約會多的日子顯示數量，約會少的日子顯示主旨 (Classic)](docs/screenshots/month-zh_TW.png)
 
-![清單檢視：接下來的日子與到期的工作](docs/screenshots/list-zh_TW.png)
+**月檢視，約會的詳細內容顯示在當天清單的上方 (Classic)**
 
-**清單檢視，右側是約會的詳細內容**
+![月檢視，約會的詳細內容顯示在當天清單的上方 (Classic)](docs/screenshots/month-detail-zh_TW.png)
 
-![清單檢視，右側是約會的詳細內容](docs/screenshots/list-detail-zh_TW.png)
+**日檢視與約會的詳細內容 (Classic)**
 
-**清單檢視加上篩選，只留下符合的日子**
+![日檢視與約會的詳細內容 (Classic)](docs/screenshots/detail-zh_TW.png)
 
-![清單檢視加上篩選，只留下符合的日子](docs/screenshots/list-filter-zh_TW.png)
+**游標移到時間軸上，標示下方同一時間的約會 (Classic)**
 
-**深色配色**
+![游標移到時間軸上，標示下方同一時間的約會 (Classic)](docs/screenshots/bar-zh_TW.png)
 
-![深色配色](docs/screenshots/dark-zh_TW.png)
+**清單檢視：接下來的日子與到期的工作 (Classic)**
+
+![清單檢視：接下來的日子與到期的工作 (Classic)](docs/screenshots/list-zh_TW.png)
+
+**清單檢視，右側是約會的詳細內容 (Classic)**
+
+![清單檢視，右側是約會的詳細內容 (Classic)](docs/screenshots/list-detail-zh_TW.png)
+
+**清單檢視加上篩選，只留下符合的日子 (Classic)**
+
+![清單檢視加上篩選，只留下符合的日子 (Classic)](docs/screenshots/list-filter-zh_TW.png)
+
+**深色配色 (Modern)**
+
+![深色配色 (Modern)](docs/screenshots/dark-zh_TW.png)
 
 **Modern 網頁版的「行事曆」底下**
 
 ![Modern 網頁版的「行事曆」底下](docs/screenshots/modern-day-zh_TW.png)
+
+**Modern 網頁版的週檢視**
+
+![Modern 網頁版的週檢視](docs/screenshots/modern-week-zh_TW.png)
+
+**Modern 網頁版的月檢視**
+
+![Modern 網頁版的月檢視](docs/screenshots/modern-month-zh_TW.png)
 
 **Modern 網頁版的清單檢視**
 
@@ -77,7 +104,7 @@ Zimbra 10.1。Modern 網頁版只有 Network Edition 才有；在 Open Source Ed
 在每一台信箱伺服器上以 root 執行：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.0.2/jt-zbr-cal-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v1.1.0/jt-zbr-cal-install.sh
 bash jt-zbr-cal-install.sh --account user@example.com   # 先讓一個帳號試用
 bash jt-zbr-cal-install.sh --cos default                # 為某個服務等級啟用
 bash jt-zbr-cal-install.sh --uninstall                  # 移除
@@ -95,7 +122,7 @@ bash jt-zbr-cal-install.sh --uninstall                  # 移除
 
 ## 限制
 
-- 目前還沒有週檢視、月檢視、拖曳移動約會和列印。
+- 目前還沒有拖曳移動約會和列印。
 - 重複的工作請在 Zimbra 內建的編輯畫面修改。
 - 時間以瀏覽器的時區顯示，與 Zimbra 內建行事曆相同。
 

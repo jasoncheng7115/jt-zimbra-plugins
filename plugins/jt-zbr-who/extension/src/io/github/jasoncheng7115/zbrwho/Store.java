@@ -48,8 +48,11 @@ final class Store {
 
     static final class Sum {
         long count, first = Long.MAX_VALUE, last;
+        long servers;   // one bit each; only set when records of several servers are added up
 
         void add(long n, long a, long b) { count += n; first = Math.min(first, a); last = Math.max(last, b); }
+
+        void add(Sum s) { add(s.count, s.first, s.last); servers |= s.servers; }
     }
 
     private final Path root;

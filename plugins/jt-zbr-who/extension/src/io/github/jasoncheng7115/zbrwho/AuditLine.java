@@ -83,6 +83,12 @@ final class AuditLine {
             way == Entry.Way.DAV && agent.isEmpty() ? Browsers.folder(request[1]) : "", way == Entry.Way.DAV && r == Entry.Result.OK ? Browsers.folder(request[1]) : "");
     }
 
+    /** the address the connection came from, "" when it is not clear: for a sending, the mail server that asked */
+    static String asker(String line, Predicate<String> trusted) {
+        int m = mark(line), c = m < 0 ? -1 : context(line, m, trusted);
+        return c < 0 || doubt(line, c, m, trusted) ? "" : Address.clean(fields(line.substring(c + 3, m)).getOrDefault("ip", ""));
+    }
+
     /**
      * Where Zimbra's own "] security - cmd=" begins: the last one after a single ';' (an even number of them belongs to a
      * value; what a client can put in front of the context, in the address of its request, comes earlier).

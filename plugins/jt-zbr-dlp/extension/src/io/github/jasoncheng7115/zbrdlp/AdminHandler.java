@@ -112,7 +112,7 @@ public final class AdminHandler extends ExtensionHttpHandler {
         int held = v.cases.list(c -> c.time() > day && !c.state().equals("recorded"), Integer.MAX_VALUE).size(), recorded = v.cases.list(c -> c.time() > day && c.state().equals("recorded"), Integer.MAX_VALUE).size();
         JSONArray a = new JSONArray().put(new JSONObject().put("name", me.getName()).put("version", JtZbrDlpExtension.version()).put("listening", v.milter.running())
             .put("mode", Settings.low(v.shared.get().mode)).put("waiting", v.cases.count("open") + v.cases.count("releasing") + v.cases.count("deleting"))
-            .put("checking", v.cases.count("checking") + v.cases.count("clearing") + v.cases.count("watching")).put("aiProblem", v.shared.get().ai.on() ? v.check.problem() : "").put("pdfTool", Pdf.there()).put("ocrTool", Ocr.there()).put("ocrLangs", new JSONArray(Ocr.langs())).put("day", held).put("recorded", recorded).put("unknownHeld", v.unknownHeld())
+            .put("checking", v.cases.count("checking") + v.cases.count("clearing") + v.cases.count("watching")).put("aiProblem", v.shared.get().ai.on() ? v.check.problem() : "").put("pdfTool", Pdf.there()).put("boxed", Run.boxed()).put("ocrTool", Ocr.there()).put("ocrLangs", new JSONArray(Ocr.langs())).put("day", held).put("recorded", recorded).put("unknownHeld", v.unknownHeld())
             .put("mta", me.hasMailboxService() && Arrays.asList(me.getMultiAttr(ZAttrProvisioning.A_zimbraServiceEnabled)).contains("mta")).put("connected", connected(me)));
         if (a.getJSONObject(0).getBoolean("mta")) { a.getJSONObject(0).put("active", v.active()); }
         for (String m : Service.mailOnly()) {

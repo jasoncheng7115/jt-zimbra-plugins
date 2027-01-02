@@ -84,6 +84,16 @@ final class Http {
         return at;
     }
 
+    /** Active account of this request's session; a refusal is recorded (a page that is still open asks again: from the third on). */
+    static Account activeAccount(AuthToken at, HttpServletRequest req) throws Reject {
+        try {
+            return activeAccount(at.getAccountId());
+        } catch (Reject r) {
+            Anomalies.record("account_inactive", Anomalies.WARN, name(at), Anomalies.ip(req), "", 3);
+            throw r;
+        }
+    }
+
     /** Active account of a session, or a Reject. */
     static Account activeAccount(String id) throws Reject {
         Account a;

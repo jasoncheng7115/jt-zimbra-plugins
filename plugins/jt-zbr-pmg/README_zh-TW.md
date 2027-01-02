@@ -1,4 +1,4 @@
-# jt-zbr-pmg v1.1.9
+# jt-zbr-pmg v1.1.10
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -121,7 +121,7 @@ zmproxyctl restart                                         # 每台 proxy 伺服
 - `frame-src 'self'` 改成 `frame-src 'self' https://pmg.example.com:8007 https://pmg.example.com:8006`
 - `connect-src 'self'` 改成 `connect-src 'self' https://pmg.example.com:8007`
 
-這個政策也可以依網域設定 (讀取：`zmprov gd example.com zimbraReverseProxyModernCSPPolicy`，設定：`zmprov md example.com zimbraReverseProxyModernCSPPolicy "<政策>"`)；有自己政策的網域也要做同樣的修改。之後請使用者重新載入網頁版。
+這個政策也可以依網域設定 (讀取：`zmprov gd example.com zimbraReverseProxyModernCSPPolicy`，設定：`zmprov md example.com zimbraReverseProxyModernCSPPolicy "<政策>"`)；有自己政策的網域也要做同樣的修改。之後請使用者重新載入網頁版。從 1.1.10 起，缺少位址時，管理主控台中本外掛的狀態頁會提出警告。
 
 ## 安裝
 
@@ -130,14 +130,14 @@ zmproxyctl restart                                         # 每台 proxy 伺服
 
 **1. 在 PMG 主機上**
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.9/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.10/jt-zbr-pmg-install.sh
 bash jt-zbr-pmg-install.sh --zimbra 192.0.2.10
 ```
 安裝 PMG 端元件、執行 `jt-zbr-pmg check` (見 [PMG 上的前提條件](#pmg-上的前提條件))，並印出第 2 步要執行的完整指令，其中含一次性 token (1 小時內有效)。
 
 **2. 在 Zimbra 伺服器上**：貼上第 1 步印出的指令，例如：
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.9/jt-zbr-pmg-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-pmg-v1.1.10/jt-zbr-pmg-install.sh
 printf '%s\n' <token> | bash jt-zbr-pmg-install.sh --pmg pmg.example.com --token - --pmg-fp <指紋> --all-cos
 ```
 會先以指紋 (`--pmg-fp`) 核對 PMG 的憑證，再產生這台伺服器的金鑰 (私鑰不會離開這台伺服器)、以 token 向 PMG 登記 (連同這台伺服器的郵件網域)、安裝 extension 與 zimlet、在所有 COS 啟用 zimlet (或只啟用 `--cos <名稱>`)，並在重新啟動 mailboxd 前先詢問 (webmail、IMAP 與 ActiveSync 會中斷一到兩分鐘)。

@@ -2,6 +2,13 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.8.6
+
+- Modern web client: the three tabs of the page look as intended again. A rule of the web client had turned them into wide boxes.
+- When a closed or locked account tries to use the address book page with a session that is still open, this is now recorded, not only refused.
+  It appears in the log of the plugin.
+- The extension changed, so mailboxd needs a restart (the installer handles it).
+
 ## 0.8.5
 
 - Security: after the password of an account is changed, sessions from before are refused here at once, as in the rest of Zimbra.

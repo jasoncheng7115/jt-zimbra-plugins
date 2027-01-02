@@ -28,6 +28,7 @@ import com.zimbra.cs.servlet.ZimbraServlet;
 /** POST /service/extension/jt-zbr-who {"action": "mine", "days"} or {"action": "sources", "ips"}: only the account of the session. */
 public final class UserHandler extends ExtensionHttpHandler {
     private final Service service;
+    private final Elsewhere elsewhere = new Elsewhere();
 
     UserHandler(Service service) { this.service = service; }
 
@@ -69,31 +70,63 @@ public final class UserHandler extends ExtensionHttpHandler {
             long created = made == null ? 0 : made.getTime();   // what an earlier account of this name did is not for this one
             switch (in.optString("action", "")) {
                 case "mine":
-                    Http.send(resp, 200, service.reading(() -> service.account(names, Math.max(1, in.optInt("days", 7)), max, here, created)));
+                    JSONObject out = service.account(names, Math.max(1, in.optInt("days", 7)), max, here, created, "", false);
+                    if (out.has("parts")) { elsewhere.keep(a.getId(), out.optJSONArray("waiting")); }
+                    Http.send(resp, 200, out);
                     return;
                 case "sources":
-                    Http.send(resp, 200, service.reading(() -> service.sources(own(in, names, max, created))));
+                    Http.send(resp, 200, service.reading(() -> service.sources(own(in, names, max, created, elsewhere.of(a.getId())))));
                     return;
                 default:
                     throw new Http.Reject(400, "action");
             }
         } catch (Http.Reject r) {
             Http.error(resp, r.status, r.code);
-        } catch (ServiceException | JSONException e) {
+        } catch (ServiceException | JSONException | IllegalStateException e) {
             ZimbraLog.extensions.warn("%s: request failed", JtZbrWhoExtension.PRODUCT, e);
             Http.error(resp, 500, "internal");
         }
     }
 
     /** names and places only of addresses that are in the user's own records: this is no lookup service */
-    private List<String> own(JSONObject in, Set<String> names, int days, long created) throws IOException, JSONException {
+    private List<String> own(JSONObject in, Set<String> names, int days, long created, Set<String> also) throws IOException, JSONException {
         JSONArray a = in.optJSONArray("ips");
         List<String> ask = new ArrayList<>();
         if (a == null) { return ask; }
         long now = System.currentTimeMillis();
-        Set<String> mine = new LinkedHashSet<>();
+        Set<String> mine = new LinkedHashSet<>(also);
         for (String n : names) { for (Store.Key k : service.store.of(n, Math.max(created, now - days * 86_400_000L), now).keySet()) { mine.add(k.ip()); } }
         for (int i = 0; i < Math.min(a.length(), Service.MAX_IPS); i++) { if (mine.contains(a.optString(i, ""))) { ask.add(a.optString(i, "")); } }
         return ask;
+    }
+
+    /**
+     * Addresses without a name yet that were just shown to an account and can be from the records of another server: the page asks for
+     * them again a moment later. Without this every such question would go to all servers.
+     */
+    static final class Elsewhere {
+        private static final int ACCOUNTS = 200;
+        private static final long KEEP = 600_000;
+
+        private record Shown(Set<String> ips, long time) { }
+
+        private final java.util.LinkedHashMap<String, Shown> all = new java.util.LinkedHashMap<>();
+
+        synchronized void keep(String account, JSONArray waiting) {
+            long now = System.currentTimeMillis();
+            all.values().removeIf(s -> now - s.time() > KEEP);
+            if (waiting == null || waiting.length() == 0) { return; }   // another window can still be asking for the ones before
+            Shown before = all.remove(account);
+            Set<String> ips = new java.util.HashSet<>();
+            for (int i = 0; i < Math.min(waiting.length(), Service.MAX_IPS); i++) { ips.add(waiting.optString(i, "")); }
+            if (before != null && ips.size() + before.ips().size() <= Service.MAX_IPS) { ips.addAll(before.ips()); }
+            if (all.size() >= ACCOUNTS) { all.remove(all.keySet().iterator().next()); }
+            all.put(account, new Shown(ips, now));
+        }
+
+        synchronized Set<String> of(String account) {
+            Shown s = all.get(account);
+            return s == null || System.currentTimeMillis() - s.time() > KEEP ? Set.of() : s.ips();
+        }
     }
 }

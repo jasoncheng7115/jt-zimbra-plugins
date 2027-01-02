@@ -1,4 +1,4 @@
-# jt-zbr-2fa v0.9.3
+# jt-zbr-2fa v0.9.4
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -90,7 +90,7 @@ run there.
 On the mailbox server, as **root**:
 
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.3/jt-zbr-2fa-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-2fa-v0.9.4/jt-zbr-2fa-install.sh
 bash jt-zbr-2fa-install.sh
 ```
 
@@ -182,8 +182,8 @@ set it up again after a new installation, reset every account that had it and re
 ## Limits
 
 - Only authenticator apps; no codes by mail or SMS, no security keys (FIDO2).
-- Not tested yet: several mailbox servers, passwords checked by an external directory (Active Directory), a real phone
-  through Z-Push (the request was tested exactly as Z-Push sends it).
+- Not tested yet: a real phone through Z-Push (the request was tested exactly as Z-Push sends it).
+  Passwords checked by an Active Directory were tested with a domain controller of Samba, not with Windows Server.
 - Until an account is set up, also after a reset, the password alone is enough to set it up. So when a password may have
   leaked, change it before the setup, and give a new one together with a reset.
 - Sessions in the JWT form, which only special programs ask for, are not ended completely by the setup or a reset. They
@@ -209,8 +209,13 @@ set it up again after a new installation, reset every account that had it and re
 - Single sign-on (preauth key, SPNEGO, client certificates) counts as a finished login: the system behind it is trusted.
 - The name for Z-Push is kept out of the log files, but not while the extension is not loaded, on a server without the same
   name, or with debug logging of SOAP. Make a new one with the installer after such a case.
-- When the password is changed in an external directory, Zimbra does not know it: application codes and trusted devices
-  stay valid. Reset the account if the password was stolen.
+- When a password is changed, or an account is disabled or locked, in an external directory (Active Directory), Zimbra does
+  not know it. The old password is refused at once, but application codes go on working, sessions that are open stay open,
+  and trusted devices stay trusted (they still need the new password). When somebody must not get in any more, lock the
+  account in Zimbra too; when the password was stolen, reset the account.
+- While the external directory does not answer, nobody can log in with its password; the login page says so. Application
+  codes go on working. When the directory disappears without closing its connections, a login that searches first
+  (`zimbraAuthLdapSearchFilter`) can wait for Zimbra's `ldap_read_timeout` (300 seconds) before that message comes.
 - Connections of mail programs that are already open are not cut when two-factor login is turned on. A login with the
   password alone that runs in the very same moment can stay open, too.
 - Open Source Edition has no Modern web client, so there is no zimlet for it.
@@ -230,6 +235,10 @@ set it up again after a new installation, reset every account that had it and re
   ActiveSync request, Administration Console.
 - Attempts to get in with the password alone (32 and 98 checks): other login requests, half-finished logins, sessions
   from before the setup, forged ports and tokens, setup by somebody else.
+- Passwords checked by an external directory (Active Directory of Samba, LDAPS; `zimbraAuthMech` "ad" and "ldap", each with
+  and without `zimbraAuthFallbackToLocal`), 1735 checks: every way to connect, required accounts, password changed, account
+  disabled or locked there, the directory not reachable and back again, accounts created at their first login. Logins with
+  application codes do not ask the directory, so they cannot lock an account there.
 - All functions (51 checks); the pages of the plugin (56), Zimbra's own login page and the Administration Console in a
   real browser, each in three languages; attacks on the pages (61); missing key, removal and new installation; together
   with jt-zbr-sso (37).

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>jt-zbr-cal — appointments and tasks of Zimbra on one readable page</title>
-<meta name="description" content="Day and list view of the appointments and tasks in Zimbra, for days with many short appointments: full subjects, gaps, overlaps, tasks next to them. Classic and Modern web client; zimlet only.">
+<meta name="description" content="Day, week, month and list view of the appointments and tasks in Zimbra, for days with many short appointments: full subjects, gaps, overlaps, tasks next to them. Classic and Modern web client; zimlet only.">
 <link rel="canonical" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-cal/">
 <link rel="alternate" hreflang="en" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-cal/">
 <link rel="alternate" hreflang="zh-TW" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-cal/zh-TW.html">
@@ -12,7 +12,7 @@
 <link rel="alternate" hreflang="x-default" href="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-cal/">
 <meta property="og:url" content="https://jasoncheng7115.github.io/jt-zimbra-plugins/jt-zbr-cal/">
 <meta property="og:title" content="jt-zbr-cal — appointments and tasks of Zimbra on one readable page">
-<meta property="og:description" content="Day and list view of the appointments and tasks in Zimbra, for days with many short appointments: full subjects, gaps, overlaps, tasks next to them. Classic and Modern web client; zimlet only.">
+<meta property="og:description" content="Day, week, month and list view of the appointments and tasks in Zimbra, for days with many short appointments: full subjects, gaps, overlaps, tasks next to them. Classic and Modern web client; zimlet only.">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_TW">
 <meta property="og:locale:alternate" content="ja_JP">
@@ -52,7 +52,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-cal <span class="ver">v1.0.2</span></h1>
+    <h1>jt-zbr-cal <span class="ver">v1.1.0</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -66,24 +66,27 @@
   <div class="car" id="car">
     <div class="car-track">
       <a class="shotlink car-slide on" href="shots/en/detail.webp" data-shot="detail" data-cap="s_detail"><img class="shot whole" src="shots/en/detail.webp" alt=""></a>
-      <a class="shotlink car-slide" href="shots/en/bar.webp" data-shot="bar" data-cap="s_bar" aria-hidden="true" tabindex="-1"><img class="shot whole" src="shots/en/bar.webp" alt=""></a>
+      <a class="shotlink car-slide" href="shots/en/week.webp" data-shot="week" data-cap="s_week" aria-hidden="true" tabindex="-1"><img class="shot whole" src="shots/en/week.webp" alt=""></a>
+      <a class="shotlink car-slide" href="shots/en/month.webp" data-shot="month" data-cap="s_month" aria-hidden="true" tabindex="-1"><img class="shot whole" src="shots/en/month.webp" alt=""></a>
       <a class="shotlink car-slide" href="shots/en/list.webp" data-shot="list" data-cap="s_list" aria-hidden="true" tabindex="-1"><img class="shot whole" src="shots/en/list.webp" alt=""></a>
       <button type="button" class="car-btn prev" id="car-prev" data-ta="car_prev">&#8249;</button>
       <button type="button" class="car-btn next" id="car-next" data-ta="car_next">&#8250;</button>
     </div>
     <div class="car-foot"><span class="car-cap" id="car-cap"></span>
-      <span class="car-dots"><button type="button" data-i="0" data-ta="s_detail" aria-current="true"></button><button type="button" data-i="1" data-ta="s_bar"></button><button type="button" data-i="2" data-ta="s_list"></button></span></div>
+      <span class="car-dots"><button type="button" data-i="0" data-ta="s_detail" aria-current="true"></button><button type="button" data-i="1" data-ta="s_week"></button><button type="button" data-i="2" data-ta="s_month"></button><button type="button" data-i="3" data-ta="s_list"></button></span></div>
   </div>
 </div></div>
 <section id="features"><div class="wrap">
   <h2 data-t="f_h"></h2><p class="sub" data-t="f_sub"></p>
   <div class="grid">
     <div class="card"><h3><span class="ic">▤</span><span data-t="f1_h"></span></h3><p data-t="f1"></p></div>
+    <div class="card"><h3><span class="ic">☰</span><span data-t="f12_h"></span></h3><p data-t="f12"></p></div>
+    <div class="card"><h3><span class="ic">▦</span><span data-t="f13_h"></span></h3><p data-t="f13"></p></div>
+    <div class="card"><h3><span class="ic">≡</span><span data-t="f4_h"></span></h3><p data-t="f4"></p></div>
     <div class="card"><h3><span class="ic">◷</span><span data-t="f2_h"></span></h3><p data-t="f2"></p></div>
     <div class="card"><h3><span class="ic">▭</span><span data-t="f3_h"></span></h3><p data-t="f3"></p></div>
-    <div class="card"><h3><span class="ic">≡</span><span data-t="f4_h"></span></h3><p data-t="f4"></p></div>
     <div class="card"><h3><span class="ic">✓</span><span data-t="f5_h"></span></h3><p data-t="f5"></p></div>
-    <div class="card"><h3><span class="ic">▦</span><span data-t="f6_h"></span></h3><p data-t="f6"></p></div>
+    <div class="card"><h3><span class="ic">▥</span><span data-t="f6_h"></span></h3><p data-t="f6"></p></div>
     <div class="card"><h3><span class="ic">⧉</span><span data-t="f7_h"></span></h3><p data-t="f7"></p></div>
     <div class="card"><h3><span class="ic">✎</span><span data-t="f8_h"></span></h3><p data-t="f8"></p></div>
     <div class="card"><h3><span class="ic">⌕</span><span data-t="f9_h"></span></h3><p data-t="f9"></p></div>
@@ -97,6 +100,9 @@
   <div class="shots">
     <figure><a class="shotlink" href="shots/en/detail.webp" data-shot="detail" data-cap="s_detail"><img src="shots/en/detail.webp" alt="" loading="lazy"></a><figcaption data-t="s_detail"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/bar.webp" data-shot="bar" data-cap="s_bar"><img src="shots/en/bar.webp" alt="" loading="lazy"></a><figcaption data-t="s_bar"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/week.webp" data-shot="week" data-cap="s_week"><img src="shots/en/week.webp" alt="" loading="lazy"></a><figcaption data-t="s_week"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/month.webp" data-shot="month" data-cap="s_month"><img src="shots/en/month.webp" alt="" loading="lazy"></a><figcaption data-t="s_month"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/month-detail.webp" data-shot="month-detail" data-cap="s_month_detail"><img src="shots/en/month-detail.webp" alt="" loading="lazy"></a><figcaption data-t="s_month_detail"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/list.webp" data-shot="list" data-cap="s_list"><img src="shots/en/list.webp" alt="" loading="lazy"></a><figcaption data-t="s_list"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/list-detail.webp" data-shot="list-detail" data-cap="s_list_detail"><img src="shots/en/list-detail.webp" alt="" loading="lazy"></a><figcaption data-t="s_list_detail"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/list-filter.webp" data-shot="list-filter" data-cap="s_list_filter"><img src="shots/en/list-filter.webp" alt="" loading="lazy"></a><figcaption data-t="s_list_filter"></figcaption></figure>
@@ -104,6 +110,8 @@
   <h3 class="shots-h" data-t="s_modern_h"></h3>
   <div class="shots">
     <figure><a class="shotlink" href="shots/en/modern-day.webp" data-shot="modern-day" data-cap="s_modern_day"><img src="shots/en/modern-day.webp" alt="" loading="lazy"></a><figcaption data-t="s_modern_day"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/modern-week.webp" data-shot="modern-week" data-cap="s_modern_week"><img src="shots/en/modern-week.webp" alt="" loading="lazy"></a><figcaption data-t="s_modern_week"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/modern-month.webp" data-shot="modern-month" data-cap="s_modern_month"><img src="shots/en/modern-month.webp" alt="" loading="lazy"></a><figcaption data-t="s_modern_month"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/modern-list.webp" data-shot="modern-list" data-cap="s_modern_list"><img src="shots/en/modern-list.webp" alt="" loading="lazy"></a><figcaption data-t="s_modern_list"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/dark.webp" data-shot="dark" data-cap="s_dark"><img src="shots/en/dark.webp" alt="" loading="lazy"></a><figcaption data-t="s_dark"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/list-dark.webp" data-shot="list-dark" data-cap="s_list_dark"><img src="shots/en/list-dark.webp" alt="" loading="lazy"></a><figcaption data-t="s_list_dark"></figcaption></figure>
@@ -143,7 +151,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-t="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v<span class="v-cur">1.0.2</span>/jt-zbr-cal-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v<span class="v-cur">1.1.0</span>/jt-zbr-cal-install.sh
 <span class="c" data-t="c_account"></span>
 bash jt-zbr-cal-install.sh --account user@example.com
 <span class="c" data-t="c_cos"></span>
@@ -156,7 +164,7 @@ bash jt-zbr-cal-install.sh --cos default</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-t="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v<span class="v-cur">1.0.2</span>/jt-zbr-cal-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-cal-v<span class="v-cur">1.1.0</span>/jt-zbr-cal-install.sh
 bash jt-zbr-cal-install.sh</pre></div>
       <ul class="ticks"><li data-t="u1"></li></ul>
     </div>
@@ -207,7 +215,7 @@ bash jt-zbr-cal-install.sh --account user@example.com</pre></div>
 const T = {
  en: {
   title: 'jt-zbr-cal — appointments and tasks of Zimbra on one readable page',
-  meta_desc: 'Day and list view of the appointments and tasks in Zimbra, for days with many short appointments: full subjects, gaps, overlaps, tasks next to them. Classic and Modern web client; zimlet only.',
+  meta_desc: 'Day, week, month and list view of the appointments and tasks in Zimbra, for days with many short appointments: full subjects, gaps, overlaps, tasks next to them. Classic and Modern web client; zimlet only.',
   copied: 'Copied',
   all_plugins: '← All plugins',
   c_account: '# try it with one account first',
@@ -245,6 +253,10 @@ const T = {
   f10_h: 'Classic and Modern',
   f11: 'English, 繁體中文 and 日本語; light and dark colors follow Zimbra.',
   f11_h: 'Three languages, light and dark',
+  f12: 'One row per day: number of appointments, booked time, tasks due, overlaps, longest gap, the day as a bar and its longest appointments. The chosen day is listed on the right; overdue tasks stand apart.',
+  f12_h: 'Week view',
+  f13: 'Quiet days show their appointments, full days show the number, the busy hours and the overlaps instead of cut-off subjects. Click a date to list the whole day on the right.',
+  f13_h: 'Month view',
   f1_h: 'Day view',
   f2: 'The day to scale above the list. Point at a time: a line shows it and the appointment or gap at that time is marked below; a click opens the details.',
   f2_h: 'The day as a bar',
@@ -313,7 +325,7 @@ const T = {
   q1b: 'Classic web client on both editions; Modern web client on Network Edition (the Open Source Edition has none).',
   q1c: 'No server extension, no database, no outside service.',
   q2_h: 'Limitations',
-  q2a: 'No week view, month view, dragging or printing yet.',
+  q2a: 'No dragging or printing yet.',
   q2b: 'Repeating tasks are changed in Zimbra\'s own editor.',
   q2c: 'Modern: a new appointment does not start on the day shown, and a task opens Zimbra\'s task page, because the Modern client offers no address for these.',
   q2d: 'Times are shown in the time zone of the browser, as in Zimbra\'s own calendar.',
@@ -332,7 +344,12 @@ const T = {
   s_modern_day: 'Below Calendar in the Modern web client',
   s_modern_h: 'Modern web client',
   s_modern_list: 'List view in the Modern web client',
+  s_modern_month: 'Month view in the Modern web client',
+  s_modern_week: 'Week view in the Modern web client',
+  s_month: 'Month view: numbers on full days, subjects on quiet ones',
+  s_month_detail: 'Month view with the details of an appointment above the list of the day',
   s_sub: 'Test environment with fictional data only.',
+  s_week: 'Week view: how busy each day is, with the chosen day on the right',
   sec1: 'No extension, no extra service and no outside connection. The browser talks only to the user\'s own Zimbra server.',
   sec1_h: 'No server component',
   sec2: 'Appointments and tasks are ordinary Zimbra data, part of its backup. Only display settings are stored in addition.',
@@ -363,7 +380,7 @@ const T = {
  },
  'zh-TW': {
   title: 'jt-zbr-cal — 把 Zimbra 的約會和工作放在一頁，看得清楚',
-  meta_desc: 'Zimbra 約會與工作的日檢視和清單檢視，適合一天有很多短約會的人：完整主旨、空檔、時間重疊，旁邊就是工作。支援 Classic 與 Modern 網頁版，只有 zimlet。',
+  meta_desc: 'Zimbra 約會與工作的日、週、月檢視和清單檢視，適合一天有很多短約會的人：完整主旨、空檔、時間重疊，旁邊就是工作。支援 Classic 與 Modern 網頁版，只有 zimlet。',
   copied: '已複製',
   all_plugins: '← 所有外掛',
   c_account: '# 先用一個帳號試用',
@@ -401,6 +418,10 @@ const T = {
   f10_h: 'Classic 與 Modern',
   f11: 'English、繁體中文、日本語；淺色與深色配色跟隨 Zimbra。',
   f11_h: '三種語言，淺色與深色',
+  f12: '每天一列：約會數、已排時間、到期的工作、重疊處、最長空檔、時間列，以及當天時間最長的約會。右側列出選取的那一天；逾期的工作另外放在上方。',
+  f12_h: '週檢視',
+  f13: '約會少的日子列出約會，約會多的日子顯示數量、忙碌的時段和重疊處，不會擠成看不完整的主旨。點選日期，右側就會列出整天的內容。',
+  f13_h: '月檢視',
   f1_h: '日檢視',
   f2: '清單上方依比例畫出當天的時間軸。游標移到某個時間，會出現標線，並標示下方同一時間的約會或空檔；點一下就顯示詳細內容。',
   f2_h: '當天的時間軸',
@@ -469,7 +490,7 @@ const T = {
   q1b: 'Classic 網頁版兩種版本都可用；Modern 網頁版只有 Network Edition 才有。',
   q1c: '沒有伺服器擴充程式、沒有資料庫、沒有外部服務。',
   q2_h: '限制',
-  q2a: '目前還沒有週檢視、月檢視、拖曳移動約會和列印。',
+  q2a: '目前還沒有拖曳移動約會和列印。',
   q2b: '重複的工作請在 Zimbra 內建的編輯畫面修改。',
   q2c: 'Modern：新增約會不會帶入畫面上的日期，開啟工作時會前往 Zimbra 的工作頁面，因為 Modern 用戶端沒有提供對應的網址。',
   q2d: '時間以瀏覽器的時區顯示，與 Zimbra 內建行事曆相同。',
@@ -488,7 +509,12 @@ const T = {
   s_modern_day: 'Modern 網頁版的「行事曆」底下',
   s_modern_h: 'Modern 網頁版',
   s_modern_list: 'Modern 網頁版的清單檢視',
+  s_modern_month: 'Modern 網頁版的月檢視',
+  s_modern_week: 'Modern 網頁版的週檢視',
+  s_month: '月檢視：約會多的日子顯示數量，約會少的日子顯示主旨',
+  s_month_detail: '月檢視，約會的詳細內容顯示在當天清單的上方',
   s_sub: '測試環境，全部是虛構資料。',
+  s_week: '週檢視：每天有多忙，右側是選取的那一天',
   sec1: '沒有擴充程式、沒有額外的服務，也沒有對外連線。瀏覽器只和使用者自己的 Zimbra 伺服器連線。',
   sec1_h: '沒有伺服器元件',
   sec2: '約會和工作都是一般的 Zimbra 資料，包含在 Zimbra 的備份裡。另外只儲存顯示設定。',
@@ -519,7 +545,7 @@ const T = {
  },
  ja: {
   title: 'jt-zbr-cal — Zimbra の予定とタスクを読みやすい 1 ページに',
-  meta_desc: 'Zimbra の予定とタスクの日表示とリスト表示。短い予定が多い日に向いています：件名の全文、空き時間、重なり、隣にタスク。Classic と Modern に対応、zimlet のみ。',
+  meta_desc: 'Zimbra の予定とタスクの日、週、月、リスト表示。短い予定が多い日に向いています：件名の全文、空き時間、重なり、隣にタスク。Classic と Modern に対応、zimlet のみ。',
   copied: 'コピーしました',
   all_plugins: '← すべてのプラグイン',
   c_account: '# まず 1 つのアカウントで試す',
@@ -557,6 +583,10 @@ const T = {
   f10_h: 'Classic と Modern',
   f11: 'English、繁體中文、日本語。ライトとダークは Zimbra に従います。',
   f11_h: '3 言語、ライトとダーク',
+  f12: '1 日を 1 行で表示：件数、合計時間、期限のタスク、重なり、最長の空き時間、帯、長い予定。選んだ日は右側に表示し、期限切れのタスクは別にまとめます。',
+  f12_h: '週表示',
+  f13: '予定の少ない日は予定を、多い日は途中で切れた件名の代わりに件数、忙しい時間帯、重なりを表示します。日付をクリックすると右側にその日のすべてを表示します。',
+  f13_h: '月表示',
   f1_h: '日表示',
   f2: 'リストの上に 1 日を縮尺どおりに表示します。時刻にポインターを合わせると線が出て、下のその時刻の予定や空き時間に印が付きます。クリックで詳細を表示します。',
   f2_h: '1 日の帯',
@@ -625,7 +655,7 @@ const T = {
   q1b: 'Classic は両方のエディションで、Modern は Network Edition で使えます（Open Source Edition にはありません）。',
   q1c: 'サーバー拡張、データベース、外部サービスは不要です。',
   q2_h: '制限事項',
-  q2a: '週表示、月表示、ドラッグでの移動、印刷はまだありません。',
+  q2a: 'ドラッグでの移動と印刷はまだありません。',
   q2b: '繰り返しのタスクは Zimbra の編集画面で変更します。',
   q2c: 'Modern：新しい予定に表示中の日付は引き継がれず、タスクは Zimbra のタスクページを開きます。Modern クライアントに該当するアドレスがないためです。',
   q2d: '時刻は Zimbra のカレンダーと同じく、ブラウザーのタイムゾーンで表示します。',
@@ -644,7 +674,12 @@ const T = {
   s_modern_day: 'Modern Web クライアントではカレンダーの下',
   s_modern_h: 'Modern Web クライアント',
   s_modern_list: 'Modern Web クライアントのリスト表示',
+  s_modern_month: 'Modern Web クライアントの月表示',
+  s_modern_week: 'Modern Web クライアントの週表示',
+  s_month: '月表示：予定の多い日は件数、少ない日は件名',
+  s_month_detail: '月表示：予定の詳細をその日の一覧の上に表示',
   s_sub: 'テスト環境、すべて架空のデータです。',
+  s_week: '週表示：各日の忙しさと、右側に選んだ日',
   sec1: '拡張も追加のサービスも外部への接続もありません。ブラウザーはユーザー自身の Zimbra サーバーとだけ通信します。',
   sec1_h: 'サーバー側の部品なし',
   sec2: '予定とタスクは通常の Zimbra のデータで、バックアップに含まれます。追加で保存するのは表示設定だけです。',

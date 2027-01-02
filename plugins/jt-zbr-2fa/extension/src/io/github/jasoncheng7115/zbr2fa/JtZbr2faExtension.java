@@ -60,6 +60,7 @@ public class JtZbr2faExtension implements ZimbraExtension {
         ExtensionDispatcherServlet.register(this, new HealthHandler());
         ExtensionDispatcherServlet.register(this, new AdminHandler());
         ExtensionDispatcherServlet.register(this, new WebHandler());
+        Directory.listen();
         try {
             java.nio.file.Files.deleteIfExists(Conf.DIR.resolve(".restart-pending"));   // the installer's mark: done
         } catch (java.io.IOException e) {
@@ -103,6 +104,7 @@ public class JtZbr2faExtension implements ZimbraExtension {
     /** Only when mailboxd stops: extensions are never unloaded in a running server. */
     @Override
     public void destroy() {
+        Directory.stopListening();
         ExtensionDispatcherServlet.unregister(this);
     }
 }

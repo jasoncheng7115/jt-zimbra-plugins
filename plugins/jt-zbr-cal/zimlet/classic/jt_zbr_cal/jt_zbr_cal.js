@@ -7,6 +7,7 @@
  *   jt_zbr_cal_data.js       SOAP, loading, change notifications, opening Zimbra's own editors
  *   jt_zbr_cal_side.js       left: small months, calendars, task lists
  *   jt_zbr_cal_views.js      day view and list view
+ *   jt_zbr_cal_grid.js       week view and month view, the picked day on the right
  *   jt_zbr_cal_pane.js       right: tasks, appointment details
  *
  * Appointments are only read here; creating and changing them is left to Zimbra's own editor.
@@ -27,7 +28,7 @@ JtCalUi.LIST_MAX = 98;
 JtCalUi.NOOP_MS = 30000;           // while the tab is shown: ask the server for pending notifications this often
 JtCalUi.IDLE_MS = 600000;          // no mouse or keyboard for this long: pause
 JtCalUi.RELOAD_MS = 300000;        // shared calendars send no notifications: reload this often while shown
-JtCalUi.VIEWS = ["day", "list"];
+JtCalUi.VIEWS = ["day", "week", "month", "list"];
 
 /* ---------- DOM and text helpers (data is only ever added as text) ---------- */
 
@@ -77,6 +78,8 @@ JtCalUi.iconButton = function(parent, icon, label, cls, onClick) {
 	var b = JtCalUi.button(parent, null, cls + " JtCal-withIco", onClick);
 	JtCalUi.icon(b, icon);
 	JtCalUi.add(b, JtCalUi.el("span", null, label));
+	b.title = label;
+	b.setAttribute("aria-label", label);
 	return b;
 };
 
@@ -153,11 +156,14 @@ JtCalUi.prototype.init = function() {
 	this._today = JtCalUi.today();
 	this._day = this._today;
 	this._mon = JtCal.parts(this._day);
+	this._vmon = this._mon;  // month of the month view
 	this._listDays = JtCalUi.LIST_DAYS;
 	this._words = [];
 	this._cals = [];
 	this._events = [];
-	this._range = null;      // days covered by _events: { from, to }
+	this._range = null;      // days that need no loading: { from, to }; null: load again
+	this._have = null;       // days covered by _events, also while they are being loaded again
+	this._loadErr = "";
 	this._marks = {};        // days with appointments for the small months: { "20261228": true }
 	this._calErr = {};
 	this._tasks = { columns: [], cards: [], doneCards: [] };
@@ -218,7 +224,9 @@ JtCalUi.prototype._loadPrefs = function() {
 		// broken value: defaults
 	}
 	if (!s || typeof s !== "object") { return p; }
-	if (s.view === "list") { p.view = "list"; }
+	for (k = 0; k < JtCalUi.VIEWS.length; k++) {
+		if (s.view === JtCalUi.VIEWS[k]) { p.view = s.view; }
+	}
 	if (s.months === 2) { p.months = 2; }
 	p.appts = s.appts !== false;
 	p.tasks = s.tasks !== false || !p.appts;
@@ -326,6 +334,7 @@ JtCalUi.prototype._applyTheme = function() {
 		JtCalUi.toggle(els[i], "JtCal-dark", dark);
 		els[i].style.setProperty("--jc-key", JtCalUi.css(acc));
 		els[i].style.setProperty("--jc-on-key", JtCalUi.css(on));
+		els[i].style.setProperty("--jc-on-sel", JtCalUi.css(JtCalUi.readable(acc, dark, 5.6)));   // on the tint of a button in use
 		els[i].style.setProperty("--jc-sel", JtCalUi.css(JtCalUi.mix(dark ? [24, 32, 38] : [255, 255, 255], acc, dark ? 0.26 : 0.12)));
 	}
 	if (was !== undefined && was !== dark) { this._show(); }   // calendar colours depend on it
@@ -354,20 +363,22 @@ JtCalUi.prototype._render = function() {
 	root = this._root = document.getElementById(id);
 	this._bar = U.add(root, U.el("div", "JtCal-bar"));
 	this._renderBar(this._bar);
-	body = U.add(root, U.el("div", "JtCal-body"));
+	body = this._body = U.add(root, U.el("div", "JtCal-body"));
 	this._side = U.add(body, U.el("div", "JtCal-side"));
 	this._main = U.add(body, U.el("div", "JtCal-main"));
 	this._main.setAttribute("role", "main");
 	this._pane = U.add(body, U.el("div", "JtCal-pane"));
 	this._det = U.add(this._pane, U.el("div", "JtCal-det"));   // above: the appointment that was clicked
 	this._tks = U.add(this._pane, U.el("div", "JtCal-tks"));   // below: the tasks, always
+	this._tks.tabIndex = -1;
 	this._det.style.display = "none";
 	this._toastEl = U.add(root, U.el("div", "JtCal-toast"));
 	this._toastEl.setAttribute("role", "status");
 	this._toastEl.setAttribute("aria-live", "polite");
 	U.allowSelect(this._main);
 	U.allowSelect(this._pane);
-	this._main.onkeydown = function(ev) { me._rowKey(ev || window.event); };
+	this._main.onkeydown = function(ev) { me._rowKey(ev || window.event, me._main); };
+	this._tks.onkeydown = function(ev) { me._rowKey(ev || window.event, me._tks); };
 	body.onkeydown = function(ev) {   // Esc closes the details (a date field in the tasks keeps its own Esc)
 		if (ev.keyCode !== 27 || !me._sel || me._editing) { return; }
 		ev.preventDefault();
@@ -414,7 +425,7 @@ JtCalUi.prototype._renderBar = function(bar) {
 	this._title.setAttribute("aria-level", "1");
 	this._status = U.add(bar, U.el("div", "JtCal-status"));
 	this._status.setAttribute("role", "status");
-	b = U.button(bar, null, "JtCal-btn JtCal-arrow", function() { me.refresh(); });
+	b = U.button(bar, null, "JtCal-btn JtCal-arrow JtCal-reload", function() { me.refresh(); });
 	U.icon(b, "refresh");
 	b.title = this._m("reload");
 	b.setAttribute("aria-label", b.title);
@@ -430,7 +441,7 @@ JtCalUi.prototype._renderBar = function(bar) {
 			me._show(true);
 		}, 200);
 	};
-	g = U.add(bar, U.el("div", "JtCal-seg"));
+	g = U.add(bar, U.el("div", "JtCal-seg JtCal-show"));
 	this._kindBtns = {};
 	this._kindBtns.appts = U.button(g, this._m("showAppts"), "", function() { me._toggleKind("appts", "tasks"); });
 	this._kindBtns.tasks = U.button(g, this._m("showTasks"), "", function() { me._toggleKind("tasks", "appts"); });
@@ -473,7 +484,10 @@ JtCalUi.prototype._hostBar = function() {
 	this._fit();
 	window.addEventListener("resize", function() {
 		window.clearTimeout(timer);
-		timer = window.setTimeout(function() { me._fit(); }, 100);
+		timer = window.setTimeout(function() {
+			me._fit();
+			me._refit();
+		}, 100);
 	}, false);
 };
 
@@ -484,10 +498,12 @@ JtCalUi.prototype._fit = function() {
 	JtCalUi.toggle(this._root, "JtCal-tiny", w < 760);
 	JtCalUi.toggle(this._bar, "JtCal-tight", w < 1080);
 	JtCalUi.toggle(this._bar, "JtCal-tiny", w < 760);
+	JtCalUi.toggle(this._bar, "JtCal-phone", w < 480);
 };
 
 JtCalUi.prototype._setView = function(v) {
 	this._prefs.view = v;
+	this._vmon = JtCal.parts(this._day);
 	this._savePrefs();
 	this._listDays = JtCalUi.LIST_DAYS;
 	this._scrollNow = true;
@@ -497,33 +513,65 @@ JtCalUi.prototype._setView = function(v) {
 
 /* go to a day; the small months follow unless it is already in them */
 JtCalUi.prototype._go = function(day, scroll) {
-	var p = JtCal.parts(day), i, m, seen = false;
 	this._day = day;
+	this._vmon = JtCal.parts(day);
 	this._sel = null;
 	this._barAt = null;   // another day: the pointer line of the old one is gone
 	this._listDays = JtCalUi.LIST_DAYS;
-	for (i = 0; i < this._prefs.months; i++) {
-		m = JtCal.addMonths(this._mon, i);
-		if (m.y === p.y && m.m === p.m) { seen = true; }
-	}
-	if (!seen) { this._mon = { y: p.y, m: p.m }; }
+	this._followMonth(day);
 	this._scrollNow = scroll !== false;
 	this._load();
 	this._show();
 };
 
+/* the small months move only when the day is in none of them */
+JtCalUi.prototype._followMonth = function(day) {
+	var p = JtCal.parts(day), i, m;
+	for (i = 0; i < this._prefs.months; i++) {
+		m = JtCal.addMonths(this._mon, i);
+		if (m.y === p.y && m.m === p.m) { return; }
+	}
+	this._mon = { y: p.y, m: p.m };
+};
+
 JtCalUi.prototype._step = function(n) {
-	this._go(this._day + n * (this._prefs.view === "list" ? 7 : 1));
+	var v = this._prefs.view;
+	if (v === "month") {
+		this._go(JtCal.dayInMonth(JtCal.addMonths(this._vmon, n), JtCal.parts(this._day).d));
+		return;
+	}
+	this._go(this._day + n * (v === "day" ? 1 : 7));
 };
 
 /* the days on screen */
 JtCalUi.prototype._span = function() {
-	return this._prefs.view === "list" ? { from: this._day, to: this._day + this._listDays - 1 } : { from: this._day, to: this._day };
+	var v = this._prefs.view, a;
+	if (v === "list") { return { from: this._day, to: this._day + this._listDays - 1 }; }
+	if (v === "month") { return JtCal.monthSpan(this._vmon, this._firstDay()); }
+	if (v === "day") { return { from: this._day, to: this._day }; }
+	a = JtCal.weekStart(this._day, this._firstDay());
+	return { from: a, to: a + 6 };
+};
+
+/* are the appointments of all days on screen loaded? */
+JtCalUi.prototype._covered = function() {
+	var s = this._span(), h = this._have;
+	return !!h && s.from >= h.from && s.to <= h.to;
+};
+
+/* heading of the page; brief: for a narrow toolbar */
+JtCalUi.prototype._titleText = function(brief) {
+	var v = this._prefs.view, s, p = brief ? "dateShort" : "dateDay";
+	if (v === "list") { return this._f("listFrom", { date: this._date("dateLong", this._day) }); }
+	if (v === "day") { return this._date("dateLong", this._day); }
+	if (v === "month") { return this._f("monthTitle", { y: this._vmon.y, m: this._vmon.m, mon: this._names("monthNames")[this._vmon.m - 1] }); }
+	s = this._span();
+	return this._date(p, s.from) + " \u2013 " + this._date(p, s.to);
 };
 
 /* draw everything from the loaded data. keep: stay at the same scroll position */
 JtCalUi.prototype._show = function(keep) {
-	var top, key, v, act = document.activeElement;
+	var top, key, v, act = document.activeElement, view = this._prefs.view;
 	if (!this._root) { return; }
 	top = this._main.scrollTop;
 	key = act && this._main.contains(act) ? act.getAttribute("data-key") : null;
@@ -533,10 +581,12 @@ JtCalUi.prototype._show = function(keep) {
 	JtCalUi.press(this._kindBtns.appts, this._prefs.appts);
 	JtCalUi.press(this._kindBtns.tasks, this._prefs.tasks);
 	JtCalUi.clear(this._title);
-	this._title.appendChild(document.createTextNode(this._prefs.view === "list" ?
-		this._f("listFrom", { date: this._date("dateLong", this._day) }) : this._date("dateLong", this._day)));
+	this._title.appendChild(document.createTextNode(this._titleText(this._root.className.indexOf("JtCal-narrow") >= 0)));
+	this._title.title = this._titleText(false);
 	this._showSide();
-	if (this._prefs.view === "list") { this._showList(); } else { this._showDay(); }
+	JtCalUi.toggle(this._main, "JtCal-fill", this._isGrid());
+	if (this._isGrid()) { this._pane.style.display = ""; } else { this._days = null; }   // the cells are measured
+	if (view === "list") { this._showList(); } else if (view === "week") { this._showWeek(); } else if (view === "month") { this._showMonth(); } else { this._showDay(); }
 	this._showPane();
 	if (keep) {
 		this._main.scrollTop = top;
@@ -551,7 +601,11 @@ JtCalUi.prototype._show = function(keep) {
 JtCalUi.prototype._checkDay = function() {
 	var t = JtCalUi.today();
 	if (t !== this._today) {
-		if (this._day === this._today) { this._day = t; this._load(); }
+		if (this._day === this._today) {
+			this._day = t;
+			this._vmon = JtCal.parts(t);
+			this._load();
+		}
 		this._today = t;
 		this._show();
 	}

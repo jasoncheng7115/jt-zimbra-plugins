@@ -320,3 +320,18 @@ table.tbl.matrix small { display: block; margin-top: 3px; color: var(--muted); f
 table.tbl.matrix td.m-other { min-width: 220px; }
 table.tbl.matrix td.m-other small { white-space: normal; }
 #compat .m-note { margin: 10px 2px 0; color: var(--muted); font-size: 13px; }
+
+/* sponsor button: Traditional Chinese pages only; in the header on wide windows, next to the other buttons on narrow ones */
+html:not([lang="zh-TW"]) .zh-only { display: none !important; }
+.sp-btn, .btn.sp-btn { background: #fff3e6; border: 1px solid #f2bd85; color: #a84a00; }
+.sp-btn:hover, .btn.sp-btn:hover { background: #ffe6cc; border-color: #e9a65f; color: #a84a00; text-decoration: none; }
+.sp-btn svg { width: 15px; height: 15px; flex: none; color: #e57000; }
+.sp-nav { display: inline-flex; align-items: center; gap: 6px; border-radius: 10px; padding: 6px 12px; font-size: 14px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+@media (max-width: 860px) { .sp-nav { display: none; } }
+@media (min-width: 861px) { .btn.sp-hero { display: none; } }
+.sponsor { text-align: center; }
+.sponsor p { max-width: 660px; margin: 0 auto 18px; }
+.sponsor .sp-note { margin: 16px auto 0; font-size: 13.5px; color: var(--muted); }
+.btn.sp-main { background: #c25400; border-color: #c25400; color: #fff; }
+.btn.sp-main:hover { background: #a84a00; border-color: #a84a00; }
+.btn.sp-main svg { width: 16px; height: 16px; }

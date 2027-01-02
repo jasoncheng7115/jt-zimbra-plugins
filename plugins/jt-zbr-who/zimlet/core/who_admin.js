@@ -3,6 +3,43 @@
 var JtWhoAdmin = (function () {
   var C = JtWhoCore, M = JtWhoMap, U = JtWhoUi, h = U.h, empty = U.empty, PAGE = 50;
 
+  /* ---------------------------------------------------------------- several servers: which one a record is from */
+  /** a.servers: [{id, name, missing}], a.server: the one that is shown, '' for all; with one server there is neither */
+  function Several(t) {
+    this.t = t;
+    this.only = '';
+    this.title = t('colServer');
+  }
+  var S = Several.prototype;
+  S.missing = function (a) {
+    var out = [], i, l = a.servers || [];
+    for (i = 0; i < l.length; i++) { if (l[i].missing) { out.push(this.t('serverSays', { name: l[i].name, text: this.t('missing_' + l[i].missing) })); } }
+    if (out.length) { out.unshift(this.t('partMissing', { missing: out.length, all: l.length })); }
+    return out;
+  };
+  /** the first part of the name, when that is enough to tell them apart */
+  S.brief = function (servers, i) {
+    var j, n = servers[i].name.split('.')[0];
+    for (j = 0; j < servers.length; j++) { if (j !== i && servers[j].name.split('.')[0] === n) { return servers[i].name; } }
+    return n;
+  };
+  S.cell = function (td, a, list) {
+    var i, l = list.slice(0).sort(function (x, y) { return x - y; }), out = [], all = [];
+    for (i = 0; i < l.length; i++) { if (a.servers[l[i]]) { out.push(this.brief(a.servers, l[i])); all.push(a.servers[l[i]].name); } }
+    td.appendChild(document.createTextNode(out.join(this.t('listComma'))));
+    td.title = all.join('\n');
+  };
+  S.filter = function (page) {
+    var me = this, l = page.a.servers, s, i, o;
+    empty(page.filter);
+    if (!l) { return; }
+    s = h('select', 'JtWho-search JtWho-pick', page.filter);
+    s.setAttribute('aria-label', this.title);
+    for (i = -1; i < l.length; i++) { o = h('option', '', s, i < 0 ? this.t('allServers') : l[i].name); o.value = i < 0 ? '' : l[i].id; }
+    s.value = page.a.server;
+    s.onchange = function () { me.only = s.value; page.shown = PAGE; page.load(); };
+  };
+
   /* ---------------------------------------------------------------- the whole server: a page with other numbers */
   function Overview(root, o) {
     this.sort = { accounts: 'ok', sources: 'ok' };
@@ -16,7 +53,7 @@ var JtWhoAdmin = (function () {
 
   function items(list, key) {
     var out = [], i, r, x;
-    for (i = 0; i < list.length; i++) { r = list[i]; x = { ok: r[1], failed: r[2], others: r[3], last: r[4], ways: [] }; x[key] = r[0]; out.push(x); }
+    for (i = 0; i < list.length; i++) { r = list[i]; x = { ok: r[1], failed: r[2], others: r[3], last: r[4], ways: [], servers: r[5] || [] }; x[key] = r[0]; out.push(x); }
     return out;
   }
 
@@ -35,6 +72,7 @@ var JtWhoAdmin = (function () {
     this.title.appendChild(document.createTextNode(this.t(this.view === 'map' ? 'titleMap' : 'titleTime', { range: this.t(a.days <= 1 ? 'lastDay' : 'lastDays', { n: a.days }) })));
     empty(this.views);
     this.viewButtons();
+    this.parts();
     empty(this.ranges);
     for (i = 0; i < r.length; i++) { if (r[i] <= Math.max(7, a.maxDays)) { this.range(r[i]); } }
     this.out();
@@ -132,6 +170,7 @@ var JtWhoAdmin = (function () {
     column('failed', this.t('laneFAILED'), isAcc ? '18%' : '14%');
     column('others', this.t(isAcc ? 'colSources' : 'colAccounts'), isAcc ? '12%' : '9%');
     column('last', this.t('colLast'), isAcc ? '16%' : '12%');
+    if (this.manyServers()) { column('', this.o.several.title, '14%'); }
     tb = h('tbody', '', t);
     function bar(n, bad) {
       var c = h('td', '', tr), b;
@@ -154,6 +193,7 @@ var JtWhoAdmin = (function () {
       bar(x.failed, true);
       h('td', '', tr, this.num(x.others) + (x.others >= 1000 ? '+' : ''));
       h('td', '', tr, this.when(x.last));
+      this.serverCell(tr, x.servers);
     }
     if (list.length > this.shown) { more = h('div', 'JtWho-more', this.body); this.button(more, this.t('showMore', { n: this.num(list.length - this.shown) }), null, function () { me.shown += 200; me.table(); }); }
   };
@@ -175,10 +215,10 @@ var JtWhoAdmin = (function () {
       row = document.createElement('tr');
       row.className = 'JtWho-inner';
       td = h('td', '', row, me.t('loading'));
-      td.colSpan = 6;
+      td.colSpan = 7;
       tr.parentNode.insertBefore(row, next);
       button.setAttribute('aria-expanded', 'true');
-      me.o.post({ action: 'source', ip: ip, days: me.days }, function (error, a) {
+      me.o.post({ action: 'source', ip: ip, days: me.days, server: me.o.several.only }, function (error, a) {
         var i, l, d;
         if (me.gone || n !== me.serial || !row.parentNode) { return; }
         empty(td);
@@ -192,6 +232,8 @@ var JtWhoAdmin = (function () {
         }
         if (a.count > 100) { h('div', '', td, me.t('andMore', { n: me.num(a.count - Math.min(100, l.length)) })); }
         if (!l.length) { td.appendChild(document.createTextNode(me.t('nothing'))); }
+        d = me.o.several.missing(a);
+        for (i = 0; i < d.length; i++) { h('div', 'JtWho-hint', td, d[i]); }
       });
     };
   };
@@ -220,6 +262,26 @@ var JtWhoAdmin = (function () {
 
   F.time = function (ms) { try { return new Intl.DateTimeFormat(this.o.locale.replace('_', '-'), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ms)); } catch (e) { return new Date(ms).toLocaleString(); } };
   F.country = function (c) { try { return new Intl.DisplayNames([this.o.locale.replace('_', '-')], { type: 'region' }).of(c) || c; } catch (e) { return c; } };
+
+  /** the other mailbox servers, asked just now, and the mail servers on which no plugin can run */
+  F.servers = function (state, a, box) {
+    var i, x, l = a.others || [], bad;
+    if (l.length) { this.hint(box, 'perServer', { name: a.name }); }
+    for (i = 0; i < l.length; i++) {
+      x = l[i];
+      if (x.missing) { state(false, this.t('serverSays', { name: x.name, text: this.t('missing_' + x.missing) })); continue; }
+      bad = [];
+      if (!x.auditOk) { bad.push(this.t('stateAudit')); }
+      if (!x.trusted) { bad.push(this.t('stateTrusted')); }
+      if (x.dropped) { bad.push(this.t('stateDropped', { n: x.dropped })); }
+      if (x.clock) { bad.push(this.t('serverClock', { n: Math.round(Math.abs(x.clock) / 60) })); }
+      if (x.keepDays !== a.settings.keepDays) { bad.push(this.t('serverKeep', { n: x.keepDays })); }
+      if (x.version !== a.version) { bad.push(this.t('serverVersion', { version: x.version })); }
+      state(!bad.length, this.t('serverSays', { name: x.name, text: bad.length ? bad.join(/^(zh|ja)/.test(this.o.locale) ? '' : ' ') : this.t('serverReading', { version: x.version, n: x.keepDays }) }));
+    }
+    l = a.mtaOnly || [];
+    if (l.length) { this.hint(box, 'mtaOnly', { names: l.join(this.t('listComma')) }); }
+  };
 
   F.section = function (key) { var s = h('section', 'JtWho-card JtWho-form', this.root); h('h2', '', s, this.t(key)); return s; };
   F.hint = function (parent, key, v) { return h('p', 'JtWho-hint', parent, this.t(key, v)); };
@@ -273,6 +335,7 @@ var JtWhoAdmin = (function () {
     if (a.dropped) { state(false, me.t('stateDropped', { n: a.dropped })); }
     if (a.lookupProblem) { state(false, me.t('problem_' + a.lookupProblem)); }
     this.until(state, s);
+    this.servers(state, a, box);
 
     box = this.section('keep');
     this.input(box, 'keepDays', s.keepDays, 70);
@@ -401,6 +464,7 @@ var JtWhoAdmin = (function () {
     this.root = root;
     this.o = o;
     this.name = '';
+    this.o.several = new Several(o.text);
     this.head = h('div', 'JtWho-tabset JtWho-top', root);
     this.box = h('div', '', root);
     this.o.onAccount = function (name) { me.name = name; me.show('account'); };
@@ -417,10 +481,10 @@ var JtWhoAdmin = (function () {
       b.type = 'button';
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', TABS[i] === tab ? 'true' : 'false');
-      b.onclick = (function (t) { return function () { me.show(t); }; }(TABS[i]));
+      b.onclick = (function (t) { return function () { me.o.several.only = ''; me.show(t); }; }(TABS[i]));
     }
     this.leave();
-    if (tab === 'overview') { this.page = new Overview(this.box, this.with_(function (days) { return { action: 'overview', days: days }; })); }
+    if (tab === 'overview') { this.page = new Overview(this.box, this.with_(function (days) { return { action: 'overview', days: days, server: me.o.several.only }; })); }
     if (tab === 'settings') { this.page = new Form(this.box, this.o); }
     if (tab === 'account') { this.account(); }
   };
@@ -448,7 +512,7 @@ var JtWhoAdmin = (function () {
       empty(box);
       me.name = i.value.replace(/^\s+|\s+$/g, '');
       if (!me.name) { return; }
-      o = me.with_(function (days) { return { action: 'account', name: me.name, days: days }; });
+      o = me.with_(function (days) { return { action: 'account', name: me.name, days: days, server: me.o.several.only }; });
       o.quiet = true;
       me.page = new U.Page(box, o);
     }

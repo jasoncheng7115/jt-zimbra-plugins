@@ -28,6 +28,7 @@ function value(x) {
 const yes = x => ["true", "1"].includes(String(value(x)));
 const ERRORS = { "account.AUTH_FAILED": "auth", "account.TWO_FACTOR_AUTH_FAILED": "code", "account.MAINTENANCE_MODE": "inactive",
     "account.ACCOUNT_INACTIVE": "inactive", "service.AUTH_EXPIRED": "expired", "account.AUTH_EXPIRED": "expired", network: "network",
+    "service.TEMPORARILY_UNAVAILABLE": "directory",
     "account.PASSWORD_LOCKED": "password_locked", "account.PASSWORD_CHANGE_TOO_SOON": "password_soon",
     "account.PASSWORD_RECENTLY_USED": "password_used", "account.INVALID_PASSWORD": "password_rules" };
 

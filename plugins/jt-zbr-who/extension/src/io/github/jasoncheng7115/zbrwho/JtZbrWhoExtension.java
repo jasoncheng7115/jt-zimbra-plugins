@@ -44,12 +44,15 @@ public class JtZbrWhoExtension implements ZimbraExtension {
             Predicate<String> trusted = ip -> ZimbraServlet.getTrustedIPs().isIpTrusted(ip);
             String domain = Provisioning.getInstance().getConfig().getDefaultDomainName();
             lookup = new Lookup(dir.resolve("GeoLite2-City.mmdb"), s);
-            service = new Service(conf, dir, s, store, lookup);
+            ZimbraLink link = new ZimbraLink();
+            Servers servers = new Servers(link, System::currentTimeMillis);
+            service = new Service(conf, dir, s, store, lookup, servers, new Peers(link, 8000, 30_000, m -> ZimbraLog.extensions.info("%s: %s", PRODUCT, m)));
             collector = new Collector(Paths.get(LC.zimbra_log_directory.value(), "audit.log"), Paths.get("/var/log/zimbra.log"), dir.resolve("state.json"), store, trusted,
-                domain == null ? "" : domain, () -> service.settings().keepDays);
+                domain == null ? "" : domain, () -> service.settings().keepDays, servers::onlyHere, servers::elsewhere);
             service.collector = collector;
             ExtensionDispatcherServlet.register(this, new UserHandler(service));
             ExtensionDispatcherServlet.register(this, new AdminHandler(service));
+            ExtensionDispatcherServlet.register(this, new PeerHandler(service));
             collector.start();
             service.startUpdates();
         } catch (IOException e) {

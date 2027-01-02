@@ -2,6 +2,13 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.5.0
+
+- Security: the programs that read PDF files and pictures now run isolated. They see only the programs of the system and the one file they read, but
+  no mailbox data, no keys and no other processes, and they have no network. The limits for time and memory are the same as before. Nothing has to be
+  set up on Ubuntu 22.04 and no further package is needed.
+- Administration console: a warning appears where the system does not allow isolated processes. Files are then read as in 0.4.0.
+
 ## 0.4.0
 
 - New: the tab shows how many mails wait for your approval, for example **Outgoing mail approval (3)**. In the Classic web client the tab also changes

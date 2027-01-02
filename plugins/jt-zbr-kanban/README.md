@@ -1,4 +1,4 @@
-# jt-zbr-kanban v1.2.6
+# jt-zbr-kanban v1.3.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -23,7 +23,8 @@ made in the native Tasks view, on a phone or by other tools show up on the board
     percent complete, location, a bell when a reminder is set, a paperclip when the task has attachments, the task's
     tags and the newest progress note. Pointing at a card (or giving it keyboard focus) shows the task's details in a
     small hover card. Percent complete is shown as bar and number, bar only, colored number or not at all
-    (**Progress display** in Settings). The due label does not rely on color alone; light and dark colors follow the
+    (**Progress display** in Settings). **Cards show** in Settings turns tags, location and progress off one by one;
+    this changes the cards only: the side panel, the Gantt chart, search and export stay complete. The due label does not rely on color alone; light and dark colors follow the
     Zimbra theme, and the accent color follows the Zimbra skin.
   - Sorted by due state (overdue, today, tomorrow, this week, later, no date), then priority, due date and subject.
     "This week" runs to Sunday, so a task due at the weekend is not shown as "later".
@@ -98,7 +99,9 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 - **Modern web client** (Network Edition): the same board, Gantt chart, Tags view, side panel and settings in a
   **Kanban** tab below **Calendar**. The settings are shared with the Classic web client. On phones one column is
   shown at a time: column tabs or swipe to switch, touch and hold a card to drag it, the side panel full width (swipe
-  right to close it).
+  right to close it). On a phone the toolbar is folded to one row (current view, New, Refresh); a tap on the view name
+  opens search, filters, the other views, the Gantt options, export and settings. While it is folded, a funnel icon shows
+  how many filters are on.
 - Three languages: English, Traditional Chinese, Japanese.
 
 ## Screenshots
@@ -129,6 +132,10 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 ![Tags view: one column per tag; dragging a card changes its tags](docs/screenshots/tags-en.png)
 
+**Settings: order of the columns, what cards show (tags, location, progress), progress display, column width**
+
+![Settings: order of the columns, what cards show (tags, location, progress), progress display, column width](docs/screenshots/settings-en.png)
+
 **The exported spreadsheet: the task list sheet**
 
 ![The exported spreadsheet: the task list sheet](docs/screenshots/export-list-en.png)
@@ -151,9 +158,9 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 ![Gantt chart](docs/screenshots/modern-gantt-en.png)
 
-**On a phone: the board (one column at a time, column tabs), the side panel, the Gantt chart**
+**On a phone: the board (one column at a time, column tabs), the opened toolbar, the side panel, the Gantt chart**
 
-![On a phone: the board (one column at a time, column tabs), the side panel, the Gantt chart](docs/screenshots/modern-phone-en.png)
+![On a phone: the board (one column at a time, column tabs), the opened toolbar, the side panel, the Gantt chart](docs/screenshots/modern-phone-en.png)
 
 ## How it works
 
@@ -164,7 +171,7 @@ made in the native Tasks view, on a phone or by other tools show up on the board
   read. If someone changed the task in the meantime, Zimbra refuses the write and the board reloads instead of
   overwriting it.
 - "Completed" means status completed and 100 % together; the board sets both.
-- Board settings (column order, hidden and collapsed columns, status per column, days in the Done column, progress
+- Board settings (column order, hidden and collapsed columns, status per column, days in the Done column, what cards show, progress
   display, Allow dragging, Gantt options) are stored as zimlet user properties in the user's account; the Classic and
   Modern web client use the same settings.
 
@@ -182,7 +189,7 @@ made in the native Tasks view, on a phone or by other tools show up on the board
 
 Run as **root** on **every mailbox server**:
 ```
-curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.2.6/jt-zbr-kanban-install.sh
+curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-kanban-v1.3.0/jt-zbr-kanban-install.sh
 bash jt-zbr-kanban-install.sh --account user@example.com     # try it with one account first
 bash jt-zbr-kanban-install.sh --cos default                  # then enable it for a COS
 ```
