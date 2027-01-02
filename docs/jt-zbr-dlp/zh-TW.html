@@ -53,7 +53,7 @@
 </div></header>
 <div class="hero"><div class="wrap">
   <div>
-    <h1>jt-zbr-dlp <span class="ver">v0.5.0</span></h1>
+    <h1>jt-zbr-dlp <span class="ver">v0.6.0</span></h1>
     <p class="lead" data-t="lead"></p>
     <div class="btns">
       <a class="btn primary" href="#install" data-t="get_started"></a>
@@ -98,6 +98,8 @@
     <div class="card"><h3><span class="ic">▦</span><span data-t="f10_h"></span></h3><p data-t="f10"></p></div>
     <div class="card"><h3><span class="ic">◇</span><span data-t="f11_h"></span></h3><p data-t="f11"></p></div>
     <div class="card"><h3><span class="ic">☑</span><span data-t="f12_h"></span></h3><p data-t="f12"></p></div>
+    <div class="card"><h3><span class="ic">⚖</span><span data-t="f13_h"></span></h3><p data-t="f13"></p></div>
+    <div class="card"><h3><span class="ic">✓</span><span data-t="f14_h"></span></h3><p data-t="f14"></p></div>
   </div>
 </div></section>
 <section id="screens" class="alt"><div class="wrap">
@@ -106,6 +108,7 @@
   <div class="shots">
     <figure><a class="shotlink" href="shots/en/classic.webp" data-shot="classic" data-cap="s_classic"><img src="shots/en/classic.webp" alt="" loading="lazy"></a><figcaption data-t="s_classic"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/scan.webp" data-shot="scan" data-cap="s_scan"><img src="shots/en/scan.webp" alt="" loading="lazy"></a><figcaption data-t="s_scan"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/audit.webp" data-shot="audit" data-cap="s_audit"><img src="shots/en/audit.webp" alt="" loading="lazy"></a><figcaption data-t="s_audit"></figcaption></figure>
   </div>
   <h3 class="shots-h" data-t="s_modern_h"></h3>
   <div class="shots">
@@ -121,6 +124,7 @@
     <figure><a class="shotlink" href="shots/en/admin-rules.webp" data-shot="admin-rules" data-cap="s_admin_rules"><img src="shots/en/admin-rules.webp" alt="" loading="lazy"></a><figcaption data-t="s_admin_rules"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/admin-check.webp" data-shot="admin-check" data-cap="s_admin_check"><img src="shots/en/admin-check.webp" alt="" loading="lazy"></a><figcaption data-t="s_admin_check"></figcaption></figure>
     <figure><a class="shotlink" href="shots/en/admin-settings.webp" data-shot="admin-settings" data-cap="s_admin_settings"><img src="shots/en/admin-settings.webp" alt="" loading="lazy"></a><figcaption data-t="s_admin_settings"></figcaption></figure>
+    <figure><a class="shotlink" href="shots/en/admin-evidence.webp" data-shot="admin-evidence" data-cap="s_admin_evidence"><img src="shots/en/admin-evidence.webp" alt="" loading="lazy"></a><figcaption data-t="s_admin_evidence"></figcaption></figure>
   </div>
 </div></section>
 <section id="how"><div class="wrap">
@@ -157,7 +161,7 @@
   <div class="inst">
     <div class="iblock c-install">
       <div class="ihead"><span class="ic">1</span><div><h3 data-t="i1_h"></h3><p data-th="i1_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v<span class="v-cur">0.5.0</span>/jt-zbr-dlp-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v<span class="v-cur">0.6.0</span>/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh</pre></div>
       <ul class="ticks"><li data-th="i1a"></li><li data-th="i1b"></li><li data-th="i1c"></li></ul>
     </div>
@@ -167,7 +171,7 @@ bash jt-zbr-dlp-install.sh</pre></div>
     </div>
     <div class="iblock c-upgrade">
       <div class="ihead"><span class="ic">↻</span><div><h3 data-t="u_h"></h3><p data-th="u_d"></p></div></div>
-      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v<span class="v-cur">0.5.0</span>/jt-zbr-dlp-install.sh
+      <div class="code"><button type="button" class="copy" data-t="copy"></button><pre>curl -fLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v<span class="v-cur">0.6.0</span>/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh</pre></div>
       <ul class="ticks"><li data-th="u1"></li></ul>
     </div>
@@ -227,6 +231,10 @@ const T = {
   f11_h: 'Check by AI (optional)',
   f12: 'Neither the AI nor text recognition refuses mail. What they find is held, and the approver decides.',
   f12_h: 'A person decides',
+  f13: 'Auditors see all records, past ones too. If you keep copies, they also see the content, with a check value that shows whether it was changed. They cannot approve anything.',
+  f13_h: 'Auditors and evidence',
+  f14: 'Approvers who do not exist or cannot sign in are not saved. If one leaves later, waiting mail goes to the others and the administrators are told.',
+  f14_h: 'Somebody can always decide',
   f1_h: 'Rules',
   f2: 'Each rule says what happens. When several fit, the strictest one counts.',
   f2_h: 'Record, hold or refuse',
@@ -293,9 +301,11 @@ const T = {
   q_sub: 'For the Open Source Edition and the Network Edition.',
   releases: 'Releases',
   s_admin_check: 'Administration Console: content check',
+  s_admin_evidence: 'Administration Console: auditors and evidence',
   s_admin_h: 'Administration Console',
   s_admin_rules: 'Administration Console: rules',
   s_admin_settings: 'Administration Console: settings',
+  s_audit: 'Classic web client: what an auditor sees',
   s_classic: 'Classic web client: a tab of its own',
   s_classic_h: 'Classic web client',
   s_h: 'Screenshots',
@@ -306,13 +316,13 @@ const T = {
   s_phone: 'The page of its own on a phone, dark',
   s_scan: 'Classic web client: a scanned form, its numbers were found by text recognition',
   s_sub: 'All names, addresses and contents are invented.',
-  sec1: 'A mail is shown to its sender and its approvers only, decided on the server. Whether approvers may read the content is your choice.',
+  sec1: 'A mail is shown to its sender and its approvers, and to the auditors you name, decided on the server. Whether approvers and administrators may read the content is your choice, and each view by them or an auditor is noted.',
   sec1_h: 'Only those involved',
   sec2: 'Neither the account that sent the mail nor the one in its sender address can approve it, not even as an administrator.',
   sec2_h: 'Nobody approves alone',
   sec3: 'Holding, opening the content and every decision are written to Zimbra\'s audit log.',
   sec3_h: 'Recorded',
-  sec4: 'The copy of a mail is deleted once it is decided, records after the days you set.',
+  sec4: 'The copy of a mail is deleted once it is decided, unless you choose to keep copies as evidence. Copies and records are deleted after the days you set.',
   sec4_h: 'Deleted after the decision',
   sec5: 'The plugin connects to no outside service unless you switch on the check by AI. Notices contain neither subject nor content.',
   sec5_h: 'Nothing leaves',
@@ -324,7 +334,7 @@ const T = {
   u1: 'mailboxd is restarted only when the installer asks and you agree.',
   u_d: 'Run the installer of the new version. Settings, records and waiting mail stay as they are.',
   u_h: 'Upgrade',
-  ver1: 'Unit tests of the rules, the reading of files and the milter protocol, also with hostile input (247 checks).',
+  ver1: 'Unit tests of the rules, the reading of files and the milter protocol, also with hostile input (292 checks).',
   ver2: 'Real mail through the web client and SMTP on test servers: held, approved, rejected, withdrawn, expired, with mailboxd stopped, and with two servers.',
   ver3: 'Browser tests of all pages in three languages, light and dark, also at the width of a phone.',
   ver4: 'Independent security review; scans with Semgrep, SpotBugs with FindSecBugs and ShellCheck, and CodeQL on GitHub for every change.',
@@ -377,6 +387,10 @@ const T = {
   f11_h: 'AI 檢查 (選用)',
   f12: 'AI 與文字辨識都不會拒絕寄出郵件。找到的內容會先攔下，由審核人決定。',
   f12_h: '由人決定',
+  f13: '稽核員可以查看所有記錄，包括歷史記錄。選擇保留副本時，還能查看內容，並用檢查碼確認有沒有變動。稽核員不能核准郵件。',
+  f13_h: '稽核與舉證',
+  f14: '不存在或無法登入的審核人不能儲存。審核人之後離職，等候中的郵件會改由其他人審核，並通知管理員。',
+  f14_h: '避免沒有人能審核',
   f1_h: '規則',
   f2: '每條規則各自決定處理方式，同時符合多條時採用最嚴格的一條。',
   f2_h: '記錄、攔下或拒絕',
@@ -443,9 +457,11 @@ const T = {
   q_sub: '適用於 Open Source Edition 與 Network Edition。',
   releases: '發行版本',
   s_admin_check: '管理主控台：內容檢查',
+  s_admin_evidence: '管理主控台：稽核與舉證',
   s_admin_h: '管理主控台',
   s_admin_rules: '管理主控台：規則',
   s_admin_settings: '管理主控台：設定',
+  s_audit: 'Classic 網頁版：稽核員看到的畫面',
   s_classic: 'Classic 網頁版：獨立分頁',
   s_classic_h: 'Classic 網頁版',
   s_h: '畫面',
@@ -456,13 +472,13 @@ const T = {
   s_phone: '獨立頁面：手機，深色',
   s_scan: 'Classic 網頁版：掃描的申請表，由文字辨識找到號碼',
   s_sub: '名稱、地址和內容都是虛構的。',
-  sec1: '郵件只顯示給寄件者與審核人，由伺服器判斷。審核人能不能查看內容由您決定。',
+  sec1: '郵件只顯示給寄件者、審核人，以及您指定的稽核員，由伺服器判斷。審核人與管理員能不能查看內容由您決定；他們和稽核員每次查看都會留下記錄。',
   sec1_h: '只有相關的人',
   sec2: '寄出郵件的帳號與寄件者地址的帳號都不能核准這封郵件，即使是管理者也一樣。',
   sec2_h: '無法自行核准',
   sec3: '攔下、查看內容與每次決定都會寫進 Zimbra 的稽核記錄。',
   sec3_h: '留下記錄',
-  sec4: '郵件副本在決定後立即刪除，記錄在您設定的天數後刪除。',
+  sec4: '郵件副本在決定後立即刪除；如果您選擇保留副本供日後舉證，副本和記錄會在您設定的天數後刪除。',
   sec4_h: '決定後刪除',
   sec5: '除非啟用 AI 檢查，外掛不會連線到外部服務。通知信不包含原信的主旨與內容。',
   sec5_h: '不連線到外部',
@@ -474,7 +490,7 @@ const T = {
   u1: '只有在安裝程式詢問且您同意時，才會重啟 mailboxd。',
   u_d: '執行新版本的安裝程式，設定、記錄與等候中的郵件都會保留。',
   u_h: '升級',
-  ver1: '規則、檔案讀取與 milter 通訊協定的單元測試，包括惡意輸入 (247 項)。',
+  ver1: '規則、檔案讀取與 milter 通訊協定的單元測試，包括惡意輸入 (292 項)。',
   ver2: '在測試伺服器上以網頁版與 SMTP 實際寄信：攔下、核准、拒絕、撤回、逾期、mailboxd 停止，以及兩台伺服器的情況。',
   ver3: '所有頁面以三種語言、淺色與深色進行瀏覽器測試，也包括手機寬度。',
   ver4: '獨立的安全審查；使用 Semgrep、SpotBugs 搭配 FindSecBugs 與 ShellCheck 掃描，GitHub 上的每次變更也會執行 CodeQL。',
@@ -527,6 +543,10 @@ const T = {
   f11_h: 'AI による確認（任意）',
   f12: 'AI と文字認識が送信を拒否することはありません。見つかった内容は保留し、承認者が決めます。',
   f12_h: '決めるのは人',
+  f13: '監査担当者は、過去の分を含むすべての記録を確認できます。控えを保存する設定では内容も確認でき、検査値で変更の有無が分かります。承認はできません。',
+  f13_h: '監査と証跡',
+  f14: '存在しない、またはログインできない承認者は保存できません。後から退職した場合は、待機中のメールをほかの承認者に引き継ぎ、管理者に通知します。',
+  f14_h: '承認者不在を防止',
   f1_h: 'ルール',
   f2: 'ルールごとに処理を決めます。複数のルールに当てはまる場合は、最も厳しいものを使います。',
   f2_h: '記録、保留、拒否',
@@ -593,9 +613,11 @@ const T = {
   q_sub: 'Open Source Edition と Network Edition に対応します。',
   releases: 'リリース',
   s_admin_check: '管理コンソール：内容の確認',
+  s_admin_evidence: '管理コンソール：監査と証跡',
   s_admin_h: '管理コンソール',
   s_admin_rules: '管理コンソール：ルール',
   s_admin_settings: '管理コンソール：設定',
+  s_audit: 'Classic Web クライアント：監査担当者の画面',
   s_classic: 'Classic Web クライアント：独立したタブ',
   s_classic_h: 'Classic Web クライアント',
   s_h: 'スクリーンショット',
@@ -606,13 +628,13 @@ const T = {
   s_phone: '専用ページ：スマートフォン、ダーク',
   s_scan: 'Classic Web クライアント：スキャンした申請書。文字認識で番号を検出',
   s_sub: '名前、アドレス、内容はすべて架空のものです。',
-  sec1: 'メールは送信者と承認者だけに表示され、サーバー側で判定します。承認者が内容を読めるかどうかは設定で決めます。',
+  sec1: 'メールは送信者、承認者、指定した監査担当者だけに表示され、サーバー側で判定します。承認者と管理者が内容を読めるかどうかは設定で決めます。これらの人や監査担当者による閲覧は毎回記録します。',
   sec1_h: '関係者だけ',
   sec2: '送信したアカウントも、送信者アドレスのアカウントも、管理者であっても、そのメールを承認できません。',
   sec2_h: '自分では承認できない',
   sec3: '保留、内容の表示、すべての操作は、Zimbra の監査ログに記録されます。',
   sec3_h: '記録',
-  sec4: 'メールのコピーは処理が決まると削除し、記録は設定した日数の後に削除します。',
+  sec4: 'メールの控えは処理が決まると削除します。証跡として控えを残す設定にした場合は、記録とともに、設定した日数の後に削除します。',
   sec4_h: '処理後に削除',
   sec5: 'AI による確認を有効にしない限り、外部のサービスには接続しません。通知メールに元のメールの件名と内容は含みません。',
   sec5_h: '外部に接続しない',
@@ -624,7 +646,7 @@ const T = {
   u1: 'インストーラーの確認に同意した場合だけ、mailboxd を再起動します。',
   u_d: '新しいバージョンのインストーラーを実行します。設定、記録、待機中のメールはそのまま残ります。',
   u_h: 'アップグレード',
-  ver1: 'ルール、ファイルの読み取り、milter プロトコルの単体テスト。悪意のある入力も含みます（247 項目）。',
+  ver1: 'ルール、ファイルの読み取り、milter プロトコルの単体テスト。悪意のある入力も含みます（292 項目）。',
   ver2: 'テストサーバーで、Web クライアントと SMTP から実際に送信して確認：保留、承認、拒否、取り消し、期限切れ、mailboxd の停止中、2 台のサーバー。',
   ver3: 'すべてのページを 3 言語、ライトとダーク、スマートフォンの幅でもブラウザーテスト。',
   ver4: '独立したセキュリティレビュー。Semgrep、FindSecBugs を加えた SpotBugs、ShellCheck によるスキャンと、GitHub での変更ごとの CodeQL。',

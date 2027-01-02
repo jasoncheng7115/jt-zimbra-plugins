@@ -1,4 +1,4 @@
-# jt-zbr-who v0.10.0
+# jt-zbr-who v0.10.1
 
 [English](README.md) | **繁體中文** | [日本語](README_ja.md)
 
@@ -83,7 +83,7 @@ Network Edition 的 **Modern** 網頁版也可以使用。安裝程式會依伺�
 在每一台信箱伺服器上以 root 執行：
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.10.0/jt-zbr-who-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-who-v0.10.1/jt-zbr-who-install.sh
 bash jt-zbr-who-install.sh --accounts user@example.com   # 先讓幾個帳號試用
 bash jt-zbr-who-install.sh                               # 為所有服務等級啟用
 bash jt-zbr-who-install.sh --all-users                   # 試用之後，改為所有人啟用

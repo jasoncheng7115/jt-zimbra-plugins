@@ -25,7 +25,7 @@ import org.json.JSONObject;
 final class Service implements Milter.Judge {
 
     private static final long HOUR = 3_600_000L, SETTLE = 120_000L;
-    private static final int LOCKS = 64;
+    private static final int LOCKS = 64, MAX_VIEWERS = 200;
 
     final Shared shared;
     final Cases cases;
@@ -53,7 +53,7 @@ final class Service implements Milter.Judge {
         temp = Cases.make(dir.resolve("temp"));
         try (var d = Files.newDirectoryStream(temp)) { for (Path p : d) { Files.deleteIfExists(p); } }
         Run.open(temp);
-        cases = new Cases(dir);
+        cases = new Cases(dir, () -> !shared.known() ? Cases.Keep.UNKNOWN : shared.get().copies ? Cases.Keep.YES : Cases.Keep.NO);
         this.queue = queue;
         milter = new Milter(this, temp);
         for (int i = 0; i < LOCKS; i++) { locks[i] = new Object(); }
@@ -126,6 +126,7 @@ final class Service implements Milter.Judge {
     @Override
     public boolean concerns(Milter.Envelope e) {
         try {
+            if (e.login.isEmpty() && !e.fromMailbox && shared.get().relays.contains(People.plain(e.client))) { return false; }   // checked there, and decided there
             if (e.login.isEmpty() && !e.fromMailbox) {
                 // Without a sign-in Postfix takes mail to somebody outside from trusted devices only, whatever sender they write. Mail to our own
                 // people is incoming, also when it says it comes from one of them.
@@ -183,14 +184,14 @@ final class Service implements Milter.Judge {
         JSONObject o = describe(e, l, hits, user, from).put("would", Settings.low(would)).put("observed", act != would);
         if (act == Settings.Action.RECORD) {
             try {
-                cases.put(o.put("state", "recorded"), null);
+                cases.put(o.put("state", "recorded"), copy(mail));
             } catch (IOException x) {   // recording only: mail goes on
                 JtZbrDlpExtension.log("record not written", x);
             }
             return Milter.Verdict.GO;
         }
         if (act == Settings.Action.REFUSE) {
-            Cases.Case c = cases.put(o.put("state", "refused"), null);
+            Cases.Case c = cases.put(o.put("state", "refused"), copy(mail));
             trace(c, "refused", "");
             tell(s, c, "refused", "");
             return new Milter.Verdict(Milter.Act.REFUSE, "Not sent: a rule of your organisation does not allow this message");
@@ -230,7 +231,7 @@ final class Service implements Milter.Judge {
                 JSONArray h = o.getJSONArray("hits"), more = describe(maybe.stream().map(x -> Rules.unsure(x.rule(), x.why(), false)).toList());
                 for (int i = 0; i < more.length(); i++) { h.put(more.get(i)); }
                 if (!asked.isEmpty()) { Check.add(o, "aiNone"); }
-                if (o.getJSONArray("hits").length() > 0) { cases.put(o.put("state", "recorded"), null); }
+                if (o.getJSONArray("hits").length() > 0) { cases.put(o.put("state", "recorded"), copy(mail)); }
                 return Milter.Verdict.GO;
             }
             check.add(cases.put(maybe.isEmpty() ? drop(o) : o, mail));
@@ -240,6 +241,9 @@ final class Service implements Milter.Judge {
         }
         return hold ? new Milter.Verdict(Milter.Act.HOLD, "") : Milter.Verdict.GO;
     }
+
+    /** the mail itself when copies of finished mail stay */
+    private Path copy(Path mail) { return cases.keeps() ? mail : null; }
 
     private static JSONArray describe(List<Rules.Hit> hits) throws JSONException {
         JSONArray h = new JSONArray();
@@ -393,6 +397,7 @@ final class Service implements Milter.Judge {
 
     private void ask(Settings s, Cases.Case c, boolean again) {
         if (s.notify) { notify.approvers(c, again); }
+        if (c.by().isEmpty()) { notify.lone(c); }   // also without notices: nobody would know of it
     }
 
     // ---------------------------------------------------------------- people decide
@@ -404,6 +409,43 @@ final class Service implements Milter.Judge {
 
     /** nobody decides about the own mail, an administrator neither */
     static boolean approver(Cases.Case c, Who w) { return (w.admin || c.by().contains(w.id)) && (w.id.isEmpty() || !w.id.equals(c.user()) && !w.id.equals(c.from())); }
+
+    /** sees every record with its content, decides nothing. Asked anew for each request: the right ends with the setting. */
+    boolean auditor(Who w) {
+        if (w.admin || w.id.isEmpty()) { return false; }
+        List<String> l = shared.get().auditors;
+        try {
+            Account a = l.isEmpty() ? null : Provisioning.getInstance().getAccountById(w.id);
+            return a != null && l.stream().anyMatch(x -> People.fits(a, a.getName().toLowerCase(java.util.Locale.ROOT), x));
+        } catch (ServiceException e) {
+            JtZbrDlpExtension.log("auditors not readable", e);
+            return false;
+        }
+    }
+
+    /** Notes who opens the content, before it is shown: without the note it is not shown. */
+    void seen(String id, Who w, String role, boolean file) throws IOException {
+        synchronized (locks[Math.floorMod(id.hashCode(), LOCKS)]) {
+            Cases.Case c = cases.get(id);
+            if (c == null) { throw new IOException("case gone"); }
+            try {
+                JSONObject o = c.json(), x = null;
+                JSONArray v = o.optJSONArray("views");
+                v = v == null ? new JSONArray() : v;
+                for (int i = 0; i < v.length(); i++) { if (v.getJSONObject(i).optString("id").equals(w.id) && v.getJSONObject(i).optString("role").equals(role)) { x = v.getJSONObject(i); } }
+                long now = System.currentTimeMillis();
+                if (x == null) {
+                    if (v.length() >= MAX_VIEWERS) { throw new IOException("too many viewers"); }
+                    x = new JSONObject().put("id", w.id).put("who", w.name).put("role", role).put("first", now).put("n", 0).put("files", 0);
+                    v.put(x);
+                }
+                x.put("last", now).put(file ? "files" : "n", x.optInt(file ? "files" : "n") + 1);
+                cases.put(o.put("views", v), null);
+            } catch (JSONException e) {
+                throw new IOException(e);
+            }
+        }
+    }
 
     /** @param what approve, reject or withdraw */
     Cases.Case decide(String id, Who w, String what, String note) throws Http.Reject, IOException {
@@ -477,13 +519,60 @@ final class Service implements Milter.Judge {
 
     // ---------------------------------------------------------------- every minute
 
+    private int rounds;
+    private final Set<String> told = new java.util.HashSet<>();
+
+    /** mail that waits for people who have left or are switched off since then: whoever approves by the settings of now */
+    void renew() {
+        Settings s = shared.get();
+        if (!shared.known()) { return; }
+        for (Cases.Case x : cases.list(y -> y.state().equals("open"), Integer.MAX_VALUE)) {
+            try {
+                if (People.any(x.by())) { continue; }
+                People.Approvers a = People.approvers(s, People.byId(x.user()), People.byId(x.from()), x.json().optString("fromName"));
+                if (a.ids().isEmpty()) { continue; }
+                synchronized (locks[Math.floorMod(x.id().hashCode(), LOCKS)]) {
+                    Cases.Case c = cases.get(x.id());
+                    if (c == null || !c.state().equals("open")) { continue; }
+                    c = cases.put(new JSONObject(c.json().toString()).put("by", new JSONArray(a.ids())).put("may", a.may()), null);
+                    c = cases.change(c, "open", "", "passed_on", "");
+                    trace(c, "passed on", "");
+                    ask(s, c, false);
+                }
+            } catch (ServiceException | JSONException | IOException e) {
+                JtZbrDlpExtension.log("approvers of case " + x.id() + " not renewed", e);
+            }
+        }
+    }
+
+    /** people who approve and have gone since the settings were saved: the administrators and final approvers are told once, by one server */
+    private void gaps() throws ServiceException {
+        Settings s = shared.get();
+        if (!shared.known() || s.mode != Settings.Mode.ENFORCE) {
+            told.clear();
+            return;
+        }
+        String first = "";
+        for (Server x : Provisioning.getInstance().getAllServers()) { if (x.hasMailboxService() && (first.isEmpty() || x.getName().compareTo(first) < 0)) { first = x.getName(); } }
+        List<Gaps.Gap> l = Gaps.find(s).stream().filter(g -> !g.where().equals("senders")).toList();
+        Set<String> now = new java.util.HashSet<>();
+        for (Gaps.Gap g : l) { now.add(g.toString()); }
+        boolean fresh = !told.containsAll(now);
+        told.retainAll(now);
+        told.addAll(now);
+        if (fresh && first.equals(Provisioning.getInstance().getLocalServer().getName())) { notify.gaps(l, People.usable(s.fallback.by())); }
+    }
+
     private void round() {
         try {
             listen();
             // the setting "add the account's name" is made on one server; the others would keep what they have in memory
             Provisioning.getInstance().reload(Provisioning.getInstance().getConfig());
             look();
-            cases.tidy();
+            boolean tenth = rounds++ % 10 == 0;
+            if (tenth || cases.live() < 200) { renew(); }
+            if (tenth) { gaps(); }
+            cases.tidy((long) shared.get().copyGb << 30);
             cases.clean(System.currentTimeMillis() - shared.get().keepDays * 24 * HOUR);
         } catch (Throwable e) {   // the timer would stop for good
             JtZbrDlpExtension.log("round failed", e instanceof Exception x ? x : new IOException(e.toString()));

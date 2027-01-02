@@ -37,7 +37,7 @@ import org.json.JSONObject;
 final class Peers {
 
     static final String PATH = "/service/extension/" + JtZbrDlpExtension.PRODUCT + "-peer", SIGN = "X-JtZbrDlp-Sign";
-    private static final String[] LISTS = {"mine", "ask", "done", "rows", "servers"};
+    private static final String[] LISTS = {"mine", "ask", "done", "rows", "servers", "more"};
     private static final long AGE = 60_000;
     private static final int MAX_NONCES = 100_000;
     private static final ExecutorService POOL = pool();

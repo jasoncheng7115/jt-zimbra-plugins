@@ -13,6 +13,7 @@ var JtDlpUi = (function () {
   var SIGNS = { ask: 'M4 5h16v14H4zM8 12l3 3 5-6', mine: 'M3 6h18v12H3zM3 7l9 6 9-6', done: 'M12 3a9 9 0 1 0 .01 0M12 7v5l4 2', approve: 'M4 12l5 6L20 6', reject: 'M6 6l12 12M18 6L6 18', withdraw: 'M9 6L4 11l5 5M4 11h10a6 6 0 0 1 6 6v1',
     file: 'M7 3h7l4 4v14H7zM14 3v4h4', up: 'M12 16V5M7 10l5-5 5 5M5 20h14', load: 'M12 4v11M7 11l5 5 5-5M5 20h14', reload: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6', back: 'M15 5l-7 7 7 7', warn: 'M12 4l9 16H3zM12 10v4M12 17v.5',
     status: 'M3 12h4l3-8 4 16 3-8h4', cases: 'M3 6h18v12H3zM3 7l9 6 9-6', rules: 'M4 5h16l-6 7v6l-4 2v-8z', routes: 'M9 11a3.5 3.5 0 1 0-.01 0M3 20c0-4 2.500-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6',
+    audit: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 11l2 2 4-4', search: 'M10 4a6 6 0 1 0 .01 0M14.500 14.500L20 20', more: 'M12 5v14M6 13l6 6 6-6', raw: 'M3 6h18v12H3zM3 7l9 6 9-6',
     settings: 'M4 7h8M18 7h2M4 17h2M12 17h8M15 4a3 3 0 1 0 .01 0M9 14a3 3 0 1 0 .01 0', live: 'M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9', recorded: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7',
     check: 'M10 4a6 6 0 1 0 .01 0M14.500 14.500L20 20M7.500 10l2 2 3.500-4', ai: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16v4M17 18h4', key: 'M8 8a4 4 0 1 0 .01 0M12 12h9M18 12v4M15 12v3',
     edit: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', add: 'M12 5v14M5 12h14', remove: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', undo: 'M9 6L4 11l5 5M4 11h10a6 6 0 0 1 6 6v1',
@@ -69,9 +70,31 @@ var JtDlpUi = (function () {
       if (c.itemCount > items.length) { h('li', 'JtDlp-mut', ul, t('moreItems', { n: c.itemCount - items.length })); }
     }
     function loader(li, i, name) { b = button(li, t('download'), 'load', function () { o.file({ action: 'file', id: c.id, server: c.server, number: i }, name, function (ok) { if (!ok) { act.say(t('failed')); } }); }, 'JtDlp-small'); }
-    if (c.state === 'open') {
+    if (c.whyNot) { inside(); } else if (c.state === 'open') {
       h('h3', '', box, t('content'));
       if (c.content) { h('pre', '', box, c.text || t('emptyContent')); } else { h('p', 'JtDlp-mut', box, t('noContent')); }
+    }
+    /* for auditors and administrators: the content, or why it is not there, and who has seen it */
+    function inside() {
+      var i, v = c.views || [], p, r;
+      h('h3', '', box, t('content'));
+      if (c.content) {
+        h('pre', '', box, c.text || t('emptyContent'));
+        r = h('div', 'JtDlp-row JtDlp-after', box);
+        button(r, t('raw'), 'raw', function () { o.file({ action: 'raw', id: c.id, server: c.server }, c.id + '.eml', function (ok) { if (!ok) { act.say(t('failed')); } }); }, 'JtDlp-small');
+        h('span', 'JtDlp-mut', r, t('viewNoted'));
+      } else {
+        p = h('div', 'JtDlp-explain', box);
+        for (i = 0; i < c.whyNot.length; i++) { h('p', '', p, t('why_not_' + c.whyNot[i])); }
+      }
+      if (c.sha256) {
+        p = h('p', c.same === false ? 'JtDlp-warn' : 'JtDlp-mut JtDlp-sha', box, t(c.same === undefined ? 'hash' : c.same ? 'hashSame' : 'hashOther'));
+        h('code', '', p, c.sha256);
+      }
+      h('h3', '', box, t('views'));
+      if (!v.length) { h('p', 'JtDlp-mut', box, t('viewsNone')); return; }
+      r = h('ul', 'JtDlp-hist', box);
+      for (i = 0; i < v.length; i++) { h('li', '', r, when(v[i].last, o.locale) + '  ' + v[i].who + '  ' + t('role_' + v[i].role) + ' - ' + t('viewTimes', { n: v[i].n, files: v[i].files })); }
     }
     if (hist.length) {
       h('h3', '', box, t('history'));
@@ -107,6 +130,7 @@ var JtDlpUi = (function () {
     this.t = o.text;
     this.root = root;
     this.tab = '';
+    this.find = { which: 'all', days: 30, q: '' };
     this.message = h('div', 'JtDlp-message', root);
     this.message.setAttribute('role', 'status');
     this.bar = h('div', 'JtDlp-tabs', root);
@@ -139,7 +163,8 @@ var JtDlpUi = (function () {
     this.ask({ action: 'list' }, function (a) {
       if (!a) { empty(me.body); me.tabs(null); return; }
       me.a = a;
-      if (!me.tab) { me.tab = a.ask.length || !a.mine.length ? 'ask' : 'mine'; }
+      if (me.tab === 'audit' && !a.auditor) { me.tab = ''; }
+      if (!me.tab) { me.tab = a.auditor && !a.ask.length && !a.mine.length ? 'audit' : a.ask.length || !a.mine.length ? 'ask' : 'mine'; }
       me.draw();
       if (a.missing && a.missing.length) { me.say(me.t('missing', { names: a.missing.join(', ') })); }
     });
@@ -155,31 +180,85 @@ var JtDlpUi = (function () {
       b = button(me.bar, me.t(text) + (key === 'ask' && a && a.ask.length ? ' (' + a.ask.length + ')' : ''), key, function () { me.tab = key; if (me.a) { me.say(''); me.draw(); } else { me.load(); } }, 'JtDlp-tab' + (me.tab === key ? ' JtDlp-on' : ''));
       b.setAttribute('aria-pressed', me.tab === key ? 'true' : 'false');
     }
+    if (a && a.auditor) { keys.push(['audit', 'tabAudit']); }
     for (i = 0; i < keys.length; i++) { k = keys[i]; one(k[0], k[1]); }
     h('span', 'JtDlp-gap', this.bar);
     button(this.bar, this.t('reload'), 'reload', function () { me.load(); });
   };
 
   V.draw = function () {
-    var l = this.a[this.tab].slice(0), i, me = this, ul;
-    l.sort(function (x, y) { return y.time - x.time; });
+    var l, me = this;
     this.tabs(this.a);
     if (this.o.count) { this.o.count(this.a.ask.length); }
     empty(this.body);
+    if (this.tab === 'audit') { this.audit(); return; }
+    l = this.a[this.tab].slice(0);
+    l.sort(function (x, y) { return y.time - x.time; });
     if (!l.length) { h('p', 'JtDlp-mut JtDlp-none', this.body, this.t(this.tab === 'ask' ? 'emptyAsk' : this.tab === 'mine' ? 'emptyMine' : 'emptyDone')); return; }
-    ul = h('ul', 'JtDlp-list', this.body);
+    this.rows(h('ul', 'JtDlp-list', this.body), l, this.tab === 'mine' ? '' : 'people', function (c) { me.show(c.id, c.server); });
+  };
+
+  V.rows = function (ul, l, kind, go) {
+    var me = this, i;
     function one(c) {
       var b = h('button', 'JtDlp-item', h('li', '', ul)), s;
       b.type = 'button';
       s = h('span', 'JtDlp-main', b);
       h('b', '', s, c.subject || me.t('noSubject'));
-      h('span', '', s, (me.tab === 'mine' ? '' : (c.userName || c.fromName) + ' > ') + c.to + (c.toCount > 1 ? ' ' + me.t('andMore', { n: c.toCount - 1 }) : ''));
+      h('span', '', s, (kind ? (c.userName || c.fromName) + ' > ' : '') + c.to + (c.toCount > 1 ? ' ' + me.t('andMore', { n: c.toCount - 1 }) : ''));
       s = h('span', 'JtDlp-side', b);
       h('span', 'JtDlp-state JtDlp-' + c.state, s, me.t('state_' + c.state));
       h('span', 'JtDlp-mut', s, when(c.time, me.o.locale));
-      b.onclick = function () { me.show(c.id, c.server); };
+      b.onclick = function () { go(c); };
     }
     for (i = 0; i < l.length; i++) { one(l[i]); }
+  };
+
+  /** an auditor: every record of everybody, by time, kind and text */
+  V.audit = function () {
+    var me = this, t = this.t, f = this.find, bar, list, q, go, KINDS = ['all', 'recorded', 'done', 'live'], DAYS = [7, 30, 90, 365, 3650], rows = [], at = 0;
+    h('p', 'JtDlp-explain', this.body, t('auditText'));
+    bar = h('form', 'JtDlp-row', this.body);
+    function pick(name, value, list, text, set) {
+      var e = h('select', '', bar), i, x;
+      e.setAttribute('aria-label', t(name));
+      for (i = 0; i < list.length; i++) { x = h('option', '', e, text(list[i])); x.value = list[i]; }
+      e.value = String(value);
+      e.onchange = function () { set(e.value); load(0); };
+    }
+    pick('auditKind', f.which, KINDS, function (k) { return t('kind_' + k); }, function (v) { f.which = v; });
+    pick('auditDays', f.days, DAYS, function (n) { return n === 3650 ? t('daysAll') : t('daysLast', { n: n }); }, function (v) { f.days = parseInt(v, 10); });
+    q = h('input', 'JtDlp-find', bar);
+    q.type = 'text';
+    q.maxLength = 200;
+    q.value = f.q;
+    q.placeholder = t('auditFind');
+    q.setAttribute('aria-label', t('auditFind'));
+    go = button(bar, t('search'), 'search', null);
+    go.type = 'submit';
+    bar.onsubmit = function (e) { if (e && e.preventDefault) { e.preventDefault(); } f.q = q.value; load(0); return false; };
+    list = h('div', '', this.body);
+    function load(before) {
+      var mine = ++at;
+      if (!before) { rows = []; empty(list); h('p', 'JtDlp-mut', list, t('loading')); }
+      me.ask({ action: 'all', which: f.which, days: f.days, q: f.q, before: before }, function (a) {
+        var cut = 0, i, n = 0;
+        if (mine !== at || me.shown || me.tab !== 'audit') { return; }
+        empty(list);
+        if (!a) { return; }
+        // each server sends its newest ones: older than the oldest of a server that has more, the list would have gaps
+        for (i = 0; a.more && i < a.more.length; i++) { cut = Math.max(cut, a.more[i]); }
+        a.rows.sort(function (x, y) { return y.time - x.time; });
+        for (i = 0; i < a.rows.length; i++) { if (a.rows[i].time >= cut) { rows.push(a.rows[i]); n++; } }
+        me.say(a.missing && a.missing.length ? t('missing', { names: a.missing.join(', ') }) : '');
+        if (!rows.length) { h('p', 'JtDlp-mut JtDlp-none', list, t('auditNone')); return; }
+        me.rows(h('ul', 'JtDlp-list', list), rows, 'people', function (c) { me.show(c.id, c.server); });
+        i = h('div', 'JtDlp-foot', list);
+        h('span', 'JtDlp-mut', i, t('auditCount', { n: rows.length }));
+        if (cut && n) { button(i, t('auditMore'), 'more', function () { this.disabled = true; load(cut); }, 'JtDlp-small'); }
+      });
+    }
+    load(0);
   };
 
   V.show = function (id, server) {

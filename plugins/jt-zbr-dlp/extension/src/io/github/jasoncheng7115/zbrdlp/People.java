@@ -4,10 +4,13 @@ import com.zimbra.common.account.Key;
 import com.zimbra.common.account.ZAttrProvisioning;
 import com.zimbra.common.service.ServiceException;
 import com.zimbra.cs.account.Account;
+import com.zimbra.cs.account.AccountServiceException;
 import com.zimbra.cs.account.Domain;
 import com.zimbra.cs.account.Group;
 import com.zimbra.cs.account.Provisioning;
+import com.zimbra.cs.account.SearchDirectoryOptions;
 import com.zimbra.cs.account.Server;
+import com.zimbra.cs.ldap.ZLdapFilterFactory;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayDeque;
@@ -24,7 +27,7 @@ import java.util.Set;
 /** Questions to Zimbra's directory: who is one of ours, who is in a list, who approves. */
 final class People {
 
-    private static final int MAX_MEMBERS = 20_000, MAX_APPROVERS = 50;
+    private static final int MAX_MEMBERS = 20_000, MAX_APPROVERS = 50, MAX_LOOKED = 2000, MAX_SHOWN = 100;
     private static final long MAX_NANOS = 15_000_000_000L;   // Postfix waits 30 seconds
     /** stands for recipients nobody could look at: treated like somebody outside */
     static final String UNKNOWN = "(...)";
@@ -97,37 +100,114 @@ final class People {
     static Approvers approvers(Settings s, Account user, Account from, String envelope) throws ServiceException {
         Account who = user != null ? user : from;
         String address = user != null ? user.getName() : envelope;   // who signed in cannot choose the line by writing another address
+        Set<String> line = Set.of(), last = usable(s.fallback.by());
+        boolean may = false;
         for (Settings.Route r : s.routes) {
             if (r.who().stream().noneMatch(e -> fits(who, address, e))) { continue; }
-            Set<String> ids = resolve(r.by(), user, from);
-            if (!ids.isEmpty()) { return new Approvers(ids, r.may()); }
+            line = usable(r.by());
+            may = r.may();
             break;
         }
-        return new Approvers(resolve(s.fallback.by(), user, from), s.fallback.may());
+        String u = user == null ? "" : user.getId(), f = from == null ? "" : from.getId();
+        Set<String> ids = Gaps.pick(line, last, u, f);
+        boolean own = !Gaps.pick(line, Set.of(), u, f).isEmpty();
+        return new Approvers(ids, own ? may : s.fallback.may());
     }
 
-    private static Set<String> resolve(List<String> by, Account user, Account from) throws ServiceException {
-        Set<String> ids = new LinkedHashSet<>();
-        for (String b : by) {
-            Account a = account(b);
-            if (a != null) {
-                add(ids, a, user, from);
+    /** the accounts an entry means that can sign in; @param why none: missing, inactive, or nobody in the list */
+    record Found(String why, Set<String> ids) { }
+
+    static Found look(String entry) throws ServiceException {
+        Account a = account(entry);
+        if (a != null) { return active(a) ? new Found("", Set.of(a.getId())) : new Found("inactive", Set.of()); }
+        Group g = Provisioning.getInstance().getGroup(Key.DistributionListBy.name, entry);
+        if (g == null) { return new Found("missing", Set.of()); }
+        Set<String> ids = new LinkedHashSet<>(), seen = new HashSet<>();
+        Deque<String> todo = new ArrayDeque<>(g.getAllMembersSet());
+        seen.add(g.getName().toLowerCase(Locale.ROOT));
+        while (!todo.isEmpty() && ids.size() < MAX_APPROVERS && seen.size() < MAX_LOOKED) {
+            String m = todo.poll().trim().toLowerCase(Locale.ROOT);
+            if (m.isEmpty() || !seen.add(m)) { continue; }
+            Account x = account(m);
+            if (x != null) {
+                if (active(x)) { ids.add(x.getId()); }
                 continue;
             }
-            Group g = Provisioning.getInstance().getGroup(Key.DistributionListBy.name, b);
-            if (g == null) { continue; }
-            for (String m : g.getAllMembersSet()) {
-                if (ids.size() >= MAX_APPROVERS) { break; }
-                add(ids, account(m), user, from);
-            }
+            Group in = Provisioning.getInstance().getGroup(Key.DistributionListBy.name, m);   // a list in a list
+            if (in != null) { todo.addAll(in.getAllMembersSet()); }
+        }
+        return new Found(ids.isEmpty() ? "nobody" : "", ids);
+    }
+
+    static Set<String> usable(List<String> entries) throws ServiceException {
+        Set<String> ids = new LinkedHashSet<>();
+        for (String e : entries) {
+            for (String id : look(e).ids()) { if (ids.size() < MAX_APPROVERS) { ids.add(id); } }
         }
         return ids;
     }
 
-    private static void add(Set<String> ids, Account a, Account user, Account from) {
-        if (a == null || !"active".equals(a.getAttr(ZAttrProvisioning.A_zimbraAccountStatus, "")) || ids.size() >= MAX_APPROVERS) { return; }
-        if (user != null && a.getId().equals(user.getId()) || from != null && a.getId().equals(from.getId())) { return; }
-        ids.add(a.getId());
+    /** the status of the domain counts, too; a lockout after wrong passwords passes by itself */
+    private static boolean active(Account a) {
+        String s = a.getAccountStatus(Provisioning.getInstance());
+        return "active".equals(s) || "lockout".equals(s);
+    }
+
+    static Account byId(String id) throws ServiceException { return id.isEmpty() ? null : Provisioning.getInstance().get(Key.AccountBy.id, id); }
+
+    /** whether one of them can still sign in */
+    static boolean any(Set<String> ids) throws ServiceException {
+        for (String id : ids) {
+            Account a = byId(id);
+            if (a != null && active(a)) { return true; }
+        }
+        return false;
+    }
+
+    /** a sender in a rule or a line: an address of one of our domains that nobody has */
+    static String sender(String entry) throws ServiceException {
+        if (entry.equals("*")) { return ""; }
+        if (entry.indexOf('@') < 0) { return Provisioning.getInstance().get(Key.DomainBy.name, entry) == null ? "foreign" : ""; }
+        return ours(entry) && account(entry) == null && Provisioning.getInstance().getGroup(Key.DistributionListBy.name, entry) == null ? "missing" : "";
+    }
+
+    static List<Account> admins() throws ServiceException {
+        List<Account> l = new ArrayList<>();
+        for (Account a : Provisioning.getInstance().getAllAdminAccounts()) { if (active(a) && a.isIsAdminAccount() && l.size() < 10) { l.add(a); } }
+        return l;
+    }
+
+    record Name(String name, String display, String kind) { }
+
+    /** for a filter of the directory (RFC 4515); what LdapUtil makes of these signs is refused by the library that reads the filter */
+    static String plainText(String q) {
+        StringBuilder b = new StringBuilder();
+        for (char c : q.toCharArray()) { if ("\\*()".indexOf(c) >= 0 || c < ' ') { b.append(String.format("\\%02x", (int) c)); } else { b.append(c); } }
+        return b.toString();
+    }
+
+    /** accounts and lists with this text in an address or a name, for senders domains, too; those that begin with it first */
+    static List<Name> find(String text, boolean domains, int most) throws ServiceException {
+        String q = text.trim().toLowerCase(Locale.ROOT), e = plainText(q);
+        List<Name> l = new ArrayList<>();
+        if (q.isEmpty() || q.length() > 100) { return l; }
+        if (domains && q.indexOf('@') < 0) { for (Domain d : Provisioning.getInstance().getAllDomains()) { if (d.getName().contains(q) && l.size() < 5) { l.add(new Name(d.getName(), "", "domain")); } } }
+        for (String f : new String[] {"(|(mail=" + e + "*)(displayName=" + e + "*)(cn=" + e + "*))", "(|(mail=*" + e + "*)(displayName=*" + e + "*)(cn=*" + e + "*))"}) {
+            if (l.size() >= most) { break; }
+            SearchDirectoryOptions o = new SearchDirectoryOptions();
+            o.setTypes(SearchDirectoryOptions.ObjectType.accounts, SearchDirectoryOptions.ObjectType.distributionlists, SearchDirectoryOptions.ObjectType.dynamicgroups);
+            o.setFilterString(ZLdapFilterFactory.FilterId.ADMIN_SEARCH, "(&(!(zimbraIsSystemAccount=TRUE))(!(zimbraIsSystemResource=TRUE))" + f + ")");
+            o.setMaxResults(MAX_SHOWN);
+            List<Name> some = new ArrayList<>();
+            try {
+                Provisioning.getInstance().searchDirectory(o, x -> { if (some.size() < MAX_SHOWN) { some.add(new Name(x.getName(), x.getAttr(ZAttrProvisioning.A_displayName, ""), x instanceof Account ? "account" : "list")); } });
+            } catch (ServiceException x) {
+                if (!AccountServiceException.TOO_MANY_SEARCH_RESULTS.equals(x.getCode())) { throw x; }   // what was found so far is shown; more letters find the rest
+            }
+            some.sort(java.util.Comparator.comparing((Name n) -> !n.name.startsWith(q)).thenComparing(Name::name));
+            for (Name n : some) { if (l.size() < most && l.stream().noneMatch(y -> y.name.equals(n.name))) { l.add(n); } }
+        }
+        return l;
     }
 
     /** the server a mail server calls itself (postfix macro j), or null */
@@ -136,6 +216,16 @@ final class People {
             if (s.getName().equalsIgnoreCase(host) || host.equalsIgnoreCase(s.getAttr("zimbraMtaMyHostname", "")) || host.equalsIgnoreCase(s.getAttr(ZAttrProvisioning.A_zimbraServiceHostname, ""))) { return s; }
         }
         return null;
+    }
+
+    /** an address of digits in one spelling, never a name (that would ask the DNS); empty when it is none */
+    static String plain(String ip) {
+        if (!ip.matches("\\d{1,3}(\\.\\d{1,3}){3}|[0-9a-fA-F:]{2,39}|::[fF]{4}:\\d{1,3}(\\.\\d{1,3}){3}") || ip.indexOf('.') < 0 && ip.indexOf(':') < 0) { return ""; }
+        try {
+            return InetAddress.getByName(ip).getHostAddress().toLowerCase(Locale.ROOT);
+        } catch (UnknownHostException e) {
+            return "";
+        }
     }
 
     static boolean loopback(String ip) { return ip.startsWith("127.") || ip.equals("::1") || ip.equals("0:0:0:0:0:0:0:1"); }

@@ -1,4 +1,4 @@
-# jt-zbr-dlp v0.5.0
+# jt-zbr-dlp v0.6.0
 
 **English** | [繁體中文](README_zh-TW.md) | [日本語](README_ja.md)
 
@@ -20,6 +20,8 @@ end: no relay host and no other mail gateway is needed. No file of Zimbra is cha
   the link in the notice.
 - **Senders** see their own held mail and can withdraw it.
 - **Notices** tell approvers that mail is waiting and senders what was decided. They contain neither subject nor content of the mail.
+- **Auditors** see the records of everybody, past ones too, and all content that was kept. They cannot approve anything.
+- **Evidence** (optional): a copy of recorded and decided mail is kept as long as its record, with a check value and a list of who opened it.
 - **Administration Console**: status, waiting mail, rules, approvers and settings.
 - Classic and Modern web client; English, Traditional Chinese, Japanese; light and dark.
 
@@ -43,6 +45,10 @@ Names and contents in the pictures are invented.
 
 ![The page of its own (phone, dark)](docs/screenshots/phone-en.png)
 
+**Classic Web Client: an auditor opens a mail that was decided**
+
+![Classic Web Client: an auditor opens a mail that was decided](docs/screenshots/audit-en.png)
+
 **Administration Console: rules**
 
 ![Administration Console: rules](docs/screenshots/admin-rules-en.png)
@@ -54,6 +60,10 @@ Names and contents in the pictures are invented.
 **Administration Console: settings**
 
 ![Administration Console: settings](docs/screenshots/admin-settings-en.png)
+
+**Administration Console: auditors, copies and other mail servers**
+
+![Administration Console: auditors, copies and other mail servers](docs/screenshots/admin-evidence-en.png)
 
 ## Requirements
 
@@ -68,7 +78,7 @@ tested; holding mail is not tested there yet, so begin with the mode "Observe".
 On every mailbox server, as root:
 
 ```bash
-curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.5.0/jt-zbr-dlp-install.sh
+curl -fsSLO https://github.com/jasoncheng7115/jt-zimbra-plugins/releases/download/jt-zbr-dlp-v0.6.0/jt-zbr-dlp-install.sh
 bash jt-zbr-dlp-install.sh
 ```
 
@@ -136,17 +146,54 @@ mailbox data, no keys and no other processes, and they have no network. An attac
 system. This uses the user namespaces of Linux, which are available by default on Ubuntu 22.04; no further package is needed. Where the system
 does not allow them, the programs still run with limits for time and memory, and the administration console shows a warning.
 
+## When nobody could approve
+
+Nobody approves their own mail, so settings can leave a mail without anybody to decide. **Name at least two final approvers who can sign in**: then there is
+always one, whoever sends.
+
+- Approvers, final approvers and auditors who do not exist or cannot sign in are not saved, nor are lists without anybody who can. Only switching the
+  plugin off is always possible.
+- The status page names everybody whose own mail nobody else could approve.
+- An approver who is closed, locked or deleted later: waiting mail goes to the other approvers within minutes. In mode "hold mail" the administrators and
+  final approvers get a notice.
+- A mail that nobody can approve: the administrators get a notice and can decide in the Administration Console, except on their own mail. Without a
+  decision the mail is deleted after the time you set; it is never sent by itself.
+
 ## Several servers
 
 The settings are in LDAP and shared by all servers. Every MTA asks the plugin on its own host; a host with only an MTA asks a mailbox server.
 The pages gather the mail of all mailbox servers and name the ones that did not answer.
 Mailbox servers without this plugin are not connected, and the status page names them. Install it there, then save the settings again.
 
+### Two separate Zimbra systems
+
+When one Zimbra sends its mail through another one and both have the plugin, the second one would check the mail again. Enter the address of the first
+one in the settings of the second one under **Already checked by these servers**. Mail that comes from there without a sign-in is then not checked again;
+mail of people who sign in is still checked. Enter only servers on which the plugin is switched on, otherwise that mail is not checked at all.
+
+## Auditors and evidence
+
+For questions that come up later: who sent what, what was in it, who approved it and who has looked at it.
+
+- **Auditors** are accounts or distribution lists you name in the settings. They get an **Audit** tab on their page, with all records that are kept, search
+  and period. They cannot approve, reject or change settings.
+- **Keep a copy** is off by default. Without it, a mail that was sent, refused or decided has a record but no content, and nobody can see it later. It works
+  for mail from the moment you switch it on. The copy has the whole mail with its attachments and is deleted together with its record. When you switch the
+  setting off, the copies are deleted within a minute.
+- **Administrators may open the content** is off by default, too, and applies to all global administrators.
+- Each time an auditor, an administrator or an approver opens the content, the record notes who, when and how often. It is also written to Zimbra's audit log.
+- A check value (SHA-256) is made when the mail arrives. The page says whether the copy still fits it. It shows changes of the file, but it is stored on the same
+  server: whoever controls the server as root could change both. If you need more, export the mail together with its check value and keep both elsewhere.
+- Set the days to keep the records as long as you may need them (180 by default). Each server keeps at most 20,000 finished records; above that the
+  oldest ones are deleted with their copies.
+- The room for copies is limited (10 GB by default). When it is used up, existing copies stay, new ones are not kept, and the status page shows a warning.
+- Only mail that fits a rule is recorded. This is no archive of all mail.
+
 ## Data and privacy
 
 - Records are in `/opt/zimbra/data/jt-zbr-dlp`, readable only by the `zimbra` user, and are deleted after the days you set (180 by default).
-  A copy of the message is kept only while it waits, to show its content, and is deleted once it is decided.
-- Whether approvers may see the content is set for each line of the approvers. Administrators do not see it in the console.
+  A copy of the message is kept only while it waits, to show its content, and is deleted once it is decided, unless you switch on **Keep a copy**.
+- Whether approvers may see the content is set for each line of the approvers. Administrators see it only when you allow it, auditors always.
 - Holding, opening the content and every decision are written to Zimbra's audit log.
 - The plugin does not connect to any outside service, unless you switch on the check by AI. Then the AI server receives sender, recipients,
   subject, text and the readable text of the attachments of the mail it checks. A server outside your own network has to be allowed first and

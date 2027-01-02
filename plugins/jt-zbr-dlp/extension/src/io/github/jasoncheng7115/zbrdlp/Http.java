@@ -31,9 +31,13 @@ final class Http {
         private static final long serialVersionUID = 1L;
         final int status;
         final String code;
+        final transient JSONObject more;
 
-        Reject(int status, String code) {
+        Reject(int status, String code) { this(status, code, new JSONObject()); }
+
+        Reject(int status, String code, JSONObject more) {
             super(code, null, false, false);
+            this.more = more;
             this.status = status;
             this.code = code;
         }
@@ -115,9 +119,11 @@ final class Http {
         resp.getOutputStream().write(body.toString().getBytes(StandardCharsets.UTF_8));
     }
 
-    static void error(HttpServletResponse resp, int status, String code) throws IOException {
+    static void error(HttpServletResponse resp, int status, String code) throws IOException { error(resp, status, code, new JSONObject()); }
+
+    static void error(HttpServletResponse resp, int status, String code, JSONObject more) throws IOException {
         try {
-            send(resp, status, new JSONObject().put("error", code));
+            send(resp, status, more.put("error", code));
         } catch (JSONException e) {
             throw new IOException(e);
         }

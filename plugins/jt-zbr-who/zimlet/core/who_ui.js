@@ -62,11 +62,17 @@ var JtWhoUi = (function () {
   };
   /** the databases have no Traditional Chinese names; some are in the texts: "Taipei=...|Hsinchu=..." */
   P.city = function (i) {
-    var all, k, n = String(i.city || '').replace(/ (City|County)$/, '');
-    if (i.country !== 'TW' || !n) { return i.city; }
+    var all, k, n = i.country === 'TW' ? String(i.city || '').replace(/ (City|County|District|Township)$/, '').toLowerCase().replace(/[^a-z]/g, '') : '', best, j, d, near = Infinity;
+    if (!n) { return i.city; }
     all = '|' + this.t('citiesTW') + '|';
     k = all.indexOf('|' + n + '=');
-    return k < 0 ? i.city : all.substring(k + n.length + 2, all.indexOf('|', k + 1));
+    if (k < 0) { return i.city; }
+    best = all.substring(k + n.length + 2, all.indexOf('|', k + 1)).split('/');
+    for (j = 0, k = best[0]; best.length > 1 && j < best.length; j++) {   // places spelled alike: the one at about this latitude
+      d = Math.abs(parseFloat(best[j].split('@')[1]) - i.lat);
+      if (d < near) { near = d; k = best[j]; }
+    }
+    return k.split('@')[0];
   };
   P.placeText = function (i) {
     if (i.country) { return i.city ? this.t('cityIn', { city: this.city(i), country: this.country(i.country) }) : this.country(i.country); }
@@ -431,6 +437,7 @@ var JtWhoUi = (function () {
   P.source = function (td, ip, sub) {
     var o = this.info[ip] || {};
     h('b', 'JtWho-ip', td, ip || this.t('unknownSource'));
+    if (!ip) { h('small', '', td, this.t('unknownWhy')); }
     if (sub) { h('small', '', td, [o.name, this.placeText(o)].join('\n').replace(/^\n|\n$/g, '').replace('\n', this.t('comma'))); }
     return o;
   };

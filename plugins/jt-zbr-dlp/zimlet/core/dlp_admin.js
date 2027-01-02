@@ -19,7 +19,25 @@ var JtDlpAdmin = (function () {
   var A = Pages.prototype;
 
   A.say = function (text, good) { empty(this.says); if (text) { h('p', good ? 'JtDlp-good' : 'JtDlp-warn', this.says, text); } };
+  /** what is wrong with the people in the settings, one line for each */
+  A.gaps = function (l, where) {
+    var i, out = [], g;
+    for (i = 0; l && i < l.length; i++) {
+      g = l[i];
+      if (where.indexOf(g.where) >= 0) { out.push((g.where ? this.t('gap_' + g.where) + this.t('colon') : '') + (g.name === '*' ? '' : g.name + '  ') + this.t('gap_why_' + g.why)); }
+    }
+    return out;
+  };
   A.fail = function (status, a) {
+    var l = a && a.error === 'people' ? this.gaps(a.gaps, ['fallback', 'routes', 'auditors']) : [], i;
+    if (l.length) {
+      this.say(this.t('gapsSave'));
+      for (i = 0; i < l.length; i++) { h('div', 'JtDlp-gap1', this.says.firstChild, l[i]); }
+      return;
+    }
+    this.fail1(status, a);
+  };
+  A.fail1 = function (status, a) {
     var m = /^field_(\w+)$/.exec((a && a.error) || ''), k = m ? 'bad_' + m[1] : 'error_' + (a && a.error), s = this.t(k);
     if (m) { this.say(this.t('badField', { field: s === k ? this.t(m[1]) : s })); } else { this.say(a && a.error && s !== k ? s : this.t(status === 401 ? 'error_session' : 'failed')); }
   };
@@ -90,7 +108,8 @@ var JtDlpAdmin = (function () {
     if (a.problem) { warn(box, t('problemSettings', { text: a.problem })); }
     if (a.missing && a.missing.length) { warn(box, t('missing', { names: a.missing.join(', ') })); }
     if (a.unchecked && a.unchecked.length) { warn(box, t('unchecked', { names: a.unchecked.join(', ') })); }
-    if (a.unknown && a.unknown.length) { warn(box, t('unknownApprovers', { names: a.unknown.join(', ') })); }
+    l = this.gaps(a.gaps, ['stuck', 'fallback', 'routes', 'auditors']);
+    for (i = 0; i < l.length; i++) { warn(box, l[i]); }
     for (i = 0; i < a.servers.length; i++) {
       s = a.servers[i];
       if (s.version && !seen[s.version]) { seen[s.version] = 1; n++; }
@@ -98,6 +117,8 @@ var JtDlpAdmin = (function () {
       if (a.settings.pdf && !a.settings.ocr.on && !s.mailOnly && s.pdfTool === false) { warn(box, t('pdfMissing', { name: s.name })); }
       if (a.settings.ocr.on) { this.eyes(box, s, a.settings.ocr.langs); }
       if ((a.settings.pdf || a.settings.ocr.on) && !s.mailOnly && s.boxed === false) { warn(box, t('boxMissing', { name: s.name })); }
+      if (s.copyFull) { warn(box, t('copyFull', { name: s.name })); }
+      if (s.records > 18000) { warn(box, t('recordsMany', { name: s.name, n: s.records })); }
       if (s.unknownHeld) { warn(box, t('unknownHeld', { n: s.unknownHeld, name: s.name })); }
     }
     if (n > 1) { warn(box, t('versionsDiffer')); }
@@ -135,6 +156,8 @@ var JtDlpAdmin = (function () {
     var me = this, t = this.t, bar = h('div', 'JtDlp-row', box), list = h('div', '', box), w = ['live', 'done', 'recorded'], i;
     function one(k) { U.button(bar, t('which_' + k), k, function () { me.which = k; me.draw(); }, me.which === k ? 'JtDlp-on' : ''); }
     for (i = 0; i < w.length; i++) { one(w[i]); }
+    h('p', 'JtDlp-explain', box, t(this.a.settings.adminContent ? 'casesTextOpen' : 'casesText') + ' ' + t(this.a.settings.copies ? 'casesCopies' : 'casesNoCopies'));
+    box.appendChild(list);
     h('p', 'JtDlp-mut', list, t('loading'));
     this.o.post({ action: 'all', which: this.which, days: 90 }, function (status, a) {
       var i, ul;
@@ -221,6 +244,118 @@ var JtDlpAdmin = (function () {
     e.onchange = function () { set(e.value); me.change(); };
     return e;
   };
+  /** Names are looked up while somebody types, and checked when the field is left. senders: a domain or * is right, too. */
+  A.people = function (e, senders) {
+    var me = this, t = this.t, old = e.oninput, ul = null, l = [], at = -1, asked = 0, timer = 0, note = null, id = 'JtDlpL' + (++serial);
+    e.setAttribute('autocomplete', 'off');
+    e.setAttribute('role', 'combobox');
+    e.setAttribute('aria-autocomplete', 'list');
+    e.setAttribute('aria-expanded', 'false');
+    e.spellcheck = false;
+    /* begin and end of the entry with the cursor */
+    function word() {
+      var v = e.value, p = typeof e.selectionStart === 'number' ? e.selectionStart : v.length, a = p, b = p;
+      while (a > 0 && !/[,;\s]/.test(v.charAt(a - 1))) { a--; }
+      while (b < v.length && !/[,;\s]/.test(v.charAt(b))) { b++; }
+      return [a, b, v.substring(a, p)];
+    }
+    function close() {
+      asked++;
+      clearTimeout(timer);
+      if (ul && ul.parentNode) { ul.parentNode.removeChild(ul); }
+      ul = null; at = -1;
+      e.setAttribute('aria-expanded', 'false');
+      e.removeAttribute('aria-activedescendant');
+    }
+    function mark(n) {
+      var i, c = ul.childNodes;
+      at = n;
+      for (i = 0; i < l.length; i++) { c[i].className = i === n ? 'JtDlp-on' : ''; c[i].setAttribute('aria-selected', i === n ? 'true' : 'false'); }
+      if (n >= 0) { e.setAttribute('aria-activedescendant', id + '_' + n); if (c[n].scrollIntoView) { c[n].scrollIntoView({ block: 'nearest' }); } }
+    }
+    function take(n) {
+      var w = word(), v = e.value, x = l[n].name;
+      e.value = v.substring(0, w[0]) + x + v.substring(w[1]);
+      if (e.setSelectionRange) { e.setSelectionRange(w[0] + x.length, w[0] + x.length); }
+      close();
+      old.call(e);
+      check();
+    }
+    function open(a) {
+      var i, r, b = e.getBoundingClientRect();
+      function one(x, n) {
+        var li = h('li', '', ul), s;
+        li.id = id + '_' + n;
+        li.setAttribute('role', 'option');
+        s = h('span', 'JtDlp-mut', li, t('kind_of_' + x.kind));
+        h('b', '', li, x.name);
+        if (x.display && x.display !== x.name) { h('span', 'JtDlp-mut', li, x.display); }
+        li.insertBefore(s, null);
+        li.onmousedown = function (ev) { if (ev.preventDefault) { ev.preventDefault(); } take(n); return false; };
+      }
+      if (ul) { ul.parentNode.removeChild(ul); ul = null; }
+      l = a.rows || [];
+      at = -1;
+      ul = h('ul', 'JtDlp-find1', me.head.parentNode);   // outside of the table, which would cut it off
+      ul.id = id;
+      ul.setAttribute('role', 'listbox');
+      for (i = 0; i < l.length; i++) { one(l[i], i); }
+      if (!l.length) { h('li', 'JtDlp-mut JtDlp-no', ul, t('findNone')); }
+      r = window.innerHeight - b.bottom;
+      ul.style.left = b.left + 'px';
+      ul.style.width = Math.max(260, b.width) + 'px';
+      if (r < 220 && b.top > r) { ul.style.bottom = (window.innerHeight - b.top + 3) + 'px'; } else { ul.style.top = (b.bottom + 3) + 'px'; }
+      e.setAttribute('aria-expanded', 'true');
+      e.setAttribute('aria-controls', id);
+    }
+    function look() {
+      var w = word()[2], n;
+      close();
+      if (!w || w === '*') { return; }
+      n = asked;
+      timer = setTimeout(function () {
+        me.o.post({ action: 'find', text: w, senders: !!senders }, function (status, a) { if (n === asked && !status && a && document.activeElement === e) { open(a); } });
+      }, 200);
+    }
+    function check() {
+      var names = split(e.value), n = e.value;
+      if (note) { note.parentNode.removeChild(note); note = null; e.removeAttribute('aria-invalid'); }
+      if (!names.length) { return; }
+      me.o.post({ action: 'find', names: names, senders: !!senders }, function (status, a) {
+        if (!status && a && e.value === n) { say(a.bad); }
+      });
+    }
+    function say(bad) {
+      var i;
+      if (!bad.length || note || !e.parentNode) { return; }
+      note = h('div', senders ? 'JtDlp-hint JtDlp-doubt' : 'JtDlp-hint JtDlp-wrong');
+      note.setAttribute('role', 'alert');
+      for (i = 0; i < bad.length; i++) { h('div', '', note, bad[i].name + '  ' + t((senders ? 'sender_' : 'gap_why_') + bad[i].why)); }
+      e.parentNode.insertBefore(note, e.nextSibling);
+      if (!senders) { e.setAttribute('aria-invalid', 'true'); }
+    }
+    e.oninput = function () { old.call(e); look(); };
+    e.onblur = function () { close(); check(); };
+    e.onkeydown = function (ev) {
+      var k = ev.key;
+      if (!ul || !l.length) { if (ul && k === 'Escape') { close(); } return; }
+      if (k === 'ArrowDown') { mark((at + 1) % l.length); } else if (k === 'ArrowUp') { mark((at + l.length - (at < 0 ? 0 : 1)) % l.length); } else if (k === 'Enter' || k === 'Tab' && at >= 0) { take(at < 0 ? 0 : at); } else if (k === 'Escape') { close(); } else { return; }
+      ev.preventDefault();
+      if (ev.stopPropagation) { ev.stopPropagation(); }
+    };
+    function known() {   // what the server said with the settings: no question for each field
+      var i, k, g, names = split(e.value), bad = [];
+      for (i = 0; me.a.gaps && i < me.a.gaps.length; i++) {
+        g = me.a.gaps[i];
+        if (g.where === 'stuck' || (g.where === 'senders') !== !!senders) { continue; }
+        for (k = 0; k < names.length; k++) { if (names[k].toLowerCase() === g.name) { bad.push(g); break; } }
+      }
+      say(bad);
+    }
+    known();
+    return e;
+  };
+
   function split(v, by) {
     var a = v.split(by || /[,;\s]+/), out = [], i, x;
     for (i = 0; i < a.length; i++) { x = a[i].replace(/^\s+|\s+$/g, ''); if (x) { out.push(x); } }
@@ -266,8 +401,8 @@ var JtDlpAdmin = (function () {
     var t = this.t, g = h('div', 'JtDlp-grid', box), me = this, i, n = ['mb', 'recipients', 'ids', 'cards'];
     this.input(g, t('ruleName'), r.name, function (v) { r.name = v; });
     this.select(g, t('action'), r.action, [['record', t('action_record')], ['approve', t('action_approve')], ['refuse', t('action_refuse')]], function (v) { r.action = v; });
-    this.input(g, t('ruleFrom'), r.from.join(', '), function (v) { r.from = split(v); }, t('peopleHint'));
-    this.input(g, t('ruleNotFrom'), r.notFrom.join(', '), function (v) { r.notFrom = split(v); }, t('notFromHint'));
+    this.people(this.input(g, t('ruleFrom'), r.from.join(', '), function (v) { r.from = split(v); }, t('peopleHint')), true);
+    this.people(this.input(g, t('ruleNotFrom'), r.notFrom.join(', '), function (v) { r.notFrom = split(v); }, t('notFromHint')), true);
     this.input(g, t('ruleNotTo'), r.notTo.join(', '), function (v) { r.notTo = split(v); }, t('notToHint'), '', 4);
     h('h3', '', box, t('conditions'));
     g = h('div', 'JtDlp-grid', box);
@@ -286,15 +421,21 @@ var JtDlpAdmin = (function () {
   A.draw_routes = function (box) {
     var me = this, t = this.t, l = this.s.routes, tb, i, bar, im = h('div', ''), shown = Math.min(l.length, 200);
     h('p', '', box, t('routesText'));
+    bar = h('div', 'JtDlp-explain', box);
+    h('p', '', bar, t('routesWhat'));
+    h('p', '', bar, this.s.fallback.length ? t('routesLast', { names: this.s.fallback.join(', ') }) : t('routesNoLast'));
+    if (this.s.mode !== 'enforce') { h('p', '', bar, t('routesMode_' + this.s.mode)); }
     if (l.length) { tb = table(box, [t('routeWho'), t('routeBy'), t('mayOpen'), '']); }
     function one(r, i) {
       var tr = h('tr', '', tb), who = h('input', '', h('td', '', tr)), by = h('input', '', h('td', '', tr)), may = h('input', '', h('td', '', tr));
       who.type = by.type = 'text';
       may.type = 'checkbox';
+      who.placeholder = t('routeWhoHint'); by.placeholder = t('routeByHint');
       who.value = r.who.join(', '); by.value = r.by.join(', '); may.checked = r.may;
       who.setAttribute('aria-label', t('routeWho')); by.setAttribute('aria-label', t('routeBy')); may.setAttribute('aria-label', t('mayOpen'));
       who.oninput = function () { r.who = split(who.value); me.change(); };
       by.oninput = function () { r.by = split(by.value); me.change(); };
+      me.people(who, true); me.people(by);
       may.onchange = function () { r.may = may.checked; me.change(); };
       U.button(h('td', '', tr), t('remove'), 'remove', function () { l.splice(i, 1); me.change(); me.draw(); }, 'JtDlp-small JtDlp-danger');
     }
@@ -456,11 +597,31 @@ var JtDlpAdmin = (function () {
     h('p', 'JtDlp-notes', box, t('modeChange'));
     h('p', 'JtDlp-notes', box, t('modeMilter'));
     g = h('div', 'JtDlp-grid', box);
-    this.input(g, t('fallback'), s.fallback.join(', '), function (v) { s.fallback = split(v); }, t('fallbackHint'), '', 4);
+    this.people(this.input(g, t('fallback'), s.fallback.join(', '), function (v) { s.fallback = split(v); }, t('fallbackHint'), '', 4));
     this.check(g, t('fallback') + t('colon') + t('mayOpen'), s.fallbackMay, function (v) { s.fallbackMay = v; }, 4);
     this.input(g, t('expireHours'), s.expireHours, function (v) { s.expireHours = v; }, t('expireHint'), 'number', 2);
     this.input(g, t('keepDays'), s.keepDays, function (v) { s.keepDays = v; }, t('keepHint'), 'number', 2);
     this.check(g, t('notify'), s.notify, function (v) { s.notify = v; }, 4);
+    h('h2', 'JtDlp-part', box, t('auditTitle'));
+    h('p', 'JtDlp-notes', box, t('auditIntro'));
+    g = h('div', 'JtDlp-grid', box);
+    this.people(this.input(g, t('auditors'), s.auditors.join(', '), function (v) { s.auditors = split(v); }, t('auditorsHint'), '', 4));
+    this.check(g, t('copies'), s.copies, function (v) { s.copies = v; }, 4);
+    h('div', 'JtDlp-mut JtDlp-hint JtDlp-w4 JtDlp-under', g, t('copiesHint'));
+    this.input(g, t('copyGb'), s.copyGb, function (v) { s.copyGb = v; }, t('copyGbHint') + this.room(), 'number', 2);
+    this.check(g, t('adminContent'), s.adminContent, function (v) { s.adminContent = v; }, 4);
+    h('div', 'JtDlp-mut JtDlp-hint JtDlp-w4 JtDlp-under', g, t('adminContentHint'));
+    h('h2', 'JtDlp-part', box, t('relaysTitle'));
+    h('p', 'JtDlp-notes', box, t('relaysText'));
+    g = h('div', 'JtDlp-grid', box);
+    this.input(g, t('relays'), s.relays.join(', '), function (v) { s.relays = split(v); }, t('relaysHint'), '', 4);
+  };
+
+  /** how much the copies take now */
+  A.room = function () {
+    var i, l = this.a.servers, out = [];
+    for (i = 0; i < l.length; i++) { if (l[i].copyBytes) { out.push(l[i].name + ' ' + U.size(l[i].copyBytes)); } }
+    return out.length ? ' ' + this.t('copyUsed', { text: out.join(', ') }) : '';
   };
 
   return { Pages: Pages, csv: csv };

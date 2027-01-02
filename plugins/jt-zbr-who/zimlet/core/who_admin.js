@@ -90,7 +90,7 @@ var JtWhoAdmin = (function () {
   /** two charts with the same time axis: good ones above, refused ones below, each with its own scale */
   V.time = function () {
     var a = this.a, W = Math.max(420, this.stage.clientWidth || 900), left = 118, tops = [14, 158], heights = [112, 62], cols = C.columns(a.now, a.days), cw = (W - left - 8) / cols.length,
-      sum = [], i, j, k, t, svg, big, x, y, hh, g, w = Math.min(26, Math.max(2, cw - 3)), H = 250, step, label, me = this, names = ['tileOk', 'laneFAILED'];
+      sum = [], i, j, k, t, svg, big, x, y, hh, g, w = Math.min(26, Math.max(2, cw - 3)), H = 250, step, label, me = this, names = ['chartOk', 'chartFailed'];
     for (j = 0; j < cols.length; j++) { sum.push([0, 0]); }
     for (i = 0; i < a.hours.length; i++) {
       t = a.hours[i][0] * C.HOUR;
@@ -102,7 +102,7 @@ var JtWhoAdmin = (function () {
       big = 0;
       for (j = 0; j < sum.length; j++) { big = Math.max(big, sum[j][k]); }
       big = nice(big);
-      M.el('text', { x: 0, y: tops[k] + 12, 'class': 'JtWho-lane' }, svg, this.t(names[k]));
+      M.el('text', { x: 0, y: tops[k] + 4.5, 'class': 'JtWho-lane' }, svg, this.t(names[k]));
       for (i = 0; i < 3; i++) {
         y = Math.round(tops[k] + heights[k] * i / 2) + 0.5;
         M.el('line', { x1: left, x2: W - 8, y1: y, y2: y, 'class': 'JtWho-line' }, svg);
@@ -132,7 +132,7 @@ var JtWhoAdmin = (function () {
   };
 
   V.column = function (g, col, n) {
-    var me = this, lines = [this.a.days <= 1 ? this.when(col.from) : this.date(col.from, { month: 'numeric', day: 'numeric', weekday: 'short' }), this.t('tileOk') + ' ' + this.num(n[0]), this.t('laneFAILED') + ' ' + this.num(n[1])];
+    var me = this, lines = [this.a.days <= 1 ? this.when(col.from) : this.date(col.from, { month: 'numeric', day: 'numeric', weekday: 'short' }), this.t('tileOk') + ' ' + this.num(n[0]), this.t('tileFailed') + ' ' + this.num(n[1])];
     g.setAttribute('aria-label', lines.join(', '));
     g.onmouseover = g.onfocus = function () { var p = me.at(g); me.over(lines, p[0], p[1] + 4); };
     g.onmouseout = g.onblur = function () { me.out(); };
@@ -167,7 +167,7 @@ var JtWhoAdmin = (function () {
     column('', this.t(isAcc ? 'colAccount' : 'colAddress'), '34%');
     if (!isAcc) { column('', this.t('colPlace'), '16%'); }
     column('ok', this.t('tileOk'), isAcc ? '20%' : '15%');
-    column('failed', this.t('laneFAILED'), isAcc ? '18%' : '14%');
+    column('failed', this.t('tileFailed'), isAcc ? '18%' : '14%');
     column('others', this.t(isAcc ? 'colSources' : 'colAccounts'), isAcc ? '12%' : '9%');
     column('last', this.t('colLast'), isAcc ? '16%' : '12%');
     if (this.manyServers()) { column('', this.o.several.title, '14%'); }
@@ -186,6 +186,7 @@ var JtWhoAdmin = (function () {
       if (isAcc) { this.link(td, x.name, this.openAccount(x.name)); } else {
         o = this.info[x.ip] || {};
         this.link(td, x.ip || this.t('unknownSource'), this.openSource(tr, x.ip));
+        if (!x.ip) { h('small', '', td, this.t('unknownWhy')); }
         if (x.ip) { h('small', '', td, o.name || this.t('noName')); }
         h('td', '', tr, this.placeText(o) || this.t('noPlace'));
       }

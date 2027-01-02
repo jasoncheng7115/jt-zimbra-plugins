@@ -16,8 +16,8 @@
 | [jt-zbr-cal](plugins/jt-zbr-cal/README_ja.md) | 予定とタスクを読みやすい 1 ページに。短い予定が多い日に向いた日表示とリスト表示で、件名の全文、空き時間、重なりを表示し、隣のタスクをその場で完了にできます。zimlet のみ、サーバー拡張なし | Classic、Modern | 1.1.0 |
 | [jt-zbr-doc](plugins/jt-zbr-doc/README_ja.md) | オンライン文書：自前の WOPI 文書サーバー（OxOffice Online、Collabora Online、NCODS）で、ブリーフケースとメール添付の Word、Excel、PowerPoint、OpenDocument ファイルを表示・編集。保存のたびにブリーフケースの新しい版になります | Classic、Modern | 1.0.5 |
 | [jt-zbr-dir](plugins/jt-zbr-dir/README_ja.md) | LDAPS アドレス帳ゲートウェイ：社外からも Outlook と Thunderbird で、Zimbra からプッシュされる読み取り専用ゲートウェイを通して会社のアドレス帳を検索。専用の LDAP アドレス帳接続パスワードと一括取得を防ぐ制限。Active Directory、Samba AD、UCS からのエクスポートも利用可能 | Classic、Modern | 0.8.6 |
-| [jt-zbr-who](plugins/jt-zbr-who/README_ja.md) | ログイン履歴：自分のアカウントがいつ、どこから、どのプログラムで使われたかを時間軸、世界地図、一覧で表示し、新しいログイン元をお知らせ。管理者はサーバー全体を確認可能 | Classic、Modern | 0.10.0 |
-| [jt-zbr-dlp](plugins/jt-zbr-dlp/README_ja.md) | 送信の承認：ルールに当てはまる外部宛てのメールは、別の人が承認するまで Zimbra 自身のメールキューで待機。Web クライアント、Outlook、スマートフォンに対応し、中継サーバーは不要 | Classic、Modern | 0.5.0 |
+| [jt-zbr-who](plugins/jt-zbr-who/README_ja.md) | ログイン履歴：自分のアカウントがいつ、どこから、どのプログラムで使われたかを時間軸、世界地図、一覧で表示し、新しいログイン元をお知らせ。管理者はサーバー全体を確認可能 | Classic、Modern | 0.10.1 |
+| [jt-zbr-dlp](plugins/jt-zbr-dlp/README_ja.md) | 送信の承認：ルールに当てはまる外部宛てのメールは、別の人が承認するまで Zimbra 自身のメールキューで待機。Web クライアント、Outlook、スマートフォンに対応し、中継サーバーは不要 | Classic、Modern | 0.6.0 |
 | [jt-zbr-2fa](plugins/jt-zbr-2fa/README_ja.md) | Zimbra オープンソース版の2要素認証：パスワードのあとに認証アプリのコードを入力。IMAP、POP3、SMTP、CalDAV、CardDAV、ActiveSync ではアプリケーションコードを使用 | Classic | 0.9.4 |
 | [jt-zbr-sso](plugins/jt-zbr-sso/README_ja.md) | Zimbra オープンソース版のシングルサインオン。OpenID Connect と SAML 2.0 に対応。メールソフトとスマートフォンではアプリケーションコードを使用 | Classic | 0.1.0 |
 

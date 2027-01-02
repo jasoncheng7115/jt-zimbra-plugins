@@ -44,6 +44,49 @@ final class Notify {
     /** only that something waits: the subject and what was found are on the page */
     void approvers(Cases.Case c, boolean again) { for (String id : c.by()) { later(c, id, again ? "to_approver_again" : "to_approver", "", false); } }
 
+    /** a mail that nobody can approve: the administrators */
+    void lone(Cases.Case c) {
+        run("case " + c.id(), () -> {
+            for (Account a : People.admins()) {
+                Properties t = texts(a);
+                StringBuilder b = new StringBuilder(t.getProperty("to_admin_lone")).append("\n\n");
+                line(b, t, "sender", c.json().optString("userName").isEmpty() ? c.json().optString("fromName") : c.json().optString("userName"));
+                line(b, t, "caseNumber", c.id());
+                line(b, t, "until", DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(c.until())));
+                post(a, t, t.getProperty("to_admin_lone_subject"), b.append('\n').append(t.getProperty("to_admin_where")).append('\n').toString());
+            }
+        });
+    }
+
+    /** the settings name people who cannot approve any more */
+    void gaps(java.util.List<Gaps.Gap> l, java.util.Set<String> last) {
+        run("settings", () -> {
+            java.util.Map<String, Account> to = new java.util.LinkedHashMap<>();
+            for (Account a : People.admins()) { to.put(a.getId(), a); }
+            for (String id : last) { if (to.size() < 20 && People.byId(id) != null) { to.put(id, People.byId(id)); } }
+            for (Account a : to.values()) {
+                Properties t = texts(a);
+                StringBuilder b = new StringBuilder(t.getProperty("to_admin_gaps")).append("\n\n");
+                for (Gaps.Gap g : l) { b.append("- ").append(t.getProperty("gap_" + g.where())).append(t.getProperty("colon")).append(g.name().equals("*") ? "" : g.name() + "  ").append(t.getProperty("gap_why_" + g.why())).append('\n'); }
+                post(a, t, t.getProperty("to_admin_gaps_subject"), b.append('\n').append(t.getProperty("to_admin_where")).append('\n').toString());
+            }
+        });
+    }
+
+    private interface Job { void run() throws Exception; }
+
+    private static Properties texts(Account a) throws IOException { return Page.texts(Page.language(a.getAttr(ZAttrProvisioning.A_zimbraPrefLocale, ""))); }
+
+    private void run(String what, Job j) {
+        try {
+            worker.execute(() -> {
+                try { j.run(); } catch (Exception e) { JtZbrDlpExtension.log("notice not sent, " + what, e); }
+            });
+        } catch (RejectedExecutionException e) {
+            JtZbrDlpExtension.log("notice not sent, " + what, e);
+        }
+    }
+
     private void later(Cases.Case c, String account, String key, String note, boolean own) {
         if (account.isEmpty()) { return; }
         try {
@@ -77,6 +120,11 @@ final class Notify {
         if (!note.isBlank()) { line(b, t, "note", Letter.clean(note, 500)); }
         b.append('\n').append(link).append("\n\n").append(t.getProperty("mail_foot")).append('\n');
 
+        post(a, t, t.getProperty(key + "_subject"), b.toString());
+    }
+
+    private static void post(Account a, Properties t, String subject, String text) throws ServiceException, MessagingException, IOException {
+        Provisioning prov = Provisioning.getInstance();
         Session base = JMSession.getSmtpSession(prov.getDomain(a));
         Properties p = new Properties();
         p.putAll(base.getProperties());
@@ -89,8 +137,8 @@ final class Notify {
         MimeMessage m = new MimeMessage(Session.getInstance(p));
         m.setFrom(new InternetAddress("postmaster" + a.getName().substring(a.getName().indexOf('@')), t.getProperty("label"), "UTF-8"));
         m.setRecipient(Message.RecipientType.TO, new InternetAddress(a.getName()));
-        m.setSubject(t.getProperty(key + "_subject"), "UTF-8");
-        m.setText(b.toString(), "UTF-8");
+        m.setSubject(subject, "UTF-8");
+        m.setText(text, "UTF-8");
         m.setHeader("Auto-Submitted", "auto-generated");
         m.setSentDate(new Date());
         m.saveChanges();

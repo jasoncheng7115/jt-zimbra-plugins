@@ -64,11 +64,14 @@ public final class AdminHandler extends ExtensionHttpHandler {
                 case "aiModels":
                     Http.send(resp, 200, tryAi(in));
                     return;
+                case "find":
+                    Http.send(resp, 200, find(in));
+                    return;
                 case "ocrTest":
                     Http.send(resp, 200, tryOcr(in));
                     return;
                 case "all":
-                    Http.send(resp, 200, Peers.gather(desk.all(in), w, in));
+                    Http.send(resp, 200, Peers.gather(desk.all(w, in), w, in));
                     return;
                 default: {
                     Server s = Peers.other(in.optString("server", ""));
@@ -76,7 +79,7 @@ public final class AdminHandler extends ExtensionHttpHandler {
                 }
             }
         } catch (Http.Reject r) {
-            Http.error(resp, r.status, r.code);
+            Http.error(resp, r.status, r.code, r.more);
         } catch (Settings.Bad e) {
             Http.error(resp, 400, "field_" + e.getMessage());
         } catch (ServiceException | JSONException e) {
@@ -85,16 +88,24 @@ public final class AdminHandler extends ExtensionHttpHandler {
         }
     }
 
+    /** while somebody types: names that fit "text"; afterwards: what is wrong with "names" */
+    private static JSONObject find(JSONObject in) throws ServiceException, JSONException {
+        boolean senders = in.optBoolean("senders");
+        JSONArray rows = new JSONArray(), names = in.optJSONArray("names");
+        for (People.Name n : People.find(in.optString("text", ""), senders, 12)) { rows.put(new JSONObject().put("name", n.name()).put("display", Letter.clean(n.display(), 100)).put("kind", n.kind())); }
+        List<Gaps.Gap> bad = new ArrayList<>();
+        for (int i = 0; names != null && i < Math.min(50, names.length()); i++) {
+            String n = names.optString(i, "").toLowerCase(java.util.Locale.ROOT), why = n.length() > 256 ? "missing" : senders ? People.sender(n) : People.look(n).why();
+            if (!why.isEmpty()) { bad.add(new Gaps.Gap("", n, why)); }
+        }
+        return new JSONObject().put("rows", rows).put("bad", Gaps.json(bad));
+    }
+
     private JSONObject state(Service.Who w) throws ServiceException, JSONException {
         JSONObject o = status(service);
         Settings s = service.shared.get();
-        JSONArray wrong = new JSONArray();
-        Set<String> names = new LinkedHashSet<>(s.fallback.by());
-        for (Settings.Route r : s.routes) { names.addAll(r.by()); }
         Provisioning prov = Provisioning.getInstance();
-        for (String n : names) {
-            if (wrong.length() < 50 && People.account(n) == null && prov.getGroup(com.zimbra.common.account.Key.DistributionListBy.name, n) == null) { wrong.put(n); }
-        }
+        List<Gaps.Gap> gaps = Gaps.find(s);
         o = Peers.gather(o, w, new JSONObject().put("action", "state"));
         JSONArray open = new JSONArray();
         for (Server x : prov.getAllServers("mta")) { if (s.mode != Settings.Mode.OFF && !connected(x)) { open.put(x.getName()); } }
@@ -102,7 +113,7 @@ public final class AdminHandler extends ExtensionHttpHandler {
         shown.remove("undo");
         shown.remove("strip");
         shown.getJSONObject("ai").put("hasKey", !s.ai.key().isEmpty()).remove("key");   // never leaves the server again
-        return o.put("settings", shown).put("revision", service.shared.revision()).put("problem", service.shared.problem()).put("unknown", wrong).put("unchecked", open);
+        return o.put("settings", shown).put("revision", service.shared.revision()).put("problem", service.shared.problem()).put("gaps", Gaps.json(gaps)).put("unchecked", open);
     }
 
     /** what this server says about itself */
@@ -112,7 +123,7 @@ public final class AdminHandler extends ExtensionHttpHandler {
         int held = v.cases.list(c -> c.time() > day && !c.state().equals("recorded"), Integer.MAX_VALUE).size(), recorded = v.cases.list(c -> c.time() > day && c.state().equals("recorded"), Integer.MAX_VALUE).size();
         JSONArray a = new JSONArray().put(new JSONObject().put("name", me.getName()).put("version", JtZbrDlpExtension.version()).put("listening", v.milter.running())
             .put("mode", Settings.low(v.shared.get().mode)).put("waiting", v.cases.count("open") + v.cases.count("releasing") + v.cases.count("deleting"))
-            .put("checking", v.cases.count("checking") + v.cases.count("clearing") + v.cases.count("watching")).put("aiProblem", v.shared.get().ai.on() ? v.check.problem() : "").put("pdfTool", Pdf.there()).put("boxed", Run.boxed()).put("ocrTool", Ocr.there()).put("ocrLangs", new JSONArray(Ocr.langs())).put("day", held).put("recorded", recorded).put("unknownHeld", v.unknownHeld())
+            .put("checking", v.cases.count("checking") + v.cases.count("clearing") + v.cases.count("watching")).put("aiProblem", v.shared.get().ai.on() ? v.check.problem() : "").put("records", v.cases.size()).put("copyBytes", v.cases.used()).put("copyFull", v.cases.full()).put("pdfTool", Pdf.there()).put("boxed", Run.boxed()).put("ocrTool", Ocr.there()).put("ocrLangs", new JSONArray(Ocr.langs())).put("day", held).put("recorded", recorded).put("unknownHeld", v.unknownHeld())
             .put("mta", me.hasMailboxService() && Arrays.asList(me.getMultiAttr(ZAttrProvisioning.A_zimbraServiceEnabled)).contains("mta")).put("connected", connected(me)));
         if (a.getJSONObject(0).getBoolean("mta")) { a.getJSONObject(0).put("active", v.active()); }
         for (String m : Service.mailOnly()) {
@@ -221,6 +232,8 @@ public final class AdminHandler extends ExtensionHttpHandler {
         Provisioning prov = Provisioning.getInstance();
         if (in.optJSONObject("ai") != null) { key(in.getJSONObject("ai")); }
         Settings before = service.shared.get(), s = new Settings(in.put("strip", before.strip).put("undo", before.json().getJSONObject("undo")));
+        List<Gaps.Gap> bad = Gaps.refused(before, s);
+        if (!bad.isEmpty()) { throw new Http.Reject(400, "people", new JSONObject().put("gaps", Gaps.json(bad))); }
         boolean on = s.mode != Settings.Mode.OFF;
         JSONObject undo = s.json().getJSONObject("undo");
         Map<com.zimbra.cs.account.Entry, Map<String, Object>> todo = new java.util.LinkedHashMap<>();

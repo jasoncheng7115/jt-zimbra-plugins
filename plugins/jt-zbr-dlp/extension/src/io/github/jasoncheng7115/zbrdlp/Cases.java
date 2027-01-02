@@ -48,8 +48,19 @@ final class Cases {
 
     private final Path dir, mails;
     private final ConcurrentMap<String, Case> all = new ConcurrentHashMap<>();
+    /** whether copies of finished mail stay: null as long as the settings are not known, then nothing is deleted */
+    /** whether copies of finished mail stay; UNKNOWN while the settings cannot be read: then nothing is deleted */
+    enum Keep { YES, NO, UNKNOWN }
 
-    Cases(Path dir) throws IOException {
+    private final java.util.function.Supplier<Keep> keeps;
+    private volatile boolean full;
+    private volatile long used;
+    static final long FREE = 2L << 30;
+
+    Cases(Path dir) throws IOException { this(dir, () -> Keep.NO); }
+
+    Cases(Path dir, java.util.function.Supplier<Keep> keeps) throws IOException {
+        this.keeps = keeps;
         this.dir = make(dir.resolve("cases"));
         this.mails = make(dir.resolve("mails"));
         try (DirectoryStream<Path> d = Files.newDirectoryStream(this.dir)) {
@@ -69,10 +80,19 @@ final class Cases {
         try (DirectoryStream<Path> d = Files.newDirectoryStream(this.mails)) {
             for (Path p : d) {
                 Case c = all.get(String.valueOf(p.getFileName()).replaceFirst("\\.eml$", ""));
-                if (c == null || !c.live()) { Files.deleteIfExists(p); }
+                if (c == null) { Files.deleteIfExists(p); }   // those of finished mail: tidy(), when the settings are known
             }
         }
     }
+
+    /** the finished mail that comes now keeps its copy */
+    boolean keeps() { return !full && keeps.get() != Keep.NO; }
+
+    /** no more copies for want of space */
+    boolean full() { return full; }
+
+    /** bytes of the copies of finished mail */
+    long used() { return used; }
 
     static Path make(Path p) throws IOException {
         Files.createDirectories(p, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
@@ -113,8 +133,9 @@ final class Cases {
     /** @param mail null, or the message to keep a copy of */
     Case put(JSONObject o, Path mail) throws IOException {
         try {
-            Case c = of(o);
-            if (mail != null) { save(mails.resolve(c.id + ".eml"), out -> Files.copy(mail, out)); }
+            Case first = of(o);
+            if (mail != null) { o.put("sha256", copy(mail, mails.resolve(first.id + ".eml"))); }
+            Case c = mail == null ? first : of(o);
             try {
                 save(dir.resolve(c.id + ".json"), out -> out.write(c.raw));
             } catch (IOException e) {
@@ -122,9 +143,20 @@ final class Cases {
                 throw e;
             }
             all.put(c.id, c);
-            if (!c.live()) { Files.deleteIfExists(mails.resolve(c.id + ".eml")); }
+            if (!c.live() && !keeps()) { Files.deleteIfExists(mails.resolve(c.id + ".eml")); }
             return c;
         } catch (JSONException e) {
+            throw new IOException(e);
+        }
+    }
+
+    /** @return the SHA-256 of what was written */
+    private static String copy(Path from, Path to) throws IOException {
+        try {
+            java.security.MessageDigest m = java.security.MessageDigest.getInstance("SHA-256");
+            save(to, out -> Files.copy(from, new java.security.DigestOutputStream(out, m)));
+            return java.util.HexFormat.of().formatHex(m.digest());
+        } catch (java.security.NoSuchAlgorithmException e) {
             throw new IOException(e);
         }
     }
@@ -156,15 +188,37 @@ final class Cases {
         return c.live() && Files.isRegularFile(p) ? p : null;
     }
 
-    /** copies of messages without a waiting case, left by a write that failed */
-    void tidy() throws IOException {
-        long old = System.currentTimeMillis() - 3_600_000L;
+    /** the copy of a finished mail, for those who may see all of them */
+    Path kept(Case c) {
+        Path p = mails.resolve(c.id + ".eml");
+        return (c.live() || keeps.get() == Keep.YES) && Files.isRegularFile(p) ? p : null;
+    }
+
+    void tidy() throws IOException { tidy(Long.MAX_VALUE); }
+
+    /**
+     * Copies without a case, left by a write that failed, and those of finished mail when they are not to stay.
+     * @param most bytes of all copies of finished mail. They are evidence: what is there stays, new ones are not kept until there is room again.
+     */
+    void tidy(long most) throws IOException {
+        long old = System.currentTimeMillis() - 3_600_000L, sum = 0;
+        Keep keep = keeps.get();
         try (DirectoryStream<Path> d = Files.newDirectoryStream(mails)) {
             for (Path p : d) {
                 Case c = all.get(String.valueOf(p.getFileName()).replaceFirst("\\.eml$", ""));
-                if ((c == null || !c.live()) && Files.getLastModifiedTime(p).toMillis() < old) { Files.deleteIfExists(p); }
+                try {
+                    if (c == null ? Files.getLastModifiedTime(p).toMillis() < old : !c.live() && keep == Keep.NO) {
+                        Files.deleteIfExists(p);
+                    } else if (c != null && !c.live()) {
+                        sum += Files.size(p);
+                    }
+                } catch (java.nio.file.NoSuchFileException e) {   // gone meanwhile
+                    continue;
+                }
             }
         }
+        used = sum;
+        full = keep == Keep.YES && (sum >= most || Files.getFileStore(mails).getUsableSpace() < FREE);
     }
 
     /** old finished cases go; waiting ones never */
@@ -176,6 +230,7 @@ final class Cases {
             if (c.time < before || i >= room) {
                 Files.deleteIfExists(dir.resolve(c.id + ".json"));
                 all.remove(c.id);
+                Files.deleteIfExists(mails.resolve(c.id + ".eml"));
             }
         }
     }

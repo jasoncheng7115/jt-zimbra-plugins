@@ -71,7 +71,7 @@
 .JtWho .JtWho-search{font:inherit;color:var(--ink);background:var(--face);border:1px solid #9aa7b2;border-radius:5px;padding:4px 10px;width:230px;height:auto}
 .JtWho .JtWho-search:focus{color:var(--ink);background:var(--face)}
 .JtWho .JtWho-search::placeholder{color:var(--mut);opacity:1}
-.JtWho-scroll{overflow-x:auto}
+.JtWho-scroll{overflow-x:auto;padding:4px 2px;margin:-4px -2px}
 .JtWho .JtWho-table{width:100%;min-width:720px;border-collapse:collapse;table-layout:fixed;font-size:14px}
 .JtWho .JtWho-table th{text-align:left;font-weight:600;font-size:12.5px;color:var(--mut);border-bottom:1px solid #aab5be;padding:8px;background:none}
 .JtWho .JtWho-table td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top;overflow-wrap:anywhere;color:var(--ink)}

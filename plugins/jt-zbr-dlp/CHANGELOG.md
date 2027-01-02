@@ -2,6 +2,23 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.6.0
+
+- New: **auditors**. The accounts or distribution lists you name see the records of everybody, past ones too, on an **Audit** tab, with search and
+  period. They see all content that was kept, but cannot approve, reject or change settings.
+- New (off by default): **keep a copy** of recorded and decided mail, as long as its record. A check value (SHA-256) shows later whether the copy is
+  still the same as when the mail arrived, and the original mail can be saved as a file.
+- New (off by default): administrators may open the content in the administration console.
+- Each time an auditor, an administrator or an approver opens the content, the record of the mail notes who and when.
+- New: **already checked by these servers**, for two separate Zimbra systems when one sends its mail through the other. Mail is then checked once.
+- New: a mail should not be left without anybody who can approve it. Approvers, final approvers and auditors who do not exist or cannot sign in are no
+  longer saved, nor are lists without anybody who can. The status page names everybody whose own mail nobody else could approve. When an approver is
+  closed or deleted later, waiting mail goes to the other approvers, and the administrators get a notice.
+- New: accounts, lists and domains are looked up while you type, and checked when you leave the field.
+- Improved: lists inside of lists count for approvers, and an approver who is locked out for a while after wrong passwords stays one.
+- The pages in the administration console explain why the content is not shown, and who approves when no line fits.
+- Fixed: the frame around the active field in the table of approvers was cut off at the left.
+
 ## 0.5.0
 
 - Security: the programs that read PDF files and pictures now run isolated. They see only the programs of the system and the one file they read, but

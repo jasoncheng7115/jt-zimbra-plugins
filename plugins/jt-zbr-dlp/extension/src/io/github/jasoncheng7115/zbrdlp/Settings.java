@@ -50,6 +50,15 @@ final class Settings {
     final Route fallback;
     final int expireHours, keepDays;
     final boolean notify, strip;
+    /** these accounts and lists see every record and its content, but decide nothing */
+    final List<String> auditors;
+    /** the administrator may open the content in the console */
+    final boolean adminContent;
+    /** keep a copy of every recorded and decided mail as long as its record; copyGb: together at most, on each server */
+    final boolean copies;
+    final int copyGb;
+    /** addresses of other mail servers that check their mail with this plugin themselves */
+    final Set<String> relays;
     /** read the text of PDF files, with the programs of the operating system */
     final boolean pdf;
     final Ai ai;
@@ -64,6 +73,12 @@ final class Settings {
         keepDays = number(in, "keepDays", 180, 1, 3650);
         notify = in.optBoolean("notify", true);
         strip = in.optBoolean("strip", false);
+        auditors = people(in, "auditors", "auditors");
+        if (auditors.size() > 50 || auditors.stream().anyMatch(b -> b.indexOf('@') < 1)) { throw new Bad("auditors"); }
+        adminContent = in.optBoolean("adminContent");
+        copies = in.optBoolean("copies");
+        copyGb = number(in, "copyGb", 10, 1, 100_000);
+        relays = relays(in);
         ocr = ocr(in.optJSONObject("ocr") == null ? new JSONObject() : in.optJSONObject("ocr"));
         pdf = in.optBoolean("pdf", false) || ocr.on;   // a scan is known by its missing text
         ai = ai(in.optJSONObject("ai") == null ? new JSONObject() : in.optJSONObject("ai"));
@@ -126,7 +141,8 @@ final class Settings {
                 .put("recipients", x.recipients).put("ids", x.ids).put("cards", x.cards).put("words", new JSONArray(x.words)).put("wordsMin", x.wordsMin));
         }
         for (Route x : routes) { w.put(new JSONObject().put("who", new JSONArray(x.who)).put("by", new JSONArray(x.by)).put("may", x.may)); }
-        return new JSONObject().put("mode", low(mode)).put("expireHours", expireHours).put("keepDays", keepDays).put("notify", notify).put("strip", strip).put("undo", undo).put("pdf", pdf)
+        return new JSONObject().put("mode", low(mode)).put("expireHours", expireHours).put("keepDays", keepDays).put("notify", notify).put("strip", strip)
+            .put("auditors", new JSONArray(auditors)).put("adminContent", adminContent).put("copies", copies).put("copyGb", copyGb).put("relays", new JSONArray(relays)).put("undo", undo).put("pdf", pdf)
             .put("ai", new JSONObject().put("on", ai.on).put("url", ai.url).put("outside", ai.outside).put("model", ai.model).put("key", ai.key).put("policy", ai.policy).put("send", ai.send).put("minutes", ai.minutes).put("chars", ai.chars))
             .put("ocr", new JSONObject().put("on", ocr.on).put("langs", new JSONArray(ocr.langs)).put("pages", ocr.pages).put("minutes", ocr.minutes).put("send", ocr.send))
             .put("rules", r).put("routes", w).put("fallback", new JSONArray(fallback.by)).put("fallbackMay", fallback.may);
@@ -207,6 +223,16 @@ final class Settings {
         List<String> l = strings(o, k, field);
         for (String s : l) { if (!s.equals("*") && !name(s)) { throw new Bad(field); } }
         return l;
+    }
+
+    private static Set<String> relays(JSONObject o) throws Bad {
+        Set<String> l = new java.util.LinkedHashSet<>();
+        for (String s : strings(o, "relays", "relays")) {
+            String ip = People.plain(s);
+            if (ip.isEmpty() || People.loopback(ip) || l.size() >= 50) { throw new Bad("relays"); }
+            l.add(ip);
+        }
+        return Collections.unmodifiableSet(l);
     }
 
     /** user@domain or a domain with at least one dot */

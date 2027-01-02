@@ -16,7 +16,12 @@ public final class UserHandler extends ExtensionHttpHandler {
 
     private final Desk desk;
 
-    UserHandler(Service service) { this.desk = new Desk(service); }
+    private final Service service;
+
+    UserHandler(Service service) {
+        this.service = service;
+        this.desk = new Desk(service);
+    }
 
     @Override
     public String getPath() { return "/" + JtZbrDlpExtension.PRODUCT; }
@@ -66,6 +71,11 @@ Page.show(req, resp, a, a == null ? "" : token(req, at));
             JSONObject in = Http.readJson(req, 65536);
             if (in.optString("action").equals("list")) {
                 Http.send(resp, 200, Peers.gather(desk.list(w), w, in));
+                return;
+            }
+            if (in.optString("action").equals("all")) {
+                if (!service.auditor(w)) { throw new Http.Reject(403, "not_yours"); }
+                Http.send(resp, 200, Peers.gather(desk.all(w, in), w, in));
                 return;
             }
             if (in.optString("action").equals("count")) {

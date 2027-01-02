@@ -2,6 +2,14 @@
 
 **English** | [繁體中文](CHANGELOG_zh-TW.md) | [日本語](CHANGELOG_ja.md)
 
+## 0.10.1
+
+- Improved: names of places in Traditional Chinese and Japanese now cover all districts and townships, in the different spellings of the databases. Until now
+  only the larger cities were translated. Names that cannot be told for certain stay in Latin letters.
+- Improved: a source without an IP address now says why there is none.
+- Improved: in the chart of the administration console, the names of the two rows have the same form and stand at the height of the scale.
+- Fixed: the frame around an active field or button at the edge of a table could be cut off.
+
 ## 0.10.0
 
 - New: several mailbox servers. The page shows the sign-ins of an account on all servers; until now it showed only those on the server

@@ -51,3 +51,7 @@
 .JtDlp textarea{display:block;width:100%}
 .JtDlp-question .JtDlp-row{margin:0}
 @media(max-width:600px){.JtDlp-item{flex-wrap:wrap}.JtDlp-main{flex-basis:100%}.JtDlp-side{flex-direction:row;align-items:center;gap:10px}.JtDlp dl{grid-template-columns:1fr;gap:0}.JtDlp dd{margin-bottom:8px}.JtDlp-foot .JtDlp-btn{flex:1 1 140px;justify-content:center;min-height:42px}}
+.JtDlp .JtDlp-explain{background:var(--soft);color:var(--ink);border-radius:6px;padding:10px 12px;margin:0 0 12px}
+.JtDlp .JtDlp-explain p{color:var(--ink);margin:0 0 6px}.JtDlp .JtDlp-explain p:last-child{margin:0}
+.JtDlp .JtDlp-after{margin:8px 0 0}.JtDlp .JtDlp-sha{margin:10px 0 0}.JtDlp code{font-size:12.5px;overflow-wrap:anywhere;margin-left:6px}
+.JtDlp input.JtDlp-find{box-sizing:border-box;height:34px;flex:1 1 200px;min-width:0;max-width:420px}.JtDlp select{min-height:34px}
